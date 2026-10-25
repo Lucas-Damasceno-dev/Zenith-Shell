@@ -4,6 +4,7 @@
 
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/ui/icons")
+local Strings = Zenith.import("core/strings")
 
 export type AppCardProps = {
     app: {
@@ -25,9 +26,7 @@ local function AppCard(props: AppCardProps)
 
     local glyph = Icons.for_app(app.name, app.name)
     local desc = if app.description ~= "" then app.description else app.exec
-    if #desc > 36 then
-        desc = string.sub(desc, 1, 33) .. "…"
-    end
+    desc = Strings.truncate(desc, 33)
 
     return Zenith.Box({
         direction = "row",

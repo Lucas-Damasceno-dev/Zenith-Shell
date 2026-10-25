@@ -116,9 +116,10 @@ impl DamageRect {
         if b.tooltip_active {
             if let Some(ref tip_text) = b.tooltip {
                 let font_sz = 12.0f32;
-                let char_count = tip_text.chars().count();
-                let tip_w = (char_count as f32 * font_sz * 0.62 + 20.0).max(48.0);
-                let tip_h = 26.0f32;
+                let line_count = tip_text.lines().count().max(1);
+                let max_line_chars = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+                let tip_w = (max_line_chars as f32 * font_sz * 0.62 + 20.0).max(48.0);
+                let tip_h = (line_count as f32 * (font_sz * 1.35) + 12.0).max(26.0);
                 let tip_x = b.x + b.width * 0.5 - tip_w * 0.5;
                 let tip_y = if b.y >= tip_h + 10.0 {
                     b.y - tip_h - 8.0
@@ -171,9 +172,10 @@ pub fn box_visual_bounds(b: &ComputedBox, viewport_width: f32) -> (f32, f32, f32
     if b.tooltip_active {
         if let Some(ref tip_text) = b.tooltip {
             let font_sz = 12.0f32;
-            let char_count = tip_text.chars().count();
-            let tip_w = (char_count as f32 * font_sz * 0.62 + 20.0).max(48.0);
-            let tip_h = 26.0f32;
+            let line_count = tip_text.lines().count().max(1);
+            let max_line_chars = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+            let tip_w = (max_line_chars as f32 * font_sz * 0.62 + 20.0).max(48.0);
+            let tip_h = (line_count as f32 * (font_sz * 1.35) + 12.0).max(26.0);
             let tip_x = (b.x + b.width * 0.5 - tip_w * 0.5).clamp(8.0, (viewport_width - tip_w - 8.0).max(8.0));
             let tip_y = if b.y >= tip_h + 10.0 {
                 b.y - tip_h - 8.0

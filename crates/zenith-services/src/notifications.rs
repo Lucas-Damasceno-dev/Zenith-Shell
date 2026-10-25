@@ -71,15 +71,15 @@ static DND_ENABLED: AtomicBool = AtomicBool::new(false);
 pub struct NotificationService;
 
 impl NotificationService {
-    /// Retrieve all active notifications with explicit error handling and automatic expiration cleanup.
-    pub fn try_list_active() -> Result<Vec<NotificationItem>, NotificationError> {
+    /// Cleans expired notifications without spawning operating system threads.
+    pub fn clean_expired() -> usize {
         let state = Self::get_state();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        {
-            let mut w = state.write().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
+        let mut expired = 0;
+        if let Ok(mut w) = state.write() {
             let before = w.active.len();
             w.active.retain(|item| {
                 if item.expire_timeout_ms > 0 {
@@ -90,13 +90,19 @@ impl NotificationService {
                 }
                 true
             });
-            if w.active.len() != before {
+            expired = before.saturating_sub(w.active.len());
+            if expired > 0 {
                 drop(w);
                 Self::notify_change();
-                let r = state.read().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
-                return Ok(r.active.clone());
             }
         }
+        expired
+    }
+
+    /// Retrieve all active notifications with explicit error handling and automatic expiration cleanup.
+    pub fn try_list_active() -> Result<Vec<NotificationItem>, NotificationError> {
+        let _ = Self::clean_expired();
+        let state = Self::get_state();
         let r = state.read().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
         Ok(r.active.clone())
     }
@@ -221,25 +227,6 @@ impl NotificationService {
 
         drop(w);
         Self::notify_change();
-
-        if expire_timeout_ms > 0 {
-            let timeout = Duration::from_millis(expire_timeout_ms as u64);
-            std::thread::Builder::new()
-                .name("zenith-notif-expire".into())
-                .spawn(move || {
-                    std::thread::sleep(timeout);
-                    let state = Self::get_state();
-                    if let Ok(mut w) = state.write() {
-                        let before = w.active.len();
-                        w.active.retain(|n| n.id != id);
-                        if w.active.len() != before {
-                            drop(w);
-                            Self::notify_change();
-                        }
-                    }
-                })
-                .ok();
-        }
 
         Ok(id)
     }
@@ -403,6 +390,7 @@ impl NotificationController for NotificationService {
 }
 
 struct NotificationServer {
+    #[allow(dead_code)]
     state: Arc<RwLock<NotificationState>>,
 }
 
@@ -421,61 +409,21 @@ impl NotificationServer {
         _hints: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
         expire_timeout: i32,
     ) -> u32 {
-        let mut w = match self.state.write() {
-            Ok(g) => g,
-            Err(e) => e.into_inner(),
-        };
-        let id = if replaces_id > 0 {
-            replaces_id
-        } else {
-            let next = w.next_id;
-            w.next_id += 1;
-            next
-        };
-
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
         let urgency = if let Some(u) = _hints.get("urgency") {
             u.downcast_ref::<u8>().unwrap_or(1)
         } else {
             1
         };
-
-        let item = NotificationItem {
-            id,
+        NotificationService::try_notify(
             app_name,
+            replaces_id,
             app_icon,
             summary,
             body,
             actions,
             urgency,
-            timestamp_secs: now,
-            expire_timeout_ms: expire_timeout,
-        };
-
-        if replaces_id > 0 {
-            w.active.retain(|n| n.id != replaces_id);
-            w.history.retain(|n| n.id != replaces_id);
-        }
-
-        let is_dnd = NotificationService::is_dnd();
-        if !is_dnd || urgency >= 2 {
-            w.active.insert(0, item.clone());
-            if w.active.len() > 25 {
-                w.active.pop();
-            }
-        }
-        w.history.insert(0, item);
-        if w.history.len() > 50 {
-            w.history.truncate(50);
-        }
-        drop(w);
-
-        NotificationService::notify_change();
-        id
+            expire_timeout,
+        ).unwrap_or(0)
     }
 
     fn close_notification(&mut self, id: u32) {
@@ -668,5 +616,32 @@ mod tests {
         NotificationService::close(id1);
         let items_after = NotificationService::list_active();
         assert!(!items_after.iter().any(|n| n.id == id1));
+    }
+
+    #[test]
+    fn test_clean_expired_without_spawning_threads() {
+        let id = NotificationService::notify(
+            "ExpireApp".into(),
+            0,
+            "".into(),
+            "Expire Me".into(),
+            "Body".into(),
+            vec![],
+            1,
+            100,
+        );
+        assert!(id > 0);
+
+        // Rewind timestamp_secs to test deterministic expiration without sleep
+        if let Ok(mut w) = NotificationService::get_state().write() {
+            if let Some(item) = w.active.iter_mut().find(|n| n.id == id) {
+                item.timestamp_secs = item.timestamp_secs.saturating_sub(2);
+            }
+        }
+
+        let cleaned = NotificationService::clean_expired();
+        assert!(cleaned >= 1);
+        let items = NotificationService::list_active();
+        assert!(!items.iter().any(|n| n.id == id));
     }
 }

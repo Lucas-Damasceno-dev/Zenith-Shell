@@ -6,6 +6,7 @@ local Pill = Zenith.import("widgets/shared/pill/init")
 local Icons = Zenith.import("core/ui/icons")
 local Theme = Zenith.import("core/theme")
 local Services = Zenith.import("core/services/init")
+local Strings = Zenith.import("core/strings")
 
 type FocusedAppProps = {
     reactive: boolean?,
@@ -62,13 +63,8 @@ local function sanitize_title(title: string?, app_name: string): string
 end
 
 local function truncate_title(title: string, max_len: number): string
-    if #title <= max_len then
-        return title
-    end
     local cutoff = math.max(max_len - 1, 3)
-    local sub = string.sub(title, 1, cutoff)
-    sub = sub:gsub("%s+$", "")
-    return sub .. "…"
+    return Strings.truncate(title, cutoff, "…")
 end
 
 local function FocusedApp(props: FocusedAppProps?)

@@ -892,6 +892,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     }
                     ensure_minimum_workspaces(&mut w.workspaces, ws_id, 4);
                 }
+                resync_clients(cmd_sock, state);
                 notify_focus_change();
                 changed = true;
             }
@@ -911,6 +912,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                             mon.focused = mon.name == mon_name;
                         }
                     }
+                    resync_clients(cmd_sock, state);
                     changed = true;
                 }
             }

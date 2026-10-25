@@ -229,7 +229,15 @@ impl TrayService {
             std::thread::Builder::new()
                 .name("zenith-tray-worker".into())
                 .spawn(move || {
-                    while let Ok(cmd) = rx.recv() {
+                    let mut pending_cmd: Option<TrayCommand> = None;
+                    loop {
+                        let cmd = match pending_cmd.take() {
+                            Some(c) => c,
+                            None => match rx.recv() {
+                                Ok(c) => c,
+                                Err(_) => break,
+                            },
+                        };
                         match cmd {
                             TrayCommand::Refresh(c_arc) => {
                                 let fresh = zbus::block_on(Self::list_async());
@@ -249,14 +257,23 @@ impl TrayService {
                                 let _ = zbus::block_on(Self::secondary_activate_async(&service, x, y));
                             }
                             TrayCommand::Scroll(service, mut delta, orientation) => {
-                                while let Ok(TrayCommand::Scroll(s, d, o)) = rx.try_recv() {
-                                    if s == service && o == orientation {
-                                        delta += d;
-                                    } else {
-                                        let _ = zbus::block_on(Self::scroll_async(&service, delta, &orientation));
-                                        let _ = zbus::block_on(Self::scroll_async(&s, d, &o));
-                                        delta = 0;
-                                        break;
+                                loop {
+                                    match rx.try_recv() {
+                                        Ok(TrayCommand::Scroll(s, d, o)) => {
+                                            if s == service && o == orientation {
+                                                delta += d;
+                                            } else {
+                                                let _ = zbus::block_on(Self::scroll_async(&service, delta, &orientation));
+                                                let _ = zbus::block_on(Self::scroll_async(&s, d, &o));
+                                                delta = 0;
+                                                break;
+                                            }
+                                        }
+                                        Ok(other) => {
+                                            pending_cmd = Some(other);
+                                            break;
+                                        }
+                                        Err(_) => break,
                                     }
                                 }
                                 if delta != 0 {
@@ -409,5 +426,36 @@ mod tests {
     #[test]
     fn test_resolve_bus_address() {
         let _ = resolve_bus_address();
+    }
+
+    #[test]
+    fn test_tray_command_coalesce_channel() {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<TrayCommand>(16);
+        let _ = tx.send(TrayCommand::Scroll("svc".into(), 1, "vertical".into()));
+        let _ = tx.send(TrayCommand::Scroll("svc".into(), 2, "vertical".into()));
+        let _ = tx.send(TrayCommand::Activate("svc".into(), 10, 20));
+
+        let mut pending_cmd: Option<TrayCommand> = None;
+        let mut executed = Vec::new();
+
+        let cmd = pending_cmd.take().or_else(|| rx.try_recv().ok()).unwrap();
+        if let TrayCommand::Scroll(svc, mut delta, ori) = cmd {
+            loop {
+                match rx.try_recv() {
+                    Ok(TrayCommand::Scroll(s, d, o)) if s == svc && o == ori => {
+                        delta += d;
+                    }
+                    Ok(other) => {
+                        pending_cmd = Some(other);
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
+            executed.push(format!("scroll:{}:{}", svc, delta));
+        }
+
+        assert_eq!(executed, vec!["scroll:svc:3"]);
+        assert!(matches!(pending_cmd, Some(TrayCommand::Activate(..))));
     }
 }

@@ -6,6 +6,7 @@ local Theme = Zenith.import("core/theme")
 local Services = Zenith.import("core/services/init")
 local Store = Zenith.import("core/store")
 local Icons = Zenith.import("core/ui/icons")
+local Strings = Zenith.import("core/strings")
 
 local function DynamicIsland(props: { expanded: boolean?, width: number?, height: number? }?)
     local theme = Theme.get()
@@ -18,9 +19,7 @@ local function DynamicIsland(props: { expanded: boolean?, width: number?, height
         -- Compact Pill Mode (Bar-integrated)
         local icon = if media.is_playing then Icons.glyphs.play else "󰏤"
         local title_short = if media.title ~= "" then media.title else "Zenith OS"
-        if #title_short > 20 then
-            title_short = string.sub(title_short, 1, 18) .. "…"
-        end
+        title_short = Strings.truncate(title_short, 18)
 
         return Zenith.Box({
             direction = "row",

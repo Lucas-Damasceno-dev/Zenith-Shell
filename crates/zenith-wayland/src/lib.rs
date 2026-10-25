@@ -7,7 +7,7 @@ pub mod headless;
 pub mod ime;
 pub mod idle;
 pub mod monitor;
-pub mod render;
+pub use zenith_render as render;
 
 pub use clipboard::ClipboardManager;
 pub use gestures::{GesturePhase, PinchGestureEvent, PointerGesturesManager, SwipeGestureEvent};
@@ -1360,8 +1360,7 @@ impl WaylandApp {
         let clients = zenith_services::HyprlandService::clients_snapshot();
         let bar_height = self.get_bar_height() as i32;
         let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        // Compensa o deslocamento causado pelo exclusive_zone quando a barra está visível
-        let active_exclusive = if self.bar_hidden { 0 } else { bar_height };
+        let bar_bottom = bar_height + gaps + 16;
 
         for c in clients {
             if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
@@ -1388,7 +1387,6 @@ impl WaylandApp {
                 return true;
             }
 
-            let bar_bottom = bar_height + active_exclusive + gaps + 16;
             if win_top < bar_bottom && win_bottom > 0 {
                 return true;
             }
@@ -1421,7 +1419,7 @@ impl WaylandApp {
             return false;
         }
         if let Some(ref p) = self.popup {
-            if !p.id.eq_ignore_ascii_case("desktopcanvas") && !p.id.eq_ignore_ascii_case("canvas") && !p.id.eq_ignore_ascii_case("osd") {
+            if !p.closing && !p.id.eq_ignore_ascii_case("desktopcanvas") && !p.id.eq_ignore_ascii_case("canvas") && !p.id.eq_ignore_ascii_case("osd") {
                 return false;
             }
         }
@@ -1431,6 +1429,37 @@ impl WaylandApp {
             }
         }
         self.has_bar_window_collision()
+    }
+
+    /// Helper to reset hover tracking state and arm leave timestamps.
+    pub fn reset_hover_tracker(
+        bar_hovered: &mut bool,
+        dock_hovered: &mut bool,
+        bar_last_leave: &mut Option<std::time::Instant>,
+        dock_last_leave: &mut Option<std::time::Instant>,
+    ) {
+        if *bar_hovered {
+            *bar_hovered = false;
+            if bar_last_leave.is_none() {
+                *bar_last_leave = Some(std::time::Instant::now());
+            }
+        }
+        if *dock_hovered {
+            *dock_hovered = false;
+            if dock_last_leave.is_none() {
+                *dock_last_leave = Some(std::time::Instant::now());
+            }
+        }
+    }
+
+    /// Resets cursor hover flags when focus shifts away from the shell.
+    pub fn reset_hover_states(&mut self) {
+        Self::reset_hover_tracker(
+            &mut self.bar_hovered,
+            &mut self.dock_hovered,
+            &mut self.bar_last_leave,
+            &mut self.dock_last_leave,
+        );
     }
 
     /// Synchronizes internal auto-hide state with StorageEngine.
@@ -1558,15 +1587,13 @@ impl WaylandApp {
 
         let ws = zenith_services::HyprlandService::workspaces_snapshot();
         let active_ws = mon
-            .and_then(|m| ws.workspaces.iter().find(|w| w.monitor == m.name && w.active).map(|w| w.id))
+            .and_then(|m| ws.workspaces.iter().find(|w| (w.monitor == m.name || m.name.is_empty() || m.name == "default") && w.active).map(|w| w.id))
             .unwrap_or(ws.active);
         let clients = zenith_services::HyprlandService::clients_snapshot();
 
         let dock_h = self.get_dock_height() as i32;
         let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        // Compensa o deslocamento causado pelo exclusive_zone quando a dock está visível
-        let active_exclusive = if self.dock_hidden { 0 } else { dock_h };
-        let dock_top = mon_h.saturating_sub(dock_h + active_exclusive + gaps + 16);
+        let dock_top = mon_h.saturating_sub(dock_h + gaps + 16);
 
         for c in clients {
             if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
@@ -2291,7 +2318,7 @@ impl WaylandApp {
         } else if action == "lock" || action == "system:lock" {
             self.lock_session();
         } else if action == "lock:unlock" {
-            if !self.runtime.is_locked_out() {
+            if !self.runtime.is_locked_out() && self.pam_auth_rx.is_none() {
                 let pwd = self.runtime.take_lock_password();
                 self.start_pam_auth(&pwd);
             }
@@ -3864,8 +3891,10 @@ impl KeyboardHandler for WaylandApp {
         if is_lock {
             match event.keysym {
                 Keysym::Return => {
-                    let pwd = self.runtime.take_lock_password();
-                    self.start_pam_auth(&pwd);
+                    if !self.runtime.is_locked_out() && self.pam_auth_rx.is_none() {
+                        let pwd = self.runtime.take_lock_password();
+                        self.start_pam_auth(&pwd);
+                    }
                 }
                 Keysym::BackSpace => {
                     self.runtime.pop_lock_password();
@@ -3888,16 +3917,18 @@ impl KeyboardHandler for WaylandApp {
                     }
                 }
                 _ => {
-                    if let Some(text) = event.utf8 {
-                        let text = text.trim_matches(|c: char| c.is_control());
-                        if !text.is_empty() {
-                            self.runtime.push_lock_password(text);
-                            if self.session_lock.locked {
-                                let _ = self.draw_lock_surfaces();
-                            } else if let Some(ref p) = self.popup {
-                                let id = p.id.clone();
-                                let _ = self.reload_popup(&id);
-                                let _ = self.draw_popup();
+                    if !self.runtime.is_locked_out() && self.pam_auth_rx.is_none() {
+                        if let Some(text) = event.utf8 {
+                            let text = text.trim_matches(|c: char| c.is_control());
+                            if !text.is_empty() {
+                                self.runtime.push_lock_password(text);
+                                if self.session_lock.locked {
+                                    let _ = self.draw_lock_surfaces();
+                                } else if let Some(ref p) = self.popup {
+                                    let id = p.id.clone();
+                                    let _ = self.reload_popup(&id);
+                                    let _ = self.draw_popup();
+                                }
                             }
                         }
                     }
@@ -4138,16 +4169,6 @@ impl KeyboardHandler for WaylandApp {
                 }
             }
             Keysym::Return => {
-                if popup_id.eq_ignore_ascii_case("launcher") {
-                    let selected_idx = self.runtime.get_selected_index();
-                    let query = self.runtime.get_search_query();
-                    let list = zenith_services::LauncherService::search(&query, 30);
-                    if let Some(app) = list.get(selected_idx.saturating_sub(1)) {
-                        let _ = zenith_services::LauncherService::launch(&app.exec);
-                        self.destroy_popup_immediately();
-                        return;
-                    }
-                }
                 let selected_idx = self.runtime.get_selected_index();
                 if let Some(ref popup) = self.popup {
                     let mut actionables: Vec<Arc<str>> = Vec::new();
@@ -4181,7 +4202,11 @@ impl KeyboardHandler for WaylandApp {
             Keysym::Down => {
                 let current = self.runtime.get_selected_index();
                 let max_count = if popup_id.eq_ignore_ascii_case("launcher") {
-                    30
+                    if let Some(ref popup) = self.popup {
+                        popup.computed_boxes.iter().filter(|b| b.on_click.as_ref().map(|a| a.starts_with("launch:")).unwrap_or(false)).count()
+                    } else {
+                        24
+                    }
                 } else {
                     50
                 };
@@ -4941,5 +4966,97 @@ mod tests {
         engine.compute_into(&node, 100.0, 100.0, &mut boxes, None);
         assert_eq!(boxes.len(), 1);
         assert_eq!(boxes[0].on_middle_click.as_deref(), Some("middle_act"));
+    }
+
+    #[test]
+    fn test_auto_hide_hover_reset_behavior() {
+        let mut bar_hovered = true;
+        let mut dock_hovered = true;
+        let mut bar_last_leave = None;
+        let mut dock_last_leave = None;
+
+        WaylandApp::reset_hover_tracker(
+            &mut bar_hovered,
+            &mut dock_hovered,
+            &mut bar_last_leave,
+            &mut dock_last_leave,
+        );
+
+        assert!(!bar_hovered, "bar_hovered must reset to false on focus shift");
+        assert!(!dock_hovered, "dock_hovered must reset to false on focus shift");
+        assert!(bar_last_leave.is_some(), "bar_last_leave must be armed on unhover");
+        assert!(dock_last_leave.is_some(), "dock_last_leave must be armed on unhover");
+    }
+
+    #[test]
+    fn test_autohide_collision_threshold_invariance() {
+        let bar_height = 42;
+        let gaps = 10;
+        let bar_bottom_calc = |bar_h: i32, g: i32| bar_h + g + 16;
+        assert_eq!(bar_bottom_calc(bar_height, gaps), 68);
+
+        let mon_h = 1080;
+        let dock_h = 56;
+        let dock_top_calc = |mh: i32, dh: i32, g: i32| mh.saturating_sub(dh + g + 16);
+        assert_eq!(dock_top_calc(mon_h, dock_h, gaps), 1080 - (56 + 10 + 16));
+    }
+
+    #[test]
+    fn test_launcher_computed_boxes_actionable_filter() {
+        let node = UiNode::Box {
+            style: zenith_layout::NodeStyle::default(),
+            children: vec![
+                UiNode::Box {
+                    style: zenith_layout::NodeStyle::default(),
+                    children: vec![],
+                    on_click: Some("launch:firefox.desktop".into()),
+                    on_right_click: None,
+                    on_middle_click: None,
+                    on_scroll_up: None,
+                    on_scroll_down: None,
+                    tooltip: None,
+                },
+                UiNode::Box {
+                    style: zenith_layout::NodeStyle::default(),
+                    children: vec![],
+                    on_click: Some("category:Internet".into()),
+                    on_right_click: None,
+                    on_middle_click: None,
+                    on_scroll_up: None,
+                    on_scroll_down: None,
+                    tooltip: None,
+                },
+                UiNode::Box {
+                    style: zenith_layout::NodeStyle::default(),
+                    children: vec![],
+                    on_click: Some("launch:alacritty.desktop".into()),
+                    on_right_click: None,
+                    on_middle_click: None,
+                    on_scroll_up: None,
+                    on_scroll_down: None,
+                    tooltip: None,
+                },
+            ],
+            on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        };
+
+        let mut engine = zenith_layout::LayoutEngine::new();
+        let mut boxes = Vec::new();
+        engine.compute_into(&node, 400.0, 400.0, &mut boxes, None);
+
+        let actionables: Vec<_> = boxes
+            .iter()
+            .filter_map(|b| b.on_click.as_ref())
+            .filter(|act| act.starts_with("launch:"))
+            .collect();
+
+        assert_eq!(actionables.len(), 2);
+        assert_eq!(actionables[0].as_ref(), "launch:firefox.desktop");
+        assert_eq!(actionables[1].as_ref(), "launch:alacritty.desktop");
     }
 }

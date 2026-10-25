@@ -5,6 +5,7 @@ local Pill = Zenith.import("widgets/shared/pill/init")
 local Theme = Zenith.import("core/theme")
 local Services = Zenith.import("core/services/init")
 local PopupManager = Zenith.import("core/popup_manager")
+local Strings = Zenith.import("core/strings")
 
 local function MediaWidget()
     local theme = Theme.get()
@@ -31,9 +32,7 @@ local function MediaWidget()
     local screen_w = screen.width or 1366
     local max_len = if screen_w < 1200 then 10 elseif screen_w < 1440 then 13 elseif screen_w < 1920 then 20 else 32
 
-    if #label > max_len then
-        label = label:sub(1, max_len - 2) .. ".."
-    end
+    label = Strings.truncate(label, max_len - 2, "..")
 
     local spectrum = Services.Audio.spectrum(4)
     local spectrum_bars = {}

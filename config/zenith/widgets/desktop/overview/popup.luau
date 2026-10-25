@@ -5,6 +5,7 @@ local Icons = Zenith.import("core/ui/icons")
 local Theme = Zenith.import("core/theme")
 local PopupManager = Zenith.import("core/popup_manager")
 local Services = Zenith.import("core/services/init")
+local Strings = Zenith.import("core/strings")
 
 local function OverviewPopup()
     local theme = Theme.get()
@@ -14,7 +15,7 @@ local function OverviewPopup()
 
     local current_ws = workspaces_info.active or 1
     local filter_mode = _G.__expose_filter or "all"
-    local search_query = (_G.__expose_search or ""):lower()
+    local search_query = (if Zenith.get_search_query then Zenith.get_search_query() else (_G.__expose_search or "")):lower()
 
     local filtered_clients = {}
     for _, c in ipairs(clients) do
@@ -43,9 +44,7 @@ local function OverviewPopup()
         local is_focused = active_win and (active_win.address == c.address or active_win.title == c.title)
         local icon = Icons.for_app(c.class, c.title)
         local title = c.title or "Sem título"
-        if #title > 35 then
-            title = string.sub(title, 1, 32) .. "..."
-        end
+        title = Strings.truncate(title, 32, "...")
 
         local border_c = if is_focused then Zenith.hex(theme.primary) else Zenith.hex(theme.outline_variant or theme.outline, 40)
         local bg_c = if is_focused then Zenith.hex(theme.surface_container_highest or theme.surface_container, 220) else Zenith.hex(theme.surface_container, 140)
@@ -189,6 +188,20 @@ local function OverviewPopup()
                                         font_size = 10,
                                         font_weight = "medium",
                                         color = if filter_mode == "current" then Zenith.hex(theme.on_primary) else Zenith.hex(theme.on_surface),
+                                    }),
+                                }
+                            }),
+                            Zenith.Box({
+                                padding = { horizontal = 10, vertical = 4 },
+                                border_radius = 8,
+                                background = if filter_mode == "special" then Zenith.hex(theme.primary) else Zenith.hex(theme.surface_container, 140),
+                                on_click = "expose:filter:special",
+                                children = {
+                                    Zenith.Text({
+                                        text = "Especiais",
+                                        font_size = 10,
+                                        font_weight = "medium",
+                                        color = if filter_mode == "special" then Zenith.hex(theme.on_primary) else Zenith.hex(theme.on_surface),
                                     }),
                                 }
                             }),

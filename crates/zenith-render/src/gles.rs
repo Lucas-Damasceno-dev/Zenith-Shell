@@ -116,7 +116,7 @@ pub struct GlesRenderer {
     text_buffer: Buffer,
     pub text_vbo_capacity: usize,
     text_shaping_access_counter: u64,
-    text_shaping_cache: HashMap<(u64, u32), (String, CachedTextLayout, u64)>,
+    text_shaping_cache: HashMap<(u64, u32), (String, String, u16, CachedTextLayout, u64)>,
     pub inspect_mode: bool,
     pub frame_counter: u32,
     pub last_fps_instant: std::time::Instant,
@@ -246,8 +246,8 @@ impl GlesRenderer {
         font_weight.hash(&mut hasher);
         let key = (hasher.finish(), font_size.to_bits());
 
-        if let Some((cached_text, layout, last_used)) = self.text_shaping_cache.get_mut(&key) {
-            if cached_text == text {
+        if let Some((cached_text, cached_family, cached_weight, layout, last_used)) = self.text_shaping_cache.get_mut(&key) {
+            if cached_text == text && cached_family == font_family && *cached_weight == font_weight {
                 *last_used = current_access;
                 return layout.clone();
             }
@@ -255,7 +255,7 @@ impl GlesRenderer {
 
         if self.text_shaping_cache.len() >= 1024 {
             let mut entries: Vec<((u64, u32), u64)> = self.text_shaping_cache.iter()
-                .map(|(k, (_, _, lu))| (*k, *lu))
+                .map(|(k, (_, _, _, _, lu))| (*k, *lu))
                 .collect();
             entries.sort_unstable_by_key(|(_, lu)| *lu);
             for (k, _) in entries.into_iter().take(256) {
@@ -292,7 +292,7 @@ impl GlesRenderer {
             line_height,
             glyphs: glyphs.into(),
         };
-        self.text_shaping_cache.insert(key, (text.to_string(), layout.clone(), current_access));
+        self.text_shaping_cache.insert(key, (text.to_string(), font_family.to_string(), font_weight, layout.clone(), current_access));
         layout
     }
 
@@ -306,7 +306,7 @@ impl GlesRenderer {
         spring_val: f32,
         font_system: &mut FontSystem,
         swash_cache: &mut SwashCache,
-        damage_rect: Option<crate::render::damage::DamageRect>,
+        damage_rect: Option<crate::damage::DamageRect>,
         scale_factor: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.frame_counter += 1;
@@ -698,9 +698,10 @@ impl GlesRenderer {
                         let bh = b.height * scale_factor;
 
                         let font_sz = 12.0f32 * scale_factor;
-                        let char_count = tip_text.chars().count();
-                        let tip_w = (char_count as f32 * font_sz * 0.62 + 20.0 * scale_factor).max(48.0 * scale_factor);
-                        let tip_h = 26.0f32 * scale_factor;
+                        let line_count = tip_text.lines().count().max(1);
+                        let max_line_chars = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+                        let tip_w = (max_line_chars as f32 * font_sz * 0.62 + 20.0 * scale_factor).max(48.0 * scale_factor);
+                        let tip_h = (line_count as f32 * (font_sz * 1.35) + 12.0 * scale_factor).max(26.0 * scale_factor);
                         let tip_x = (bx + bw * 0.5 - tip_w * 0.5).clamp(8.0 * scale_factor, (width as f32 - tip_w - 8.0 * scale_factor).max(8.0 * scale_factor));
                         let tip_y = if by >= tip_h + 10.0 * scale_factor {
                             by - tip_h - 8.0 * scale_factor
@@ -958,9 +959,10 @@ impl GlesRenderer {
                         let bh = b.height * scale_factor;
 
                         let font_sz = 12.0f32 * scale_factor;
-                        let char_count = tip_text.chars().count();
-                        let tip_w = (char_count as f32 * font_sz * 0.62 + 20.0 * scale_factor).max(48.0 * scale_factor);
-                        let tip_h = 26.0f32 * scale_factor;
+                        let line_count = tip_text.lines().count().max(1);
+                        let max_line_chars = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+                        let tip_w = (max_line_chars as f32 * font_sz * 0.62 + 20.0 * scale_factor).max(48.0 * scale_factor);
+                        let tip_h = (line_count as f32 * (font_sz * 1.35) + 12.0 * scale_factor).max(26.0 * scale_factor);
                         let tip_x = (bx + bw * 0.5 - tip_w * 0.5).clamp(8.0 * scale_factor, (width as f32 - tip_w - 8.0 * scale_factor).max(8.0 * scale_factor));
                         let tip_y = if by >= tip_h + 10.0 * scale_factor {
                             by - tip_h - 8.0 * scale_factor
@@ -983,7 +985,7 @@ impl GlesRenderer {
                         let layout = self.get_or_shape_text(tip_text, font_sz, None, None, font_system);
                         let line_height = layout.line_height;
 
-                        let text_offset_y = ((tip_h - line_height) / 2.0).max(0.0);
+                        let text_offset_y = ((tip_h - line_height * line_count as f32) / 2.0).max(4.0 * scale_factor);
                         let base_y = tip_y + text_offset_y;
                         let base_x = tip_x + 10.0 * scale_factor;
 

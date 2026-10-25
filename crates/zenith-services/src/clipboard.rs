@@ -115,19 +115,30 @@ impl ClipboardService {
     /// Safely deletes a clipboard item by id directly via cliphist delete
     /// without intermediate shell invocation.
     pub fn delete(id: &str) -> std::io::Result<()> {
-        let items = Self::get_history();
-        let payload = if let Some(item) = items.iter().find(|i| i.id == id) {
-            format!("{}\t{}\n", item.id, item.text)
-        } else {
-            format!("{}\t\n", id)
+        let cache_arc = Self::cache();
+        let payload = {
+            let mut guard = cache_arc.lock().unwrap();
+            let payload = if let Some(item) = guard.items.iter().find(|i| i.id == id) {
+                format!("{}\t{}\n", item.id, item.text)
+            } else {
+                format!("{}\t\n", id)
+            };
+            guard.items.retain(|i| i.id != id);
+            payload
         };
 
-        let mut child = std::process::Command::new("cliphist")
+        let mut child = match std::process::Command::new("cliphist")
             .arg("delete")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .spawn()?;
+            .spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    Self::invalidate();
+                    return Err(e);
+                }
+            };
 
         if let Some(mut stdin) = child.stdin.take() {
             use std::io::Write;
@@ -154,5 +165,21 @@ mod tests {
     fn test_clipboard_cache_initialization() {
         let items = ClipboardService::get_history();
         assert!(items.is_empty() || !items.is_empty());
+    }
+
+    #[test]
+    fn test_clipboard_delete_retains_cache_instantly() {
+        let cache_arc = ClipboardService::cache();
+        {
+            let mut guard = cache_arc.lock().unwrap();
+            guard.items.push(ClipboardItem {
+                id: "99999".into(),
+                text: "test entry".into(),
+                is_image: false,
+            });
+        }
+        let _ = ClipboardService::delete("99999");
+        let guard = cache_arc.lock().unwrap();
+        assert!(!guard.items.iter().any(|i| i.id == "99999"));
     }
 }

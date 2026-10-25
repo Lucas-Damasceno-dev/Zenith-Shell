@@ -2541,6 +2541,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zenith-render"
+version = "0.3.0"
+dependencies = [
+ "cosmic-text",
+ "glow",
+ "thiserror",
+ "tiny-skia",
+ "tracing",
+ "zenith-core",
+ "zenith-layout",
+ "zenith-services",
+]
+
+[[package]]
 name = "zenith-runtime"
 version = "0.3.0"
 dependencies = [
@@ -2597,7 +2611,6 @@ dependencies = [
  "serde_json",
  "smithay-client-toolkit",
  "thiserror",
- "tiny-skia",
  "tracing",
  "wayland-client",
  "wayland-egl",
@@ -2606,6 +2619,7 @@ dependencies = [
  "xkbcommon",
  "zenith-core",
  "zenith-layout",
+ "zenith-render",
  "zenith-runtime",
  "zenith-services",
 ]

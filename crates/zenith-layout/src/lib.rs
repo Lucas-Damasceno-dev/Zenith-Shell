@@ -751,7 +751,7 @@ impl LayoutEngine {
     ) -> Style {
         match node {
             UiNode::Box { style, .. } | UiNode::Window { style, .. } => Self::convert_style(style),
-            UiNode::Text { style, text, font_size, .. } => {
+            UiNode::Text { style, text, font_size, font_family, font_weight, .. } => {
                 let mut taffy_style = Self::convert_style(style);
                 if style.width.is_none() {
                     let actual_width = Self::measure_text_substring_width(
@@ -759,6 +759,8 @@ impl LayoutEngine {
                         font_system.as_deref_mut(),
                         text,
                         *font_size,
+                        font_family.as_deref(),
+                        *font_weight,
                     );
                     taffy_style.size.width = length(actual_width.max(*font_size * 0.7));
                 }
@@ -955,21 +957,29 @@ impl LayoutEngine {
         mut font_system: Option<&mut cosmic_text::FontSystem>,
         text: &str,
         font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
     ) -> f32 {
         if text.is_empty() {
             return 0.0;
         }
         static ZENITH_FONT_ONCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let font_family = ZENITH_FONT_ONCE.get_or_init(|| {
+        let default_font = ZENITH_FONT_ONCE.get_or_init(|| {
             std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string())
         });
+        let font_family = font_family_opt.unwrap_or(default_font.as_str());
+        let font_weight = font_weight_opt.unwrap_or(400);
 
         if let Some(ref mut fs) = font_system {
             buffer.set_metrics(cosmic_text::Metrics::new(font_size, font_size * 1.3));
+            let is_complex = text.chars().any(|c| (c as u32) > 0x0600);
+            let shaping = if is_complex { cosmic_text::Shaping::Advanced } else { cosmic_text::Shaping::Basic };
             buffer.set_text(
                 text,
-                &cosmic_text::Attrs::new().family(cosmic_text::Family::Name(font_family)),
-                cosmic_text::Shaping::Basic,
+                &cosmic_text::Attrs::new()
+                    .family(cosmic_text::Family::Name(font_family))
+                    .weight(cosmic_text::Weight(font_weight)),
+                shaping,
                 None,
             );
             buffer.shape_until_scroll(fs, false);
@@ -1134,6 +1144,8 @@ impl LayoutEngine {
                     font_system.as_deref_mut(),
                     cursor_sub,
                     *font_size,
+                    None,
+                    None,
                 );
 
                 let selection_rect = selection_range.as_ref().map(|&(s, e)| {
@@ -1144,12 +1156,16 @@ impl LayoutEngine {
                         font_system.as_deref_mut(),
                         s_sub,
                         *font_size,
+                        None,
+                        None,
                     );
                     let end_x = Self::measure_text_substring_width(
                         buffer,
                         font_system.as_deref_mut(),
                         e_sub,
                         *font_size,
+                        None,
+                        None,
                     );
                     let sel_w = (end_x - sel_x).max(2.0);
                     let sel_y = ((layout.size.height - line_h) * 0.5).max(0.0);
@@ -1767,5 +1783,39 @@ mod tests {
         assert_eq!(boxes4.len(), 4);
         assert_eq!(engine.root_node_id(), Some(root_id_1));
         assert_eq!(engine.node_count(), initial_count);
+    }
+
+    #[test]
+    fn test_text_measurement_font_family_and_weight() {
+        let mut buffer = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(14.0, 18.0));
+        let mut fs = cosmic_text::FontSystem::new();
+        let w_normal = LayoutEngine::measure_text_substring_width(
+            &mut buffer,
+            Some(&mut fs),
+            "Zenith Desktop Shell",
+            14.0,
+            Some("Inter"),
+            Some(400),
+        );
+        let w_bold = LayoutEngine::measure_text_substring_width(
+            &mut buffer,
+            Some(&mut fs),
+            "Zenith Desktop Shell",
+            14.0,
+            Some("Inter"),
+            Some(700),
+        );
+        assert!(w_normal > 0.0);
+        assert!(w_bold > 0.0);
+
+        let w_nerd = LayoutEngine::measure_text_substring_width(
+            &mut buffer,
+            Some(&mut fs),
+            "󰀻 WiFi Connected",
+            14.0,
+            None,
+            None,
+        );
+        assert!(w_nerd > 0.0);
     }
 }

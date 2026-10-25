@@ -8,7 +8,7 @@ local NotificationToast = Zenith.import("osd/notification_toast")
 local PowerAlert = Zenith.import("osd/power_alert")
 
 local function Osd(props: { mode: string? }?)
-    local osd_type = if props and props.mode then props.mode else Store.get("osd_type", "volume_brightness")
+    local osd_type = if props and props.mode then props.mode else (Store.get("osd_type", nil) or Store.get("osd_mode", "volume_brightness"))
 
     if osd_type == "power" then
         return PowerAlert()

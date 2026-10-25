@@ -313,6 +313,18 @@ local WRITE_MAP: { [string]: string } = {
 local signals_cache: { [string]: any } = {}
 local bindings_cache: { [string]: { (any) -> () } } = {}
 
+-- Global hook called by Rust when storage is mutated directly (e.g. storage:set, storage:toggle, IPC)
+function _G.__zenith_on_storage_change(key: string, val: any)
+    if signals_cache[key] then
+        signals_cache[key]:set(val)
+    end
+    if bindings_cache[key] then
+        for _, cb in ipairs(bindings_cache[key]) do
+            cb(val)
+        end
+    end
+end
+
 local Store = {}
 
 function Store.get(key: string, fallback: any?): any

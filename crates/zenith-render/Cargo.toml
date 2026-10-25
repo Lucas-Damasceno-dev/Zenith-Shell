@@ -1,0 +1,16 @@
+[package]
+name = "zenith-render"
+version.workspace = true
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+zenith-core = { path = "../zenith-core" }
+zenith-layout = { path = "../zenith-layout" }
+zenith-services = { path = "../zenith-services" }
+cosmic-text = "0.19"
+tiny-skia = "0.12"
+glow = "0.18"
+tracing = "0.1"
+thiserror = "1.0"

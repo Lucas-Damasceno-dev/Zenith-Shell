@@ -126,3 +126,50 @@ fn test_offscreen_canvas_rendering_and_memory() {
         assert_eq!(b.len(), 1920 * 1080 * 4);
     }
 }
+
+#[test]
+fn test_inspect_bar_layout() {
+    let _lock = SUITE_MUTEX.lock().unwrap();
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let config_dir = root.join("config/zenith");
+    std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
+    let engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = std::fs::read_to_string(config_dir.join("bar.luau")).expect("read bar.luau");
+    
+    // First mount
+    let node1 = engine.runtime.mount_tree("bar", &script).expect("mount 1");
+    
+    // Helper to find text by content
+    fn collect_texts(node: &zenith_layout::UiNode, out: &mut Vec<String>) {
+        match node {
+            zenith_layout::UiNode::Text { text, .. } => {
+                out.push(text.to_string());
+            }
+            zenith_layout::UiNode::Box { children, .. } | zenith_layout::UiNode::Window { children, .. } => {
+                for c in children {
+                    collect_texts(c, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    
+    let mut texts1 = Vec::new();
+    collect_texts(&node1, &mut texts1);
+    assert!(texts1.iter().any(|t| t.contains("Fri, Oct") || t.contains("2026") || t.contains("Oct")));
+    assert!(texts1.iter().any(|t| t == "BR"));
+    assert!(texts1.iter().any(|t| t.ends_with('%')));
+
+    // Second mount (reload during StateChanged)
+    let node2 = engine.runtime.mount_tree("bar", &script).expect("mount 2");
+    let mut texts2 = Vec::new();
+    collect_texts(&node2, &mut texts2);
+
+    // Verify signals are NEVER blanked or erased on tree reload
+    assert!(texts2.iter().any(|t| t.contains("Fri, Oct") || t.contains("2026") || t.contains("Oct")));
+    assert!(texts2.iter().any(|t| t == "BR"));
+    assert!(texts2.iter().any(|t| t.ends_with('%')));
+    assert!(texts1.len() >= 30);
+    assert!(texts2.len() >= 30);
+    assert!((texts1.len() as isize - texts2.len() as isize).abs() <= 2);
+}

@@ -46,7 +46,7 @@ impl ShmFallbackRenderer {
         spring_val: f32,
         font_system: &mut FontSystem,
         swash_cache: &mut SwashCache,
-        damage_rect: Option<crate::render::damage::DamageRect>,
+        damage_rect: Option<crate::damage::DamageRect>,
         scale_factor: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let alpha_factor = spring_val.clamp(0.0, 1.0);

@@ -2,10 +2,11 @@
 resolver = "2"
 members = [
     "crates/zenith-core",
-    "crates/zenith-wayland",
     "crates/zenith-layout",
+    "crates/zenith-render",
     "crates/zenith-services",
     "crates/zenith-runtime",
+    "crates/zenith-wayland",
     "crates/zenith-cli",
     "tests",
 ]

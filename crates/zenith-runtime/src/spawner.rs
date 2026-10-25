@@ -28,32 +28,39 @@ pub fn parse_command_line(cmd: &str) -> Option<(String, Vec<String>)> {
     let mut in_single_quote = false;
     let mut in_double_quote = false;
     let mut escaped = false;
+    let mut has_token = false;
 
     for ch in trimmed.chars() {
         if escaped {
             current.push(ch);
             escaped = false;
+            has_token = true;
             continue;
         }
 
         match ch {
             '\\' if !in_single_quote => {
                 escaped = true;
+                has_token = true;
             }
             '\'' if !in_double_quote => {
                 in_single_quote = !in_single_quote;
+                has_token = true;
             }
             '"' if !in_single_quote => {
                 in_double_quote = !in_double_quote;
+                has_token = true;
             }
             c if c.is_whitespace() && !in_single_quote && !in_double_quote => {
-                if !current.is_empty() {
+                if has_token {
                     tokens.push(current);
                     current = String::new();
+                    has_token = false;
                 }
             }
             _ => {
                 current.push(ch);
+                has_token = true;
             }
         }
     }
@@ -63,7 +70,7 @@ pub fn parse_command_line(cmd: &str) -> Option<(String, Vec<String>)> {
         return None;
     }
 
-    if !current.is_empty() {
+    if has_token {
         tokens.push(current);
     }
 
@@ -148,6 +155,26 @@ mod tests {
             Some((
                 "notify-send".to_string(),
                 vec!["Zenith Shell".to_string(), "Running smoothly".to_string()]
+            ))
+        );
+    }
+
+    #[test]
+    fn test_parse_command_with_empty_quotes() {
+        let res = parse_command_line(r#"notify-send "" "Mensagem""#);
+        assert_eq!(
+            res,
+            Some((
+                "notify-send".to_string(),
+                vec!["".to_string(), "Mensagem".to_string()]
+            ))
+        );
+        let res2 = parse_command_line("cmd '' '' 'third'");
+        assert_eq!(
+            res2,
+            Some((
+                "cmd".to_string(),
+                vec!["".to_string(), "".to_string(), "third".to_string()]
             ))
         );
     }

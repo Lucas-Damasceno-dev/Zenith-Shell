@@ -1882,6 +1882,9 @@ impl LuauRuntime {
 
     /// Push characters into the volatile zeroized lock password buffer.
     pub fn push_lock_password(&self, s: &str) {
+        if self.is_locked_out() {
+            return;
+        }
         self.lock_password.write().unwrap().push_str(s);
     }
 
@@ -1913,6 +1916,34 @@ impl LuauRuntime {
     /// Records a failed authentication attempt and returns lockout duration in seconds (if any).
     pub fn record_lock_failure(&self) -> u64 {
         self.lockout.write().unwrap().record_failure()
+    }
+
+    /// Notifies registered Luau store signals and bindings of a direct storage mutation.
+    pub fn notify_storage_change(&self, key: &str, val: &serde_json::Value) {
+        if let Ok(func) = self.lua.globals().get::<mlua::Function>("__zenith_on_storage_change") {
+            let lua_val = match val {
+                serde_json::Value::Null => mlua::Value::Nil,
+                serde_json::Value::Bool(b) => mlua::Value::Boolean(*b),
+                serde_json::Value::Number(n) => {
+                    if let Some(i) = n.as_i64() {
+                        mlua::Value::Integer(i)
+                    } else if let Some(f) = n.as_f64() {
+                        mlua::Value::Number(f)
+                    } else {
+                        mlua::Value::Nil
+                    }
+                }
+                serde_json::Value::String(s) => {
+                    if let Ok(ls) = self.lua.create_string(s) {
+                        mlua::Value::String(ls)
+                    } else {
+                        mlua::Value::Nil
+                    }
+                }
+                _ => mlua::Value::Nil,
+            };
+            let _ = func.call::<()>( (key, lua_val) );
+        }
     }
 
     /// Records a successful authentication, resetting failed attempts and lockout timers.
@@ -2213,7 +2244,8 @@ impl LuauRuntime {
                 } else {
                     serde_json::Value::String(v.to_string())
                 };
-                let _ = self.storage.set(k, json_val);
+                let _ = self.storage.set(k, json_val.clone());
+                self.notify_storage_change(k, &json_val);
                 match k {
                     "gapsIn" => {
                         let _ = zenith_services::HyprlandService::keyword("general:gaps_in", v);
@@ -2229,7 +2261,9 @@ impl LuauRuntime {
             }
         } else if let Some(k) = action.strip_prefix("storage:toggle:") {
             let cur = self.storage.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
-            let _ = self.storage.set(k, serde_json::Value::Bool(!cur));
+            let next_val = serde_json::Value::Bool(!cur);
+            let _ = self.storage.set(k, next_val.clone());
+            self.notify_storage_change(k, &next_val);
         } else if let Some(page_str) = action.strip_prefix("settings:page:") {
             if let Ok(idx) = page_str.parse::<i64>() {
                 let _ = self.storage.set("settings_active_page", serde_json::Value::from(idx));
@@ -2268,6 +2302,9 @@ impl LuauRuntime {
         } else if action == "expose:filter:current" {
             let _ = self.lua.globals().set("__expose_filter", "current");
             let _ = self.storage.set("expose_filter", serde_json::Value::String("current".into()));
+        } else if action == "expose:filter:special" {
+            let _ = self.lua.globals().set("__expose_filter", "special");
+            let _ = self.storage.set("expose_filter", serde_json::Value::String("special".into()));
         } else if action.starts_with("click_")
             || action.starts_with("right_click_")
             || action.starts_with("middle_click_")
@@ -3900,6 +3937,50 @@ mod tests {
     }
 
     #[test]
+    fn test_expose_filter_special() {
+        let runtime = LuauRuntime::new().unwrap();
+        assert!(runtime.trigger_click("expose:filter:special").is_ok());
+        let val: String = runtime.lua.globals().get("__expose_filter").unwrap();
+        assert_eq!(val, "special");
+    }
+
+    #[test]
+    fn test_storage_mutation_notifies_luau_hook() {
+        let runtime = LuauRuntime::new().unwrap();
+        let received = Arc::new(std::sync::Mutex::new(None));
+        let recv_clone = received.clone();
+        let hook = runtime.lua.create_function(move |_, (k, v): (String, i64)| {
+            *recv_clone.lock().unwrap() = Some((k, v));
+            Ok(())
+        }).unwrap();
+        runtime.lua.globals().set("__zenith_on_storage_change", hook).unwrap();
+
+        assert!(runtime.trigger_click("storage:set:testKey:42").is_ok());
+        let got = received.lock().unwrap().clone();
+        assert_eq!(got, Some(("testKey".to_string(), 42)));
+    }
+
+    #[test]
+    fn test_strings_truncate_utf8_multibyte() {
+        let runtime = LuauRuntime::new().unwrap();
+        let script = r#"
+            local Strings = Zenith.import("core/strings")
+            -- Multi-byte accented characters
+            local s1 = "Configurações"
+            local t1 = Strings.truncate(s1, 10, "…")
+            assert(t1 == "Configuraç…", "Should truncate cleanly at unicode char boundary")
+
+            -- Multi-byte emojis
+            local s2 = "Música 🎵🎶 e Som"
+            local t2 = Strings.truncate(s2, 8, "…")
+            assert(t2 == "Música 🎵…", "Should truncate cleanly across emojis")
+            return true
+        "#;
+        let res: bool = runtime.lua.load(script).eval().unwrap();
+        assert!(res);
+    }
+
+    #[test]
     fn test_wave33_luau_bindings_and_services() {
         let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
         let script = r#"
@@ -3991,6 +4072,10 @@ mod tests {
         assert!(delay1 > 0);
         assert!(runtime.is_locked_out());
         assert!(runtime.remaining_lockout_secs() > 0);
+
+        // Verify push_lock_password is fully blocked during lockout
+        runtime.push_lock_password("cannot_enter");
+        assert_eq!(runtime.lock_password_len(), 0);
 
         // Test success resets lockout
         runtime.record_lock_success();
@@ -4135,6 +4220,50 @@ mod tests {
         assert!(!updated_text.is_empty());
         // Verify tree was marked dirty for renderer without re-evaluating Luau scripts
         assert!(runtime.reactive.is_tree_dirty("bar_test"));
+    }
+
+    #[test]
+    fn test_signals_persisted_across_clear_tree_reloads() {
+        let runtime = LuauRuntime::new().expect("Failed to initialize runtime");
+        let script = r#"
+            return Zenith.Box({
+                children = {
+                    Zenith.Text({ text = Zenith.Signals.Date }),
+                    Zenith.Text({ text = Zenith.Signals.Keyboard }),
+                    Zenith.Text({ text = Zenith.Signals.Cpu }),
+                    Zenith.Text({ text = Zenith.Signals.Memory }),
+                }
+            })
+        "#;
+
+        // 1. First mount
+        let node1 = runtime.mount_tree("bar_reload_test", script).expect("mount 1");
+        if let zenith_layout::UiNode::Box { children, .. } = node1 {
+            assert_eq!(children.len(), 4);
+            for (i, child) in children.iter().enumerate() {
+                if let zenith_layout::UiNode::Text { text, .. } = child {
+                    assert!(!text.is_empty(), "Signal child {} must not be empty on first mount", i);
+                } else {
+                    panic!("Expected Text node at {}", i);
+                }
+            }
+        }
+
+        // 2. Clear tree (as done during hot-reload / StateChanged)
+        runtime.reactive.clear_tree("bar_reload_test");
+
+        // 3. Remount without calling update_system_signals
+        let node2 = runtime.mount_tree("bar_reload_test", script).expect("mount 2");
+        if let zenith_layout::UiNode::Box { children, .. } = node2 {
+            assert_eq!(children.len(), 4);
+            for (i, child) in children.iter().enumerate() {
+                if let zenith_layout::UiNode::Text { text, .. } = child {
+                    assert!(!text.is_empty(), "Signal child {} must NOT be erased or empty on remount", i);
+                } else {
+                    panic!("Expected Text node at {}", i);
+                }
+            }
+        }
     }
 
     #[test]

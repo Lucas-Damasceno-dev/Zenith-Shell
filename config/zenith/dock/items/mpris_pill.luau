@@ -4,15 +4,14 @@
 
 local Theme = Zenith.import("core/theme")
 local Services = Zenith.import("core/services/init")
+local Strings = Zenith.import("core/strings")
 
 local function DockMprisPill()
     local theme = Theme.get()
     local media = Services.Mpris.snapshot()
 
     local title = if media.title ~= "" then media.title else "Sem reprodução"
-    if #title > 16 then
-        title = string.sub(title, 1, 14) .. "…"
-    end
+    title = Strings.truncate(title, 14)
 
     local is_playing = media.is_playing or false
 

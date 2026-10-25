@@ -265,6 +265,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     needs_redraw_cb.store(true, Ordering::Release);
                 }
                 AppEvent::Tick => {
+                    zenith_services::NotificationService::clean_expired();
                     app.runtime.update_system_signals();
                     app.sync_autohide_settings();
                     let prev_bar_hidden = app.bar_hidden;
@@ -284,6 +285,13 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                 AppEvent::StateChanged => {
                     let script = app.bar_script.clone();
                     let _ = app.reload_script(&script);
+                    app.sync_autohide_settings();
+                    if app.bar_last_leave.is_none() {
+                        let _ = app.update_bar_visibility();
+                    }
+                    if app.dock_last_leave.is_none() {
+                        let _ = app.update_dock_visibility();
+                    }
                     if !app.dock_hidden {
                         let _ = app.reload_dock();
                     }
@@ -296,6 +304,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                             app.close_popup();
                         }
                     }
+                    app.reset_hover_states();
                     if app.bar_last_leave.is_none() {
                         let _ = app.update_bar_visibility();
                     }
@@ -392,6 +401,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
 
                     let res = match app.runtime.storage.set(&key, json_val.clone()) {
                         Ok(_) => {
+                            app.runtime.notify_storage_change(&key, &json_val);
                             app.sync_autohide_settings();
                             let _ = app.update_bar_visibility();
                             let _ = app.update_dock_visibility();
@@ -526,7 +536,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     let ticker_sender = event_sender.clone();
     let timer = calloop::timer::Timer::from_duration(Duration::from_secs(1));
     loop_handle.insert_source(timer, move |_deadline, _, app: &mut WaylandApp| {
-        if !app.should_pause_animations() {
+        if !app.should_pause_animations() || !app.bar_hidden || !app.dock_hidden {
             let _ = ticker_sender.send(AppEvent::Tick);
         }
         calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))

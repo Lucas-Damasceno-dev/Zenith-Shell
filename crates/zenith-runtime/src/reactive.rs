@@ -113,8 +113,6 @@ pub struct ReactiveGraph {
     signal_values: RwLock<HashMap<SignalId, SignalValue>>,
     /// Associated effects per mounted tree ID for zero-leak cleanup
     tree_effects: RwLock<HashMap<String, Vec<EffectId>>>,
-    /// Associated signals per mounted tree ID for zero-leak cleanup
-    tree_signals: RwLock<HashMap<String, Vec<SignalId>>>,
 }
 
 impl Default for ReactiveGraph {
@@ -132,7 +130,6 @@ impl ReactiveGraph {
             mounted_trees: RwLock::new(HashMap::new()),
             signal_values: RwLock::new(HashMap::new()),
             tree_effects: RwLock::new(HashMap::new()),
-            tree_signals: RwLock::new(HashMap::new()),
         }
     }
 
@@ -211,16 +208,12 @@ impl ReactiveGraph {
 
     /// Binds a specific node in a mounted UI tree to a signal.
     pub fn bind_node(&self, signal_id: SignalId, binding: NodeBinding) {
-        CURRENT_MOUNTING_TREE.with(|tree| {
-            if let Some(ref t) = *tree.borrow() {
-                self.tree_signals.write().unwrap().entry(t.clone()).or_default().push(signal_id);
-            }
-        });
         let mut bindings = self.node_bindings.write().unwrap();
         bindings.entry(signal_id).or_default().push(binding);
     }
 
-    /// Cleans stale node bindings, effects, and signals for a specific tree before re-evaluation.
+    /// Cleans stale node bindings and effects for a specific tree before re-evaluation.
+    /// Preserves signal values and global state across tree re-evaluation and hot reloads.
     pub fn clear_tree(&self, tree_id: &str) {
         // 1. Clean stale node bindings
         {
@@ -240,18 +233,6 @@ impl ReactiveGraph {
                 }
                 for (_, list) in subs.iter_mut() {
                     list.retain(|id| !eff_ids.contains(id));
-                }
-            }
-        }
-        // 3. Clean stale signals
-        {
-            let mut tree_sigs = self.tree_signals.write().unwrap();
-            if let Some(sig_ids) = tree_sigs.remove(tree_id) {
-                let mut sig_values = self.signal_values.write().unwrap();
-                let mut subs = self.subscribers.write().unwrap();
-                for id in &sig_ids {
-                    sig_values.remove(id);
-                    subs.remove(id);
                 }
             }
         }

@@ -73,27 +73,66 @@ pub fn get_system_connection() -> Result<zbus::blocking::Connection, DbusError> 
     zbus::blocking::Connection::system().map_err(DbusError::from)
 }
 
-static SESSION_SINGLETON: std::sync::OnceLock<std::sync::Arc<zbus::blocking::Connection>> = std::sync::OnceLock::new();
-static SYSTEM_SINGLETON: std::sync::OnceLock<std::sync::Arc<zbus::blocking::Connection>> = std::sync::OnceLock::new();
+static SESSION_SINGLETON: std::sync::RwLock<Option<std::sync::Arc<zbus::blocking::Connection>>> = std::sync::RwLock::new(None);
+static SYSTEM_SINGLETON: std::sync::RwLock<Option<std::sync::Arc<zbus::blocking::Connection>>> = std::sync::RwLock::new(None);
 
-/// Returns a shared, persistent session bus connection singleton.
+/// Invalidates the cached session bus connection to trigger reconnect on next call.
+pub fn invalidate_shared_session_connection() {
+    if let Ok(mut lock) = SESSION_SINGLETON.write() {
+        *lock = None;
+    }
+}
+
+/// Invalidates the cached system bus connection to trigger reconnect on next call.
+pub fn invalidate_shared_system_connection() {
+    if let Ok(mut lock) = SYSTEM_SINGLETON.write() {
+        *lock = None;
+    }
+}
+
+/// Returns a shared, persistent session bus connection with reconnect capability.
 pub fn get_shared_session_connection() -> Result<std::sync::Arc<zbus::blocking::Connection>, DbusError> {
-    if let Some(conn) = SESSION_SINGLETON.get() {
+    if let Ok(lock) = SESSION_SINGLETON.read() {
+        if let Some(ref conn) = *lock {
+            return Ok(conn.clone());
+        }
+    }
+    let mut lock = SESSION_SINGLETON.write().map_err(|_| DbusError::AddressResolutionFailed("lock poisoned".into()))?;
+    if let Some(ref conn) = *lock {
         return Ok(conn.clone());
     }
     let conn = get_session_connection()?;
     let arc = std::sync::Arc::new(conn);
-    let _ = SESSION_SINGLETON.set(arc.clone());
+    *lock = Some(arc.clone());
     Ok(arc)
 }
 
-/// Returns a shared, persistent system bus connection singleton.
+/// Returns a shared, persistent system bus connection with reconnect capability.
 pub fn get_shared_system_connection() -> Result<std::sync::Arc<zbus::blocking::Connection>, DbusError> {
-    if let Some(conn) = SYSTEM_SINGLETON.get() {
+    if let Ok(lock) = SYSTEM_SINGLETON.read() {
+        if let Some(ref conn) = *lock {
+            return Ok(conn.clone());
+        }
+    }
+    let mut lock = SYSTEM_SINGLETON.write().map_err(|_| DbusError::AddressResolutionFailed("lock poisoned".into()))?;
+    if let Some(ref conn) = *lock {
         return Ok(conn.clone());
     }
     let conn = get_system_connection()?;
     let arc = std::sync::Arc::new(conn);
-    let _ = SYSTEM_SINGLETON.set(arc.clone());
+    *lock = Some(arc.clone());
     Ok(arc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_invalidate_shared_connections() {
+        invalidate_shared_session_connection();
+        invalidate_shared_system_connection();
+        assert!(SESSION_SINGLETON.read().unwrap().is_none());
+        assert!(SYSTEM_SINGLETON.read().unwrap().is_none());
+    }
 }
