@@ -7,18 +7,67 @@
     "fontUI": "JetBrainsMono Nerd Font"
   },
   "bar": {
+    "active_settings_tab": "clusters",
     "autoHide": true,
-    "customRounding": 6.4927735,
-    "height": 28,
-    "position": "top"
+    "autoHideDelayMs": 250,
+    "autohide_mode": "smart",
+    "border_radius": 10,
+    "clock": {
+      "click_action": "popup:toggle:Settings",
+      "date_format": "standard",
+      "enabled": true,
+      "format_24h": true,
+      "position": "center",
+      "show_date": true,
+      "show_icon": true,
+      "show_seconds": false,
+      "slot": 2
+    },
+    "exclusive_zone": true,
+    "format_preset": "bezel_rails",
+    "geometry": {
+      "border_width": 1,
+      "height": 36,
+      "margin_bottom": 0,
+      "margin_horizontal": 12,
+      "margin_top": 8,
+      "module_gap": 6,
+      "padding_horizontal": 0,
+      "padding_vertical": 0,
+      "radius_bottom": 10,
+      "radius_top": 10
+    },
+    "height": 36,
+    "layer": "top",
+    "monitor_mode": "all",
+    "position": "top",
+    "styling_scope": {
+      "asymmetric_left_bg": false,
+      "auto_width_center": false,
+      "autohide": true,
+      "compact_mode": false,
+      "hide_center": false,
+      "root_background": false,
+      "section_background": false,
+      "widget_background": true
+    },
+    "telemetry": {
+      "alert_threshold": 90,
+      "click_action": "popup:toggle:Settings",
+      "enabled": true,
+      "memory_format": "percent",
+      "position": "right",
+      "show_cpu": true,
+      "show_icons": true,
+      "show_memory": true,
+      "slot": 1
+    }
   },
-  "dock": {
-    "autoHide": true,
-    "enable": true,
-    "height": 48
+  "launcher": {
+    "active_category": "all",
+    "clear_on_close": false
   },
-  "system": {
-    "audioVolumeStep": 5,
-    "batteryChargeLimit": 80
+  "settings": {
+    "active_category": "launcher"
   }
 }

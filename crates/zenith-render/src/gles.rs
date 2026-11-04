@@ -894,7 +894,8 @@ impl GlesRenderer {
                     let cb = color.b as f32 / 255.0;
                     let ca = (color.a as f32 / 255.0) * alpha_factor;
 
-                    let [cl_x, cl_y, cl_w, cl_h] = clip_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                    // If no explicit clip_rect is set on the text node itself, clip to its box bounds to prevent text spilling over cards
+                    let [cl_x, cl_y, cl_w, cl_h] = clip_rect.unwrap_or([box_x, box_y, box_w, box_h]);
 
                     for pos_glyph in layout.glyphs.iter() {
                         let physical = pos_glyph.glyph.physical((box_x + pos_glyph.x, base_y + pos_glyph.y), 1.0);

@@ -238,6 +238,32 @@ Zenith-Shell is an ultra-lightweight, high-performance Wayland desktop shell eng
 
 ---
 
+### Milestone 15: Clean Slate Luau Architecture, 10 Formatos & Widgets Modulares ✅
+**Goal:** Reiniciar a camada declarativa Luau com arquitetura limpa (*Settings-First*), catálogo normativo de 10 formatos geométricos de barra, curvaturas côncavas orgânicas e módulos dedicados com alocação estrita de vagas (3 seções × 3 vagas).
+
+- [x] **Pilar 1: Arquitetura Limpa da Shell Luau (Clean Slate):**
+  * Eliminação de dezenas de popups legados e abstrações redundantes (preservados em `backup/zenith-luau-v1`).
+  * Organização modular rasa em `config/zenith/`: `bar/`, `core/`, `overlays/`, `settings/`.
+  * Definições estáticas de tipos enriquecidas em `config/zenith/zenith.d.luau`.
+- [x] **Pilar 2: Catálogo de 10 Formatos Normativos & Geometrias Côncavas:**
+  * Em `config/zenith/bar/formats.luau`: `continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`.
+  * Geometrias orgânicas côncavas com arcos tangenciais de transição e moldura perimetral contínua de cockpit em `ScreenFrame.luau` e `docs/CONCAVE_BEZEL_SPEC.md`.
+- [x] **Pilar 3: Contrato de Alocação de Vagas (3x3) & Live Reaction:**
+  * Status bar com 3 clusters (`left`, `center`, `right`) e 3 vagas nominais (1 a 3) por seção.
+  * Painel `settings/pages/bar.luau` com escopo estrito de alocação e controles táteis de geometria (steppers de altura, margens, raio e gaps).
+  * Reatividade ao vivo instantânea via `core/store.luau` (invalidação em cascata no cache) e chamada imediata de recálculo da barra.
+- [x] **Pilar 4: Widgets Modulares & Páginas Dedicadas de Configuração:**
+  * **Data & Hora (`bar/clock.luau`, `pages/clock.luau`):** Binds reativos a `Zenith.Signals.Time`/`Date`, seletor 24h/12h, precisão de segundos e 4 estilos de data.
+  * **Telemetria de Sistema (`bar/telemetry.luau`, `pages/telemetry.luau`):** Binds a `Zenith.Signals.Cpu`/`Memory`, formatação `%`/`GB` e alerta dinâmico de sobrecarga configurável.
+  * Itens primários de navegação na sidebar da janela de configurações.
+- [x] **Pilar 5: Suites de Testes Automatizados Luau (Fast-Path):**
+  * `tests/test_clean_shell.py`: valida integridade estrutural, catálogo de 10 presets e balanceamento sintático de todos os delimitadores.
+  * `tests/test_clock_widget.py`: valida contratos do widget de relógio, página dedicada e alocação 3x3.
+  * `tests/test_telemetry_widget.py`: valida binds de telemetria, limiares de alerta e roteamento de sidebar.
+  * `tests/test_luau_syntax.py`: varredura de integridade estática e tokens em 27 arquivos Luau.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

@@ -582,12 +582,83 @@ pub fn apply_dock_magnification_with_tracker(
     false
 }
 
-/// Updates scroll_offset_y recursively in any UiNode with Overflow::Scroll
+#[inline]
+fn dim_to_len(dim: Option<Dimension>) -> Option<f32> {
+    match dim?.expand() {
+        ExpandedDimension::Length(val) => Some(val),
+        _ => None,
+    }
+}
+
+/// Computes the total content height of a node recursively for scroll bounding
+pub fn compute_node_content_height(node: &UiNode) -> f32 {
+    match node {
+        UiNode::Box { style, children, .. } | UiNode::Window { style, children, .. } => {
+            let pad_v = style.padding[0] + style.padding[2];
+            let mar_v = style.margin[0] + style.margin[2];
+            let is_row = style.flex_direction == FlexDirection::Row;
+            let gap = style.gap;
+            let mut total = 0.0f32;
+
+            if is_row {
+                for child in children.iter() {
+                    let ch = compute_node_content_height(child);
+                    if ch > total {
+                        total = ch;
+                    }
+                }
+            } else {
+                for (idx, child) in children.iter().enumerate() {
+                    if idx > 0 {
+                        total += gap;
+                    }
+                    total += compute_node_content_height(child);
+                }
+            }
+            let content_with_spacing = total + pad_v + mar_v;
+            if let Some(l) = dim_to_len(style.height) {
+                l.max(content_with_spacing)
+            } else {
+                content_with_spacing
+            }
+        }
+        UiNode::Text { style, font_size, .. } => {
+            dim_to_len(style.height).unwrap_or(*font_size * 1.3)
+        }
+        UiNode::TextInput { style, font_size, .. } => {
+            dim_to_len(style.height).unwrap_or((*font_size * 1.8).max(34.0))
+        }
+        UiNode::Image { style, .. } => {
+            dim_to_len(style.height).unwrap_or(32.0)
+        }
+        UiNode::Shader { style, .. } => {
+            dim_to_len(style.height).unwrap_or(32.0)
+        }
+        UiNode::Slider { style, .. } => {
+            dim_to_len(style.height).unwrap_or(24.0)
+        }
+        UiNode::Switch { style, .. } => {
+            dim_to_len(style.height).unwrap_or(24.0)
+        }
+    }
+}
+
+/// Updates scroll_offset_y recursively in any UiNode with Overflow::Scroll, bounded by container vs content height
 pub fn update_scroll_offset_in_tree(root: &mut UiNode, delta: f32) -> bool {
     match root {
         UiNode::Box { style, children, .. } | UiNode::Window { style, children, .. } => {
             if style.overflow == Overflow::Scroll {
-                style.scroll_offset_y = (style.scroll_offset_y + delta).max(0.0);
+                let container_h = dim_to_len(style.height).unwrap_or(584.0);
+                let gap = style.gap;
+                let mut content_h = 0.0f32;
+                for (idx, child) in children.iter().enumerate() {
+                    if idx > 0 {
+                        content_h += gap;
+                    }
+                    content_h += compute_node_content_height(child);
+                }
+                let max_scroll = (content_h - container_h).max(0.0);
+                style.scroll_offset_y = (style.scroll_offset_y + delta).clamp(0.0, max_scroll);
                 return true;
             }
             for child in children {
@@ -1026,6 +1097,8 @@ impl LayoutEngine {
                     _ => (None, None, None, None, None, None),
                 };
 
+                let clamped_scroll_y = style.scroll_offset_y;
+
                 out.push(ComputedBox {
                     x: abs_x,
                     y: abs_y,
@@ -1043,7 +1116,7 @@ impl LayoutEngine {
                     slider: None,
                     switch: None,
                     overflow: style.overflow,
-                    scroll_offset_y: style.scroll_offset_y,
+                    scroll_offset_y: clamped_scroll_y,
                     clip_rect: active_clip,
                     on_click: on_c,
                     on_right_click: on_rc,
@@ -1818,4 +1891,51 @@ mod tests {
         );
         assert!(w_nerd > 0.0);
     }
+    #[test]
+    fn test_scroll_offset_bounded_by_content() {
+        let mut root = UiNode::Box {
+            style: NodeStyle {
+                width: Some(length(400.0)),
+                height: Some(length(200.0)),
+                overflow: Overflow::Scroll,
+                scroll_offset_y: 0.0,
+                ..Default::default()
+            },
+            children: vec![
+                UiNode::Box {
+                    style: NodeStyle {
+                        width: Some(length(400.0)),
+                        height: Some(length(300.0)),
+                        ..Default::default()
+                    },
+                    children: vec![],
+                    on_click: None,
+                    on_right_click: None,
+                    on_middle_click: None,
+                    on_scroll_up: None,
+                    on_scroll_down: None,
+                    tooltip: None,
+                },
+            ],
+            on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        };
+
+        // Scroll down past maximum content (300 - 200 = 100 max scroll)
+        update_scroll_offset_in_tree(&mut root, 150.0);
+        if let UiNode::Box { style, .. } = &root {
+            assert_eq!(style.scroll_offset_y, 100.0, "scroll_offset_y must be clamped to max_scroll");
+        }
+
+        // Scroll up past 0
+        update_scroll_offset_in_tree(&mut root, -200.0);
+        if let UiNode::Box { style, .. } = &root {
+            assert_eq!(style.scroll_offset_y, 0.0, "scroll_offset_y must be clamped to 0.0");
+        }
+    }
+
 }

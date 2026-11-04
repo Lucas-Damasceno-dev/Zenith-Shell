@@ -11,11 +11,15 @@ thread_local! {
 pub struct ShmFallbackRenderer;
 
 impl ShmFallbackRenderer {
-    pub fn build_rounded_rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<tiny_skia::Path> {
+    pub fn build_rect_path_radii(x: f32, y: f32, w: f32, h: f32, rtl: f32, rtr: f32, rbr: f32, rbl: f32) -> Option<tiny_skia::Path> {
         let mut pb = tiny_skia::PathBuilder::new();
-        let r = radius.min(w * 0.5).min(h * 0.5).max(0.0);
+        let max_r = (w * 0.5).min(h * 0.5).max(0.0);
+        let rtl = rtl.clamp(0.0, max_r);
+        let rtr = rtr.clamp(0.0, max_r);
+        let rbr = rbr.clamp(0.0, max_r);
+        let rbl = rbl.clamp(0.0, max_r);
 
-        if r <= 0.0 {
+        if rtl <= 0.0 && rtr <= 0.0 && rbr <= 0.0 && rbl <= 0.0 {
             pb.move_to(x, y);
             pb.line_to(x + w, y);
             pb.line_to(x + w, y + h);
@@ -24,17 +28,37 @@ impl ShmFallbackRenderer {
             return pb.finish();
         }
 
-        pb.move_to(x + r, y);
-        pb.line_to(x + w - r, y);
-        pb.quad_to(x + w, y, x + w, y + r);
-        pb.line_to(x + w, y + h - r);
-        pb.quad_to(x + w, y + h, x + w - r, y + h);
-        pb.line_to(x + r, y + h);
-        pb.quad_to(x, y + h, x, y + h - r);
-        pb.line_to(x, y + r);
-        pb.quad_to(x, y, x + r, y);
+        pb.move_to(x + rtl, y);
+        pb.line_to(x + w - rtr, y);
+        if rtr > 0.0 {
+            pb.quad_to(x + w, y, x + w, y + rtr);
+        } else {
+            pb.line_to(x + w, y);
+        }
+        pb.line_to(x + w, y + h - rbr);
+        if rbr > 0.0 {
+            pb.quad_to(x + w, y + h, x + w - rbr, y + h);
+        } else {
+            pb.line_to(x + w, y + h);
+        }
+        pb.line_to(x + rbl, y + h);
+        if rbl > 0.0 {
+            pb.quad_to(x, y + h, x, y + h - rbl);
+        } else {
+            pb.line_to(x, y + h);
+        }
+        pb.line_to(x, y + rtl);
+        if rtl > 0.0 {
+            pb.quad_to(x, y, x + rtl, y);
+        } else {
+            pb.line_to(x, y);
+        }
         pb.close();
         pb.finish()
+    }
+
+    pub fn build_rounded_rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<tiny_skia::Path> {
+        Self::build_rect_path_radii(x, y, w, h, radius, radius, radius, radius)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -144,9 +168,19 @@ impl ShmFallbackRenderer {
                     }
                 }
 
-                let path = match Self::build_rounded_rect_path(box_x, box_y, box_w, box_h, border_radius) {
-                    Some(p) => p,
-                    None => continue,
+                // If the box is anchored at the top of the layer (box_y <= 1.0) and border_radius > 0,
+                // check if it is a notch top element (top corners flush with roof, bottom corners rounded)
+                let is_roof_notch = box_y <= 1.0 && border_radius > 0.0 && (box_h < root_max_y * 0.95 || box_w < width as f32 * 0.85);
+                let path = if is_roof_notch {
+                    match Self::build_rect_path_radii(box_x, box_y, box_w, box_h, 0.0, 0.0, border_radius, border_radius) {
+                        Some(p) => p,
+                        None => continue,
+                    }
+                } else {
+                    match Self::build_rounded_rect_path(box_x, box_y, box_w, box_h, border_radius) {
+                        Some(p) => p,
+                        None => continue,
+                    }
                 };
 
                 // Fill background
@@ -393,6 +427,11 @@ impl ShmFallbackRenderer {
                 let text_offset_y = ((box_h - line_height) / 2.0).max(0.0) as i32;
                 let by = box_y as i32 + text_offset_y;
 
+                let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
+                    [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
+                }).or_else(|| {
+                    Some([box_x, box_y, box_w, box_h])
+                });
                 buffer.draw(
                     font_system,
                     swash_cache,
@@ -400,6 +439,13 @@ impl ShmFallbackRenderer {
                     |gx, gy, _gw, _gh, glyph_color| {
                         let px = bx + gx;
                         let py = by + gy;
+                        if let Some([cx, cy, cw, ch]) = clip_rect {
+                            let pxf = px as f32;
+                            let pyf = py as f32;
+                            if pxf < cx || pxf > cx + cw || pyf < cy || pyf > cy + ch {
+                                return;
+                            }
+                        }
                         if px >= 0 && px < width as i32 && py >= 0 && (py as f32) < root_max_y {
                             if let Some(rect) = damage_rect {
                                 if !rect.contains_point(px, py) {

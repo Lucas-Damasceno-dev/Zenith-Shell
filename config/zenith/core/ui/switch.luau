@@ -27,8 +27,8 @@ local function Switch(props: SwitchProps?)
     local h = p.height or 24
 
     local active_col = p.active_color or t.primary
-    local inactive_col = p.inactive_color or Theme.alpha(t.surface_container_highest or t.surface, 160)
-    local thumb_col = p.thumb_color or t.on_primary or "#ffffff"
+    local inactive_col = p.inactive_color or Theme.alpha(t.surface_container_highest or t.surface, 175)
+    local thumb_col = p.thumb_color or "#ffffff"
 
     local switch_core = Zenith.Switch({
         id = p.id,
@@ -54,29 +54,41 @@ local function Switch(props: SwitchProps?)
     if p.label then
         table.insert(text_column, Zenith.Text({
             text = p.label,
-            font_family = "JetBrainsMono Nerd Font",
+            font_family = "Inter",
             font_size = 13,
             color = t.on_surface or "#ffffff",
-            font_weight = "medium",
+            font_weight = "semibold",
         }))
     end
 
     if p.subtitle then
         table.insert(text_column, Zenith.Text({
             text = p.subtitle,
-            font_family = "JetBrainsMono Nerd Font",
+            font_family = "Inter",
             font_size = 11,
-            color = Theme.alpha(t.on_surface_variant or t.on_surface or "#ffffff", 150),
+            color = Theme.alpha(t.on_surface_variant or t.on_surface or "#ffffff", 175),
         }))
     end
 
     local left_group: { any } = {}
     if p.icon then
-        table.insert(left_group, Zenith.Text({
-            text = p.icon,
-            font_family = "JetBrainsMono Nerd Font",
-            font_size = 16,
-            color = t.primary or "#ffffff",
+        table.insert(left_group, Zenith.Box({
+            width = 32,
+            height = 32,
+            border_radius = 10,
+            background = Theme.alpha(t.primary, 35),
+            border_color = Theme.alpha(t.primary, 90),
+            border_width = 1,
+            align_items = "center",
+            justify_content = "center",
+            children = {
+                Zenith.Text({
+                    text = p.icon,
+                    font_family = "JetBrainsMono Nerd Font",
+                    font_size = 15,
+                    color = t.primary or "#ffffff",
+                }),
+            },
         }))
     end
 

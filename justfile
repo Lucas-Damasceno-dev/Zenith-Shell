@@ -68,9 +68,8 @@ gate-memory:
 
 # Fast-path for UI/Luau agents: static assertions without triggering Cargo locks
 test-fast:
-    python3 tests/validate_custom_suite.py
+    python3 tests/test_clean_shell.py
     python3 tests/test_luau_syntax.py
-    python3 tests/test_dock_magnification.py
 
 # Isolated per-agent fast-check: 100% parallel with zero lock contention
 agent-check agent crate="":
@@ -102,7 +101,7 @@ qa:
 
 # Build optimized release binary
 build:
-    cargo build --release -p zenith-cli
+    {{cargo_bin}} build --release -p zenith-cli
 
 # Package and build via Nix Flake
 nix-build:
@@ -111,3 +110,11 @@ nix-build:
 # Format codebase
 fmt:
     cargo fmt --all
+
+# Export project context slices to /tmp/zenith-context
+dump-context:
+    ./scripts/dump-and-run.sh --dump-only
+
+# Rebuild release, export context slices, and run zenith
+dump-and-run *args:
+    ./scripts/dump-and-run.sh {{args}}

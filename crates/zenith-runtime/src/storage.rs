@@ -44,22 +44,41 @@ impl StorageEngine {
     }
 
     /// Recursively flattens and maps config.json sections into cache.
-    fn load_from_config(config_path: &std::path::Path, data: &mut HashMap<String, JsonValue>) {
-        if let Ok(content) = fs::read_to_string(config_path) {
-            if let Ok(JsonValue::Object(map)) = serde_json::from_str::<JsonValue>(&content) {
-                for (section_name, section_val) in map {
-                    if let JsonValue::Object(inner_map) = section_val {
-                        for (inner_k, inner_v) in inner_map {
-                            let dotted = format!("{}.{}", section_name, inner_k);
-                            data.insert(dotted, inner_v.clone());
-
-                            let flat_key = Self::canonical_flat_key(&section_name, &inner_k);
-                            data.insert(flat_key, inner_v);
-                        }
+    fn flatten_json_recursive(prefix: &str, val: &JsonValue, data: &mut HashMap<String, JsonValue>) {
+        match val {
+            JsonValue::Object(map) => {
+                if !prefix.is_empty() {
+                    data.insert(prefix.to_string(), val.clone());
+                }
+                for (k, v) in map {
+                    let next_prefix = if prefix.is_empty() {
+                        k.clone()
                     } else {
-                        data.insert(section_name, section_val);
+                        format!("{}.{}", prefix, k)
+                    };
+                    Self::flatten_json_recursive(&next_prefix, v, data);
+                    if let Some((sec, inner)) = next_prefix.split_once('.') {
+                        let flat_k = Self::canonical_flat_key(sec, inner);
+                        data.insert(flat_k, v.clone());
                     }
                 }
+            }
+            _ => {
+                if !prefix.is_empty() {
+                    data.insert(prefix.to_string(), val.clone());
+                    if let Some((sec, inner)) = prefix.split_once('.') {
+                        let flat_k = Self::canonical_flat_key(sec, inner);
+                        data.insert(flat_k, val.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    fn load_from_config(config_path: &std::path::Path, data: &mut HashMap<String, JsonValue>) {
+        if let Ok(content) = fs::read_to_string(config_path) {
+            if let Ok(root) = serde_json::from_str::<JsonValue>(&content) {
+                Self::flatten_json_recursive("", &root, data);
             }
         }
     }
@@ -206,12 +225,25 @@ impl StorageEngine {
             Err(_) => return Ok(()),
         };
 
+        fn insert_deep(map: &mut serde_json::Map<String, JsonValue>, parts: &[&str], val: JsonValue) {
+            if parts.is_empty() {
+                return;
+            }
+            if parts.len() == 1 {
+                map.insert(parts[0].to_string(), val);
+                return;
+            }
+            let entry = map.entry(parts[0].to_string()).or_insert_with(|| JsonValue::Object(serde_json::Map::new()));
+            if let JsonValue::Object(ref mut sub_map) = entry {
+                insert_deep(sub_map, &parts[1..], val);
+            }
+        }
+
         if let JsonValue::Object(ref mut root_map) = root {
             for (key, val) in keys {
-                if let Some((section, inner_k)) = key.split_once('.') {
-                    if let Some(JsonValue::Object(ref mut sec_map)) = root_map.get_mut(section) {
-                        sec_map.insert(inner_k.to_string(), val.clone());
-                    }
+                if key.contains('.') {
+                    let parts: Vec<&str> = key.split('.').collect();
+                    insert_deep(root_map, &parts, val.clone());
                 } else {
                     let targets = Self::flat_key_to_sections(key);
                     if !targets.is_empty() {

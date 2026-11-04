@@ -57,7 +57,7 @@ impl PointerGesturesManager {
             gestures_global: None,
             swipe_gesture: None,
             pinch_gesture: None,
-            kinetic_scroll: KineticScrollEngine::new(0.0, 1000.0),
+            kinetic_scroll: KineticScrollEngine::new(0.0, 10000.0),
             active_swipe: None,
             active_pinch: None,
         }

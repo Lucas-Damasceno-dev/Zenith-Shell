@@ -30,8 +30,7 @@ use smithay_client_toolkit::{
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
     seat::{
-        keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers},
-        pointer::{PointerEvent, PointerEventKind, PointerHandler, BTN_LEFT, BTN_RIGHT, BTN_MIDDLE},
+        keyboard::Modifiers,
         Capability, SeatHandler, SeatState,
     },
     shell::{
@@ -47,11 +46,10 @@ use smithay_client_toolkit::{
     },
     subcompositor::SubcompositorState,
 };
-use std::sync::Arc;
 use tracing::{error, info};
 use wayland_client::{
     globals::registry_queue_init,
-    protocol::{wl_keyboard, wl_output, wl_shm, wl_surface},
+    protocol::{wl_output, wl_shm, wl_surface},
     Connection, Dispatch, Proxy, QueueHandle,
 };
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
@@ -568,20 +566,78 @@ impl WaylandApp {
         Ok((app, conn, event_queue))
     }
 
-    /// Returns the target bar height from runtime storage schema (supporting compact mode).
+    /// Returns the target bar height from runtime storage schema (supporting compact mode and geometry tokens).
+    /// Computes the active Wayland exclusive zone based on auto-hide, window collision, and user preference.
+    pub fn compute_effective_exclusive_zone(&self) -> i32 {
+        let exclusive_setting = self.runtime.storage.get("bar.exclusive_zone")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+
+        if !exclusive_setting {
+            return 0;
+        }
+
+        let target_bar_h = self.get_bar_height() as i32;
+
+        // In auto-hide, when the bar is hidden, release exclusive zone (0) so windows expand to 100% screen
+        if self.bar_hidden {
+            return 0;
+        }
+
+        // When the bar is visible (at rest or revealed via hover), reserve exclusive zone dynamically
+        target_bar_h
+    }
+
     pub fn get_bar_height(&self) -> u32 {
         let val_to_u32 = |v: &serde_json::Value| -> Option<u32> {
             v.as_u64().map(|n| n as u32).or_else(|| v.as_f64().map(|f| f.round() as u32))
         };
-        let is_compact = self.runtime.storage.get("barCompactMode").and_then(|v| v.as_bool()).unwrap_or(false);
+        let is_compact = self.runtime.storage.get("barCompactMode")
+            .or_else(|| self.runtime.storage.get("bar.styling_scope.compact_mode"))
+            .and_then(|v| v.as_bool()).unwrap_or(false);
         if is_compact {
-            self.runtime.storage.get("barCompactHeight").as_ref().and_then(val_to_u32).unwrap_or(36)
-        } else {
-            self.runtime.storage.get("barHeight").as_ref().and_then(val_to_u32).unwrap_or(42)
+            if let Some(h) = self.runtime.storage.get("barCompactHeight").as_ref().and_then(val_to_u32) {
+                return h;
+            }
         }
+
+        let geom_h = self.runtime.storage.get("bar.geometry.height")
+            .or_else(|| self.runtime.storage.get("bar_geometry_height"))
+            .as_ref().and_then(val_to_u32);
+        let geom_mt = self.runtime.storage.get("bar.geometry.margin_top")
+            .or_else(|| self.runtime.storage.get("bar_geometry_margin_top"))
+            .as_ref().and_then(val_to_u32).unwrap_or(0);
+        let geom_mb = self.runtime.storage.get("bar.geometry.margin_bottom")
+            .or_else(|| self.runtime.storage.get("bar_geometry_margin_bottom"))
+            .as_ref().and_then(val_to_u32).unwrap_or(0);
+
+        if let Some(h) = geom_h {
+            return h + geom_mt + geom_mb;
+        }
+
+        self.runtime.storage.get("barHeight")
+            .or_else(|| self.runtime.storage.get("bar.height"))
+            .as_ref().and_then(val_to_u32).unwrap_or(42)
     }
 
     /// Returns the target dock height from runtime storage schema.
+    /// Returns the target bar anchor from runtime storage schema (supporting top vs bottom position).
+    pub fn get_bar_anchor(&self) -> Anchor {
+        let is_bottom = self.runtime.storage.get("bar.position")
+            .or_else(|| self.runtime.storage.get("barPosition"))
+            .map(|v| match v {
+                serde_json::Value::String(ref s) => s.eq_ignore_ascii_case("bottom"),
+                _ => false,
+            })
+            .unwrap_or(false);
+
+        if is_bottom {
+            Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT
+        } else {
+            Anchor::TOP | Anchor::LEFT | Anchor::RIGHT
+        }
+    }
+
     pub fn get_dock_height(&self) -> u32 {
         let val_to_u32 = |v: &serde_json::Value| -> Option<u32> {
             v.as_u64().map(|n| n as u32).or_else(|| v.as_f64().map(|f| f.round() as u32))
@@ -654,15 +710,26 @@ impl WaylandApp {
         self.bar_last_leave = None;
 
         let wl_surface = self.compositor_state.create_surface(&self.qh);
+        let layer_str = self.runtime.storage.get("bar.layer")
+            .and_then(|v| match v {
+                serde_json::Value::String(s) => Some(s),
+                _ => None,
+            })
+            .unwrap_or_else(|| "top".to_string());
+        let target_layer = match layer_str.to_lowercase().as_str() {
+            "bottom" => Layer::Bottom,
+            "overlay" => Layer::Overlay,
+            _ => Layer::Top,
+        };
         let layer_surface = self.layer_shell.create_layer_surface(
             &self.qh,
             wl_surface,
-            Layer::Top,
+            target_layer,
             Some("zenith-bar"),
             output,
         );
 
-        layer_surface.set_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
+        layer_surface.set_anchor(self.get_bar_anchor());
         layer_surface.set_size(0, self.height);
         layer_surface.set_exclusive_zone(self.height as i32);
         layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
@@ -963,15 +1030,45 @@ impl WaylandApp {
         activated
     }
 
+    /// Re-evaluates the bar Luau script and updates the root UI tree immediately.
+    pub fn reload_bar(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let script = self.bar_script.clone();
+        if script.is_empty() {
+            return Ok(());
+        }
+        let new_ui = match self.runtime.eval_ui_for_tree("bar", &script) {
+            Ok(ui) => ui,
+            Err(e) => {
+                tracing::warn!("Failed to re-evaluate bar script: {}", e);
+                return Ok(());
+            }
+        };
+        self.root_ui = new_ui;
+        let target_anchor = self.get_bar_anchor();
+        let target_height = self.get_bar_height();
+        let ez = self.compute_effective_exclusive_zone();
+
+        for bar in &mut self.bars {
+            bar.surface.set_anchor(target_anchor);
+            if bar.is_hidden {
+                bar.surface.set_size(0, 12);
+                bar.surface.set_exclusive_zone(0);
+            } else {
+                bar.surface.set_size(0, target_height);
+                bar.surface.set_exclusive_zone(ez);
+            }
+            bar.surface.commit();
+            bar.computed_boxes.clear();
+            bar.damage_ring.reset();
+        }
+        self.runtime.mark_tree_dirty("bar");
+        Ok(())
+    }
+
     /// Reloads Luau active component trees after file modifications.
     pub fn reload_active_trees(&mut self) {
         self.runtime.clear_module_cache();
-        self.runtime.mark_tree_dirty("bar");
-
-        // Reload bars
-        for bar in &mut self.bars {
-            bar.computed_boxes.clear();
-        }
+        let _ = self.reload_bar();
 
         // Reload open popup if active
         if let Some(ref popup) = self.popup {
@@ -1004,15 +1101,8 @@ impl WaylandApp {
     /// Re-evaluates Luau script and updates the UI tree on hot-reload.
     /// Preserves the last rendered frame if syntax or evaluation error occurs (Error Boundary).
     pub fn reload_script(&mut self, script: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let new_ui = match self.runtime.eval_ui_for_tree("bar", script) {
-            Ok(ui) => ui,
-            Err(e) => {
-                eprintln!("[zenith] Hot-reload compilation error, preserving last frame: {e}");
-                return Ok(());
-            }
-        };
-        self.root_ui = new_ui;
         self.bar_script = script.to_string();
+        self.reload_bar()?;
         self.reload_active_trees();
         Ok(())
     }
@@ -1086,7 +1176,7 @@ impl WaylandApp {
         let (script_name, anchor, mut width, mut height, margin_top, margin_right, margin_bottom, margin_left) = match id.to_lowercase().as_str() {
             "dock" => ("Dock", Anchor::BOTTOM, 640, self.get_dock_height(), 0, 0, 12, 0),
             "island" | "dynamicisland" => ("DynamicIsland", Anchor::TOP, 380, 52, 8, 0, 0, 0),
-            "launcher" => ("Launcher", Anchor::TOP, 680, 520, 16, 0, 0, 0),
+            "launcher" => ("Launcher", Anchor::TOP, 640, 560, 48, 0, 0, 0),
             "media" | "mediapopup" => ("MediaPopup", Anchor::TOP, 360, 360, 48, 0, 0, 0),
             "notifications" | "notificationcenter" => ("NotificationCenter", Anchor::TOP | Anchor::RIGHT, 420, 600, 48, 14, 0, 0),
             "audio" | "audiopopup" => ("AudioPopup", Anchor::TOP | Anchor::RIGHT, 360, 480, 48, 14, 0, 0),
@@ -1107,6 +1197,7 @@ impl WaylandApp {
             "clipboard" | "clipboardpopup" => ("ClipboardPopup", Anchor::TOP | Anchor::RIGHT, 380, 500, 48, 14, 0, 0),
             "systemmonitor" | "systemmonitorpopup" => ("SystemMonitorPopup", Anchor::TOP | Anchor::RIGHT, 420, 520, 48, 14, 0, 0),
             "usb" | "usbpopup" => ("USBPopup", Anchor::TOP | Anchor::RIGHT, 340, 340, 48, 14, 0, 0),
+            "screenframe" | "frame" => ("ScreenFrame", Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, 0, 0, 0, 0, 0),
             _ => (id, Anchor::TOP | Anchor::RIGHT, 340, 380, 48, 14, 0, 0),
         };
 
@@ -1114,9 +1205,14 @@ impl WaylandApp {
 
         self.runtime.set_search_query("");
         self.runtime.set_selected_index(1);
+        if id.eq_ignore_ascii_case("launcher") {
+            self.runtime.set_input_text("launcher_search_input", "");
+            self.runtime.set_focused_input(Some("launcher_search_input".to_string()));
+        }
 
         let is_lock = id.eq_ignore_ascii_case("lock") || id.eq_ignore_ascii_case("lockscreen");
-        if is_lock {
+        let is_frame = id.eq_ignore_ascii_case("screenframe") || id.eq_ignore_ascii_case("frame");
+        if is_lock || is_frame {
             width = self.screen_width.max(1366);
             height = self.screen_height.max(768);
             self.runtime.set_current_output_geometry("default", width, height);
@@ -1127,9 +1223,9 @@ impl WaylandApp {
         // Apply dynamic window metadata if defined in the Luau script
         let (mut anchor, mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (anchor, margin_top, margin_right, margin_bottom, margin_left);
         let mut layer_level = Layer::Overlay;
-        let mut kb_mode = if is_lock {
+        let mut kb_mode = if is_lock || id.eq_ignore_ascii_case("launcher") {
             KeyboardInteractivity::Exclusive
-        } else if id.eq_ignore_ascii_case("dock") || id.eq_ignore_ascii_case("desktopcanvas") {
+        } else if id.eq_ignore_ascii_case("dock") || id.eq_ignore_ascii_case("desktopcanvas") || is_frame {
             KeyboardInteractivity::None
         } else {
             KeyboardInteractivity::OnDemand
@@ -1173,8 +1269,9 @@ impl WaylandApp {
                     "none" => KeyboardInteractivity::None,
                     _ => KeyboardInteractivity::OnDemand,
                 };
-            } else if id.eq_ignore_ascii_case("launcher")
-                || id.eq_ignore_ascii_case("controlcenter")
+            } else if id.eq_ignore_ascii_case("launcher") {
+                kb_mode = KeyboardInteractivity::Exclusive;
+            } else if id.eq_ignore_ascii_case("controlcenter")
                 || id.eq_ignore_ascii_case("settings")
                 || id.eq_ignore_ascii_case("clipboard")
             {
@@ -1183,7 +1280,7 @@ impl WaylandApp {
         }
 
         // Ensure layer surface is large enough to contain root window + drop shadows
-        if !is_lock {
+        if !is_lock && !is_frame {
             match &root_ui {
                 UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
                     if let Some(dim) = style.width {
@@ -1226,7 +1323,7 @@ impl WaylandApp {
 
         info!("Created popup layer surface for '{}' ({}x{})", id, width, height);
 
-        let spring = if is_lock {
+        let spring = if is_lock || is_frame {
             None
         } else {
             let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
@@ -1263,13 +1360,52 @@ impl WaylandApp {
     }
 
     /// Re-evaluates open popup Luau script with current reactive state and redraws.
+    fn find_scroll_offset_rec(node: &zenith_layout::UiNode) -> Option<f32> {
+        match node {
+            zenith_layout::UiNode::Box { style, children, .. } | zenith_layout::UiNode::Window { style, children, .. } => {
+                if style.overflow == zenith_layout::Overflow::Scroll {
+                    return Some(style.scroll_offset_y);
+                }
+                for child in children {
+                    if let Some(off) = Self::find_scroll_offset_rec(child) {
+                        return Some(off);
+                    }
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
     pub fn reload_popup(&mut self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
         let script = match self.popup.as_ref() {
             Some(p) => p.script.clone(),
             None => return Ok(()),
         };
 
-        let root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &script)?;
+        let mut scroll_y = self.popup.as_ref().and_then(|p| Self::find_scroll_offset_rec(&p.root_ui)).unwrap_or(0.0);
+
+        if id.eq_ignore_ascii_case("launcher") {
+            let selected_idx = self.runtime.get_selected_index();
+            let item_h = self.runtime.storage.get("launcher.item_height").and_then(|v| v.as_f64()).unwrap_or(52.0) as f32;
+            let item_stride = item_h + 6.0;
+            let item_top = (selected_idx.saturating_sub(1) as f32) * item_stride;
+            let item_bottom = item_top + item_h;
+            let launcher_h = self.runtime.storage.get("launcher.height").and_then(|v| v.as_f64()).unwrap_or(580.0) as f32;
+            let show_cats = self.runtime.storage.get("launcher.show_categories").and_then(|v| v.as_bool()).unwrap_or(true);
+            let overhead = 46.0 + (if show_cats { 38.0 } else { 0.0 }) + 24.0 + 48.0;
+            let container_h = (launcher_h - overhead).max(200.0);
+
+            if item_top < scroll_y {
+                scroll_y = item_top;
+            } else if item_bottom > scroll_y + container_h {
+                scroll_y = item_bottom - container_h;
+            }
+        }
+
+        let mut root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &script)?;
+        zenith_layout::set_scroll_offset_in_tree(&mut root_ui, scroll_y);
+
         if let Some(ref mut popup) = self.popup {
             popup.root_ui = root_ui;
             popup.computed_boxes.clear();
@@ -1337,7 +1473,7 @@ impl WaylandApp {
                         b.get("autoHide").or_else(|| v.get("quick")?.get("barAutoHide")).and_then(|val| val.as_bool())
                     })
             })
-            .unwrap_or(true)
+            .unwrap_or(false)
     }
 
     /// Evaluates whether any window on a specific output collides with the top bar area.
@@ -1360,7 +1496,10 @@ impl WaylandApp {
         let clients = zenith_services::HyprlandService::clients_snapshot();
         let bar_height = self.get_bar_height() as i32;
         let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        let bar_bottom = bar_height + gaps + 16;
+        let bar_threshold_top = bar_height + gaps + 16;
+        let mon_h = mon.map(|m| m.height as i32).unwrap_or(self.screen_height as i32);
+        let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
+        let bar_threshold_bottom = mon_h - (bar_height + gaps + 16);
 
         for c in clients {
             if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
@@ -1382,13 +1521,14 @@ impl WaylandApp {
                 continue;
             }
 
-            // Janelas em modo tile (!c.floating) no workspace ativo sempre ocupam o topo quando a barra recolhe
-            if !c.floating {
-                return true;
-            }
-
-            if win_top < bar_bottom && win_bottom > 0 {
-                return true;
+            if is_bottom {
+                if win_bottom > bar_threshold_bottom && win_top < mon_h {
+                    return true;
+                }
+            } else {
+                if win_top < bar_threshold_top && win_bottom > 0 {
+                    return true;
+                }
             }
         }
         false
@@ -1405,21 +1545,33 @@ impl WaylandApp {
     /// Returns the auto-hide delay duration from storage or default 450ms.
     pub fn get_autohide_delay(&self) -> std::time::Duration {
         let ms = self.runtime.storage.get("barAutoHideDelayMs")
+            .or_else(|| self.runtime.storage.get("bar.autohide_delay_ms"))
             .and_then(|v| v.as_u64())
             .unwrap_or(450);
         std::time::Duration::from_millis(ms)
     }
 
-    /// Evaluates whether the top bar should automatically hide based on overlapping windows.
+    /// Evaluates whether the top bar should automatically hide based on overlapping windows or strict mode.
     pub fn should_bar_hide(&self) -> bool {
         if !self.bar_autohide {
             return false;
         }
         if self.bar_hovered {
+            let block_fullscreen = self.runtime.storage.get("bar.autohide_block_fullscreen")
+                .or_else(|| self.runtime.storage.get("barAutohideBlockFullscreen"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+
+            if block_fullscreen {
+                let clients = zenith_services::HyprlandService::clients_snapshot();
+                if clients.iter().any(|c| !c.hidden && c.fullscreen) {
+                    return true;
+                }
+            }
             return false;
         }
         if let Some(ref p) = self.popup {
-            if !p.closing && !p.id.eq_ignore_ascii_case("desktopcanvas") && !p.id.eq_ignore_ascii_case("canvas") && !p.id.eq_ignore_ascii_case("osd") {
+            if !p.closing && !p.id.eq_ignore_ascii_case("desktopcanvas") && !p.id.eq_ignore_ascii_case("canvas") && !p.id.eq_ignore_ascii_case("osd") && !p.id.eq_ignore_ascii_case("screenframe") && !p.id.eq_ignore_ascii_case("frame") {
                 return false;
             }
         }
@@ -1428,7 +1580,19 @@ impl WaylandApp {
                 return false;
             }
         }
-        self.has_bar_window_collision()
+
+        let mode = self.runtime.storage.get("bar.autohide_mode")
+            .and_then(|v| match v {
+                serde_json::Value::String(ref s) => Some(s.clone()),
+                _ => None,
+            })
+            .unwrap_or_else(|| "smart".to_string());
+
+        if mode.eq_ignore_ascii_case("always") {
+            true
+        } else {
+            self.has_bar_window_collision()
+        }
     }
 
     /// Helper to reset hover tracking state and arm leave timestamps.
@@ -1464,7 +1628,12 @@ impl WaylandApp {
 
     /// Synchronizes internal auto-hide state with StorageEngine.
     pub fn sync_autohide_settings(&mut self) {
-        if let Some(val) = self.runtime.storage.get("barAutoHide").and_then(|v| v.as_bool()) {
+        if let Some(val) = self.runtime.storage.get("barAutoHide")
+            .or_else(|| self.runtime.storage.get("bar.autoHide"))
+            .or_else(|| self.runtime.storage.get("bar.styling_scope.autohide"))
+            .or_else(|| self.runtime.storage.get("autoHide"))
+            .and_then(|v| v.as_bool())
+        {
             self.bar_autohide = val;
         }
         if let Some(val) = self.runtime.storage.get("dockAutoHide").and_then(|v| v.as_bool()) {
@@ -1481,6 +1650,11 @@ impl WaylandApp {
         let autohide = self.bar_autohide;
         let is_hidden = self.bar_hidden;
 
+        let exclusive_setting = self.runtime.storage.get("bar.exclusive_zone")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let visible_ez = if exclusive_setting { target_bar_h as i32 } else { 0 };
+
         if !autohide {
             self.bar_last_leave = None;
             if is_hidden || self.bars.iter().any(|b| b.height != target_bar_h) {
@@ -1491,7 +1665,7 @@ impl WaylandApp {
                     bar.computed_boxes.clear();
                     bar.damage_ring.reset();
                     bar.surface.set_size(0, target_bar_h);
-                    bar.surface.set_exclusive_zone(target_bar_h as i32);
+                    bar.surface.set_exclusive_zone(visible_ez);
                     bar.surface.wl_surface().set_input_region(None);
                     bar.surface.commit();
                 }
@@ -1501,8 +1675,15 @@ impl WaylandApp {
             return Ok(false);
         }
 
+        let trigger_h = self.runtime.storage.get("bar.trigger_height")
+            .or_else(|| self.runtime.storage.get("barTriggerHeight"))
+            .and_then(|v| v.as_u64().map(|n| n as i32).or_else(|| v.as_f64().map(|f| f.round() as i32)))
+            .unwrap_or(3)
+            .clamp(2, 12);
+
         if should_hide && !is_hidden {
             self.bar_hidden = true;
+            let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
             for bar in &mut self.bars {
                 bar.is_hidden = true;
                 bar.height = 12;
@@ -1512,7 +1693,8 @@ impl WaylandApp {
                 bar.surface.set_exclusive_zone(0);
 
                 let region = self.compositor_state.wl_compositor().create_region(&self.qh, ());
-                region.add(0, 0, bar.width.max(self.screen_width).max(1920) as i32, 3);
+                let reg_y = if is_bottom { 12 - trigger_h } else { 0 };
+                region.add(0, reg_y, bar.width.max(self.screen_width).max(1920) as i32, trigger_h);
                 bar.surface.wl_surface().set_input_region(Some(&region));
                 region.destroy();
                 bar.surface.commit();
@@ -1527,20 +1709,20 @@ impl WaylandApp {
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, target_bar_h);
-                // Reserva exclusive_zone dinamicamente para redimensionar as janelas tile ao revelar a barra
-                bar.surface.set_exclusive_zone(target_bar_h as i32);
+                // Reserva exclusive_zone imediatamente na revelação para sincronizar o redimensionamento da janela com a barra
+                bar.surface.set_exclusive_zone(visible_ez);
                 bar.surface.wl_surface().set_input_region(None);
                 bar.surface.commit();
             }
             self.draw()?;
             return Ok(true);
-        } else if !should_hide && !is_hidden && self.bars.iter().any(|b| b.height != target_bar_h) {
+        } else if !should_hide && !is_hidden && (self.bars.iter().any(|b| b.height != target_bar_h) || self.has_bar_window_collision()) {
             for bar in &mut self.bars {
                 bar.height = target_bar_h;
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, target_bar_h);
-                bar.surface.set_exclusive_zone(target_bar_h as i32);
+                bar.surface.set_exclusive_zone(visible_ez);
                 bar.surface.wl_surface().set_input_region(None);
                 bar.surface.commit();
             }
@@ -1710,7 +1892,7 @@ impl WaylandApp {
                 dock.surface.wl_surface().set_input_region(None);
                 dock.surface.commit();
             }
-            self.reload_dock()?;
+            self.draw_dock()?;
         } else if !should_hide && !is_hidden && self.dock.as_ref().is_some_and(|d| d.height != target_dock_h) {
             if let Some(ref mut dock) = self.dock {
                 dock.height = target_dock_h;
@@ -2313,7 +2495,7 @@ impl WaylandApp {
         info!("Executing click action: {}", action);
         if let Some(id) = action.strip_prefix("popup:toggle:") {
             self.toggle_popup(id);
-        } else if action == "popup:close" || action == "close" {
+        } else if action == "popup:close" || action == "close" || action == "action:close" {
             self.close_popup();
         } else if action == "lock" || action == "system:lock" {
             self.lock_session();
@@ -2346,6 +2528,7 @@ impl WaylandApp {
         } else if action == "search:clear" {
             self.runtime.set_search_query("");
             self.runtime.set_selected_index(1);
+            self.runtime.set_input_text("launcher_search_input", "");
             if let Some(ref p) = self.popup {
                 let id = p.id.clone();
                 let _ = self.reload_popup(&id);
@@ -2378,7 +2561,7 @@ impl WaylandApp {
         } else {
             // Dismiss popup on outside actions, except audio tweaks, media controls, dock, settings, and notification actions
             if self.popup.is_some()
-                && self.popup.as_ref().map(|p| !p.id.eq_ignore_ascii_case("lock") && !p.id.eq_ignore_ascii_case("lockscreen") && p.id != "dock" && !p.id.eq_ignore_ascii_case("settings")).unwrap_or(true)
+                && self.popup.as_ref().map(|p| !p.id.eq_ignore_ascii_case("lock") && !p.id.eq_ignore_ascii_case("lockscreen") && p.id != "dock" && !p.id.eq_ignore_ascii_case("settings") && !p.id.eq_ignore_ascii_case("screenframe") && !p.id.eq_ignore_ascii_case("frame")).unwrap_or(true)
                 && !action.starts_with("cmd:wpctl")
                 && !action.starts_with("media:")
                 && !action.starts_with("notification:")
@@ -2403,17 +2586,20 @@ impl WaylandApp {
                 self.close_popup();
             }
             self.sync_autohide_settings();
+            let _ = self.reload_bar();
             let _ = self.update_bar_visibility();
             let _ = self.update_dock_visibility();
             if let Some(ref p) = self.popup {
                 let id = p.id.clone();
                 let _ = self.reload_popup(&id);
+                let _ = self.draw_popup();
             }
             if self.dock.is_some() {
                 let _ = self.reload_dock();
             }
             self.runtime.mark_tree_dirty("bar");
             let _ = self.draw();
+            let _ = self.request_redraw();
         }
     }
 
@@ -2423,6 +2609,7 @@ impl WaylandApp {
             return Ok(());
         }
         let is_hidden = self.bar_hidden;
+        let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
         for bar in &mut self.bars {
             if !bar.configured {
                 bar.frame_callback_pending = false;
@@ -2436,10 +2623,11 @@ impl WaylandApp {
                 let line_w = (width as f32 * 0.25).clamp(80.0, 300.0);
                 let line_h = 2.0f32;
                 let line_x = (width as f32 - line_w) * 0.5;
+                let line_y = if is_bottom { height as f32 - line_h } else { 0.0 };
                 bar.scratch_boxes.clear();
                 bar.scratch_boxes.push(zenith_layout::ComputedBox {
                     x: line_x,
-                    y: 0.0,
+                    y: line_y,
                     width: line_w,
                     height: line_h,
                     background_color: zenith_layout::Color::rgba(130, 170, 255, 100),
@@ -3151,1118 +3339,9 @@ impl SeatHandler for WaylandApp {
     }
 }
 
-fn measure_text_cursor_idx(
-    buffer: &mut cosmic_text::Buffer,
-    font_system: &mut cosmic_text::FontSystem,
-    text: &str,
-    font_size: f32,
-    rel_x: f32,
-) -> usize {
-    if text.is_empty() || rel_x <= 0.0 {
-        return 0;
-    }
-    static ZENITH_FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    let font_family = ZENITH_FONT.get_or_init(|| {
-        std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string())
-    });
-    buffer.set_metrics(cosmic_text::Metrics::new(font_size, font_size * 1.3));
-    buffer.set_text(
-        text,
-        &cosmic_text::Attrs::new().family(cosmic_text::Family::Name(font_family)),
-        cosmic_text::Shaping::Basic,
-        None,
-    );
-    buffer.shape_until_scroll(font_system, false);
+pub mod pointer;
 
-    for run in buffer.layout_runs() {
-        let mut total_w = 0.0f32;
-        for (idx, glyph) in run.glyphs.iter().enumerate() {
-            if rel_x < total_w + glyph.w * 0.5 {
-                return idx;
-            }
-            total_w += glyph.w;
-        }
-        return run.glyphs.len();
-    }
-
-    let char_w = (font_size * 0.62).max(1.0);
-    (rel_x / char_w).round() as usize
-}
-
-impl PointerHandler for WaylandApp {
-    fn pointer_frame(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _pointer: &wayland_client::protocol::wl_pointer::WlPointer,
-        events: &[PointerEvent],
-    ) {
-        for event in events {
-            match event.kind {
-                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                    if let PointerEventKind::Enter { serial } = event.kind {
-                        self.last_pointer_enter_serial = Some(serial);
-                        self.current_cursor_shape = None;
-                    }
-                    self.pointer_pos = event.position;
-                    let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
-                    let is_popup = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
-                    let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
-
-                    if is_dock {
-                        self.dock_hovered = true;
-                        self.dock_last_leave = None;
-                        if self.dock_hidden {
-                            let _ = self.update_dock_visibility();
-                        } else {
-                            self.needs_redraw_dock = true;
-                            if let Some(ref mut dock) = self.dock {
-                                if !dock.frame_callback_pending {
-                                    dock.frame_callback_pending = true;
-                                    let _ = self.draw_dock();
-                                }
-                            }
-                        }
-                    }
-                    if is_bar {
-                        self.bar_hovered = true;
-                        self.bar_last_leave = None;
-                        if self.bar_hidden {
-                            let _ = self.update_bar_visibility();
-                        }
-                    }
-
-                    // 1. Dynamic Cursor Shape (wp_cursor_shape_v1) & Tooltip Hover Detection
-                    let (px, py) = self.pointer_pos;
-                    let mut desired_shape = Shape::Default;
-                    let mut hovered_box_target: Option<(TooltipSurface, usize)> = None;
-
-                    if is_popup {
-                        if let Some(ref popup) = self.popup {
-                            for (idx, b) in popup.computed_boxes.iter().enumerate().rev() {
-                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                    if desired_shape == Shape::Default {
-                                        if let Some(ref inp) = b.text_input {
-                                            if inp.active {
-                                                desired_shape = Shape::Text;
-                                            }
-                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                            desired_shape = Shape::Pointer;
-                                        }
-                                    }
-                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                        hovered_box_target = Some((TooltipSurface::Popup, idx));
-                                    }
-                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    } else if is_dock {
-                        if let Some(ref dock) = self.dock {
-                            for (idx, b) in dock.computed_boxes.iter().enumerate().rev() {
-                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                    if desired_shape == Shape::Default {
-                                        if let Some(ref inp) = b.text_input {
-                                            if inp.active {
-                                                desired_shape = Shape::Text;
-                                            }
-                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                            desired_shape = Shape::Pointer;
-                                        }
-                                    }
-                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                        hovered_box_target = Some((TooltipSurface::Dock, idx));
-                                    }
-                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    } else if is_bar {
-                        for (bar_idx, bar) in self.bars.iter().enumerate() {
-                            if event.surface == *bar.surface.wl_surface() {
-                                for (idx, b) in bar.computed_boxes.iter().enumerate().rev() {
-                                    if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                        if desired_shape == Shape::Default {
-                                            if let Some(ref inp) = b.text_input {
-                                                if inp.active {
-                                                    desired_shape = Shape::Text;
-                                                }
-                                            } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                                desired_shape = Shape::Pointer;
-                                            }
-                                        }
-                                        if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                            hovered_box_target = Some((TooltipSurface::Bar(bar_idx), idx));
-                                        }
-                                        if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                            break;
-                                        }
-                                    }
-                                }
-                                break;
-                            }
-                        }
-                    }
-
-                    self.set_cursor_shape(desired_shape);
-
-                    // 2. Tooltip Hover Timer (>400ms)
-                    let now = std::time::Instant::now();
-                    let is_tooltip_active = match (&self.tooltip_hover, &hovered_box_target) {
-                        (Some((prev_target, start)), Some(curr_target)) if prev_target == curr_target => {
-                            start.elapsed() >= std::time::Duration::from_millis(400)
-                        }
-                        (_, Some(curr_target)) => {
-                            self.tooltip_hover = Some((*curr_target, now));
-                            false
-                        }
-                        _ => {
-                            self.tooltip_hover = None;
-                            false
-                        }
-                    };
-
-                    let mut redraw_for_tooltip = false;
-                    if let Some(ref mut popup) = self.popup {
-                        for (idx, b) in popup.computed_boxes.iter_mut().enumerate() {
-                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Popup, idx));
-                            if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
-                            }
-                        }
-                    }
-                    if let Some(ref mut dock) = self.dock {
-                        for (idx, b) in dock.computed_boxes.iter_mut().enumerate() {
-                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Dock, idx));
-                            if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
-                            }
-                        }
-                    }
-                    for (bar_idx, bar) in self.bars.iter_mut().enumerate() {
-                        for (idx, b) in bar.computed_boxes.iter_mut().enumerate() {
-                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Bar(bar_idx), idx));
-                            if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
-                            }
-                        }
-                    }
-
-                    if redraw_for_tooltip {
-                        let _ = self.request_redraw();
-                    }
-
-                    // Drag selection in active focused TextInput
-                    if self.pointer_pressed {
-                        if let Some(ref input_id) = self.runtime.get_focused_input() {
-                            let mut moved_input = false;
-                            if let Some(ref mut popup) = self.popup {
-                                for b in &mut popup.computed_boxes {
-                                    if let Some(ref mut inp) = b.text_input {
-                                        if inp.id.as_deref() == Some(input_id) && inp.active {
-                                            let (px, _) = self.pointer_pos;
-                                            let rel_x = (px - b.x as f64).max(0.0) as f32;
-                                            let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &inp.text, inp.font_size, rel_x);
-                                            self.runtime.editor_drag(input_id, char_idx);
-                                            let (cur, sel) = self.runtime.get_editor_state(input_id);
-                                            inp.cursor_pos = cur;
-                                            inp.selection_range = sel;
-                                            moved_input = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            if moved_input {
-                                let _ = self.request_redraw();
-                            }
-                        }
-
-                        // Drag active slider if one is being dragged
-                        if let Some(ref dragging_id) = self.active_dragging_slider {
-                            let (px, _) = self.pointer_pos;
-                            let mut updated_val = None;
-                            let mut change_cb = None;
-
-                            // Check popup
-                            if let Some(ref mut popup) = self.popup {
-                                for b in &mut popup.computed_boxes {
-                                    if let Some(ref mut sl) = b.slider {
-                                        let is_match = sl.id.as_deref() == Some(dragging_id)
-                                            || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
-                                        if is_match {
-                                            let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                            let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                            let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                            sl.value = new_val;
-                                            updated_val = Some(new_val);
-                                            change_cb = sl.on_change.clone();
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Check bars
-                            if updated_val.is_none() {
-                                for bar in &mut self.bars {
-                                    for b in &mut bar.computed_boxes {
-                                        if let Some(ref mut sl) = b.slider {
-                                            let is_match = sl.id.as_deref() == Some(dragging_id)
-                                                || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
-                                            if is_match {
-                                                let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                                let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                                let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                                sl.value = new_val;
-                                                updated_val = Some(new_val);
-                                                change_cb = sl.on_change.clone();
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    if updated_val.is_some() {
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if let Some(val) = updated_val {
-                                if let Some(cb) = change_cb {
-                                    let _ = self.runtime.trigger_callback_with_arg(&cb, &val.to_string());
-                                }
-                                let _ = self.update_bar_visibility();
-                                let _ = self.update_dock_visibility();
-                                let _ = self.request_redraw();
-                            }
-                        }
-                    }
-                }
-                PointerEventKind::Release { .. } => {
-                    self.pointer_pressed = false;
-                    if self.active_dragging_slider.is_some() {
-                        self.active_dragging_slider = None;
-                        let _ = self.update_bar_visibility();
-                        let _ = self.update_dock_visibility();
-                        if let Some(ref p) = self.popup {
-                            let id = p.id.clone();
-                            let _ = self.reload_popup(&id);
-                        }
-                        let _ = self.request_redraw();
-                    }
-                }
-                PointerEventKind::Leave { .. } => {
-                    self.current_cursor_shape = None;
-                    self.tooltip_hover = None;
-                    let mut cleared_tooltip = false;
-                    if let Some(ref mut popup) = self.popup {
-                        for b in &mut popup.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
-                    }
-                    if let Some(ref mut dock) = self.dock {
-                        for b in &mut dock.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
-                    }
-                    for bar in &mut self.bars {
-                        for b in &mut bar.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
-                    }
-                    if cleared_tooltip {
-                        let _ = self.request_redraw();
-                    }
-                    let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
-                    if is_dock {
-                        self.dock_hovered = false;
-                        self.dock_last_leave = Some(std::time::Instant::now());
-                        if !self.dock_hidden {
-                            self.needs_redraw_dock = true;
-                            if let Some(ref mut dock) = self.dock {
-                                if !dock.frame_callback_pending {
-                                    dock.frame_callback_pending = true;
-                                    let _ = self.draw_dock();
-                                }
-                            }
-                        }
-                    }
-                    let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
-                    if is_bar {
-                        self.bar_hovered = false;
-                        self.bar_last_leave = Some(std::time::Instant::now());
-                    }
-                }
-                PointerEventKind::Press { button, .. } if button == BTN_LEFT || button == BTN_RIGHT || button == BTN_MIDDLE => {
-                    self.pointer_pressed = true;
-                    let is_right = button == BTN_RIGHT;
-                    let is_middle = button == BTN_MIDDLE;
-                    let (px, py) = self.pointer_pos;
-                    let mut target_action: Option<Arc<str>> = None;
-
-                    // Check if click was on ext-session-lock surface
-                    if self.session_lock.locked {
-                        for s in &mut self.session_lock.surfaces {
-                            if event.surface == s.wl_surface {
-                                for b in s.computed_boxes.iter().rev() {
-                                    if px >= b.x as f64
-                                        && px <= (b.x + b.width) as f64
-                                        && py >= b.y as f64
-                                        && py <= (b.y + b.height) as f64
-                                    {
-                                        let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
-                                        if let Some(action) = action_opt {
-                                            target_action = Some(action.clone());
-                                            break;
-                                        }
-                                    }
-                                }
-                                if let Some(action) = target_action {
-                                    self.execute_action(&action);
-                                    let _ = self.draw_lock_surfaces();
-                                }
-                                return;
-                            }
-                        }
-                    }
-
-                    // Check if click was on dock
-                    if let Some(ref dock) = self.dock {
-                        if event.surface == *dock.surface.wl_surface() {
-                            if self.dock_hidden {
-                                self.dock_hovered = true;
-                                self.dock_last_leave = None;
-                                let _ = self.update_dock_visibility();
-                                return;
-                            }
-                            for b in dock.computed_boxes.iter().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
-                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if let Some(action) = target_action {
-                                self.execute_action(&action);
-                            }
-                            return;
-                        }
-                    }
-
-                    // Check if click was on popup window
-                    let is_popup_surface = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
-                    if is_popup_surface {
-                        let mut _clicked_box = false;
-                        let mut focused_new_input: Option<FocusedInputState> = None;
-                        let mut toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
-                        let mut clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
-
-                        if let Some(ref mut popup) = self.popup {
-                            for b in popup.computed_boxes.iter_mut().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
-                                    _clicked_box = true;
-                                    if let Some(ref input) = b.text_input {
-                                        let id = input.id.clone().unwrap_or_else(|| "text_input".to_string());
-                                        let rel_x = (px - b.x as f64).max(0.0) as f32;
-                                        let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &input.text, input.font_size, rel_x);
-                                        self.runtime.editor_click(&id, char_idx, self.modifiers.shift, std::time::Instant::now());
-                                        let (cur, sel) = self.runtime.get_editor_state(&id);
-                                        focused_new_input = Some((id, cur, sel));
-                                        break;
-                                    }
-
-                                    if let Some(ref mut sw) = b.switch {
-                                        sw.checked = !sw.checked;
-                                        toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
-                                        break;
-                                    }
-
-                                    if let Some(ref mut sl) = b.slider {
-                                        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                        let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                        let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                        sl.value = new_val;
-                                        clicked_slider = Some((new_val, sl.id.clone(), sl.on_change.clone()));
-                                        break;
-                                    }
-
-                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        if let Some((checked, cb_opt)) = toggled_switch {
-                            if let Some(cb) = cb_opt {
-                                let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
-                            }
-                            if let Some(ref p) = self.popup {
-                                let id = p.id.clone();
-                                let _ = self.reload_popup(&id);
-                            }
-                            let _ = self.update_bar_visibility();
-                            let _ = self.update_dock_visibility();
-                            let _ = self.request_redraw();
-                            return;
-                        }
-
-                        if let Some((new_val, id_opt, cb_opt)) = clicked_slider {
-                            let slider_id = id_opt.or_else(|| cb_opt.as_ref().map(|s| s.to_string())).unwrap_or_else(|| "slider".to_string());
-                            self.active_dragging_slider = Some(slider_id);
-                            if let Some(cb) = cb_opt {
-                                let _ = self.runtime.trigger_callback_with_arg(&cb, &new_val.to_string());
-                            }
-                            let _ = self.update_bar_visibility();
-                            let _ = self.update_dock_visibility();
-                            let _ = self.request_redraw();
-                            return;
-                        }
-
-                        if let Some((input_id, cursor_pos, selection_range)) = focused_new_input {
-                            self.runtime.set_focused_input(Some(input_id.clone()));
-                            if let Some(ref mut p) = self.popup {
-                                for pb in p.computed_boxes.iter_mut() {
-                                    if let Some(ref mut inp) = pb.text_input {
-                                        let is_target = inp.id.as_deref().unwrap_or("text_input") == input_id;
-                                        inp.active = is_target;
-                                        if is_target {
-                                            inp.cursor_pos = cursor_pos;
-                                            inp.selection_range = selection_range;
-                                        }
-                                    }
-                                }
-                            }
-                            let _ = self.request_redraw();
-                            return;
-                        }
-
-                        if let Some(action) = target_action {
-                            self.execute_action(&action);
-                            let _ = self.update_bar_visibility();
-                            let _ = self.update_dock_visibility();
-                            let _ = self.request_redraw();
-                        }
-                        return;
-                    } else if let Some(ref popup) = self.popup {
-                        if !popup.id.eq_ignore_ascii_case("lock") && !popup.id.eq_ignore_ascii_case("lockscreen") && popup.id != "dock" {
-                            // Click was OUTSIDE the popup surface - close the popup!
-                            self.close_popup();
-                        }
-                    }
-
-                    // Check if click was on any status bar
-                    for bar in &mut self.bars {
-                        if event.surface == *bar.surface.wl_surface() {
-                            if self.bar_hidden {
-                                self.bar_hovered = true;
-                                self.bar_last_leave = None;
-                                let _ = self.update_bar_visibility();
-                                return;
-                            }
-                            let mut bar_toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
-                            let mut bar_clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
-
-                            for b in bar.computed_boxes.iter_mut().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
-                                    if let Some(ref mut sw) = b.switch {
-                                        sw.checked = !sw.checked;
-                                        bar_toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
-                                        break;
-                                    }
-
-                                    if let Some(ref mut sl) = b.slider {
-                                        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                        let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                        let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                        sl.value = new_val;
-                                        bar_clicked_slider = Some((new_val, sl.id.clone(), sl.on_change.clone()));
-                                        break;
-                                    }
-
-                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if let Some((checked, cb_opt)) = bar_toggled_switch {
-                                if let Some(cb) = cb_opt {
-                                    let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
-                                }
-                                let _ = self.request_redraw();
-                                return;
-                            }
-
-                            if let Some((new_val, id_opt, cb_opt)) = bar_clicked_slider {
-                                let slider_id = id_opt.or_else(|| cb_opt.as_ref().map(|s| s.to_string())).unwrap_or_else(|| "slider".to_string());
-                                self.active_dragging_slider = Some(slider_id);
-                                if let Some(cb) = cb_opt {
-                                    let _ = self.runtime.trigger_callback_with_arg(&cb, &new_val.to_string());
-                                }
-                                let _ = self.update_bar_visibility();
-                                let _ = self.update_dock_visibility();
-                                let _ = self.request_redraw();
-                                return;
-                            }
-
-                            if let Some(action) = target_action {
-                                if let Some(ref p) = self.popup {
-                                    let toggle_needle = format!("popup:toggle:{}", p.id.to_lowercase());
-                                    if !action.to_lowercase().contains(&toggle_needle)
-                                        && !action.to_lowercase().contains(&p.id.to_lowercase())
-                                        && p.id != "dock"
-                                        && !p.id.eq_ignore_ascii_case("lock")
-                                        && !p.id.eq_ignore_ascii_case("lockscreen")
-                                    {
-                                        self.close_popup();
-                                    }
-                                }
-                                self.execute_action(&action);
-                            } else if self.popup.is_some()
-                                && !is_right
-                                && self.popup.as_ref().is_some_and(|p| p.id != "dock" && !p.id.eq_ignore_ascii_case("lock") && !p.id.eq_ignore_ascii_case("lockscreen"))
-                            {
-                                self.close_popup();
-                            }
-                            return;
-                        }
-                    }
-                }
-                PointerEventKind::Axis { vertical, .. } => {
-                    let is_up = vertical.absolute < 0.0 || vertical.discrete < 0;
-                    let is_down = vertical.absolute > 0.0 || vertical.discrete > 0;
-                    if !is_up && !is_down {
-                        continue;
-                    }
-
-                    let (px, py) = self.pointer_pos;
-                    let mut target_action: Option<Arc<str>> = None;
-                    let mut handled_scroll = false;
-
-                    // Check popup window first
-                    if let Some(ref mut popup) = self.popup {
-                        if event.surface == *popup.surface.wl_surface() {
-                            for b in popup.computed_boxes.iter_mut().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
-                                    if b.overflow == zenith_layout::Overflow::Scroll {
-                                        let delta = if is_up { -28.0 } else { 28.0 };
-                                        zenith_layout::update_scroll_offset_in_tree(&mut popup.root_ui, delta);
-                                        self.gestures_manager.kinetic_scroll.on_scroll(delta);
-                                        b.scroll_offset_y = self.gestures_manager.kinetic_scroll.offset();
-                                        handled_scroll = true;
-                                        break;
-                                    }
-
-                                    let action_opt = if is_up {
-                                        b.on_scroll_up.as_ref()
-                                    } else {
-                                        b.on_scroll_down.as_ref()
-                                    };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if handled_scroll {
-                                let _ = self.draw_popup();
-                                return;
-                            }
-
-                            if let Some(action) = target_action {
-                                self.execute_action(&action);
-                            }
-                            return;
-                        }
-                    }
-
-                    // Check status bars
-                    for bar in &self.bars {
-                        if event.surface == *bar.surface.wl_surface() {
-                            for b in bar.computed_boxes.iter().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
-                                    let action_opt = if is_up {
-                                        b.on_scroll_up.as_ref()
-                                    } else {
-                                        b.on_scroll_down.as_ref()
-                                    };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-
-                            if let Some(action) = target_action {
-                                self.execute_action(&action);
-                            }
-                            return;
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-
-impl KeyboardHandler for WaylandApp {
-    fn enter(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _keyboard: &wl_keyboard::WlKeyboard,
-        _surface: &wl_surface::WlSurface,
-        _serial: u32,
-        _raw: &[u32],
-        _keysyms: &[Keysym],
-    ) {}
-
-    fn leave(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _keyboard: &wl_keyboard::WlKeyboard,
-        _surface: &wl_surface::WlSurface,
-        _serial: u32,
-    ) {}
-
-    fn press_key(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _keyboard: &wl_keyboard::WlKeyboard,
-        _serial: u32,
-        event: KeyEvent,
-    ) {
-        if self.popup.is_none() && !self.session_lock.locked {
-            return;
-        }
-
-        let is_lock = self.session_lock.locked
-            || self.popup.as_ref().map(|p| p.id.eq_ignore_ascii_case("lock") || p.id.eq_ignore_ascii_case("lockscreen")).unwrap_or(false);
-
-        if is_lock {
-            match event.keysym {
-                Keysym::Return => {
-                    if !self.runtime.is_locked_out() && self.pam_auth_rx.is_none() {
-                        let pwd = self.runtime.take_lock_password();
-                        self.start_pam_auth(&pwd);
-                    }
-                }
-                Keysym::BackSpace => {
-                    self.runtime.pop_lock_password();
-                    if self.session_lock.locked {
-                        let _ = self.draw_lock_surfaces();
-                    } else if let Some(ref p) = self.popup {
-                        let id = p.id.clone();
-                        let _ = self.reload_popup(&id);
-                        let _ = self.draw_popup();
-                    }
-                }
-                Keysym::Escape => {
-                    self.runtime.clear_lock_password();
-                    if self.session_lock.locked {
-                        let _ = self.draw_lock_surfaces();
-                    } else if let Some(ref p) = self.popup {
-                        let id = p.id.clone();
-                        let _ = self.reload_popup(&id);
-                        let _ = self.draw_popup();
-                    }
-                }
-                _ => {
-                    if !self.runtime.is_locked_out() && self.pam_auth_rx.is_none() {
-                        if let Some(text) = event.utf8 {
-                            let text = text.trim_matches(|c: char| c.is_control());
-                            if !text.is_empty() {
-                                self.runtime.push_lock_password(text);
-                                if self.session_lock.locked {
-                                    let _ = self.draw_lock_surfaces();
-                                } else if let Some(ref p) = self.popup {
-                                    let id = p.id.clone();
-                                    let _ = self.reload_popup(&id);
-                                    let _ = self.draw_popup();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return;
-        }
-
-        let is_shift = self.modifiers.shift;
-
-        // Tab / Shift+Tab keyboard focus cycling across TextInputs
-        if event.keysym == Keysym::Tab || event.keysym == Keysym::ISO_Left_Tab {
-            if let Some(ref popup) = self.popup {
-                let input_ids: Vec<String> = popup
-                    .computed_boxes
-                    .iter()
-                    .filter_map(|b| b.text_input.as_ref().and_then(|inp| inp.id.clone()))
-                    .collect();
-                if !input_ids.is_empty() {
-                    let focused_input = self.runtime.get_focused_input();
-                    let cur_idx = focused_input
-                        .as_ref()
-                        .and_then(|fid| input_ids.iter().position(|id| id == fid));
-                    let next_idx = match cur_idx {
-                        Some(idx) => {
-                            if is_shift || event.keysym == Keysym::ISO_Left_Tab {
-                                if idx == 0 {
-                                    input_ids.len() - 1
-                                } else {
-                                    idx - 1
-                                }
-                            } else {
-                                (idx + 1) % input_ids.len()
-                            }
-                        }
-                        None => 0,
-                    };
-                    let next_id = input_ids[next_idx].clone();
-                    self.runtime.set_focused_input(Some(next_id.clone()));
-                    if let Some(ref mut popup) = self.popup {
-                        for pb in popup.computed_boxes.iter_mut() {
-                            if let Some(ref mut pb_inp) = pb.text_input {
-                                pb_inp.active = pb_inp.id.as_deref() == Some(&next_id);
-                            }
-                        }
-                    }
-                    let _ = self.request_redraw();
-                    return;
-                }
-            }
-        }
-
-        // Handle generic focused TextInput typing if active
-        let focused_input = self.runtime.get_focused_input();
-        if let Some(ref input_id) = focused_input {
-            let mut matched_input = None;
-            if let Some(ref popup) = self.popup {
-                for b in &popup.computed_boxes {
-                    if let Some(ref inp) = b.text_input {
-                        if inp.id.as_deref() == Some(input_id) || inp.active {
-                            matched_input = Some(inp.clone());
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if let Some(inp) = matched_input {
-                let is_ctrl = self.modifiers.ctrl;
-                let is_shift = self.modifiers.shift;
-
-                if !is_ctrl {
-                    match self.compose_tracker.feed(event.keysym) {
-                        ComposeResult::Composed(text) => {
-                            self.runtime.editor_insert(input_id, &text);
-                            let cur_txt = self.runtime.get_input_text(input_id);
-                            let (cursor_pos, selection_range) = self.runtime.get_editor_state(input_id);
-                            if let Some(ref cb) = inp.on_change {
-                                let _ = self.runtime.trigger_callback_with_arg(cb, &cur_txt);
-                            }
-                            if let Some(ref mut popup) = self.popup {
-                                for pb in popup.computed_boxes.iter_mut() {
-                                    if let Some(ref mut pb_inp) = pb.text_input {
-                                        if pb_inp.id.as_deref() == Some(input_id) {
-                                            pb_inp.text = cur_txt.clone();
-                                            pb_inp.cursor_pos = cursor_pos;
-                                            pb_inp.selection_range = selection_range;
-                                        }
-                                    }
-                                }
-                            }
-                            if let Some(ref p) = self.popup {
-                                let id = p.id.clone();
-                                let _ = self.reload_popup(&id);
-                            }
-                            let _ = self.request_redraw();
-                            return;
-                        }
-                        ComposeResult::Composing => {
-                            return;
-                        }
-                        ComposeResult::Cancelled => {
-                            return;
-                        }
-                        ComposeResult::Nothing => {}
-                    }
-                }
-
-                match event.keysym {
-                    Keysym::Escape => {
-                        self.runtime.set_focused_input(None);
-                        if let Some(ref mut popup) = self.popup {
-                            for pb in popup.computed_boxes.iter_mut() {
-                                if let Some(ref mut pb_inp) = pb.text_input {
-                                    pb_inp.active = false;
-                                }
-                            }
-                        }
-                        let _ = self.request_redraw();
-                        return;
-                    }
-                    Keysym::Return => {
-                        let cur_txt = self.runtime.get_input_text(input_id);
-                        if let Some(ref cb) = inp.on_submit {
-                            let _ = self.runtime.trigger_callback_with_arg(cb, &cur_txt);
-                        }
-                        return;
-                    }
-                    // Ctrl+A: Select All
-                    Keysym::a | Keysym::A if is_ctrl => {
-                        self.runtime.editor_select_all(input_id);
-                    }
-                    // Ctrl+C: Copy (Zero-Fork Native Wayland Clipboard + RAM Buffer)
-                    Keysym::c | Keysym::C if is_ctrl => {
-                        if let Some(text) = self.runtime.editor_copy(input_id) {
-                            self.clipboard_manager.copy_with_wayland(&self.qh, &text, _serial);
-                        }
-                        return;
-                    }
-                    // Ctrl+X: Cut (Zero-Fork Native Wayland Clipboard + RAM Buffer)
-                    Keysym::x | Keysym::X if is_ctrl => {
-                        if let Some(text) = self.runtime.editor_cut(input_id) {
-                            self.clipboard_manager.copy_with_wayland(&self.qh, &text, _serial);
-                        }
-                    }
-                    // Ctrl+V: Paste (Zero-Fork Native Wayland Clipboard Offer + RAM Buffer)
-                    Keysym::v | Keysym::V if is_ctrl => {
-                        let paste_text = self.clipboard_manager.paste_with_conn(Some(_conn));
-                        if !paste_text.is_empty() {
-                            self.runtime.editor_paste(input_id, &paste_text);
-                        }
-                    }
-                    // Ctrl+Z (Undo) / Ctrl+Shift+Z (Redo)
-                    Keysym::z | Keysym::Z if is_ctrl => {
-                        if is_shift {
-                            self.runtime.editor_redo(input_id);
-                        } else {
-                            self.runtime.editor_undo(input_id);
-                        }
-                    }
-                    // Ctrl+Y: Redo
-                    Keysym::y | Keysym::Y if is_ctrl => {
-                        self.runtime.editor_redo(input_id);
-                    }
-                    // Arrow Keys with optional Shift
-                    Keysym::Left => {
-                        self.runtime.editor_move_cursor(input_id, zenith_layout::CursorDirection::Left, is_shift);
-                    }
-                    Keysym::Right => {
-                        self.runtime.editor_move_cursor(input_id, zenith_layout::CursorDirection::Right, is_shift);
-                    }
-                    Keysym::Home => {
-                        self.runtime.editor_move_cursor(input_id, zenith_layout::CursorDirection::Home, is_shift);
-                    }
-                    Keysym::End => {
-                        self.runtime.editor_move_cursor(input_id, zenith_layout::CursorDirection::End, is_shift);
-                    }
-                    Keysym::BackSpace => {
-                        self.runtime.editor_backspace(input_id);
-                    }
-                    Keysym::Delete => {
-                        self.runtime.editor_delete(input_id);
-                    }
-                    _ => {
-                        if !is_ctrl {
-                            if let Some(ref text) = event.utf8 {
-                                let text = text.trim_matches(|c: char| c.is_control());
-                                if !text.is_empty() {
-                                    self.runtime.editor_insert(input_id, text);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                let cur_txt = self.runtime.get_input_text(input_id);
-                let (cursor_pos, selection_range) = self.runtime.get_editor_state(input_id);
-
-                if let Some(ref cb) = inp.on_change {
-                    let _ = self.runtime.trigger_callback_with_arg(cb, &cur_txt);
-                }
-
-                if let Some(ref mut popup) = self.popup {
-                    for pb in popup.computed_boxes.iter_mut() {
-                        if let Some(ref mut pb_inp) = pb.text_input {
-                            if pb_inp.id.as_deref() == Some(input_id) {
-                                pb_inp.text = cur_txt.clone();
-                                pb_inp.cursor_pos = cursor_pos;
-                                pb_inp.selection_range = selection_range;
-                            }
-                        }
-                    }
-                }
-
-                if let Some(ref p) = self.popup {
-                    let id = p.id.clone();
-                    let _ = self.reload_popup(&id);
-                }
-
-                let _ = self.request_redraw();
-                return;
-            }
-        }
-
-        if self.popup.is_none() {
-            return;
-        }
-        let popup_id = self.popup.as_ref().unwrap().id.clone();
-
-        match event.keysym {
-            Keysym::Escape => {
-                if let Some(ref p) = self.popup {
-                    if p.closing {
-                        self.destroy_popup_immediately();
-                    } else {
-                        self.close_popup();
-                    }
-                }
-            }
-            Keysym::Return => {
-                let selected_idx = self.runtime.get_selected_index();
-                if let Some(ref popup) = self.popup {
-                    let mut actionables: Vec<Arc<str>> = Vec::new();
-                    for b in &popup.computed_boxes {
-                        if let Some(ref act) = b.on_click {
-                            if act.starts_with("launch:") {
-                                actionables.push(act.clone());
-                            }
-                        }
-                    }
-                    if !actionables.is_empty() {
-                        let target = if selected_idx > 0 && selected_idx <= actionables.len() {
-                            Some(actionables[selected_idx - 1].clone())
-                        } else {
-                            actionables.first().cloned()
-                        };
-                        if let Some(act) = target {
-                            self.execute_action(&act);
-                        }
-                    }
-                }
-            }
-            Keysym::Up => {
-                let current = self.runtime.get_selected_index();
-                if current > 1 {
-                    self.runtime.set_selected_index(current - 1);
-                    let _ = self.reload_popup(&popup_id);
-                    let _ = self.draw_popup();
-                }
-            }
-            Keysym::Down => {
-                let current = self.runtime.get_selected_index();
-                let max_count = if popup_id.eq_ignore_ascii_case("launcher") {
-                    if let Some(ref popup) = self.popup {
-                        popup.computed_boxes.iter().filter(|b| b.on_click.as_ref().map(|a| a.starts_with("launch:")).unwrap_or(false)).count()
-                    } else {
-                        24
-                    }
-                } else {
-                    50
-                };
-                if max_count > 0 && current < max_count {
-                    self.runtime.set_selected_index(current + 1);
-                    let _ = self.reload_popup(&popup_id);
-                    let _ = self.draw_popup();
-                }
-            }
-            Keysym::BackSpace => {
-                let mut q = self.runtime.get_search_query();
-                if !q.is_empty() {
-                    q.pop();
-                    self.runtime.set_search_query(&q);
-                    self.runtime.set_selected_index(1);
-                    let _ = self.reload_popup(&popup_id);
-                    let _ = self.draw_popup();
-                }
-            }
-            _ => {
-                if let Some(text) = event.utf8 {
-                    let text = text.trim_matches(|c: char| c.is_control());
-                    if !text.is_empty() {
-                        let mut q = self.runtime.get_search_query();
-                        q.push_str(text);
-                        self.runtime.set_search_query(&q);
-                        self.runtime.set_selected_index(1);
-                        let _ = self.reload_popup(&popup_id);
-                        let _ = self.draw_popup();
-                    }
-                }
-            }
-        }
-    }
-
-    fn release_key(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _keyboard: &wl_keyboard::WlKeyboard,
-        _serial: u32,
-        _event: KeyEvent,
-    ) {}
-
-    fn update_modifiers(
-        &mut self,
-        _conn: &Connection,
-        _qh: &QueueHandle<Self>,
-        _keyboard: &wl_keyboard::WlKeyboard,
-        _serial: u32,
-        modifiers: Modifiers,
-        _layout: u32,
-    ) {
-        self.modifiers = modifiers;
-    }
-}
+pub mod keyboard;
 
 impl CompositorHandler for WaylandApp {
     fn scale_factor_changed(
@@ -4319,11 +3398,6 @@ impl CompositorHandler for WaylandApp {
                 if !self.gestures_manager.is_scroll_settled() {
                     let new_scroll = self.gestures_manager.step_scroll(dt);
                     zenith_layout::set_scroll_offset_in_tree(&mut popup.root_ui, new_scroll);
-                    for b in &mut popup.computed_boxes {
-                        if b.overflow == zenith_layout::Overflow::Scroll {
-                            b.scroll_offset_y = new_scroll;
-                        }
-                    }
                     should_draw = true;
                 }
                 if should_draw {
@@ -4711,352 +3785,4 @@ fn verify_pam_password_sync(password: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::WaylandApp;
-    use zenith_layout::{Color, ComputedBox, ComputedSlider, ComputedSwitch, LayoutEngine, NodeStyle, UiNode};
-
-    #[test]
-    fn test_switch_toggle_interaction() {
-        let sw = ComputedSwitch {
-            id: Some("toggle_wifi".to_string()),
-            checked: false,
-            active_color: Color::rgb(124, 77, 255),
-            inactive_color: Color::rgba(255, 255, 255, 50),
-            thumb_color: Color::rgb(255, 255, 255),
-            on_toggle: Some("wifi_changed".into()),
-        };
-
-        let mut b = ComputedBox {
-            x: 10.0,
-            y: 20.0,
-            width: 50.0,
-            height: 26.0,
-            background_color: Color::transparent(),
-            border_radius: 13.0,
-            switch: Some(sw),
-            on_click: Some("wifi_changed".into()),
-            ..Default::default()
-        };
-
-        // Click inside switch bounds (25.0, 30.0)
-        let px = 25.0;
-        let py = 30.0;
-        assert!(px >= b.x as f64 && px <= (b.x + b.width) as f64);
-        assert!(py >= b.y as f64 && py <= (b.y + b.height) as f64);
-
-        if let Some(ref mut s) = b.switch {
-            s.checked = !s.checked;
-            assert!(s.checked);
-        }
-
-        // Second click toggles back to false
-        if let Some(ref mut s) = b.switch {
-            s.checked = !s.checked;
-            assert!(!s.checked);
-        }
-    }
-
-    #[test]
-    fn test_slider_click_and_drag_math() {
-        let sl = ComputedSlider {
-            id: Some("volume_slider".to_string()),
-            min: 0.0,
-            max: 100.0,
-            value: 20.0,
-            track_height: 6.0,
-            thumb_radius: 10.0,
-            track_color: Color::rgba(255, 255, 255, 50),
-            active_track_color: Color::rgb(124, 77, 255),
-            thumb_color: Color::rgb(255, 255, 255),
-            on_change: Some("on_volume".into()),
-        };
-
-        let b = ComputedBox {
-            x: 100.0,
-            y: 50.0,
-            width: 200.0,
-            height: 30.0,
-            background_color: Color::transparent(),
-            slider: Some(sl),
-            ..Default::default()
-        };
-
-        let sl_ref = b.slider.as_ref().unwrap();
-
-        // Click at middle (px = 200.0 -> rel_x = 100.0)
-        let px = 200.0;
-        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-        let fraction = rel_x / b.width;
-        let new_val = fraction * (sl_ref.max - sl_ref.min) + sl_ref.min;
-        assert_eq!(new_val, 50.0);
-
-        // Drag to 75% (px = 250.0 -> rel_x = 150.0)
-        let px_drag = 250.0;
-        let rel_x_drag = (px_drag - b.x as f64).clamp(0.0, b.width as f64) as f32;
-        let fraction_drag = rel_x_drag / b.width;
-        let val_drag = fraction_drag * (sl_ref.max - sl_ref.min) + sl_ref.min;
-        assert_eq!(val_drag, 75.0);
-
-        // Clamp below left edge (px = 50.0 < 100.0)
-        let px_under = 50.0;
-        let rel_x_under = (px_under - b.x as f64).clamp(0.0, b.width as f64) as f32;
-        assert_eq!(rel_x_under, 0.0);
-
-        // Clamp beyond right edge (px = 350.0 > 300.0)
-        let px_over = 350.0;
-        let rel_x_over = (px_over - b.x as f64).clamp(0.0, b.width as f64) as f32;
-        assert_eq!(rel_x_over, 200.0);
-    }
-
-    #[test]
-    fn test_layout_maps_switch_on_toggle_to_on_click() {
-        let mut engine = LayoutEngine::new();
-        let node = UiNode::Switch {
-            id: Some("sw1".to_string()),
-            checked: true,
-            active_color: Color::rgb(10, 20, 30),
-            inactive_color: Color::rgb(40, 50, 60),
-            thumb_color: Color::rgb(255, 255, 255),
-            style: NodeStyle {
-                width: Some(zenith_layout::length(60.0)),
-                height: Some(zenith_layout::length(30.0)),
-                ..Default::default()
-            },
-            on_toggle: Some("my_toggle_action".into()),
-        };
-
-        let boxes = engine.compute(&node, 800.0, 600.0);
-        assert_eq!(boxes.len(), 1);
-        let b = &boxes[0];
-        assert_eq!(b.on_click.as_deref(), Some("my_toggle_action"));
-        assert!(b.switch.is_some());
-        assert!(b.switch.as_ref().unwrap().checked);
-    }
-
-    #[test]
-    fn test_autohide_settings_resolution() {
-        let bar_hide = WaylandApp::read_bar_autohide_setting();
-        assert!(bar_hide, "Bar autohide should resolve to true by default");
-        let dock_hide = WaylandApp::read_dock_autohide_setting();
-        assert!(dock_hide, "Dock autohide should resolve to true by default");
-    }
-
-    #[test]
-    fn test_idle_manager_state_and_animation_pausing() {
-        let mut idle_mgr = crate::idle::IdleManager::new();
-        assert!(!idle_mgr.is_idle());
-        assert!(!idle_mgr.is_inhibited());
-        assert!(!idle_mgr.should_pause_animations());
-
-        // Compositor fires idled event
-        idle_mgr.on_idled(42);
-        assert!(idle_mgr.is_idle());
-        assert!(idle_mgr.should_pause_animations());
-
-        // Inhibit idle (e.g., media playback started)
-        idle_mgr.active_inhibitors.insert("media_playback".to_string());
-        assert!(idle_mgr.is_inhibited());
-        // Animations should not pause while inhibited
-        assert!(!idle_mgr.should_pause_animations());
-
-        // Uninhibit
-        assert!(idle_mgr.uninhibit_idle("media_playback"));
-        assert!(!idle_mgr.is_inhibited());
-        assert!(idle_mgr.should_pause_animations());
-
-        // User moves mouse -> resumed event
-        idle_mgr.on_resumed(42);
-        assert!(!idle_mgr.is_idle());
-        assert!(!idle_mgr.should_pause_animations());
-    }
-
-    #[test]
-    fn test_runtime_idle_signals_and_storage_sync() {
-        let runtime = zenith_runtime::LuauRuntime::new().expect("LuauRuntime creation failed");
-        assert!(!runtime.is_idle());
-
-        // Set idle to true
-        runtime.set_idle(true);
-        assert!(runtime.is_idle());
-        let storage_val = runtime.storage.get("system_idle").expect("system_idle not in storage");
-        assert_eq!(storage_val, serde_json::Value::Bool(true));
-
-        let activity_val = runtime.storage.get("system_activity").expect("system_activity not in storage");
-        assert_eq!(activity_val, serde_json::Value::Bool(false));
-
-        // Evaluate Luau signal
-        let is_idle_luau = runtime.eval_code("return Zenith.Signals.is_idle()").expect("eval is_idle");
-        assert_eq!(is_idle_luau.trim(), "true");
-
-        // Resume activity
-        runtime.set_idle(false);
-        assert!(!runtime.is_idle());
-        let is_idle_luau2 = runtime.eval_code("return Zenith.Signals.is_idle()").expect("eval is_idle");
-        assert_eq!(is_idle_luau2.trim(), "false");
-    }
-
-    #[test]
-    fn test_independent_surface_layout_engines() {
-        let mut bar_engine = zenith_layout::LayoutEngine::new();
-        let mut dock_engine = zenith_layout::LayoutEngine::new();
-
-        let bar_node = UiNode::Box {
-            style: zenith_layout::NodeStyle {
-                width: Some(zenith_layout::length(1920.0)),
-                height: Some(zenith_layout::length(36.0)),
-                ..Default::default()
-            },
-            children: vec![],
-            on_click: None,
-            on_right_click: None,
-            on_middle_click: None,
-            on_scroll_up: None,
-            on_scroll_down: None,
-            tooltip: None,
-        };
-
-        let dock_node = UiNode::Box {
-            style: zenith_layout::NodeStyle {
-                width: Some(zenith_layout::length(600.0)),
-                height: Some(zenith_layout::length(64.0)),
-                ..Default::default()
-            },
-            children: vec![],
-            on_click: None,
-            on_right_click: None,
-            on_middle_click: None,
-            on_scroll_up: None,
-            on_scroll_down: None,
-            tooltip: None,
-        };
-
-        let mut bar_boxes = Vec::new();
-        bar_engine.compute_into(&bar_node, 1920.0, 36.0, &mut bar_boxes, None);
-        let bar_root = bar_engine.root_node_id();
-
-        let mut dock_boxes = Vec::new();
-        dock_engine.compute_into(&dock_node, 600.0, 64.0, &mut dock_boxes, None);
-        let dock_root = dock_engine.root_node_id();
-
-        // Independent engines must preserve their own root NodeIds across subsequent computations
-        let mut bar_boxes2 = Vec::new();
-        bar_engine.compute_into(&bar_node, 1920.0, 36.0, &mut bar_boxes2, None);
-        assert_eq!(bar_engine.root_node_id(), bar_root);
-
-        let mut dock_boxes2 = Vec::new();
-        dock_engine.compute_into(&dock_node, 600.0, 64.0, &mut dock_boxes2, None);
-        assert_eq!(dock_engine.root_node_id(), dock_root);
-    }
-
-    #[test]
-    fn test_middle_click_box_routing() {
-        let node = UiNode::Box {
-            style: zenith_layout::NodeStyle::default(),
-            children: vec![],
-            on_click: Some("click_act".into()),
-            on_right_click: Some("right_act".into()),
-            on_middle_click: Some("middle_act".into()),
-            on_scroll_up: None,
-            on_scroll_down: None,
-            tooltip: None,
-        };
-
-        let mut engine = zenith_layout::LayoutEngine::new();
-        let mut boxes = Vec::new();
-        engine.compute_into(&node, 100.0, 100.0, &mut boxes, None);
-        assert_eq!(boxes.len(), 1);
-        assert_eq!(boxes[0].on_middle_click.as_deref(), Some("middle_act"));
-    }
-
-    #[test]
-    fn test_auto_hide_hover_reset_behavior() {
-        let mut bar_hovered = true;
-        let mut dock_hovered = true;
-        let mut bar_last_leave = None;
-        let mut dock_last_leave = None;
-
-        WaylandApp::reset_hover_tracker(
-            &mut bar_hovered,
-            &mut dock_hovered,
-            &mut bar_last_leave,
-            &mut dock_last_leave,
-        );
-
-        assert!(!bar_hovered, "bar_hovered must reset to false on focus shift");
-        assert!(!dock_hovered, "dock_hovered must reset to false on focus shift");
-        assert!(bar_last_leave.is_some(), "bar_last_leave must be armed on unhover");
-        assert!(dock_last_leave.is_some(), "dock_last_leave must be armed on unhover");
-    }
-
-    #[test]
-    fn test_autohide_collision_threshold_invariance() {
-        let bar_height = 42;
-        let gaps = 10;
-        let bar_bottom_calc = |bar_h: i32, g: i32| bar_h + g + 16;
-        assert_eq!(bar_bottom_calc(bar_height, gaps), 68);
-
-        let mon_h = 1080;
-        let dock_h = 56;
-        let dock_top_calc = |mh: i32, dh: i32, g: i32| mh.saturating_sub(dh + g + 16);
-        assert_eq!(dock_top_calc(mon_h, dock_h, gaps), 1080 - (56 + 10 + 16));
-    }
-
-    #[test]
-    fn test_launcher_computed_boxes_actionable_filter() {
-        let node = UiNode::Box {
-            style: zenith_layout::NodeStyle::default(),
-            children: vec![
-                UiNode::Box {
-                    style: zenith_layout::NodeStyle::default(),
-                    children: vec![],
-                    on_click: Some("launch:firefox.desktop".into()),
-                    on_right_click: None,
-                    on_middle_click: None,
-                    on_scroll_up: None,
-                    on_scroll_down: None,
-                    tooltip: None,
-                },
-                UiNode::Box {
-                    style: zenith_layout::NodeStyle::default(),
-                    children: vec![],
-                    on_click: Some("category:Internet".into()),
-                    on_right_click: None,
-                    on_middle_click: None,
-                    on_scroll_up: None,
-                    on_scroll_down: None,
-                    tooltip: None,
-                },
-                UiNode::Box {
-                    style: zenith_layout::NodeStyle::default(),
-                    children: vec![],
-                    on_click: Some("launch:alacritty.desktop".into()),
-                    on_right_click: None,
-                    on_middle_click: None,
-                    on_scroll_up: None,
-                    on_scroll_down: None,
-                    tooltip: None,
-                },
-            ],
-            on_click: None,
-            on_right_click: None,
-            on_middle_click: None,
-            on_scroll_up: None,
-            on_scroll_down: None,
-            tooltip: None,
-        };
-
-        let mut engine = zenith_layout::LayoutEngine::new();
-        let mut boxes = Vec::new();
-        engine.compute_into(&node, 400.0, 400.0, &mut boxes, None);
-
-        let actionables: Vec<_> = boxes
-            .iter()
-            .filter_map(|b| b.on_click.as_ref())
-            .filter(|act| act.starts_with("launch:"))
-            .collect();
-
-        assert_eq!(actionables.len(), 2);
-        assert_eq!(actionables[0].as_ref(), "launch:firefox.desktop");
-        assert_eq!(actionables[1].as_ref(), "launch:alacritty.desktop");
-    }
-}
+mod tests;

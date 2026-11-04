@@ -46,6 +46,7 @@ end
 local Widgets = {
     Audio = function(props: any?) return call_widget("audio", props) end,
     Battery = function(props: any?) return call_widget("battery", props) end,
+    Bluetooth = function(props: any?) return call_widget("bluetooth", props) end,
     Cava = function(props: any?) return call_widget("cava", props) end,
     Clipboard = function(props: any?) return call_widget("clipboard", props) end,
     Clock = function(props: any?) return call_widget("clock", props) end,
@@ -55,6 +56,7 @@ local Widgets = {
     Keyboard = function(props: any?) return call_widget("keyboard", props) end,
     Launcher = function(props: any?) return call_widget("launcher", props) end,
     Media = function(props: any?) return call_widget("media", props) end,
+    Mpris = function(props: any?) return call_widget("mpris", props) end,
     Network = function(props: any?) return call_widget("network", props) end,
     Notifications = function(props: any?) return call_widget("notifications", props) end,
     Overview = function(props: any?) return call_widget("overview", props) end,

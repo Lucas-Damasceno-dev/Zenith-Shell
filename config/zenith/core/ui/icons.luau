@@ -76,6 +76,7 @@ Icons.glyphs = {
     suspend         = "󰤄",
     hibernate       = "󰒲",
     terminal        = "",
+    apps            = "󰀻",
     files           = "󰉋",
     browser         = "󰈹",
     code            = "󰨞",
@@ -170,7 +171,7 @@ function Icons.for_app(class_name: string?, title: string?): string
             return glyph
         end
     end
-    return Icons.glyphs.terminal
+    return Icons.glyphs.apps or "󰀻"
 end
 
 function Icons.battery(percentage: number, is_charging: boolean): string

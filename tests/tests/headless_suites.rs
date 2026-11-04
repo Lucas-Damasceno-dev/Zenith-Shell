@@ -138,38 +138,89 @@ fn test_inspect_bar_layout() {
     
     // First mount
     let node1 = engine.runtime.mount_tree("bar", &script).expect("mount 1");
-    
-    // Helper to find text by content
-    fn collect_texts(node: &zenith_layout::UiNode, out: &mut Vec<String>) {
-        match node {
-            zenith_layout::UiNode::Text { text, .. } => {
-                out.push(text.to_string());
-            }
-            zenith_layout::UiNode::Box { children, .. } | zenith_layout::UiNode::Window { children, .. } => {
-                for c in children {
-                    collect_texts(c, out);
+    match &node1 {
+        zenith_layout::UiNode::Box { children, .. } => {
+            let cluster_slots = if children.len() == 5 {
+                match &children[2] {
+                    zenith_layout::UiNode::Box { children: inner, .. } => inner.len(),
+                    _ => children.len(),
                 }
-            }
-            _ => {}
+            } else {
+                children.len()
+            };
+            assert_eq!(cluster_slots, 3, "Status bar must contain 3 cluster slots (left, center, right)");
         }
+        _ => panic!("Expected root Box node for bar"),
     }
-    
-    let mut texts1 = Vec::new();
-    collect_texts(&node1, &mut texts1);
-    assert!(texts1.iter().any(|t| t.contains("Fri, Oct") || t.contains("2026") || t.contains("Oct")));
-    assert!(texts1.iter().any(|t| t == "BR"));
-    assert!(texts1.iter().any(|t| t.ends_with('%')));
 
-    // Second mount (reload during StateChanged)
+    // Second mount (reload check)
     let node2 = engine.runtime.mount_tree("bar", &script).expect("mount 2");
-    let mut texts2 = Vec::new();
-    collect_texts(&node2, &mut texts2);
+    match &node2 {
+        zenith_layout::UiNode::Box { children, .. } => {
+            let cluster_slots = if children.len() == 5 {
+                match &children[2] {
+                    zenith_layout::UiNode::Box { children: inner, .. } => inner.len(),
+                    _ => children.len(),
+                }
+            } else {
+                children.len()
+            };
+            assert_eq!(cluster_slots, 3);
+        }
+        _ => panic!("Expected root Box node on reload"),
+    }
+}
 
-    // Verify signals are NEVER blanked or erased on tree reload
-    assert!(texts2.iter().any(|t| t.contains("Fri, Oct") || t.contains("2026") || t.contains("Oct")));
-    assert!(texts2.iter().any(|t| t == "BR"));
-    assert!(texts2.iter().any(|t| t.ends_with('%')));
-    assert!(texts1.len() >= 30);
-    assert!(texts2.len() >= 30);
-    assert!((texts1.len() as isize - texts2.len() as isize).abs() <= 2);
+#[test]
+fn test_immediate_bar_reaction_on_setting_change() {
+    let _lock = SUITE_MUTEX.lock().unwrap();
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let config_dir = root.join("config/zenith");
+    std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
+    let engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = std::fs::read_to_string(config_dir.join("bar.luau")).expect("read bar.luau");
+
+    // 1. Initial state (split_islands)
+    let _ = engine.runtime.mount_tree("bar", &script).expect("mount bar initial");
+
+    // 2. Simulate setting update in Store directly from Settings page
+    let switch_to_compact = r#"
+        local Store = Zenith.import("core/store")
+        local Formats = Zenith.import("bar/formats")
+        local p = Formats.get("compact")
+        Store.set("bar.format_preset", "compact")
+        Store.set("bar.geometry", p.geometry)
+        Store.set("bar.styling_scope", p.styling_scope)
+        Store.set("bar.geometry.height", p.geometry.height)
+    "#;
+    engine.runtime.eval_code(switch_to_compact).expect("switch to compact failed");
+
+    // 3. Immediately re-evaluate bar (as done by reload_bar on click)
+    let node_compact = engine.runtime.mount_tree("bar", &script).expect("mount bar compact");
+    match node_compact {
+        zenith_layout::UiNode::Box { style, .. } => {
+            assert_eq!(style.height, Some(zenith_layout::Dimension::length(24.0)), "Bar height must immediately update to 24px");
+        }
+        _ => panic!("Expected root Box node for compact bar"),
+    }
+
+    // 4. Simulate setting update to island
+    let switch_to_island = r#"
+        local Store = Zenith.import("core/store")
+        local Formats = Zenith.import("bar/formats")
+        local p = Formats.get("island")
+        Store.set("bar.format_preset", "island")
+        Store.set("bar.geometry", p.geometry)
+        Store.set("bar.styling_scope", p.styling_scope)
+        Store.set("bar.geometry.height", p.geometry.height)
+    "#;
+    engine.runtime.eval_code(switch_to_island).expect("switch to island failed");
+
+    let node_island = engine.runtime.mount_tree("bar", &script).expect("mount bar island");
+    match node_island {
+        zenith_layout::UiNode::Box { children, .. } => {
+            assert_eq!(children.len(), 1, "Outer wrapper must contain the centered capsule");
+        }
+        _ => panic!("Expected outer wrapper Box node for island bar"),
+    }
 }

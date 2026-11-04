@@ -1,0 +1,740 @@
+//! Wayland pointer input handling (motion, clicking, scrolling, cursor shapes and tooltips).
+
+use std::sync::Arc;
+use smithay_client_toolkit::seat::pointer::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::shell::WaylandSurface;
+use wayland_client::{Connection, QueueHandle};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
+
+use crate::{FocusedInputState, TooltipSurface, WaylandApp};
+
+fn measure_text_cursor_idx(
+    buffer: &mut cosmic_text::Buffer,
+    font_system: &mut cosmic_text::FontSystem,
+    text: &str,
+    font_size: f32,
+    rel_x: f32,
+) -> usize {
+    if text.is_empty() || rel_x <= 0.0 {
+        return 0;
+    }
+    static ZENITH_FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let font_family = ZENITH_FONT.get_or_init(|| {
+        std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string())
+    });
+    buffer.set_metrics(cosmic_text::Metrics::new(font_size, font_size * 1.3));
+    buffer.set_text(
+        text,
+        &cosmic_text::Attrs::new().family(cosmic_text::Family::Name(font_family)),
+        cosmic_text::Shaping::Basic,
+        None,
+    );
+    buffer.shape_until_scroll(font_system, false);
+
+    for run in buffer.layout_runs() {
+        let mut total_w = 0.0f32;
+        for (idx, glyph) in run.glyphs.iter().enumerate() {
+            if rel_x < total_w + glyph.w * 0.5 {
+                return idx;
+            }
+            total_w += glyph.w;
+        }
+        return run.glyphs.len();
+    }
+
+    let char_w = (font_size * 0.62).max(1.0);
+    (rel_x / char_w).round() as usize
+}
+
+impl PointerHandler for WaylandApp {
+    fn pointer_frame(
+        &mut self,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
+        _pointer: &wayland_client::protocol::wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            match event.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    if let PointerEventKind::Enter { serial } = event.kind {
+                        self.last_pointer_enter_serial = Some(serial);
+                        self.current_cursor_shape = None;
+                    }
+                    self.pointer_pos = event.position;
+                    let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
+                    let is_popup = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
+                    let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
+
+                    if is_dock {
+                        self.dock_hovered = true;
+                        self.dock_last_leave = None;
+                        if self.dock_hidden {
+                            let _ = self.update_dock_visibility();
+                        } else {
+                            self.needs_redraw_dock = true;
+                            if let Some(ref mut dock) = self.dock {
+                                if !dock.frame_callback_pending {
+                                    dock.frame_callback_pending = true;
+                                    let _ = self.draw_dock();
+                                }
+                            }
+                        }
+                    }
+                    if is_bar {
+                        self.bar_hovered = true;
+                        self.bar_last_leave = None;
+                        if self.bar_hidden {
+                            let _ = self.update_bar_visibility();
+                            let _ = _conn.flush();
+                        }
+                    }
+
+                    // 1. Dynamic Cursor Shape (wp_cursor_shape_v1) & Tooltip Hover Detection
+                    let (px, py) = self.pointer_pos;
+                    let mut desired_shape = Shape::Default;
+                    let mut hovered_box_target: Option<(TooltipSurface, usize)> = None;
+
+                    if is_popup {
+                        if let Some(ref popup) = self.popup {
+                            for (idx, b) in popup.computed_boxes.iter().enumerate().rev() {
+                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
+                                    if desired_shape == Shape::Default {
+                                        if let Some(ref inp) = b.text_input {
+                                            if inp.active {
+                                                desired_shape = Shape::Text;
+                                            }
+                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
+                                            desired_shape = Shape::Pointer;
+                                        }
+                                    }
+                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
+                                        hovered_box_target = Some((TooltipSurface::Popup, idx));
+                                    }
+                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } else if is_dock {
+                        if let Some(ref dock) = self.dock {
+                            for (idx, b) in dock.computed_boxes.iter().enumerate().rev() {
+                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
+                                    if desired_shape == Shape::Default {
+                                        if let Some(ref inp) = b.text_input {
+                                            if inp.active {
+                                                desired_shape = Shape::Text;
+                                            }
+                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
+                                            desired_shape = Shape::Pointer;
+                                        }
+                                    }
+                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
+                                        hovered_box_target = Some((TooltipSurface::Dock, idx));
+                                    }
+                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } else if is_bar {
+                        for (bar_idx, bar) in self.bars.iter().enumerate() {
+                            if event.surface == *bar.surface.wl_surface() {
+                                for (idx, b) in bar.computed_boxes.iter().enumerate().rev() {
+                                    if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
+                                        if desired_shape == Shape::Default {
+                                            if let Some(ref inp) = b.text_input {
+                                                if inp.active {
+                                                    desired_shape = Shape::Text;
+                                                }
+                                            } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
+                                                desired_shape = Shape::Pointer;
+                                            }
+                                        }
+                                        if hovered_box_target.is_none() && b.tooltip.is_some() {
+                                            hovered_box_target = Some((TooltipSurface::Bar(bar_idx), idx));
+                                        }
+                                        if desired_shape != Shape::Default && hovered_box_target.is_some() {
+                                            break;
+                                        }
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+
+                    self.set_cursor_shape(desired_shape);
+
+                    // 2. Tooltip Hover Timer (>400ms)
+                    let now = std::time::Instant::now();
+                    let is_tooltip_active = match (&self.tooltip_hover, &hovered_box_target) {
+                        (Some((prev_target, start)), Some(curr_target)) if prev_target == curr_target => {
+                            start.elapsed() >= std::time::Duration::from_millis(400)
+                        }
+                        (_, Some(curr_target)) => {
+                            self.tooltip_hover = Some((*curr_target, now));
+                            false
+                        }
+                        _ => {
+                            self.tooltip_hover = None;
+                            false
+                        }
+                    };
+
+                    let mut redraw_for_tooltip = false;
+                    if let Some(ref mut popup) = self.popup {
+                        for (idx, b) in popup.computed_boxes.iter_mut().enumerate() {
+                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Popup, idx));
+                            if b.tooltip_active != should_be {
+                                b.tooltip_active = should_be;
+                                redraw_for_tooltip = true;
+                            }
+                        }
+                    }
+                    if let Some(ref mut dock) = self.dock {
+                        for (idx, b) in dock.computed_boxes.iter_mut().enumerate() {
+                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Dock, idx));
+                            if b.tooltip_active != should_be {
+                                b.tooltip_active = should_be;
+                                redraw_for_tooltip = true;
+                            }
+                        }
+                    }
+                    for (bar_idx, bar) in self.bars.iter_mut().enumerate() {
+                        for (idx, b) in bar.computed_boxes.iter_mut().enumerate() {
+                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Bar(bar_idx), idx));
+                            if b.tooltip_active != should_be {
+                                b.tooltip_active = should_be;
+                                redraw_for_tooltip = true;
+                            }
+                        }
+                    }
+
+                    if redraw_for_tooltip {
+                        let _ = self.request_redraw();
+                    }
+
+                    // Drag selection in active focused TextInput
+                    if self.pointer_pressed {
+                        if let Some(ref input_id) = self.runtime.get_focused_input() {
+                            let mut moved_input = false;
+                            if let Some(ref mut popup) = self.popup {
+                                for b in &mut popup.computed_boxes {
+                                    if let Some(ref mut inp) = b.text_input {
+                                        if inp.id.as_deref() == Some(input_id) && inp.active {
+                                            let (px, _) = self.pointer_pos;
+                                            let rel_x = (px - b.x as f64).max(0.0) as f32;
+                                            let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &inp.text, inp.font_size, rel_x);
+                                            self.runtime.editor_drag(input_id, char_idx);
+                                            let (cur, sel) = self.runtime.get_editor_state(input_id);
+                                            inp.cursor_pos = cur;
+                                            inp.selection_range = sel;
+                                            moved_input = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if moved_input {
+                                let _ = self.request_redraw();
+                            }
+                        }
+
+                        // Drag active slider if one is being dragged
+                        if let Some(ref dragging_id) = self.active_dragging_slider {
+                            let (px, _) = self.pointer_pos;
+                            let mut updated_val = None;
+                            let mut change_cb = None;
+
+                            // Check popup
+                            if let Some(ref mut popup) = self.popup {
+                                for b in &mut popup.computed_boxes {
+                                    if let Some(ref mut sl) = b.slider {
+                                        let is_match = sl.id.as_deref() == Some(dragging_id)
+                                            || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
+                                        if is_match {
+                                            let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                                            let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                                            let new_val = fraction * (sl.max - sl.min) + sl.min;
+                                            sl.value = new_val;
+                                            updated_val = Some(new_val);
+                                            change_cb = sl.on_change.clone();
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Check bars
+                            if updated_val.is_none() {
+                                for bar in &mut self.bars {
+                                    for b in &mut bar.computed_boxes {
+                                        if let Some(ref mut sl) = b.slider {
+                                            let is_match = sl.id.as_deref() == Some(dragging_id)
+                                                || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
+                                            if is_match {
+                                                let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                                                let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                                                let new_val = fraction * (sl.max - sl.min) + sl.min;
+                                                sl.value = new_val;
+                                                updated_val = Some(new_val);
+                                                change_cb = sl.on_change.clone();
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if updated_val.is_some() {
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if let Some(val) = updated_val {
+                                if let Some(cb) = change_cb {
+                                    let _ = self.runtime.trigger_callback_with_arg(&cb, &val.to_string());
+                                }
+                                let _ = self.reload_bar();
+                                let _ = self.update_bar_visibility();
+                                let _ = self.update_dock_visibility();
+                                if let Some(ref p) = self.popup {
+                                    let id = p.id.clone();
+                                    let _ = self.reload_popup(&id);
+                                    let _ = self.draw_popup();
+                                }
+                                let _ = self.draw();
+                                let _ = self.request_redraw();
+                            }
+                        }
+                    }
+                }
+                PointerEventKind::Release { .. } => {
+                    self.pointer_pressed = false;
+                    if self.active_dragging_slider.is_some() {
+                        self.active_dragging_slider = None;
+                        let _ = self.reload_bar();
+                        let _ = self.update_bar_visibility();
+                        let _ = self.update_dock_visibility();
+                        if let Some(ref p) = self.popup {
+                            let id = p.id.clone();
+                            let _ = self.reload_popup(&id);
+                            let _ = self.draw_popup();
+                        }
+                        let _ = self.draw();
+                        let _ = self.request_redraw();
+                    }
+                }
+                PointerEventKind::Leave { .. } => {
+                    self.current_cursor_shape = None;
+                    self.tooltip_hover = None;
+                    let mut cleared_tooltip = false;
+                    if let Some(ref mut popup) = self.popup {
+                        for b in &mut popup.computed_boxes {
+                            if b.tooltip_active {
+                                b.tooltip_active = false;
+                                cleared_tooltip = true;
+                            }
+                        }
+                    }
+                    if let Some(ref mut dock) = self.dock {
+                        for b in &mut dock.computed_boxes {
+                            if b.tooltip_active {
+                                b.tooltip_active = false;
+                                cleared_tooltip = true;
+                            }
+                        }
+                    }
+                    for bar in &mut self.bars {
+                        for b in &mut bar.computed_boxes {
+                            if b.tooltip_active {
+                                b.tooltip_active = false;
+                                cleared_tooltip = true;
+                            }
+                        }
+                    }
+                    if cleared_tooltip {
+                        let _ = self.request_redraw();
+                    }
+                    let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
+                    if is_dock {
+                        self.dock_hovered = false;
+                        self.dock_last_leave = Some(std::time::Instant::now());
+                        if !self.dock_hidden {
+                            self.needs_redraw_dock = true;
+                            if let Some(ref mut dock) = self.dock {
+                                if !dock.frame_callback_pending {
+                                    dock.frame_callback_pending = true;
+                                    let _ = self.draw_dock();
+                                }
+                            }
+                        }
+                    }
+                    let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
+                    if is_bar {
+                        self.bar_hovered = false;
+                        self.bar_last_leave = Some(std::time::Instant::now());
+                        let _ = _conn.flush();
+                    }
+                }
+                PointerEventKind::Press { button, .. } if button == BTN_LEFT || button == BTN_RIGHT || button == BTN_MIDDLE => {
+                    self.pointer_pressed = true;
+                    let is_right = button == BTN_RIGHT;
+                    let is_middle = button == BTN_MIDDLE;
+                    let (px, py) = self.pointer_pos;
+                    let mut target_action: Option<Arc<str>> = None;
+
+                    // Check if click was on ext-session-lock surface
+                    if self.session_lock.locked {
+                        for s in &mut self.session_lock.surfaces {
+                            if event.surface == s.wl_surface {
+                                for b in s.computed_boxes.iter().rev() {
+                                    if px >= b.x as f64
+                                        && px <= (b.x + b.width) as f64
+                                        && py >= b.y as f64
+                                        && py <= (b.y + b.height) as f64
+                                    {
+                                        let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
+                                        if let Some(action) = action_opt {
+                                            target_action = Some(action.clone());
+                                            break;
+                                        }
+                                    }
+                                }
+                                if let Some(action) = target_action {
+                                    self.execute_action(&action);
+                                    let _ = self.draw_lock_surfaces();
+                                }
+                                return;
+                            }
+                        }
+                    }
+
+                    // Check if click was on dock
+                    if let Some(ref dock) = self.dock {
+                        if event.surface == *dock.surface.wl_surface() {
+                            if self.dock_hidden {
+                                self.dock_hovered = true;
+                                self.dock_last_leave = None;
+                                let _ = self.update_dock_visibility();
+                                return;
+                            }
+                            for b in dock.computed_boxes.iter().rev() {
+                                if px >= b.x as f64
+                                    && px <= (b.x + b.width) as f64
+                                    && py >= b.y as f64
+                                    && py <= (b.y + b.height) as f64
+                                {
+                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if let Some(action) = target_action {
+                                self.execute_action(&action);
+                            }
+                            return;
+                        }
+                    }
+
+                    // Check if click was on popup window
+                    let is_popup_surface = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
+                    if is_popup_surface {
+                        let mut _clicked_box = false;
+                        let mut focused_new_input: Option<FocusedInputState> = None;
+                        let mut toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
+                        let mut clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
+
+                        if let Some(ref mut popup) = self.popup {
+                            for b in popup.computed_boxes.iter_mut().rev() {
+                                if px >= b.x as f64
+                                    && px <= (b.x + b.width) as f64
+                                    && py >= b.y as f64
+                                    && py <= (b.y + b.height) as f64
+                                {
+                                    _clicked_box = true;
+                                    if let Some(ref input) = b.text_input {
+                                        let id = input.id.clone().unwrap_or_else(|| "text_input".to_string());
+                                        let rel_x = (px - b.x as f64).max(0.0) as f32;
+                                        let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &input.text, input.font_size, rel_x);
+                                        self.runtime.editor_click(&id, char_idx, self.modifiers.shift, std::time::Instant::now());
+                                        let (cur, sel) = self.runtime.get_editor_state(&id);
+                                        focused_new_input = Some((id, cur, sel));
+                                        break;
+                                    }
+
+                                    if let Some(ref mut sw) = b.switch {
+                                        sw.checked = !sw.checked;
+                                        toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
+                                        break;
+                                    }
+
+                                    if let Some(ref mut sl) = b.slider {
+                                        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                                        let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                                        let new_val = fraction * (sl.max - sl.min) + sl.min;
+                                        sl.value = new_val;
+                                        clicked_slider = Some((new_val, sl.id.clone(), sl.on_change.clone()));
+                                        break;
+                                    }
+
+                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        if let Some((checked, cb_opt)) = toggled_switch {
+                            if let Some(cb) = cb_opt {
+                                let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
+                            }
+                            let _ = self.reload_bar();
+                            if let Some(ref p) = self.popup {
+                                let id = p.id.clone();
+                                let _ = self.reload_popup(&id);
+                                let _ = self.draw_popup();
+                            }
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.draw();
+                            let _ = self.request_redraw();
+                            return;
+                        }
+
+                        if let Some((new_val, id_opt, cb_opt)) = clicked_slider {
+                            let slider_id = id_opt.or_else(|| cb_opt.as_ref().map(|s| s.to_string())).unwrap_or_else(|| "slider".to_string());
+                            self.active_dragging_slider = Some(slider_id);
+                            if let Some(cb) = cb_opt {
+                                let _ = self.runtime.trigger_callback_with_arg(&cb, &new_val.to_string());
+                            }
+                            let _ = self.reload_bar();
+                            if let Some(ref p) = self.popup {
+                                let id = p.id.clone();
+                                let _ = self.reload_popup(&id);
+                                let _ = self.draw_popup();
+                            }
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.draw();
+                            let _ = self.request_redraw();
+                            return;
+                        }
+
+                        if let Some((input_id, cursor_pos, selection_range)) = focused_new_input {
+                            self.runtime.set_focused_input(Some(input_id.clone()));
+                            if let Some(ref mut p) = self.popup {
+                                for pb in p.computed_boxes.iter_mut() {
+                                    if let Some(ref mut inp) = pb.text_input {
+                                        let is_target = inp.id.as_deref().unwrap_or("text_input") == input_id;
+                                        inp.active = is_target;
+                                        if is_target {
+                                            inp.cursor_pos = cursor_pos;
+                                            inp.selection_range = selection_range;
+                                        }
+                                    }
+                                }
+                            }
+                            let _ = self.request_redraw();
+                            return;
+                        }
+
+                        if let Some(action) = target_action {
+                            self.execute_action(&action);
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.request_redraw();
+                        }
+                        return;
+                    } else if let Some(ref popup) = self.popup {
+                        if !popup.id.eq_ignore_ascii_case("lock") && !popup.id.eq_ignore_ascii_case("lockscreen") && popup.id != "dock" && !popup.id.eq_ignore_ascii_case("screenframe") && !popup.id.eq_ignore_ascii_case("frame") {
+                            // Click was OUTSIDE the popup surface - close the popup!
+                            self.close_popup();
+                        }
+                    }
+
+                    // Check if click was on any status bar
+                    for bar in &mut self.bars {
+                        if event.surface == *bar.surface.wl_surface() {
+                            if self.bar_hidden {
+                                self.bar_hovered = true;
+                                self.bar_last_leave = None;
+                                let _ = self.update_bar_visibility();
+                                return;
+                            }
+                            let mut bar_toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
+                            let mut bar_clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
+
+                            for b in bar.computed_boxes.iter_mut().rev() {
+                                if px >= b.x as f64
+                                    && px <= (b.x + b.width) as f64
+                                    && py >= b.y as f64
+                                    && py <= (b.y + b.height) as f64
+                                {
+                                    if let Some(ref mut sw) = b.switch {
+                                        sw.checked = !sw.checked;
+                                        bar_toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
+                                        break;
+                                    }
+
+                                    if let Some(ref mut sl) = b.slider {
+                                        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                                        let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                                        let new_val = fraction * (sl.max - sl.min) + sl.min;
+                                        sl.value = new_val;
+                                        bar_clicked_slider = Some((new_val, sl.id.clone(), sl.on_change.clone()));
+                                        break;
+                                    }
+
+                                    let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if let Some((checked, cb_opt)) = bar_toggled_switch {
+                                if let Some(cb) = cb_opt {
+                                    let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
+                                }
+                                let _ = self.request_redraw();
+                                return;
+                            }
+
+                            if let Some((new_val, id_opt, cb_opt)) = bar_clicked_slider {
+                                let slider_id = id_opt.or_else(|| cb_opt.as_ref().map(|s| s.to_string())).unwrap_or_else(|| "slider".to_string());
+                                self.active_dragging_slider = Some(slider_id);
+                                if let Some(cb) = cb_opt {
+                                    let _ = self.runtime.trigger_callback_with_arg(&cb, &new_val.to_string());
+                                }
+                                let _ = self.update_bar_visibility();
+                                let _ = self.update_dock_visibility();
+                                let _ = self.request_redraw();
+                                return;
+                            }
+
+                            if let Some(action) = target_action {
+                                if let Some(ref p) = self.popup {
+                                    let toggle_needle = format!("popup:toggle:{}", p.id.to_lowercase());
+                                    if !action.to_lowercase().contains(&toggle_needle)
+                                        && !action.to_lowercase().contains(&p.id.to_lowercase())
+                                        && p.id != "dock"
+                                        && !p.id.eq_ignore_ascii_case("lock")
+                                        && !p.id.eq_ignore_ascii_case("lockscreen")
+                                    {
+                                        self.close_popup();
+                                    }
+                                }
+                                self.execute_action(&action);
+                            } else if self.popup.is_some()
+                                && !is_right
+                                && self.popup.as_ref().is_some_and(|p| p.id != "dock" && !p.id.eq_ignore_ascii_case("lock") && !p.id.eq_ignore_ascii_case("lockscreen"))
+                            {
+                                self.close_popup();
+                            }
+                            return;
+                        }
+                    }
+                }
+                PointerEventKind::Axis { vertical, .. } => {
+                    let is_up = vertical.absolute < 0.0 || vertical.discrete < 0;
+                    let is_down = vertical.absolute > 0.0 || vertical.discrete > 0;
+                    if !is_up && !is_down {
+                        continue;
+                    }
+
+                    let (px, py) = self.pointer_pos;
+                    let mut target_action: Option<Arc<str>> = None;
+                    let mut handled_scroll = false;
+
+                    // Check popup window first
+                    if let Some(ref mut popup) = self.popup {
+                        if event.surface == *popup.surface.wl_surface() {
+                            for b in popup.computed_boxes.iter_mut().rev() {
+                                if px >= b.x as f64
+                                    && px <= (b.x + b.width) as f64
+                                    && py >= b.y as f64
+                                    && py <= (b.y + b.height) as f64
+                                {
+                                    if b.overflow == zenith_layout::Overflow::Scroll {
+                                        let delta = if is_up { -48.0 } else { 48.0 };
+                                        zenith_layout::update_scroll_offset_in_tree(&mut popup.root_ui, delta);
+                                        handled_scroll = true;
+                                        break;
+                                    }
+
+                                    let action_opt = if is_up {
+                                        b.on_scroll_up.as_ref()
+                                    } else {
+                                        b.on_scroll_down.as_ref()
+                                    };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+
+                            // Fallback: if not hit directly on a specific scroll box, attempt to scroll any scrollable container in the popup
+                            if !handled_scroll && target_action.is_none() {
+                                let delta = if is_up { -48.0 } else { 48.0 };
+                                if zenith_layout::update_scroll_offset_in_tree(&mut popup.root_ui, delta) {
+                                    handled_scroll = true;
+                                }
+                            }
+
+                            if handled_scroll {
+                                popup.computed_boxes.clear();
+                                let _ = self.draw_popup();
+                                return;
+                            }
+
+                            if let Some(action) = target_action {
+                                self.execute_action(&action);
+                            }
+                            return;
+                        }
+                    }
+
+                    // Check status bars
+                    for bar in &self.bars {
+                        if event.surface == *bar.surface.wl_surface() {
+                            for b in bar.computed_boxes.iter().rev() {
+                                if px >= b.x as f64
+                                    && px <= (b.x + b.width) as f64
+                                    && py >= b.y as f64
+                                    && py <= (b.y + b.height) as f64
+                                {
+                                    let action_opt = if is_up {
+                                        b.on_scroll_up.as_ref()
+                                    } else {
+                                        b.on_scroll_down.as_ref()
+                                    };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if let Some(action) = target_action {
+                                self.execute_action(&action);
+                            }
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+

@@ -1,466 +1,202 @@
 --!strict
--- Zenith Desktop Shell — Central Reactive Store & State Controller
--- Bridges local state, atomic persistence, bidirectional config.json sync and fine-grained signals
-
-if _G.__zenith_store then
-    return _G.__zenith_store
-end
-
-local DEFAULTS: { [string]: any } = {
-    -- Quick & Essentials
-    wallpaperPath = "",
-    layoutPreset = "Default",
-    accentColor = "#fcbc00",
-    colorScheme = "Tonal Spot",
-    darkMode = true,
-    barAutoHide = true,
-    barCompactMode = false,
-    barZenMode = false,
-    reducedMotion = false,
-    privacyMode = false,
-    focusMode = false,
-    lowPowerMode = false,
-    enableHotCorners = true,
-
-    -- Geometry & Appearance
-    barPosition = "Top Edge",
-    barCornerStyle = "Floating Glass",
-    barHeight = 42,
-    barCompactHeight = 36,
-    barMarginTop = 4,
-    barRadius = 18,
-    barPadding = 8,
-    barFloatShadow = true,
-    barAutoHideDelayMs = 200,
-    trayMonochromeIcons = false,
-    trayFilterPassive = false,
-    barGlassOpacity = 85,
-    glassEffect = true,
-    fontUI = "Inter",
-    fontMono = "JetBrainsMono Nerd Font",
-
-    -- Wallpaper Engine
-    wallpaperBackend = "swww",
-    wallpaperSlideshow = false,
-    pauseAnimationOnBattery = true,
-    hideWhenFullscreen = true,
-
-    -- Dock
-    dockEnabled = true,
-    dockAutoHide = true,
-    dockBlurGlass = true,
-    dockHeight = 52,
-    dockShowMpris = true,
-    dockShowTrash = false,
-    dockIconSize = 40,
-    dockMagnification = true,
-    dockMaxScale = 1.5,
-    dockSigma = 80,
-
-    -- Panels & Popups
-    popupBackdropBlur = true,
-    popupAnimationsEnabled = true,
-    overviewDim = 40,
-
-    -- Modules Visibility
-    showLauncherButton = true,
-    showWorkspaceSwitcher = true,
-    showOverviewButton = true,
-    showFocusedApp = true,
-    showCenterClock = true,
-    showCenterMedia = true,
-    showCenterNotifications = true,
-    showCenterWeather = true,
-    showCenterUtilityHub = true,
-    showSettingsHub = true,
-    showPomodoro = false,
-    showPrivacyIndicator = true,
-    showSystemTray = true,
-    showHardwareMonitors = true,
-    showClipboardTile = true,
-    showNetworkStatus = true,
-    showAudioStatus = true,
-    showBatteryStatus = true,
-    showKeyboardLayout = true,
-    showSessionButton = true,
-    showCavaVisualizer = true,
-
-    -- Audio & System
-    audioVolumeStep = 5,
-    audioProtection = true,
-    batteryChargeLimit = 80,
-    batteryLimitActive = true,
-    batteryCaffeineActive = false,
-    batteryPowerProfile = "balanced",
-    batteryLowThreshold = 20,
-    batteryCriticalThreshold = 5,
-    batteryNotifyFull = true,
-    autoSuspend = false,
-    suspendTimeoutMin = 15,
-    brightness = 100,
-    nightLightEnabled = false,
-    nightLightTemp = 4000,
-    grayscaleIntensity = 0,
-    hyprlockBlur = 8,
-    hyprlockGrace = 5,
-    hyprlockShowClock = true,
-    timeFormat = "24h",
-    secondPrecision = false,
-    pomodoroFocus = 25,
-    pomodoroBreak = 5,
-    pomodoroActive = false,
-    dndEnabled = false,
-    wifiEnabled = true,
-    bluetoothEnabled = true,
-    fontSizeScale = 100,
-    mediaShowLyrics = false,
-    osd_mode = "volume",
-
-    -- Compositor & Hyprland
-    hyprLayout = "dwindle",
-    gapsIn = 5,
-    gapsOut = 10,
-    borderSize = 2,
-    cursorSpeed = 1.0,
-    touchpadNaturalScroll = true,
-    touchpadTapToClick = true,
-
-    -- Tools & Capture
-    toolsFps = 60,
-    toolsCodec = "libx264",
-    toolsAudioSource = "both",
-    toolsContainer = "mkv",
-    toolsDiscordCompress = false,
-    toolsFormat = "png",
-    toolsSnipMode = "region",
-    toolsDelay = 0,
-    toolsOcrLang = "por",
-    toolsLensProvider = "google",
-    toolsCrosshair = false,
-    toolsCrosshairSize = 16,
-
-    -- Services & Applications
-    weatherProvider = "open-meteo",
-    weatherUnits = "metric",
-    weatherRefreshMin = 30,
-    weatherCity = "auto",
-    mediaFilterDuplicates = true,
-    appTerminal = "foot",
-    appBrowser = "firefox",
-    appFileManager = "thunar",
-    appEditor = "codium",
-
-    -- AI & Voice
-    aiProvider = "gemini",
-    aiModel = "gemini-2.5-flash",
-    aiTemperature = 0.7,
-    aiVoiceInput = false,
-    aiVoiceProvider = "whisper",
-    aiVoiceLanguage = "auto",
-
-    -- Autostart Daemons
-    autostartHypridle = true,
-    autostartSwww = true,
-    autostartPlayerctl = true,
-    autostartPolkit = true,
-    autostartCliphist = true,
-
-    -- Advanced & Engine
-    advancedLowPower = 20,
-    advancedBlur = true,
-    advancedLogLevel = "info",
-    advancedMemWarning = true,
-
-    -- Active Navigation Page
-    settings_active_page = 0,
-    settings_search = "",
-}
-
-local dotted_map: { [string]: string } = {
-    accentColor = "quick.accentColor",
-    darkMode = "quick.darkMode",
-    layoutPreset = "quick.layoutPreset",
-    colorScheme = "quick.colorScheme",
-    fontSizeScale = "appearance.fontSizeScale",
-    radiusScale = "appearance.radiusScale",
-    barGlassOpacity = "appearance.blurOpacity",
-    springStiffness = "appearance.springStiffness",
-    springDamping = "appearance.springDamping",
-    barHeight = "bar.height",
-    barAutoHide = "bar.autoHide",
-    barRadius = "bar.customRounding",
-    barPosition = "bar.position",
-    barCornerStyle = "bar.cornerStyle",
-    barCompactHeight = "bar.compactHeight",
-    barMarginTop = "bar.marginTop",
-    barPadding = "bar.padding",
-    barFloatShadow = "bar.floatStyleShadow",
-    barAutoHideDelayMs = "bar.autoHideDelayMs",
-    barCompactMode = "bar.compactMode",
-    barZenMode = "bar.zenMode",
-    dockHeight = "dock.height",
-    dockAutoHide = "dock.autoHide",
-    dockEnabled = "dock.enable",
-    dockBlurGlass = "dock.enableBlurGlass",
-    dockShowMpris = "dock.showMpris",
-    dockShowTrash = "dock.showTrash",
-    dockIconSize = "dock.iconSize",
-    enableHotCorners = "panels.hotCornersEnable",
-    hotcornerTL = "panels.hotCornerTopLeft",
-    hotcornerTR = "panels.hotCornerTopRight",
-    cornerDwellTime = "panels.hotCornerDwellMs",
-    audioVolumeStep = "system.audioVolumeStep",
-    audioProtection = "system.audioProtection",
-    batteryChargeLimit = "system.batteryChargeLimit",
-    batteryLowThreshold = "system.batteryLowThreshold",
-    batteryCriticalThreshold = "system.batteryCriticalThreshold",
-    batteryPowerProfile = "system.batteryPowerProfile",
-    batteryNotifyFull = "system.batteryNotifyFull",
-    autoSuspend = "system.batteryAutoSuspend",
-    suspendTimeoutMin = "system.suspendTimeoutMin",
-    timeFormat = "system.timeFormat",
-    dateFormat = "system.dateFormat",
-    nightLightEnabled = "system.nightLightEnabled",
-    nightLightTemp = "system.nightLightValue",
-    grayscaleIntensity = "system.grayscaleValue",
-    hyprlockBlur = "system.hyprlockBlur",
-    hyprlockGrace = "system.hyprlockGraceSec",
-    hyprlockShowClock = "system.hyprlockShowClock",
-    pomodoroFocus = "system.pomodoroFocusMin",
-    pomodoroBreak = "system.pomodoroBreakMin",
-    hyprLayout = "compositor.layout",
-    gapsIn = "compositor.gapsIn",
-    gapsOut = "compositor.gapsOut",
-    borderSize = "compositor.borderSize",
-    cursorSpeed = "compositor.cursorSensitivity",
-    touchpadNaturalScroll = "compositor.touchpadNaturalScroll",
-    touchpadTapToClick = "compositor.touchpadTapToClick",
-    aiTemperature = "ai.temperature",
-    aiProvider = "ai.provider",
-    aiModel = "ai.model",
-    advancedLogLevel = "advanced.logLevel",
-    wallpaperBackend = "wallpaper.backend",
-    wallpaperRefreshMin = "wallpaper.slideshowIntervalMin",
-}
-
-local WRITE_MAP: { [string]: string } = {
-    accentColor = "quick.accentColor",
-    darkMode = "quick.darkMode",
-    layoutPreset = "quick.layoutPreset",
-    colorScheme = "quick.colorScheme",
-    fontSizeScale = "appearance.fontSizeScale",
-    radiusScale = "appearance.radiusScale",
-    barGlassOpacity = "appearance.blurOpacity",
-    springStiffness = "appearance.springStiffness",
-    springDamping = "appearance.springDamping",
-    barHeight = "bar.height",
-    barAutoHide = "bar.autoHide",
-    barRadius = "bar.customRounding",
-    barPosition = "bar.position",
-    barCornerStyle = "bar.cornerStyle",
-    barCompactHeight = "bar.compactHeight",
-    barMarginTop = "bar.marginTop",
-    barPadding = "bar.padding",
-    barFloatShadow = "bar.floatStyleShadow",
-    barAutoHideDelayMs = "bar.autoHideDelayMs",
-    barCompactMode = "bar.compactMode",
-    barZenMode = "bar.zenMode",
-    dockHeight = "dock.height",
-    dockAutoHide = "dock.autoHide",
-    dockEnabled = "dock.enable",
-    dockBlurGlass = "dock.enableBlurGlass",
-    dockShowMpris = "dock.showMpris",
-    dockShowTrash = "dock.showTrash",
-    dockIconSize = "dock.iconSize",
-    enableHotCorners = "panels.hotCornersEnable",
-    hotcornerTL = "panels.hotCornerTopLeft",
-    hotcornerTR = "panels.hotCornerTopRight",
-    cornerDwellTime = "panels.hotCornerDwellMs",
-    audioVolumeStep = "system.audioVolumeStep",
-    audioProtection = "system.audioProtection",
-    batteryChargeLimit = "system.batteryChargeLimit",
-    batteryLowThreshold = "system.batteryLowThreshold",
-    batteryCriticalThreshold = "system.batteryCriticalThreshold",
-    batteryPowerProfile = "system.batteryPowerProfile",
-    batteryNotifyFull = "system.batteryNotifyFull",
-    autoSuspend = "system.batteryAutoSuspend",
-    suspendTimeoutMin = "system.suspendTimeoutMin",
-    timeFormat = "system.timeFormat",
-    dateFormat = "system.dateFormat",
-    nightLightEnabled = "system.nightLightEnabled",
-    nightLightTemp = "system.nightLightValue",
-    grayscaleIntensity = "system.grayscaleValue",
-    hyprlockBlur = "system.hyprlockBlur",
-    hyprlockGrace = "system.hyprlockGraceSec",
-    hyprlockShowClock = "system.hyprlockShowClock",
-    pomodoroFocus = "system.pomodoroFocusMin",
-    pomodoroBreak = "system.pomodoroBreakMin",
-    hyprLayout = "compositor.layout",
-    gapsIn = "compositor.gapsIn",
-    gapsOut = "compositor.gapsOut",
-    borderSize = "compositor.borderSize",
-    cursorSpeed = "compositor.cursorSensitivity",
-    touchpadNaturalScroll = "compositor.touchpadNaturalScroll",
-    touchpadTapToClick = "compositor.touchpadTapToClick",
-    aiTemperature = "ai.temperature",
-    aiProvider = "ai.provider",
-    aiModel = "ai.model",
-    advancedLogLevel = "advanced.logLevel",
-    wallpaperBackend = "wallpaper.backend",
-    wallpaperRefreshMin = "wallpaper.slideshowIntervalMin",
-}
-
-local signals_cache: { [string]: any } = {}
-local bindings_cache: { [string]: { (any) -> () } } = {}
-
--- Global hook called by Rust when storage is mutated directly (e.g. storage:set, storage:toggle, IPC)
-function _G.__zenith_on_storage_change(key: string, val: any)
-    if signals_cache[key] then
-        signals_cache[key]:set(val)
-    end
-    if bindings_cache[key] then
-        for _, cb in ipairs(bindings_cache[key]) do
-            cb(val)
-        end
-    end
-end
+-- Zenith Desktop Shell — Lightweight Reactive Store with Nested Dot-Path Support
 
 local Store = {}
+local memory_cache: { [string]: any } = {}
+local listeners: { [string]: { (any) -> () } } = {}
 
-function Store.get(key: string, fallback: any?): any
-    local default_val = if fallback ~= nil then fallback else DEFAULTS[key]
-    local val: any = nil
+local function traverse_get(tbl: any, path: string): any
+    if type(tbl) ~= "table" then
+        return nil
+    end
+    local current = tbl
+    for part in string.gmatch(path, "[^%.]+") do
+        if type(current) == "table" and current[part] ~= nil then
+            current = current[part]
+        else
+            return nil
+        end
+    end
+    return current
+end
 
-    if Zenith.Storage and Zenith.Storage.get then
-        val = Zenith.Storage.get(key, nil)
-        if val == nil then
-            local mapped_k = dotted_map[key]
-            if mapped_k then
-                val = Zenith.Storage.get(mapped_k, nil)
+local function set_nested(tbl: any, path: string, val: any)
+    if type(tbl) ~= "table" then
+        return
+    end
+    local parts = {}
+    for part in string.gmatch(path, "[^%.]+") do
+        table.insert(parts, part)
+    end
+    if #parts == 0 then
+        return
+    end
+
+    local current = tbl
+    for i = 1, #parts - 1 do
+        local p = parts[i]
+        if type(current[p]) ~= "table" then
+            current[p] = {}
+        end
+        current = current[p]
+    end
+    current[parts[#parts]] = val
+end
+
+function Store.get(key: string, default_val: any): any
+    if key == "search_query" and type((Zenith :: any).get_search_query) == "function" then
+        return (Zenith :: any).get_search_query()
+    end
+    if key == "selected_index" and type((Zenith :: any).get_selected_index) == "function" then
+        return (Zenith :: any).get_selected_index()
+    end
+
+    if memory_cache[key] ~= nil then
+        return memory_cache[key]
+    end
+
+    -- Check parent prefixes in memory_cache first (if a parent table was updated in memory)
+    if string.find(key, "%.") then
+        local parts = {}
+        for part in string.gmatch(key, "[^%.]+") do
+            table.insert(parts, part)
+        end
+        local prefix = ""
+        for i = 1, #parts - 1 do
+            prefix = if i == 1 then parts[1] else prefix .. "." .. parts[i]
+            if memory_cache[prefix] ~= nil then
+                local remaining_path = table.concat(parts, ".", i + 1)
+                local nested_val = traverse_get(memory_cache[prefix], remaining_path)
+                if nested_val ~= nil then
+                    memory_cache[key] = nested_val
+                    return nested_val
+                end
             end
         end
     end
 
-    local final_val = if val ~= nil then val else default_val
-    return final_val
+    -- Direct storage query
+    local ok, res = pcall(function()
+        local storage = (Zenith :: any).Storage
+        if storage and type(storage.get) == "function" then
+            return storage.get(key, nil)
+        end
+        return nil
+    end)
+
+    if ok and res ~= nil then
+        memory_cache[key] = res
+        return res
+    end
+
+    -- Nested dotted traversal fallback
+    if string.find(key, "%.") then
+        local root_key = string.match(key, "^([^%.]+)")
+        if root_key then
+            local root_val = Store.get(root_key, nil)
+            if root_val ~= nil then
+                local nested_path = string.sub(key, #root_key + 2)
+                local nested_val = traverse_get(root_val, nested_path)
+                if nested_val ~= nil then
+                    memory_cache[key] = nested_val
+                    return nested_val
+                end
+            end
+        end
+    end
+
+    return default_val
 end
 
 function Store.set(key: string, val: any)
-    if Zenith.Storage and Zenith.Storage.set then
-        Zenith.Storage.set(key, val)
-        local mapped = WRITE_MAP[key]
-        if mapped then
-            Zenith.Storage.set(mapped, val)
-        end
+    if key == "search_query" and type((Zenith :: any).set_search_query) == "function" then
+        pcall(function() (Zenith :: any).set_search_query(val) end)
+    end
+    if key == "selected_index" and type((Zenith :: any).set_selected_index) == "function" then
+        pcall(function() (Zenith :: any).set_selected_index(val) end)
     end
 
-    if signals_cache[key] then
-        signals_cache[key]:set(val)
-    end
+    memory_cache[key] = val
 
-    if bindings_cache[key] then
-        for _, cb in ipairs(bindings_cache[key]) do
-            cb(val)
-        end
-    end
-end
-
-function Store.toggle(key: string): boolean
-    local cur = Store.get(key, false)
-    local next_val = not cur
-    Store.set(key, next_val)
-    return next_val
-end
-
-function Store.bind(key: string, callback: (any) -> ())
-    if not bindings_cache[key] then
-        bindings_cache[key] = {}
-    end
-    table.insert(bindings_cache[key], callback)
-end
-
-function Store.signal<T>(key: string, fallback: T?): any
-    if signals_cache[key] then
-        return signals_cache[key]
-    end
-
-    local initial = Store.get(key, fallback)
-    local sig = nil
-    if Zenith.Signal then
-        local s, _ = Zenith.Signal(initial)
-        sig = s
-    elseif Zenith.signal then
-        local s, _ = Zenith.signal(initial)
-        sig = s
-    else
-        local cur = initial
-        local subs: { (any) -> () } = {}
-        sig = {
-            get = function() return cur end,
-            set = function(_, new_val: any)
-                cur = new_val
-                for _, cb in ipairs(subs) do cb(cur) end
-            end,
-            subscribe = function(_, cb: (any) -> ())
-                table.insert(subs, cb)
-                cb(cur)
-                return function()
-                    for idx, c in ipairs(subs) do
-                        if c == cb then table.remove(subs, idx); break end
-                    end
-                end
+    -- Invalidate child cached keys if setting a parent table
+    if type(val) == "table" then
+        local prefix = key .. "."
+        for k in pairs(memory_cache) do
+            if string.sub(k, 1, #prefix) == prefix then
+                memory_cache[k] = nil
             end
-        }
+        end
     end
 
-    signals_cache[key] = sig
-    return sig
-end
-
-function Store.has(key: string): boolean
-    if Zenith.Storage and Zenith.Storage.has then
-        return Zenith.Storage.has(key)
+    -- Keep nested root object in sync
+    if string.find(key, "%.") then
+        local root_key = string.match(key, "^([^%.]+)")
+        if root_key then
+            local root_val = memory_cache[root_key]
+            if type(root_val) == "table" then
+                local sub_path = string.sub(key, #root_key + 2)
+                set_nested(root_val, sub_path, val)
+            end
+        end
     end
-    return DEFAULTS[key] ~= nil
-end
 
-function Store.remove(key: string)
-    if Zenith.Storage and Zenith.Storage.remove then
-        Zenith.Storage.remove(key)
+    pcall(function()
+        local storage = (Zenith :: any).Storage
+        if storage and type(storage.set) == "function" then
+            storage.set(key, val)
+        end
+    end)
+
+    local cbs = listeners[key]
+    if cbs then
+        for _, cb in ipairs(cbs) do
+            pcall(cb, val)
+        end
     end
-end
 
-function Store.sync()
-    if Zenith.Storage and Zenith.Storage.sync_to_config then
-        Zenith.Storage.sync_to_config()
-    end
-end
-
-function Store.reload()
-    if Zenith.Storage and Zenith.Storage.reload_from_config then
-        Zenith.Storage.reload_from_config()
-    end
-end
-
-function Store.flush()
-    if Zenith.Storage and Zenith.Storage.flush then
-        Zenith.Storage.flush()
-    end
-end
-
-function Store.getAll(): { [string]: any }
-    local result: { [string]: any } = {}
-    for k, _ in pairs(DEFAULTS) do
-        result[k] = Store.get(k)
-    end
-    return result
-end
-
-function Store.resetDefaults()
-    for k, v in pairs(DEFAULTS) do
-        Store.set(k, v)
+    -- Notify root listeners if a child key changed
+    if string.find(key, "%.") then
+        local root_key = string.match(key, "^([^%.]+)")
+        if root_key and listeners[root_key] then
+            for _, cb in ipairs(listeners[root_key]) do
+                pcall(cb, memory_cache[root_key])
+            end
+        end
     end
 end
 
-_G.__zenith_store = Store
+function Store.subscribe(key: string, callback: (any) -> ())
+    if not listeners[key] then
+        listeners[key] = {}
+    end
+    table.insert(listeners[key], callback)
+end
+
+-- Global hook invoked by Rust LuauRuntime::notify_storage_change
+_G.__zenith_on_storage_change = function(key: string, val: any)
+    memory_cache[key] = val
+    if type(val) == "table" then
+        local prefix = key .. "."
+        for k in pairs(memory_cache) do
+            if string.sub(k, 1, #prefix) == prefix then
+                memory_cache[k] = nil
+            end
+        end
+    end
+    local cbs = listeners[key]
+    if cbs then
+        for _, cb in ipairs(cbs) do
+            pcall(cb, val)
+        end
+    end
+    if string.find(key, "%.") then
+        local root_key = string.match(key, "^([^%.]+)")
+        if root_key and listeners[root_key] then
+            for _, cb in ipairs(listeners[root_key]) do
+                pcall(cb, memory_cache[root_key])
+            end
+        end
+    end
+end
+
 return Store

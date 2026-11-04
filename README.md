@@ -20,15 +20,15 @@
 ## 🌟 Principais Recursos
 
 - ⚡ **Standalone Rust Engine (v3) & Luau Reativo:** Sub-10ms hot-reload (`6.8ms`), consumo ínfimo de memória (`~12.9 MB VmRSS`), sistema de sinais reativos (`Zenith.signal`, `Zenith.computed`, `Zenith.effect`) e persistência atômica chave-valor (`Zenith.Storage`).
-- 🚀 **Pipeline Gráfico Dual (GLES 3.0 & SHM):** Renderizador acelerado por hardware via Wayland EGL + OpenGL ES 3.0 com shader Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text` e damage tracking por monitor, com fallback eficiente em memória compartilhada via `tiny-skia`.
+- 📐 **Catálogo de 10 Formatos Normativos & Geometrias Côncavas:** Presets estéticos prontos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`), orelhas tangenciais orgânicas e moldura perimetral contínua de cockpit (`ScreenFrame.luau`, `CONCAVE_BEZEL_SPEC.md`).
+- 🧩 **Arquitetura Luau Clean Slate (Settings-First):** Barra modular e minimalista com alocação estruturada de 3 seções × 3 vagas (1 a 3), desacoplada de sub-opções internas, com páginas dedicadas para Relógio & Data (`pages/clock.luau`) e Telemetria de Hardware (`pages/telemetry.luau`).
+- 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Renderizador acelerado por hardware via Wayland EGL + OpenGL ES 3.0 com shader Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text` e partial damage tracking por monitor (`eglSwapBuffersWithDamageEXT/KHR`), com fallback eficiente em memória compartilhada via `tiny-skia`.
 - 🎨 **Sincronização Dinâmica de Cores (Material You):** Integração com **Matugen** e Stylix gerando paletas tonais em tempo real com recarga automática via `theme_watcher`.
 - 🔍 **Launcher Inteligente & Editor Interativo:** Busca rápida de aplicativos XDG com fuzzy search, navegação por teclado e editor de texto multilinhas integrado em `zenith-layout` com cursor, seleção e histórico undo/redo.
-- 🖥️ **Multi-Monitor Cloning & Foreign Toplevel:** Renderização independente por monitor filtrando workspaces via `Zenith.current_output()`, com tracking global de janelas via protocolo `zwlr_foreign_toplevel_manager_v1`.
-- 🔒 **Screen Locker Nativo (`LockScreen.luau`):** Overlay em tela cheia com proteção exclusiva de teclado (`Layer::Overlay`), relógio digital, previsão do tempo, avatar do usuário e ações de energia (`zenith lock`).
-- 🎛️ **Audio Sink Switcher & Cliphist:** Seletor interativo de saída de áudio PipeWire via `wpctl status` integrado no `AudioPopup.luau` e histórico de clipboard com preview rápido.
-- 🌦️ **Weather, CAVA & Recorder Telemetry:** Previsão do tempo assíncrona em cache, analisador de espectro de áudio CAVA e indicador de gravação de tela (`wf-recorder`) com ferramenta de recorte (`grim` + `slurp`).
-- 🪟 **Interactive Dock com Magnificação & Dynamic Island:** Dock flutuante inferior com física de magnificação parabólica/gaussiana, detecção de colisão com janelas, auto-hide dinâmico e Dynamic Island expansível no topo animada com física de molas (Springs).
-- 🔔 **Serviço de Notificações Integrado:** Daemon nativo D-Bus (`org.freedesktop.Notifications`) com central de notificações expansível.
+- 🖥️ **Multi-Monitor Cloning & Foreign Toplevel:** Renderização independente por monitor filtrando workspaces via `Zenith.current_output()`, com tracking global de janelas via protocolo `zwlr_foreign_toplevel_manager_v1` e suporte DPMS com 0.00% de CPU/GPU em standby.
+- 🔒 **Screen Locker & Segurança Nativa:** Overlay em tela cheia com proteção exclusiva de teclado (`Layer::Overlay`), buffer seguro de senha (`SecurePasswordBuffer`) e gerenciador de lockout (`LockoutManager`).
+- 🎛️ **Audio Sink Switcher & Cliphist:** Seletor interativo de saída de áudio PipeWire via `wpctl status` e histórico de clipboard integrado.
+- 📊 **Telemetria de Sistema & Alertas em Tempo Real:** Módulos reativos de CPU e RAM com binds diretos em Rust (zero overhead na VM Luau), formatação flexível (`%` ou `GB`) e alertas dinâmicos de sobrecarga com limiares configuráveis.
 
 ---
 
@@ -36,28 +36,46 @@
 
 ```text
 Zenith-Shell/
-├── crates/                     # Rust Engine Base v3 (Standalone Shell)
-│   ├── zenith-core/            # Tipos compartilhados, física de molas (Springs) e modelo de magnificação
-│   ├── zenith-services/        # Telemetria, Hyprland IPC, Audio PipeWire, Bluetooth, Weather, Recorder, CAVA, Cliphist
-│   ├── zenith-layout/          # Flexbox Taffy 0.14, medição tipográfica cosmic-text e editor de texto
-│   ├── zenith-runtime/         # VM Luau (mlua 0.12), sinais reativos, motor de armazenamento em disco e worker threads
-│   ├── zenith-wayland/         # SCTK 0.19, wlr-layer-shell, renderizador dual (GLES 3.0 hardware blur / SHM tiny-skia), foreign toplevel e IME
+├── crates/                     # Rust Engine Base v3 (Standalone Shell Framework)
+│   ├── zenith-core/            # Tipos compartilhados, física de molas (Springs), KineticScroll e logging
+│   ├── zenith-services/        # Telemetria, Hyprland IPC, Audio PipeWire, Bluetooth, Weather, CAVA
+│   ├── zenith-layout/          # Flexbox/Grid via Taffy 0.14, cosmic-text sizing, TextEditorEngine e bounded scrolling
+│   ├── zenith-render/          # Pipeline gráfico standalone (GLES 3.0 hardware blur, tiny-skia SHM, texture atlas)
+│   ├── zenith-runtime/         # VM Luau (mlua), parser, security/lockout, sinais reativos, Storage e async workers
+│   ├── zenith-wayland/         # SCTK 0.19, wlr-layer-shell, pointer, keyboard, gestures, monitor DPMS e headless engine
 │   └── zenith-cli/             # Daemon principal, watcher inotify, CLI avançada e controle IPC via socket UNIX
 ├── config/
-│   ├── zenith/                 # Configuração declarativa Luau modular
-│   │   ├── bar/                # Módulos e clusters da barra superior (left, center, right, island, pill)
-│   │   ├── dock/               # Dock interativa (magnificação, colisão, auto-hide, running apps, menu de contexto)
-│   │   ├── canvas/             # Desktop canvas e widgets sobre o wallpaper
-│   │   ├── island/             # Dynamic island com notificações e status de mídia
-│   │   ├── overlays/           # 22 overlays completos (Launcher, ControlCenter, AudioPopup, LockScreen, etc.)
-│   │   ├── widgets/            # Catálogo modular de widgets (desktop, media, shared, system, tools)
-│   │   ├── core/               # Popup manager, serviços Luau, motor de temas e componentes UI
-│   │   ├── config.json         # Estado persistente de configurações da shell
-│   │   └── zenith.d.luau       # Definições estáticas de tipos para Luau LSP
+│   ├── zenith/                 # Nova Arquitetura Limpa Luau (Clean Slate / Settings-First)
+│   │   ├── bar.luau            # Entrypoint direto da barra de status
+│   │   ├── settings.luau       # Entrypoint direto para a janela de configurações
+│   │   ├── bar/                # Orquestrador reativo da barra, catálogo de 10 presets e widgets modulares
+│   │   │   ├── init.luau       # Montagem dinâmica dos clusters e alocação de 3 vagas
+│   │   │   ├── formats.luau    # Especificações geométricas dos 10 presets normativos
+│   │   │   ├── clock.luau      # Widget modular de data e hora (24h/12h, segundos, date styles)
+│   │   │   └── telemetry.luau  # Widget modular de telemetria reativa (CPU & RAM) com alertas
+│   │   ├── overlays/           # Overlays de tela cheia e menus contextuais
+│   │   │   ├── Launcher.luau   # Launcher de aplicativos XDG com busca fuzzy
+│   │   │   ├── ScreenFrame.luau# Moldura perimetral contínua de cockpit (bezel_rails)
+│   │   │   └── Settings.luau   # Painel unificado de configurações com sidebar e reatividade ao vivo
+│   │   ├── settings/           # Módulos do menu de configurações
+│   │   │   ├── init.luau       # Hub de navegação primária (Barra, Hora e Data, Telemetria, Launcher)
+│   │   │   └── pages/          # Páginas dedicadas de configuração
+│   │   │       ├── bar.luau    # Geometria da barra, seleção de presets e alocação de vagas
+│   │   │       ├── clock.luau  # Configurações avançadas de data, hora e calendário
+│   │   │       ├── telemetry.luau # Configurações de CPU, RAM e limiares de alerta
+│   │   │       └── launcher.luau  # Ajustes de busca, colunas e atalhos do launcher
+│   │   ├── core/               # Store reativo, temas e primitivas UI do Design System
+│   │   ├── config.json         # Estado persistente da configuração da shell
+│   │   ├── zenith.d.luau       # Definições formais de tipos para Luau LSP
+│   │   └── README.md           # Guia completo da arquitetura limpa da shell
 │   └── hypr/                   # Configurações do compositor Hyprland e scripts de integração
+├── docs/                       # Especificações técnicas, guias de migração e matrizes de paridade
+├── tests/                      # Suites automatizadas de testes (Fast-path Python + Rust Headless)
 ├── flake.nix                   # Flake NixOS com pacotes e devShell reproduzível
 └── nix/home-manager.nix        # Módulo declarativo para Home Manager
 ```
+
+> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell).
 
 ---
 
@@ -180,6 +198,28 @@ No seu `flake.nix`:
   $browser = brave
   $fileManager = thunar
   ```
+
+---
+
+## 🧪 Testes & Verificação Contínua
+
+O projeto possui validação determinística em múltiplos níveis (Fast-Path estático em Python e suites unitárias e de integração no workspace Rust via Nix Flake):
+
+```bash
+# 1. Fast-Path UI & Luau (instantâneo, sem compilação do Rust):
+python3 tests/test_clean_shell.py        # Valida contratos da arquitetura limpa e balanceamento
+python3 tests/test_clock_widget.py       # Valida widget de relógio, página dedicada e alocação 3x3
+python3 tests/test_telemetry_widget.py   # Valida widget de telemetria (CPU/RAM) e alertas
+python3 tests/test_luau_syntax.py        # Valida sintaxe e balanceamento de todos os arquivos Luau
+
+# Ou através do Justfile:
+just test-fast
+
+# 2. Workspace Rust & Testes Headless (via Nix Flake devShell):
+nix develop --command cargo test --workspace
+just gate-test                           # Executa testes com trava contra concorrência
+just gate-headless                       # Executa suites headless off-screen
+```
 
 ---
 

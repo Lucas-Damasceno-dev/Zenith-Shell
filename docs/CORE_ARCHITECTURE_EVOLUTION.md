@@ -20,17 +20,18 @@ O projeto Zenith adota formalmente o princípio de **desacoplamento estrito**:
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │               ZENITH SHELL (User Config - Luau)                 │
-│         bar.luau  │  dock.luau  │  overlays/  │  tokens.luau    │
+│         bar.luau  │  settings.luau │  overlays/  │  tokens.luau │
 └────────────────────────────────┬────────────────────────────────┘
                                  │ Zenith API (Signals & Nodes)
 ┌────────────────────────────────▼────────────────────────────────┐
 │               ZENITH BASE (Engine Core - Rust)                  │
 ├───────────────────┬─────────────────────────────┬───────────────┤
-│ zenith-runtime    │ Luau VM + Reactive Signals  │ Node Cache    │
-│ zenith-layout     │ Taffy 0.14 (Flexbox / Grid) │ Layout Box    │
-│ zenith-wayland    │ SCTK 0.19 + Wayland EGL     │ GLES 3.0 Draw │
+│ zenith-runtime    │ Luau VM + Reactive Signals  │ Storage Engine│
+│ zenith-layout     │ Taffy 0.14 (Flexbox / Grid) │ TextEditor    │
+│ zenith-render     │ GLES 3.0 Blur + SHM Skia    │ Texture Atlas │
+│ zenith-wayland    │ SCTK 0.19 + Wayland EGL     │ Headless CI   │
 │ zenith-services   │ zbus (Native D-Bus)         │ PipeWire / IPC│
-│ zenith-core       │ Spring Physics              │ Error Boundary│
+│ zenith-core       │ Spring Physics & Kinetic    │ Error Boundary│
 └───────────────────┴─────────────────────────────┴───────────────┘
 ```
 

@@ -55,7 +55,7 @@ void main() {
         float mask = clamp(0.5 - d, 0.0, 1.0);
         a *= mask;
     }
-    frag_color = vec4(c.rgb, a);
+    frag_color = vec4(c.rgb * a, a);
 }
 "#;
 

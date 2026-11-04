@@ -1,6 +1,6 @@
-# Zenith-Shell (Engine v2) — Architecture & Knowledge Base
+# Zenith-Shell (Engine Base v3) — Architecture & Knowledge Base
 
-> **Primary Audience:** AI Agents (Antigravity CLI, Hermes, Claude, Copilot) and Core Engine Developers.  
+> **Primary Audience:** AI Agents (Antigravity CLI, Hermes, Claude, Copilot, Subagents) and Core Engine Developers.  
 > **Purpose:** Authoritative reference for the Zenith-Shell engine codebase, protocols, algorithms, memory model, and roadmap context.
 
 ---
@@ -9,7 +9,9 @@
 
 Zenith-Shell is an ultra-high-performance, standalone Wayland desktop shell engine written in **Rust** with **Luau** (embedded Roblox Luau engine via `mlua`) as its declarative configuration and scripting language.
 
-> 📘 **Especificação Normativa v3:** Para o roteiro de evolução arquitetural completo (OpenGL ES 3.0 / EGL, Sinais Reativos em Luau, D-Bus com `zbus`, TextEditorEngine e renderização GLES), consulte [`docs/CORE_ARCHITECTURE_EVOLUTION.md`](CORE_ARCHITECTURE_EVOLUTION.md).
+> 📘 **Especificação Normativa v3:** Para o roteiro de evolução arquitetural completo (OpenGL ES 3.0 / EGL, Sinais Reativos em Luau, D-Bus com `zbus`, TextEditorEngine, partial damage tracking e renderização GLES), consulte [`docs/CORE_ARCHITECTURE_EVOLUTION.md`](CORE_ARCHITECTURE_EVOLUTION.md).  
+> 📐 **Geometrias Côncavas & Cockpit:** Para especificações de orelhas tangenciais e moldura de tela, consulte [`docs/CONCAVE_BEZEL_SPEC.md`](CONCAVE_BEZEL_SPEC.md).  
+> 🤖 **Diretrizes para Agentes:** Para protocolos de anti-regressão e execução, consulte [`AGENTS.md`](../AGENTS.md).
 
 ### Core Principle: Decoupling Engine Base from User Shell
 A arquitetura do Zenith separa categoricamente a **Engine Base** (framework estável e agnóstico de UI) da **Shell de Usuário** (scripts declarativos de widgets). O desenvolvimento foca na maturidade da base em Rust antes da portagem de superfícies cosméticas complexas.
@@ -32,11 +34,12 @@ The repository is structured as a modular Cargo workspace in [`crates/`](../crat
 
 ```
 crates/
-├── zenith-core/        # Shared types, error definitions, logging, spring physics
-├── zenith-services/    # Hardware telemetry, PipeWire sinks, NetworkManager, Bluetooth, Weather, Recorder, Tray, Cava, Matugen theme
-├── zenith-layout/      # Taffy 0.14 flexbox tree, measure funcs, cosmic-text sizing
-├── zenith-runtime/     # Luau VM (mlua 0.12), declarative AST, Zenith.* bindings
-├── zenith-wayland/     # SCTK 0.19, multi-output wlr-layer-shell, tiny-skia 2-pass renderer, lock screen, input
+├── zenith-core/        # Shared types, spring physics, kinetic scrolling, error boundary
+├── zenith-services/    # Hardware telemetry, PipeWire sinks, NetworkManager, Bluetooth, Weather, CAVA
+├── zenith-layout/      # Taffy 0.14 flexbox/grid tree, cosmic-text sizing, TextEditorEngine, bounded scrolling
+├── zenith-render/      # Standalone dual-pipeline (Wayland EGL + GLES 3.0 blur, tiny-skia SHM, texture atlas, image cache)
+├── zenith-runtime/     # Luau VM (mlua 0.12), parser, security/lockout, reactive signals, Storage, async workers
+├── zenith-wayland/     # SCTK 0.19, wlr-layer-shell, pointer, keyboard, gestures, monitor DPMS, headless test engine
 └── zenith-cli/         # Entrypoint binary, calloop event loop, notify file watcher, IPC control socket
 ```
 
@@ -49,6 +52,10 @@ graph TD
     WAYLAND --> CORE
     WAYLAND --> LAYOUT[zenith-layout]
     WAYLAND --> RUNTIME[zenith-runtime]
+    WAYLAND --> RENDER[zenith-render]
+    
+    RENDER --> CORE
+    RENDER --> LAYOUT
     
     RUNTIME --> CORE
     RUNTIME --> LAYOUT
