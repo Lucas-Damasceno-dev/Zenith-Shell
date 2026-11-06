@@ -1,0 +1,78 @@
+--!strict
+-- Zenith Desktop Shell — Widget de Rede (NetworkManager D-Bus / sysfs)
+-- Ícone por tipo de conexão e intensidade do sinal, rótulo opcional (SSID/IP).
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
+
+local WIFI_ICONS = { "󰤯", "󰤟", "󰤢", "󰤥", "󰤨" }
+
+local function network_icon(connected: boolean, kind: string, signal: number): string
+    if not connected then
+        return "󰤮"
+    elseif kind == "ethernet" then
+        return "󰈀"
+    elseif kind == "wifi" then
+        local idx = math.max(1, math.min(5, math.floor(signal / 25) + 1))
+        return WIFI_ICONS[idx]
+    end
+    return "󰛳"
+end
+
+local function Network(props: any?)
+    if Store.get("bar.network.enabled", true) == false then
+        return Common.hidden("zenith_network_widget")
+    end
+
+    local compact = Common.style(props)
+    local label_mode = Store.get("bar.network.label_mode", "name")
+    local max_chars = math.max(6, math.min(40, tonumber(Store.get("bar.network.max_chars", 16)) or 16))
+
+    local snap = Common.service("Network") or {}
+    local connected = snap.connected == true
+    local kind = if type(snap.type) == "string" then snap.type else "none"
+    local ssid = if type(snap.ssid) == "string" then snap.ssid else ""
+    local ip = if type(snap.ip) == "string" then snap.ip else ""
+    local signal = tonumber(snap.signal) or 0
+
+    local name = if not connected then "Desconectado"
+        elseif ssid ~= "" then ssid
+        elseif kind == "ethernet" then "Cabeada"
+        else "Conectado"
+
+    local label = if label_mode == "name" then name
+        elseif label_mode == "ip" then (if connected and ip ~= "" then ip else name)
+        else nil
+
+    local children: { any } = {
+        Zenith.Text({
+            id = "network_widget_icon",
+            text = network_icon(connected, kind, signal),
+            font_size = Common.icon_size(compact),
+            color = if connected then Theme.primary else Theme.error,
+        }),
+    }
+    if label then
+        table.insert(children, Zenith.Text({
+            id = "network_widget_text",
+            text = Strings.truncate(label, max_chars),
+            font_size = Common.text_size(compact),
+            font_weight = "bold",
+            color = if connected then Theme.text else Theme.text_muted,
+        }))
+    end
+
+    local tooltip = if connected
+        then string.format("Rede: %s\nTipo: %s\nIP: %s%s", name, kind, if ip ~= "" then ip else "—",
+            if kind == "wifi" then string.format("\nSinal: %d%%", signal) else "")
+        else "Sem conexão de rede"
+
+    return Common.frame("zenith_network_widget", props, {
+        children = children,
+        tooltip = tooltip,
+    })
+end
+
+return Network

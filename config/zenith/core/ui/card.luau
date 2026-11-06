@@ -23,7 +23,7 @@ export type CardProps = {
 }
 
 local function Card(props: CardProps?)
-    local p = props or {}
+    local p: CardProps = props or ({} :: any)
     local r = p.border_radius or 14
     local v = p.variant or "glass"
 
@@ -34,15 +34,15 @@ local function Card(props: CardProps?)
         pad_spec = { horizontal = pad_spec, vertical = pad_spec }
     end
 
-    local align_it = p.align_items or "flex_start"
+    local align_it: any = p.align_items or "flex_start"
     if align_it == "flex-start" then align_it = "flex_start"
     elseif align_it == "flex-end" then align_it = "flex_end" end
 
-    local just_ct = p.justify_content or "flex_start"
+    local just_ct: any = p.justify_content or "flex_start"
     if just_ct == "flex-start" then just_ct = "flex_start"
     elseif just_ct == "flex-end" then just_ct = "flex_end" end
 
-    local f_dir = p.flex_direction or p.direction or "column"
+    local f_dir: any = p.flex_direction or p.direction or "column"
 
     return Zenith.Box({
         id = p.id,

@@ -19,7 +19,7 @@ export type SwitchProps = {
 }
 
 local function Switch(props: SwitchProps?)
-    local p = props or {}
+    local p: SwitchProps = props or ({} :: any)
     local t = Theme.get()
 
     local is_checked = p.checked or false

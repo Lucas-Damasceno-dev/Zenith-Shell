@@ -1,17 +1,50 @@
 {
   "appearance": {
-    "accentColor": "#7c4dff",
-    "blurOpacity": 0.85,
+    "accentColor": "auto",
     "darkMode": true,
     "fontSizeScale": 1.0,
     "fontUI": "JetBrainsMono Nerd Font"
   },
   "bar": {
-    "active_settings_tab": "clusters",
-    "autoHide": true,
+    "autoHide": false,
     "autoHideDelayMs": 250,
+    "autohide_block_fullscreen": false,
     "autohide_mode": "smart",
-    "border_radius": 10,
+    "battery": {
+      "enabled": true,
+      "hide_when_absent": true,
+      "hide_when_full": false,
+      "low_threshold": 20,
+      "position": "right",
+      "show_percent": true,
+      "slot": 3
+    },
+    "bluetooth": {
+      "enabled": false,
+      "hide_when_off": false,
+      "position": "right",
+      "show_device": true,
+      "slot": 2
+    },
+    "border_color_type": "subtle",
+    "brightness": {
+      "enabled": true,
+      "position": "right",
+      "scroll_step": 5,
+      "show_percent": true,
+      "slot": 2
+    },
+    "caffeine": {
+      "enabled": false,
+      "position": "right",
+      "slot": 1
+    },
+    "clipboard": {
+      "enabled": false,
+      "position": "right",
+      "show_count": false,
+      "slot": 1
+    },
     "clock": {
       "click_action": "popup:toggle:Settings",
       "date_format": "standard",
@@ -23,33 +56,83 @@
       "show_seconds": false,
       "slot": 2
     },
+    "cluster_left_visible": true,
+    "cluster_right_visible": true,
+    "cluster_slots": 3,
+    "disk": {
+      "alert_threshold": 90,
+      "enabled": false,
+      "mount": "/",
+      "position": "right",
+      "slot": 1
+    },
     "exclusive_zone": true,
-    "format_preset": "bezel_rails",
+    "format_preset": "split_islands",
     "geometry": {
       "border_width": 1,
       "height": 36,
       "margin_bottom": 0,
       "margin_horizontal": 12,
       "margin_top": 8,
-      "module_gap": 6,
+      "module_gap": 8,
       "padding_horizontal": 0,
       "padding_vertical": 0,
-      "radius_bottom": 10,
-      "radius_top": 10
+      "radius_bottom": 12,
+      "radius_top": 12
     },
-    "height": 36,
+    "keyboard": {
+      "enabled": false,
+      "position": "right",
+      "show_name": false,
+      "slot": 3
+    },
     "layer": "top",
+    "media": {
+      "click_action": "toggle",
+      "enabled": true,
+      "hide_when_idle": true,
+      "max_chars": 32,
+      "position": "center",
+      "show_artist": true,
+      "slot": 3
+    },
     "monitor_mode": "all",
+    "network": {
+      "enabled": true,
+      "label_mode": "name",
+      "max_chars": 16,
+      "position": "right",
+      "slot": 3
+    },
+    "notifications": {
+      "enabled": false,
+      "hide_when_empty": false,
+      "position": "right",
+      "show_count": true,
+      "slot": 3
+    },
+    "opacity": 1.0,
     "position": "top",
+    "power": {
+      "enabled": true,
+      "position": "right",
+      "show_profile": false,
+      "slot": 3
+    },
+    "recorder": {
+      "enabled": true,
+      "hide_when_idle": true,
+      "position": "right",
+      "slot": 1
+    },
     "styling_scope": {
       "asymmetric_left_bg": false,
       "auto_width_center": false,
-      "autohide": true,
       "compact_mode": false,
       "hide_center": false,
       "root_background": false,
-      "section_background": false,
-      "widget_background": true
+      "section_background": true,
+      "widget_background": false
     },
     "telemetry": {
       "alert_threshold": 90,
@@ -61,13 +144,64 @@
       "show_icons": true,
       "show_memory": true,
       "slot": 1
+    },
+    "tray": {
+      "enabled": true,
+      "icon_size": 16,
+      "max_items": 8,
+      "position": "right",
+      "slot": 1
+    },
+    "trigger_height": 3,
+    "volume": {
+      "click_action": "mute",
+      "enabled": true,
+      "max_volume": 100,
+      "position": "right",
+      "scroll_step": 5,
+      "show_percent": true,
+      "slot": 2
+    },
+    "weather": {
+      "enabled": false,
+      "position": "center",
+      "show_condition": false,
+      "slot": 3
+    },
+    "window": {
+      "empty_text": "Área de trabalho",
+      "enabled": true,
+      "max_chars": 40,
+      "position": "left",
+      "show_class": false,
+      "show_icon": true,
+      "slot": 2
+    },
+    "workspaces": {
+      "count_mode": "fixed",
+      "enabled": true,
+      "fixed_count": 5,
+      "position": "left",
+      "scroll_switch": true,
+      "show_occupied": true,
+      "slot": 1,
+      "style": "pills"
     }
   },
+  "dock": {
+    "autoHide": true,
+    "enabled": false,
+    "height": 58
+  },
   "launcher": {
-    "active_category": "all",
     "clear_on_close": false
   },
-  "settings": {
-    "active_category": "launcher"
+  "notifications": {
+    "daemon": false
+  },
+  "services": {
+    "systemMonitor": "foot -e btop",
+    "weatherCity": "",
+    "weatherUnits": "metric"
   }
 }

@@ -25,7 +25,7 @@ export type SliderProps = {
 }
 
 local function Slider(props: SliderProps?)
-    local p = props or {}
+    local p: SliderProps = props or ({} :: any)
     local t = Theme.get()
 
     local min_v = p.min or 0

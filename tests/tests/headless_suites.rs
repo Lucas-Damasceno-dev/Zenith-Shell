@@ -8,7 +8,7 @@ static SUITE_MUTEX: Mutex<()> = Mutex::new(());
 
 #[test]
 fn test_offscreen_auto_hide_transitions() {
-    let _lock = SUITE_MUTEX.lock().unwrap();
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let script = r##"
@@ -54,7 +54,7 @@ fn test_offscreen_auto_hide_transitions() {
 
 #[test]
 fn test_offscreen_dock_gaussian_magnification() {
-    let _lock = SUITE_MUTEX.lock().unwrap();
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let slot_centers = vec![30.0, 82.0, 134.0, 186.0, 238.0];
@@ -93,7 +93,7 @@ fn test_offscreen_dock_gaussian_magnification() {
 
 #[test]
 fn test_offscreen_canvas_rendering_and_memory() {
-    let _lock = SUITE_MUTEX.lock().unwrap();
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let script = realistic_canvas_script("12:34:56", 24.5, 62.0);
@@ -127,9 +127,20 @@ fn test_offscreen_canvas_rendering_and_memory() {
     }
 }
 
+/// Desce wrappers de filho único (superfície → faixa) e a faixa central da bezel (5 filhos)
+/// até o nó com os clusters esquerda/centro/direita.
+fn bar_cluster_count(node: &zenith_layout::UiNode) -> usize {
+    match node {
+        zenith_layout::UiNode::Box { children, .. } if children.len() == 1 => bar_cluster_count(&children[0]),
+        zenith_layout::UiNode::Box { children, .. } if children.len() == 5 => bar_cluster_count(&children[2]),
+        zenith_layout::UiNode::Box { children, .. } => children.len(),
+        _ => 0,
+    }
+}
+
 #[test]
 fn test_inspect_bar_layout() {
-    let _lock = SUITE_MUTEX.lock().unwrap();
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let config_dir = root.join("config/zenith");
     std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
@@ -138,16 +149,10 @@ fn test_inspect_bar_layout() {
     
     // First mount
     let node1 = engine.runtime.mount_tree("bar", &script).expect("mount 1");
+    let node_ref = node1.clone();
     match &node1 {
-        zenith_layout::UiNode::Box { children, .. } => {
-            let cluster_slots = if children.len() == 5 {
-                match &children[2] {
-                    zenith_layout::UiNode::Box { children: inner, .. } => inner.len(),
-                    _ => children.len(),
-                }
-            } else {
-                children.len()
-            };
+        zenith_layout::UiNode::Box { .. } => {
+            let cluster_slots = bar_cluster_count(&node_ref);
             assert_eq!(cluster_slots, 3, "Status bar must contain 3 cluster slots (left, center, right)");
         }
         _ => panic!("Expected root Box node for bar"),
@@ -155,16 +160,10 @@ fn test_inspect_bar_layout() {
 
     // Second mount (reload check)
     let node2 = engine.runtime.mount_tree("bar", &script).expect("mount 2");
+    let node_ref = node2.clone();
     match &node2 {
-        zenith_layout::UiNode::Box { children, .. } => {
-            let cluster_slots = if children.len() == 5 {
-                match &children[2] {
-                    zenith_layout::UiNode::Box { children: inner, .. } => inner.len(),
-                    _ => children.len(),
-                }
-            } else {
-                children.len()
-            };
+        zenith_layout::UiNode::Box { .. } => {
+            let cluster_slots = bar_cluster_count(&node_ref);
             assert_eq!(cluster_slots, 3);
         }
         _ => panic!("Expected root Box node on reload"),
@@ -173,7 +172,7 @@ fn test_inspect_bar_layout() {
 
 #[test]
 fn test_immediate_bar_reaction_on_setting_change() {
-    let _lock = SUITE_MUTEX.lock().unwrap();
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let config_dir = root.join("config/zenith");
     std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
@@ -197,10 +196,14 @@ fn test_immediate_bar_reaction_on_setting_change() {
 
     // 3. Immediately re-evaluate bar (as done by reload_bar on click)
     let node_compact = engine.runtime.mount_tree("bar", &script).expect("mount bar compact");
+    // Raiz = wrapper do tamanho da superfície; a faixa visível é o primeiro filho.
     match node_compact {
-        zenith_layout::UiNode::Box { style, .. } => {
-            assert_eq!(style.height, Some(zenith_layout::Dimension::length(24.0)), "Bar height must immediately update to 24px");
-        }
+        zenith_layout::UiNode::Box { children, .. } => match children.first() {
+            Some(zenith_layout::UiNode::Box { style, .. }) => {
+                assert_eq!(style.height, Some(zenith_layout::Dimension::length(24.0)), "Bar height must immediately update to 24px");
+            }
+            other => panic!("Expected bar strip Box, got {:?}", other.map(|_| "non-box")),
+        },
         _ => panic!("Expected root Box node for compact bar"),
     }
 
@@ -223,4 +226,52 @@ fn test_immediate_bar_reaction_on_setting_change() {
         }
         _ => panic!("Expected outer wrapper Box node for island bar"),
     }
+}
+
+#[test]
+fn test_flush_edge_presets_clip_screen_side_corners() {
+    // notch_hugger/caelestia: o engine não tem raio por canto; a caixa sobe `radius` px para fora
+    // da superfície (y negativo) e o compositor recorta os cantos do lado da tela (topo reto).
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    for (preset, width_ratio) in [("notch_hugger", Some(0.46f32)), ("caelestia", None)] {
+        let script = format!(
+            r#"
+            local Store = Zenith.import("core/store")
+            Zenith.import("bar/formats").apply(Store, "{preset}")
+            Store.set("bar.position", "top")
+            return Zenith.import("bar/init")()
+            "#
+        );
+        let boxes = engine.compute_layout(&script, 1920, 36).expect("layout do preset");
+        let flush = boxes
+            .iter()
+            .find(|b| (b.y + 16.0).abs() < 0.5 && b.width > 400.0)
+            .unwrap_or_else(|| panic!("{}: nenhuma caixa estendida 16px acima da superfície", preset));
+        if let Some(ratio) = width_ratio {
+            assert!((flush.width - 1920.0 * ratio).abs() < 2.0, "{}: largura {}", preset, flush.width);
+        }
+        assert!(flush.y + flush.height > 30.0, "{}: conteúdo visível deve ocupar a altura da barra", preset);
+    }
+}
+
+#[test]
+fn test_floating_bar_respects_outer_margins() {
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r#"
+        local Store = Zenith.import("core/store")
+        Zenith.import("bar/formats").apply(Store, "floating")
+        Store.set("bar.position", "top")
+        return Zenith.import("bar/init")()
+    "#;
+    let boxes = engine.compute_layout(script, 1920, 44).expect("layout floating");
+    // Faixa visível (36px) dentro do wrapper do tamanho da superfície (44px = 36 + margem 8)
+    let bar = boxes
+        .iter()
+        .find(|b| b.width > 1000.0 && (b.height - 36.0).abs() < 0.5)
+        .expect("faixa da barra");
+    assert!((bar.width - (1920.0 - 24.0)).abs() < 0.5, "largura deve descontar as margens laterais: {}", bar.width);
+    assert!((bar.y - 8.0).abs() < 0.5, "margem superior do preset floating ignorada: y={}", bar.y);
+    assert!((bar.x - 12.0).abs() < 0.5, "margem lateral ignorada: x={}", bar.x);
 }

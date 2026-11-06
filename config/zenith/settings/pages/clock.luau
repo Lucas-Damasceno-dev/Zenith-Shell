@@ -18,12 +18,11 @@ local function ClockPage()
     local clock_click_action = Store.get("bar.clock.click_action", "popup:toggle:Settings")
 
     -- Query raw time & date from runtime if available
-    local raw_time, raw_date = "12:00:00", "Ter, 03 Nov"
+    local raw_time = "12:00:00"
     pcall(function()
         if (Zenith :: any).Services and type((Zenith :: any).Services.time) == "function" then
-            local t, d = (Zenith :: any).Services.time()
+            local t = (Zenith :: any).Services.time()
             if t then raw_time = t end
-            if d then raw_date = d end
         end
     end)
 

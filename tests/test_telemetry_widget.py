@@ -106,19 +106,9 @@ def test_bar_settings_strict_boundary():
     with open(bar_page_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Must contain the telemetry cluster placement card
-    assert 'id = "card_clusters_telemetry_widget"' in content, "Missing card_clusters_telemetry_widget in bar clusters tab"
-    assert 'id = "btn_goto_telemetry_settings"' in content, "Missing quick-jump button to telemetry menu"
-
-    # Must have the 3 sections controls
-    assert 'id = "btn_telem_pos_left"' in content
-    assert 'id = "btn_telem_pos_center"' in content
-    assert 'id = "btn_telem_pos_right"' in content
-
-    # Must have the 3 vagas (slots 1, 2, 3) controls
-    assert 'id = "btn_telem_slot_1"' in content
-    assert 'id = "btn_telem_slot_2"' in content
-    assert 'id = "btn_telem_slot_3"' in content
+    # Card de alocação compartilhado (3 seções × 3 vagas); ids renderizados verificados no engine
+    # em test_clusters_tab_renders_placement_cards.
+    assert 'placement_card("telemetry")' in content, "Missing telemetry placement card in bar clusters tab"
 
     # Must NOT have telemetry internal options inside bar page
     forbidden_bar_options = [
@@ -139,10 +129,12 @@ def test_bar_orchestrator_integration():
     with open(bar_init_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    assert 'Zenith.import("bar/telemetry")' in content, "Missing bar/telemetry import in bar/init.luau"
-    assert "TelemetryWidget(" in content, "Missing TelemetryWidget instantiation in bar/init.luau"
-    assert "bar.telemetry.position" in content, "Missing telemetry position check in bar/init.luau"
-    assert "bar.telemetry.slot" in content, "Missing telemetry slot check in bar/init.luau"
+    assert 'Zenith.import("bar/widgets")' in content, "Missing widget registry import in bar/init.luau"
+    registry_path = os.path.join(CONFIG_DIR, "bar", "widgets.luau")
+    with open(registry_path, "r", encoding="utf-8") as f:
+        registry = f.read()
+    assert 'id = "telemetry"' in registry and 'module = "bar/telemetry"' in registry, "Registry must declare telemetry"
+    assert 'default_position = "right"' in registry, "Telemetry default section must be right"
 
     print("  ✓ Status bar orchestrator mounts TelemetryWidget dynamically according to section and slot.\n")
 

@@ -1,6 +1,6 @@
 --!strict
 -- Zenith Desktop Shell — Catálogo de Formatos da Barra (bar_format / layout_mode)
--- Mapeamento normativo dos 10 formatos com geometria e styling_scope
+-- 10 formatos normativos + 4 experimentais (status = "construction"), com geometria, styling_scope e shape
 
 export type BarGeometry = {
     height: number,
@@ -26,8 +26,14 @@ export type BarStylingScope = {
     autohide: boolean?,
 }
 
+-- Forma geométrica que bar/init renderiza (desacopla o desenho do id do preset):
+-- bar (faixa/ilhas) | capsule (cápsula central) | notch (cápsula com borda reta colada à tela)
+-- | flush (faixa com borda reta colada à tela) | split_notches | bezel_concave | bezel_rails
+export type BarShape = "bar" | "capsule" | "notch" | "flush" | "split_notches" | "bezel_concave" | "bezel_rails"
+
 export type BarFormatDefinition = {
     id: string,
+    shape: BarShape,
     name: string,
     subtitle: string,
     description: string,
@@ -41,6 +47,7 @@ local Formats: { [string]: BarFormatDefinition } = {}
 
 Formats["continuous"] = {
     id = "continuous",
+    shape = "bar",
     name = "Contínua",
     subtitle = "Edge-to-Edge",
     description = "Barra única preenchendo 100% da largura da tela, colada às bordas com reserva vertical total.",
@@ -68,6 +75,7 @@ Formats["continuous"] = {
 
 Formats["floating"] = {
     id = "floating",
+    shape = "bar",
     name = "Flutuante",
     subtitle = "Docked Pill",
     description = "Barra única quase total, destacada das bordas com cantos arredondados e margens simétricas.",
@@ -95,6 +103,7 @@ Formats["floating"] = {
 
 Formats["island"] = {
     id = "island",
+    shape = "capsule",
     name = "Ilha Dinâmica",
     subtitle = "Dynamic Island",
     description = "Uma única cápsula centralizada com bordas em pílula completa (999px) que se ajusta ao conteúdo.",
@@ -122,6 +131,7 @@ Formats["island"] = {
 
 Formats["compact"] = {
     id = "compact",
+    shape = "bar",
     name = "Compacta",
     subtitle = "Minimal Pill",
     description = "Versão de altura reduzida e densidade máxima com ocultação automática de rótulos secundários.",
@@ -149,6 +159,7 @@ Formats["compact"] = {
 
 Formats["split_islands"] = {
     id = "split_islands",
+    shape = "bar",
     name = "Módulos Separados",
     subtitle = "Multi-Island",
     description = "Sem fundo contínuo. Divide a barra em 3 ilhas independentes para Esquerda, Centro e Direita.",
@@ -177,6 +188,7 @@ Formats["split_islands"] = {
 
 Formats["segmented"] = {
     id = "segmented",
+    shape = "bar",
     name = "Segmentada",
     subtitle = "Bento / Chips",
     description = "Cada widget ou micro-grupo é renderizado em seu próprio card independente com gap dedicado.",
@@ -204,6 +216,7 @@ Formats["segmented"] = {
 
 Formats["corner_hud"] = {
     id = "corner_hud",
+    shape = "bar",
     name = "HUD de Cantos",
     subtitle = "Corner Anchors",
     description = "Sem bloco central. Apenas duas âncoras nas extremidades, deixando o meio do monitor livre.",
@@ -232,6 +245,7 @@ Formats["corner_hud"] = {
 
 Formats["notch_hugger"] = {
     id = "notch_hugger",
+    shape = "notch",
     name = "Acoplada",
     subtitle = "Notch / Bezel",
     description = "Topo reto encostado na moldura superior e cantos inferiores arredondados em formato U invertido.",
@@ -259,6 +273,7 @@ Formats["notch_hugger"] = {
 
 Formats["asymmetric"] = {
     id = "asymmetric",
+    shape = "bar",
     name = "Assimétrica",
     subtitle = "Split-Weight",
     description = "Lado esquerdo em bloco sólido agrupado e lado direito em formato leve de ícones flutuantes.",
@@ -287,6 +302,7 @@ Formats["asymmetric"] = {
 
 Formats["autohide_dock"] = {
     id = "autohide_dock",
+    shape = "capsule",
     name = "Gaveta Oculta",
     subtitle = "Trigger Dock",
     description = "Permanece recolhida com zero reserva de espaço e expande automaticamente sob aproximação do cursor.",
@@ -315,6 +331,7 @@ Formats["autohide_dock"] = {
 
 Formats["caelestia"] = {
     id = "caelestia",
+    shape = "flush",
     status = "construction",
     name = "Bezel Extension (Caelestia)",
     subtitle = "Unibody Shell Frame",
@@ -343,6 +360,7 @@ Formats["caelestia"] = {
 
 Formats["split_notches"] = {
     id = "split_notches",
+    shape = "split_notches",
     status = "construction",
     name = "Notchs Independentes (Caelestia)",
     subtitle = "Zero-Bar Screen Bezel Notches",
@@ -371,6 +389,7 @@ Formats["split_notches"] = {
 
 Formats["bezel_concave"] = {
     id = "bezel_concave",
+    shape = "bezel_concave",
     status = "construction",
     name = "Bezel Contínua (Cantos Côncavos)",
     subtitle = "Inverted Screen Edge Fillets",
@@ -399,6 +418,7 @@ Formats["bezel_concave"] = {
 
 Formats["bezel_rails"] = {
     id = "bezel_rails",
+    shape = "bezel_rails",
     status = "construction",
     name = "Bezel Contínua + Moldura de Tela Completa",
     subtitle = "Frame with Screen Side Rails",
@@ -442,10 +462,32 @@ local FormatsList: { BarFormatDefinition } = {
     Formats["bezel_rails"],
 }
 
+local function get(id: string): BarFormatDefinition
+    return Formats[id] or Formats["split_islands"]
+end
+
+-- Aplica o preset em lote: geometria e styling_scope completos (chaves ausentes viram false).
+-- styling_scope.autohide é só o padrão do preset; a preferência fica em bar.autoHide.
+local function apply(store: any, id: string)
+    local p = get(id)
+    local sc = p.styling_scope
+    store.set("bar.format_preset", p.id)
+    store.set("bar.geometry", table.clone(p.geometry))
+    store.set("bar.styling_scope", {
+        root_background = sc.root_background == true,
+        section_background = sc.section_background == true,
+        widget_background = sc.widget_background == true,
+        compact_mode = sc.compact_mode == true,
+        auto_width_center = sc.auto_width_center == true,
+        hide_center = sc.hide_center == true,
+        asymmetric_left_bg = sc.asymmetric_left_bg == true,
+    })
+    store.set("bar.autoHide", sc.autohide == true)
+end
+
 return {
     map = Formats,
     list = FormatsList,
-    get = function(id: string): BarFormatDefinition
-        return Formats[id] or Formats["split_islands"]
-    end,
+    get = get,
+    apply = apply,
 }

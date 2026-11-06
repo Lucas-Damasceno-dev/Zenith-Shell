@@ -3,8 +3,26 @@
 
 local Store = Zenith.import("core/store")
 
-local function resolve_tokens()
-    local ok, tokens = pcall(function()
+-- Paleta clara embutida (Catppuccin Latte) para appearance.darkMode = false
+local LIGHT_TOKENS = {
+    background = "#eff1f5",
+    surface = "#e6e9ef",
+    surface_variant = "#dce0e8",
+    surface_container_low = "#e9ecf2",
+    primary = "#7287fd",
+    primary_container = "#7287fd33",
+    text = "#4c4f69",
+    text_muted = "#6c6f85",
+    border = "#bcc0cc",
+    outline = "#9ca0b0",
+    error = "#d20f39",
+}
+
+local function resolve_tokens(): any
+    if Store.get("appearance.darkMode", true) == false then
+        return LIGHT_TOKENS
+    end
+    local ok, tokens = pcall(function(): any
         if type(Zenith.Theme) == "function" then
             return Zenith.Theme()
         end
@@ -33,12 +51,16 @@ end
 
 local tokens = resolve_tokens()
 
+-- appearance.accentColor: "auto" (padrão) segue a paleta (Matugen/Stylix); um hex sobrescreve primary
+local accent_setting = Store.get("appearance.accentColor", "auto")
+local accent = if type(accent_setting) == "string" and string.sub(accent_setting, 1, 1) == "#" then accent_setting else nil
+
 local Theme = {
     background = tokens.background or "#11111b",
     surface = tokens.surface or "#181825",
     surface_variant = tokens.surface_variant or "#1e1e2e",
     surface_container_low = tokens.surface_container_low or "#14141e",
-    primary = Store.get("accentColor", tokens.primary or "#7c4dff"),
+    primary = accent or tokens.primary or "#7c4dff",
     primary_container = tokens.primary_container or "#7c4dff33",
     text = tokens.text or "#cdd6f4",
     text_muted = tokens.text_muted or "#a6adc8",
@@ -81,6 +103,10 @@ function Theme.alpha(color: string, alpha_val: number): string
     a_num = math.max(0, math.min(255, math.floor(a_num)))
     local a_hex = string.format("%02x", a_num)
     return "#" .. r .. g .. b .. a_hex
+end
+
+if accent then
+    Theme.primary_container = Theme.alpha(accent, 0.2)
 end
 
 function Theme.glass(opacity: number?): string

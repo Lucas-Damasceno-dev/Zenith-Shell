@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
 
 export type ClockWidgetProps = {
     compact: boolean?,
@@ -15,24 +16,6 @@ export type ClockWidgetProps = {
 local WEEKDAYS_SHORT = { "Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb" }
 local WEEKDAYS_LONG = { "Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado" }
 local MONTHS_SHORT = { "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez" }
-local MONTHS_LONG = { "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro" }
-
-local function resolve_system_date(): (number, number, number, number)
-    local ok, comp = pcall(function()
-        if (Zenith :: any).Services and type((Zenith :: any).Services.date) == "function" then
-            local d = (Zenith :: any).Services.date()
-            if type(d) == "table" and d.year and d.month and d.day then
-                return d.year, d.month, d.day, (d.weekday or 0)
-            end
-        end
-        return nil, nil, nil, nil
-    end)
-    if ok and comp then
-        return comp, select(2, pcall(function() return (Zenith :: any).Services.date().month end)), 1, 0
-    end
-    -- Fallback default date: 2026-11-03 (Tue)
-    return 2026, 11, 3, 2
-end
 
 local function format_time_str(raw_time: string, format_24h: boolean, show_seconds: boolean): string
     if #raw_time < 5 then
@@ -159,7 +142,7 @@ local function Clock(props: ClockWidgetProps?)
         table.insert(children, Zenith.Text({
             id = "clock_icon",
             text = "󰅐",
-            font_size = if is_compact then 11 else 13,
+            font_size = Common.icon_size(is_compact),
             color = Theme.primary,
         }))
     end
@@ -168,7 +151,7 @@ local function Clock(props: ClockWidgetProps?)
     table.insert(children, Zenith.Text({
         id = "zenith_clock_time",
         text = time_text,
-        font_size = if is_compact then 11 else 12,
+        font_size = Common.text_size(is_compact) + 1,
         font_weight = "bold",
         color = Theme.text,
     }))
@@ -186,7 +169,7 @@ local function Clock(props: ClockWidgetProps?)
         table.insert(children, Zenith.Text({
             id = "zenith_clock_date",
             text = date_text,
-            font_size = if is_compact then 10 else 11,
+            font_size = Common.text_size(is_compact),
             font_weight = "medium",
             color = Theme.text_muted,
         }))

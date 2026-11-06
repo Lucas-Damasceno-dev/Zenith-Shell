@@ -1,0 +1,93 @@
+--!strict
+-- Zenith Desktop Shell — Primitivas compartilhadas pelos widgets da barra
+-- Moldura (fundo/borda/padding conforme styling_scope), estado oculto e leitura segura de serviços.
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+
+export type BarWidgetProps = {
+    compact: boolean?,
+    widget_bg: boolean?,
+    height: (number | string)?,
+}
+
+export type FrameOpts = {
+    children: { any },
+    tooltip: string?,
+    on_click: any?,
+    on_right_click: any?,
+    on_middle_click: any?,
+    on_scroll_up: any?,
+    on_scroll_down: any?,
+    gap: number?,
+}
+
+local Common = {}
+
+-- Widget desativado/indisponível: ocupa zero pixels sem quebrar o layout do cluster
+function Common.hidden(id: string)
+    return Zenith.Box({ id = id, direction = "row", width = 0, height = 0, children = {} })
+end
+
+-- Resolve compact/widget_bg: props do orquestrador têm prioridade sobre o Store
+function Common.style(props: BarWidgetProps?): (boolean, boolean)
+    local compact = if props and props.compact ~= nil then props.compact else Store.get("bar.styling_scope.compact_mode", false)
+    local widget_bg = if props and props.widget_bg ~= nil then props.widget_bg else Store.get("bar.styling_scope.widget_background", false)
+    return compact, widget_bg
+end
+
+-- appearance.fontSizeScale (0.75–1.5) escala texto e ícones de todos os widgets da barra
+local function font_scale(): number
+    local scale = tonumber(Store.get("appearance.fontSizeScale", 1.0)) or 1.0
+    return math.max(0.75, math.min(1.5, scale))
+end
+
+function Common.icon_size(compact: boolean): number
+    return math.floor((if compact then 11 else 13) * font_scale() + 0.5)
+end
+
+function Common.text_size(compact: boolean): number
+    return math.floor((if compact then 10 else 11) * font_scale() + 0.5)
+end
+
+-- Chama um serviço do engine sem nunca propagar erro para a árvore da barra
+function Common.service(name: string, ...: any): any
+    local services = (Zenith :: any).Services
+    if not services or type(services[name]) ~= "function" then
+        return nil
+    end
+    local ok, res = pcall(services[name], ...)
+    if ok then
+        return res
+    end
+    return nil
+end
+
+function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
+    local compact, widget_bg = Common.style(props)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        gap = opts.gap or (if compact then 4 else 6),
+        padding = {
+            horizontal = if widget_bg then (if compact then 8 else 10) else (if compact then 4 else 6),
+            vertical = if compact then 2 else 4,
+        },
+        background = if widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent",
+        border_width = if widget_bg then 1 else 0,
+        border_color = if widget_bg then Theme.border else "transparent",
+        border_radius = if widget_bg then 8 else 6,
+        cursor = "pointer",
+        tooltip = opts.tooltip,
+        on_click = opts.on_click,
+        on_right_click = opts.on_right_click or "popup:toggle:Settings",
+        on_middle_click = opts.on_middle_click,
+        on_scroll_up = opts.on_scroll_up,
+        on_scroll_down = opts.on_scroll_down,
+        children = opts.children,
+    })
+end
+
+return Common

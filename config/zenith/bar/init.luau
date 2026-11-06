@@ -5,12 +5,12 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Formats = Zenith.import("bar/formats")
-local ClockWidget = Zenith.import("bar/clock")
-local TelemetryWidget = Zenith.import("bar/telemetry")
+local Widgets = Zenith.import("bar/widgets")
 
 local function Bar(props: { preset_id: string? }?)
     local preset_id = if props and props.preset_id then props.preset_id else Store.get("bar.format_preset", "split_islands")
     local format_def = Formats.get(preset_id)
+    local shape = format_def.shape or "bar"
 
     -- Bar Position (top vs bottom)
     local position = Store.get("bar.position", "top")
@@ -29,12 +29,14 @@ local function Bar(props: { preset_id: string? }?)
     local pad_h = Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal)
     local pad_v = Store.get("bar.geometry.padding_vertical", geom.padding_vertical)
 
-    -- Vertical margins adapted for position anchor
-    local resolved_margin_t = if is_bottom then 0 else margin_t
+    -- Margens espelhadas no rodapé: margin_top é sempre a borda externa (lado da tela).
+    -- Total = height + margin_top + margin_bottom em ambas as posições (igual ao get_bar_height do engine).
+    local resolved_margin_t = if is_bottom then margin_b else margin_t
     local resolved_margin_b = if is_bottom then margin_t else margin_b
 
-    -- For notch_hugger, the rounded curve (radius_b = 16) is oriented toward screen center
-    local resolved_radius = if preset_id == "notch_hugger" or preset_id == "caelestia" or preset_id == "split_notches" then (if is_bottom then radius_t else radius_b) else (if is_bottom then radius_b else radius_t)
+    -- Formas coladas à borda (notch/flush/split_notches): a curva (radius_bottom) aponta para o centro da tela
+    local flush_edge = shape == "notch" or shape == "flush" or shape == "split_notches"
+    local resolved_radius = if flush_edge then (if is_bottom then radius_t else radius_b) else (if is_bottom then radius_b else radius_t)
 
     -- Resolve styling scope
     local scope = format_def.styling_scope
@@ -59,10 +61,20 @@ local function Bar(props: { preset_id: string? }?)
         else Theme.border
 
     -- Strict hierarchy: if section_background or widget_background is true, root_bg is disabled to prevent double bars
-    local effective_root_bg = if section_bg or widget_bg or (preset_id == "split_islands") or (preset_id == "segmented") or (preset_id == "split_notches") then false else root_bg
+    local effective_root_bg = if section_bg or widget_bg then false else root_bg
     local effective_root_border = if effective_root_bg then border_w else 0
 
-    local is_notch_preset = (preset_id == "split_notches")
+    -- Borda reta colada à tela sem raio por canto no engine: a caixa cresce `radius` px para fora da
+    -- superfície (margem negativa) e o compositor recorta os dois cantos arredondados do lado da tela.
+    local function flush_extension(radius: number): (number, any, any)
+        local r = math.max(0, radius)
+        if is_bottom then
+            return r, { bottom = -r }, { bottom = r }
+        end
+        return r, { top = -r }, { top = r }
+    end
+
+    local is_notch_preset = (shape == "split_notches")
     local ear_size = 14
 
     local function make_concave_ear(is_left: boolean)
@@ -95,7 +107,7 @@ local function Bar(props: { preset_id: string? }?)
     end
 
     -- Cluster builder respecting styling_scope (section_background / widget_background)
-    local function make_cluster_container(id: string, has_bg: boolean, is_center: boolean, align: string)
+    local function make_cluster_container(id: string, has_bg: boolean, is_center: boolean, align: any)
         local base_bg = if has_bg then Theme.surface else "transparent"
         local bg_color = if has_bg and opacity < 1.0 then Theme.alpha(base_bg, opacity) else base_bg
         local b_width = if has_bg then (if border_w > 0 then border_w else 1) else 0
@@ -109,45 +121,18 @@ local function Bar(props: { preset_id: string? }?)
         local slot_bw = if widget_bg then 1 else 0
         local slot_bc = if widget_bg then custom_border_color else "transparent"
 
-        -- Check if this cluster hosts the clock widget
-        local clock_enabled = Store.get("bar.clock.enabled", true)
-        local clock_pos = Store.get("bar.clock.position", "center")
-        local clock_slot = math.max(1, math.min(3, Store.get("bar.clock.slot", 1)))
-        local is_clock_cluster = clock_enabled and (
-            (clock_pos == "center" and is_center) or
-            (clock_pos == "left" and id == "bar_cluster_left") or
-            (clock_pos == "right" and id == "bar_cluster_right")
-        )
-
-        -- Check if this cluster hosts the telemetry widget
-        local telemetry_enabled = Store.get("bar.telemetry.enabled", true)
-        local telemetry_pos = Store.get("bar.telemetry.position", "right")
-        local telemetry_slot = math.max(1, math.min(3, Store.get("bar.telemetry.slot", 1)))
-        local is_telem_cluster = telemetry_enabled and (
-            (telemetry_pos == "center" and is_center) or
-            (telemetry_pos == "left" and id == "bar_cluster_left") or
-            (telemetry_pos == "right" and id == "bar_cluster_right")
-        )
+        -- Widgets do registro (bar/widgets) alocados em cada vaga desta seção; vários widgets na mesma vaga
+        -- são montados em sequência na ordem do registro. Vaga vazia exibe o guia estrutural.
+        local section_id = if is_center then "center" elseif id == "bar_cluster_left" then "left" else "right"
+        local widget_props = { compact = is_compact, widget_bg = widget_bg, height = height }
 
         local slot_items = {}
         for s = 1, cluster_slots do
-            local widget_for_slot = nil
-            if is_clock_cluster and s == clock_slot then
-                widget_for_slot = ClockWidget({
-                    compact = is_compact,
-                    widget_bg = widget_bg,
-                    height = height,
-                })
-            elseif is_telem_cluster and s == telemetry_slot then
-                widget_for_slot = TelemetryWidget({
-                    compact = is_compact,
-                    widget_bg = widget_bg,
-                    height = height,
-                })
-            end
-
-            if widget_for_slot then
-                table.insert(slot_items, widget_for_slot)
+            local mounted = Widgets.render_at(section_id, s, widget_props)
+            if #mounted > 0 then
+                for _, node in ipairs(mounted) do
+                    table.insert(slot_items, node)
+                end
             else
                 table.insert(slot_items, Zenith.Box({
                     direction = "row",
@@ -168,38 +153,29 @@ local function Bar(props: { preset_id: string? }?)
             end
         end
 
-        -- Collision / fallback handling: if both clock and telemetry share the same cluster and slot
-        if is_clock_cluster and is_telem_cluster and clock_slot == telemetry_slot then
-            table.insert(slot_items, clock_slot + 1, TelemetryWidget({
-                compact = is_compact,
-                widget_bg = widget_bg,
-                height = height,
-            }))
-        end
-
-        local core_box = Zenith.Box({
-            id = id .. "_core",
-            direction = "row",
-            align_items = "center",
-            justify_content = align,
-            height = if has_bg then height else "100%",
-            background = bg_color,
-            border_width = b_width,
-            border_color = b_color,
-            border_radius = c_radius,
-            padding = { horizontal = c_pad_h, vertical = c_pad_v },
-            children = {
-                Zenith.Box({
-                    id = id,
-                    direction = "row",
-                    align_items = "center",
-                    gap = module_gap,
-                    children = slot_items,
-                }),
-            },
-        })
-
         if is_notch_preset and has_bg then
+            local core_box = Zenith.Box({
+                id = id .. "_core",
+                direction = "row",
+                align_items = "center",
+                justify_content = align,
+                height = if has_bg then height else "100%",
+                background = bg_color,
+                border_width = b_width,
+                border_color = b_color,
+                border_radius = c_radius,
+                padding = { horizontal = c_pad_h, vertical = c_pad_v },
+                children = {
+                    Zenith.Box({
+                        id = id,
+                        direction = "row",
+                        align_items = "center",
+                        gap = module_gap,
+                        children = slot_items,
+                    }),
+                },
+            })
+
             return Zenith.Box({
                 id = id .. "_container",
                 direction = "row",
@@ -263,8 +239,15 @@ local function Bar(props: { preset_id: string? }?)
     local total_layer_h = height + resolved_margin_t + resolved_margin_b
 
     if auto_width_center then
-        -- Centralized capsule / island layout (island, notch_hugger)
-        local capsule_width = if preset_id == "notch_hugger" then "46%" else nil
+        -- Cápsula central (island, autohide_dock) ou notch colado à borda (notch_hugger)
+        local is_notch = shape == "notch"
+        local capsule_width = if is_notch then "46%" else nil
+        local ext_h, ext_margin: any, ext_pad: any = 0, {}, {}
+        if is_notch then
+            ext_h, ext_margin, ext_pad = flush_extension(root_radius)
+        end
+        local capsule_pad_h = if pad_h > 0 then pad_h else 12
+        local capsule_pad_v = if pad_v > 0 then pad_v else 2
 
         return Zenith.Box({
             id = "zenith_status_bar",
@@ -289,14 +272,17 @@ local function Bar(props: { preset_id: string? }?)
                     justify_content = "space_between",
                     gap = module_gap,
                     width = capsule_width,
-                    height = height,
+                    height = height + ext_h,
+                    margin = ext_margin,
                     background = root_background_color,
                     border_width = root_border_width,
                     border_color = root_border_color,
                     border_radius = root_radius,
                     padding = {
-                        horizontal = if pad_h > 0 then pad_h else 12,
-                        vertical = if pad_v > 0 then pad_v else 2,
+                        left = capsule_pad_h,
+                        right = capsule_pad_h,
+                        top = capsule_pad_v + (ext_pad.top or 0),
+                        bottom = capsule_pad_v + (ext_pad.bottom or 0),
                     },
                     children = {
                         left_cluster,
@@ -308,8 +294,8 @@ local function Bar(props: { preset_id: string? }?)
         })
     end
 
-    local is_bezel_concave = (preset_id == "bezel_concave" or preset_id == "bezel_rails")
-    local is_bezel_rails = (preset_id == "bezel_rails")
+    local is_bezel_concave = (shape == "bezel_concave" or shape == "bezel_rails")
+    local is_bezel_rails = (shape == "bezel_rails")
     local corner_scoop_size = 18
 
     local function make_bezel_corner(is_left: boolean)
@@ -409,33 +395,51 @@ local function Bar(props: { preset_id: string? }?)
         })
     end
 
-    -- Full-span or edge-to-edge layout (continuous, floating, split_islands, segmented, compact, etc.)
+    -- Faixa/ilhas (continuous, floating, split_islands, segmented, compact...) e flush (caelestia)
+    local ext_h, ext_margin: any, ext_pad: any = 0, {}, {}
+    if shape == "flush" and effective_root_bg then
+        ext_h, ext_margin, ext_pad = flush_extension(root_radius)
+    end
+    -- Margens externas viram padding de um wrapper do tamanho da superfície: margem no nó raiz
+    -- é ignorada pelo layout (a barra "floating" ficava colada em y=0).
     return Zenith.Box({
         id = "zenith_status_bar",
-        direction = "row",
-        align_items = "center",
-        justify_content = "space_between",
+        direction = "column",
         width = "100%",
-        height = height,
-        background = root_background_color,
-        border_width = root_border_width,
-        border_color = root_border_color,
-        border_radius = root_radius,
-        margin = {
-            top = resolved_margin_t,
-            bottom = resolved_margin_b,
+        height = total_layer_h,
+        background = "transparent",
+        padding = {
+            top = math.max(0, resolved_margin_t),
+            bottom = math.max(0, resolved_margin_b),
             left = margin_h,
             right = margin_h,
         },
-        padding = {
-            horizontal = pad_h,
-            vertical = pad_v,
-        },
         on_right_click = "popup:toggle:Settings",
         children = {
-            left_cluster,
-            center_cluster,
-            right_cluster,
+            Zenith.Box({
+                id = "zenith_bar_strip",
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                width = "100%",
+                height = height + ext_h,
+                background = root_background_color,
+                border_width = root_border_width,
+                border_color = root_border_color,
+                border_radius = root_radius,
+                margin = ext_margin,
+                padding = {
+                    left = pad_h,
+                    right = pad_h,
+                    top = pad_v + (ext_pad.top or 0),
+                    bottom = pad_v + (ext_pad.bottom or 0),
+                },
+                children = {
+                    left_cluster,
+                    center_cluster,
+                    right_cluster,
+                },
+            }),
         },
     })
 end

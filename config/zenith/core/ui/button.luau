@@ -25,7 +25,7 @@ export type ButtonProps = {
 }
 
 local function Button(props: ButtonProps?)
-    local p = props or {}
+    local p: ButtonProps = props or ({} :: any)
     local t = Theme.get()
 
     local variant = p.variant or "primary"

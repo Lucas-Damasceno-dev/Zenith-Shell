@@ -1,12 +1,13 @@
---!strict
--- Zenith Desktop Shell Framework — Luau Type Definitions (zenith.d.luau)
+-- Zenith Desktop Shell Framework — Arquivo de definições Luau (global `Zenith`)
+-- Carregado por luau-lsp/luau-analyze: `just luau-check` (luau-lsp analyze --definitions=...).
+-- Não é um módulo: não deve ser importado via Zenith.import.
 
-export type FlexDirection = "row" | "column" | "row_reverse" | "column_reverse"
-export type JustifyContent = "flex_start" | "center" | "flex_end" | "space_between" | "space_around" | "space_evenly"
-export type AlignItems = "flex_start" | "center" | "flex_end" | "stretch"
-export type CursorType = "default" | "pointer" | "text" | "grab" | "grabbing"
+type FlexDirection = "row" | "column" | "row_reverse" | "column_reverse"
+type JustifyContent = "flex_start" | "center" | "flex_end" | "space_between" | "space_around" | "space_evenly"
+type AlignItems = "flex_start" | "center" | "flex_end" | "stretch"
+type CursorType = "default" | "pointer" | "text" | "grab" | "grabbing"
 
-export type PaddingSpec = number | {
+type PaddingSpec = number | {
     horizontal: number?,
     vertical: number?,
     left: number?,
@@ -17,7 +18,7 @@ export type PaddingSpec = number | {
     y: number?,
 }
 
-export type ShadowSpec = {
+type ShadowSpec = {
     color: string,
     blur: number,
     offset_x: number?,
@@ -25,9 +26,9 @@ export type ShadowSpec = {
     spread: number?,
 }
 
-export type AutoHideMode = "none" | "hover" | "overlap" | "always"
+type AutoHideMode = "none" | "hover" | "overlap" | "always"
 
-export type AutoHideConfig = {
+type AutoHideConfig = {
     mode: AutoHideMode,
     reveal_delay_ms: number?,
     hide_delay_ms: number?,
@@ -36,35 +37,45 @@ export type AutoHideConfig = {
     on_visibility_change: ((visible: boolean) -> ())?,
 }
 
-export type WindowLayer = "background" | "bottom" | "top" | "overlay"
+type WindowLayer = "background" | "bottom" | "top" | "overlay"
 
-export type LayerShellAnchor = {
+type LayerShellAnchor = {
     top: boolean?,
     bottom: boolean?,
     left: boolean?,
     right: boolean?,
 }
 
-export type WindowProps = {
+-- Metadados de layer-shell do overlay (lidos pelo engine em open_popup; sem eles: dropdown no canto superior direito)
+type WindowProps = {
     id: string?,
     layer: WindowLayer?,
     exclusive_zone: number?,
-    anchor: LayerShellAnchor?,
-    margin: PaddingSpec?,
+    -- "top" | "bottom" | "left" | "right" combinados ("top right") ou "all"/"fill"; ou tabela por lado
+    anchor: (string | LayerShellAnchor)?,
+    -- Margens da layer surface em relação às bordas ancoradas (lidas pelo engine)
     margins: PaddingSpec?,
+    -- Margem de layout do nó raiz (não posiciona a janela; prefira `margins`)
+    margin: PaddingSpec?,
+    width: number?,
+    height: number?,
     auto_hide: AutoHideConfig?,
-    keyboard_interactivity: ("none" | "exclusive" | "on_demand")?,
+    keyboard: ("none" | "exclusive" | "on_demand")?,
+    -- Id do TextInput que recebe foco (texto zerado) ao abrir
+    focus: string?,
+    -- Fecha sozinho após N ms (OSD); reabrir o mesmo overlay renova o prazo
+    auto_close_ms: number?,
     children: { any }?,
 }
 
-export type SpringSpec = {
+type SpringSpec = {
     stiffness: number,
     damping: number,
     mass: number?,
     precision: number?,
 }
 
-export type PointerEvent = {
+type PointerEvent = {
     x: number,
     y: number,
     relative_x: number,
@@ -73,14 +84,14 @@ export type PointerEvent = {
     timestamp: number,
 }
 
-export type MagnificationSpec = {
+type MagnificationSpec = {
     scale_max: number,
     radius: number,
     spring: SpringSpec?,
     on_scale_change: ((scale: number) -> ())?,
 }
 
-export type BoxProps = {
+type BoxProps = {
     id: string?,
     width: (number | string)?,
     height: (number | string)?,
@@ -90,6 +101,12 @@ export type BoxProps = {
     align_items: AlignItems?,
     gap: number?,
     padding: PaddingSpec?,
+    -- Margem (aceita negativa: flush_edge em bar/init). Ignorada no nó raiz pelo layout.
+    margin: PaddingSpec?,
+    flex_grow: number?,
+    flex_shrink: number?,
+    flex_wrap: ("nowrap" | "wrap")?,
+    max_width: (number | string)?,
     background: string?,
     border_radius: number?,
     border_width: number?,
@@ -102,20 +119,25 @@ export type BoxProps = {
     cursor: CursorType?,
     magnification: MagnificationSpec?,
     auto_hide: AutoHideConfig?,
-    on_click: (() -> ())?,
-    on_right_click: (() -> ())?,
+    on_click: ((() -> ()) | string)?,
+    on_right_click: ((() -> ()) | string)?,
+    on_middle_click: ((() -> ()) | string)?,
+    on_scroll_up: ((() -> ()) | string)?,
+    on_scroll_down: ((() -> ()) | string)?,
+    tooltip: string?,
+    overflow: ("visible" | "hidden" | "scroll")?,
     on_pointer_enter: ((event: PointerEvent?) -> ())?,
     on_pointer_leave: ((event: PointerEvent?) -> ())?,
     on_pointer_move: ((event: PointerEvent) -> ())?,
     children: { any }?,
 }
 
-export type TextProps = {
+type TextProps = {
     id: string?,
     text: string | any,
     color: string?,
     font_size: number?,
-    font_weight: ("normal" | "medium" | "semibold" | "bold")?,
+    font_weight: ("thin" | "light" | "normal" | "regular" | "medium" | "semibold" | "bold" | "extrabold" | "black")?,
     font_family: string?,
     line_height: number?,
     opacity: number?,
@@ -123,7 +145,7 @@ export type TextProps = {
     truncate: boolean?,
 }
 
-export type ImageProps = {
+type ImageProps = {
     id: string?,
     src: string,
     width: number,
@@ -132,7 +154,7 @@ export type ImageProps = {
     border_radius: number?,
 }
 
-export type ShaderProps = {
+type ShaderProps = {
     id: string?,
     fragment: string,
     vertex: string?,
@@ -145,7 +167,7 @@ export type ShaderProps = {
     sdf_primitive: ("rounded_box" | "circle" | "drop_shadow" | "frosted_glass")?,
 }
 
-export type TextInputProps = {
+type TextInputProps = {
     id: string?,
     placeholder: string?,
     text: string | any,
@@ -156,7 +178,7 @@ export type TextInputProps = {
     on_submit: ((submittedText: string) -> ())?,
 }
 
-export type SliderProps = {
+type SliderProps = {
     id: string?,
     min: number?,
     max: number?,
@@ -169,7 +191,7 @@ export type SliderProps = {
     on_change: ((newValue: number) -> ())?,
 }
 
-export type SwitchProps = {
+type SwitchProps = {
     id: string?,
     checked: boolean?,
     active_color: string?,
@@ -178,7 +200,7 @@ export type SwitchProps = {
     on_toggle: ((checked: boolean) -> ())?,
 }
 
-export type VirtualListProps = {
+type VirtualListProps = {
     id: string?,
     items: { any },
     item_height: number,
@@ -187,7 +209,7 @@ export type VirtualListProps = {
     render_item: (item: any, index: number) -> any,
 }
 
-export type ThemeTokens = {
+type ThemeTokens = {
     background: string,
     surface: string,
     surface_variant: string?,
@@ -236,18 +258,18 @@ export type ThemeTokens = {
     lavender: string?,
 }
 
-export type Signal<T> = {
+type Signal<T> = {
     get: () -> T,
     set: (newValue: T) -> (),
 }
 
-export type ProcessResult = {
+type ProcessResult = {
     stdout: string,
     stderr: string,
     code: number,
 }
 
-export type TrayItem = {
+type TrayItem = {
     id: string,
     title: string,
     icon: string,
@@ -258,32 +280,33 @@ export type TrayItem = {
     secondary_action: string?,
 }
 
-export type BrightnessSnapshot = {
+type BrightnessSnapshot = {
     percent: number,
     current: number,
     max: number,
     device: string,
 }
 
-export type IdleState = {
+type IdleState = {
     is_idle: boolean,
     idle: boolean,
 }
 
-export type Promise<T> = {
-    andThen: <U>(self: Promise<T>, onFulfilled: ((value: T) -> U)?, onRejected: ((error: any) -> U)?) -> Promise<U>,
-    catch: <U>(self: Promise<T>, onRejected: (error: any) -> U) -> Promise<U>,
+type Promise<T> = {
+    -- Luau não aceita recursão de tipo com parâmetro diferente (Promise<U> dentro de Promise<T>)
+    andThen: (self: Promise<T>, onFulfilled: ((value: T) -> any)?, onRejected: ((error: any) -> any)?) -> any,
+    catch: (self: Promise<T>, onRejected: (error: any) -> any) -> any,
     finally: (self: Promise<T>, onFinally: () -> ()) -> Promise<T>,
 }
 
-export type ToplevelState = {
+type ToplevelState = {
     active: boolean,
     minimized: boolean,
     maximized: boolean,
     fullscreen: boolean,
 }
 
-export type ToplevelHandle = {
+type ToplevelHandle = {
     id: string,
     title: string,
     app_id: string,
@@ -293,7 +316,7 @@ export type ToplevelHandle = {
     thumbnail_texture_id: number?,
 }
 
-export type CanvasWidget = {
+type CanvasWidget = {
     id: string,
     x: number,
     y: number,
@@ -303,29 +326,29 @@ export type CanvasWidget = {
     render: () -> any,
 }
 
-declare class ZenithStatic {
-    Box: (props: BoxProps) -> any
-    Text: (props: TextProps) -> any
-    Image: (props: ImageProps) -> any
-    TextInput: (props: TextInputProps) -> any
-    Shader: (props: ShaderProps) -> any
-    Slider: (props: SliderProps) -> any
-    Switch: (props: SwitchProps) -> any
-    VirtualList: (props: VirtualListProps) -> any
-    Window: (props: WindowProps) -> any
-    CanvasWidget: (props: CanvasWidget) -> any
+type ZenithStatic = {
+    Box: (props: BoxProps) -> any,
+    Text: (props: TextProps) -> any,
+    Image: (props: ImageProps) -> any,
+    TextInput: (props: TextInputProps) -> any,
+    Shader: (props: ShaderProps) -> any,
+    Slider: (props: SliderProps) -> any,
+    Switch: (props: SwitchProps) -> any,
+    VirtualList: (props: VirtualListProps) -> any,
+    Window: (props: WindowProps) -> any,
+    CanvasWidget: (props: CanvasWidget) -> any,
     
-    Theme: () -> ThemeTokens
-    Spring: (from: number, to: number, stiffness: number?, damping: number?) -> any
-    hex: (color: string, alpha: number?) -> any
-    import: (modulePath: string) -> any
+    Theme: () -> ThemeTokens,
+    Spring: (from: number, to: number, stiffness: number?, damping: number?) -> any,
+    hex: (color: string, alpha: number?) -> any,
+    import: (modulePath: string) -> any,
     
-    signal: <T>(initial: T) -> (Signal<T>, (newValue: T) -> ())
-    Signal: <T>(initial: T) -> Signal<T>
-    effect: (callback: () -> ()) -> ()
-    Effect: (callback: () -> ()) -> ()
-    batch: (callback: () -> ()) -> ()
-    Batch: (callback: () -> ()) -> ()
+    signal: <T>(initial: T) -> (Signal<T>, (newValue: T) -> ()),
+    Signal: <T>(initial: T) -> Signal<T>,
+    effect: (callback: () -> ()) -> (),
+    Effect: (callback: () -> ()) -> (),
+    batch: (callback: () -> ()) -> (),
+    Batch: (callback: () -> ()) -> (),
     
     Signals: {
         Time: () -> string,
@@ -344,14 +367,14 @@ declare class ZenithStatic {
         memory: () -> string,
         active_window: () -> string,
         brightness: () -> string,
-    }
+    },
     
     Promise: {
         new: <T>(executor: (resolve: (value: T) -> (), reject: (error: any) -> ()) -> ()) -> Promise<T>,
         resolve: <T>(value: T) -> Promise<T>,
         reject: <T>(error: any) -> Promise<T>,
         all: <T>(promises: { Promise<T> }) -> Promise<{ T }>,
-    }
+    },
     Storage: {
         get: (key: string, defaultValue: any?) -> any,
         set: (key: string, value: any) -> (),
@@ -361,23 +384,23 @@ declare class ZenithStatic {
         clear: () -> (),
         all: () -> { [string]: any },
     },
-    spawn: (command: string, args: { string }?) -> Promise<ProcessResult>
-    delay: (ms: number) -> Promise<nil>
-    exec: (command: string, args: { string }?) -> Promise<ProcessResult>
-    dispatch: (dispatcher: string, argument: string | number) -> ()
-    set_brightness: (percent: number) -> ()
-    set_idle: (idle: boolean) -> ()
-    get_search_query: () -> string
-    set_search_query: (query: string) -> ()
-    get_selected_index: () -> number
-    set_selected_index: (index: number) -> ()
-    lock_pass_len: () -> number
-    get_lock_password_len: () -> number
-    lock_pass_display: () -> string
-    is_locked_out: () -> boolean
-    lockout_remaining_secs: () -> number
-    close: () -> ()
-    reload_popup: (id: string?) -> ()
+    spawn: (command: string, args: { string }?) -> Promise<ProcessResult>,
+    delay: (ms: number) -> Promise<nil>,
+    exec: (command: string, args: { string }?) -> Promise<ProcessResult>,
+    dispatch: (dispatcher: string, argument: string | number) -> (),
+    set_brightness: (percent: number) -> (),
+    set_idle: (idle: boolean) -> (),
+    get_search_query: () -> string,
+    set_search_query: (query: string) -> (),
+    get_selected_index: () -> number,
+    set_selected_index: (index: number) -> (),
+    lock_pass_len: () -> number,
+    get_lock_password_len: () -> number,
+    lock_pass_display: () -> string,
+    is_locked_out: () -> boolean,
+    lockout_remaining_secs: () -> number,
+    close: () -> (),
+    reload_popup: (id: string?) -> (),
     
     Services: {
         -- System Tray (StatusNotifierItem)
@@ -536,8 +559,8 @@ declare class ZenithStatic {
         Timer: {
             every: (intervalMs: number, callback: () -> ()) -> (),
             after: (delayMs: number, callback: () -> ()) -> (),
-        }
-    }
+        },
+    },
 }
 
-return {}
+declare Zenith: ZenithStatic

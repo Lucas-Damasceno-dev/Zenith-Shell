@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
 
 export type TelemetryWidgetProps = {
     compact: boolean?,
@@ -97,14 +98,14 @@ local function Telemetry(props: TelemetryWidgetProps?)
             table.insert(cpu_row_children, Zenith.Text({
                 id = "telemetry_cpu_icon",
                 text = "󰍛",
-                font_size = if is_compact then 11 else 13,
+                font_size = Common.icon_size(is_compact),
                 color = cpu_icon_color,
             }))
         end
         table.insert(cpu_row_children, Zenith.Text({
             id = "telemetry_cpu_text",
             text = cpu_text,
-            font_size = if is_compact then 10 else 11,
+            font_size = Common.text_size(is_compact),
             font_weight = "bold",
             color = Theme.text,
         }))
@@ -135,14 +136,14 @@ local function Telemetry(props: TelemetryWidgetProps?)
             table.insert(mem_row_children, Zenith.Text({
                 id = "telemetry_memory_icon",
                 text = "󰘚",
-                font_size = if is_compact then 11 else 13,
+                font_size = Common.icon_size(is_compact),
                 color = mem_icon_color,
             }))
         end
         table.insert(mem_row_children, Zenith.Text({
             id = "telemetry_memory_text",
             text = mem_text,
-            font_size = if is_compact then 10 else 11,
+            font_size = Common.text_size(is_compact),
             font_weight = "bold",
             color = Theme.text,
         }))
@@ -177,7 +178,10 @@ local function Telemetry(props: TelemetryWidgetProps?)
         border_radius = b_radius,
         cursor = "pointer",
         tooltip = tooltip_str,
-        on_click = click_action,
+        -- "app:system-monitor" abre o monitor configurado (services.systemMonitor); demais são actions do engine
+        on_click = if click_action == "app:system-monitor"
+            then "cmd:" .. tostring(Store.get("services.systemMonitor", "foot -e btop"))
+            else click_action,
         on_right_click = "popup:toggle:Settings",
         children = children,
     })

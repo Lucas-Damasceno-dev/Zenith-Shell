@@ -1,0 +1,40 @@
+--!strict
+-- Zenith Desktop Shell — Widget de Clima (wttr.in, cache no engine)
+-- Temperatura e condição da cidade configurada (services.weatherCity). Desativado por padrão:
+-- consulta um serviço externo.
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
+
+local function Weather(props: any?)
+    if Store.get("bar.weather.enabled", true) == false then
+        return Common.hidden("zenith_weather_widget")
+    end
+
+    local compact = Common.style(props)
+    local show_condition = Store.get("bar.weather.show_condition", false) == true
+    local snap = Common.service("Weather") or {}
+    local temp = tonumber(snap.temp)
+    -- Sem dados ainda (primeira consulta em andamento ou offline): não exibe "0°"
+    if temp == nil or tostring(snap.condition or "") == "" then
+        return Common.hidden("zenith_weather_widget")
+    end
+    local units = Store.get("services.weatherUnits", "metric")
+    local unit = if units == "imperial" then "°F" else "°C"
+    local condition = tostring(snap.condition or "")
+
+    local children: { any } = {
+        Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Theme.primary }),
+        Zenith.Text({ id = "weather_widget_text", text = string.format("%d%s", math.floor(temp + 0.5), unit), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text }),
+    }
+    if show_condition and condition ~= "" then
+        table.insert(children, Zenith.Text({ text = condition, font_size = Common.text_size(compact), color = Theme.text_muted }))
+    end
+    return Common.frame("zenith_weather_widget", props, {
+        tooltip = string.format("%s: %s, %d%s", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit),
+        children = children,
+    })
+end
+
+return Weather

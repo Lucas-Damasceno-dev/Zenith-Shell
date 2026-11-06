@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Formats = Zenith.import("bar/formats")
+local WidgetSettings = Zenith.import("settings/components")
 
 local function clamp(val: number, min_v: number, max_v: number): number
     return math.max(min_v, math.min(max_v, val))
@@ -17,7 +18,7 @@ local function BarPage()
     local scope = active_def.styling_scope
 
     -- Active sub-tab (formats | geometry | clusters | behavior)
-    local active_tab = Store.get("bar.active_settings_tab", "formats")
+    local active_tab = Store.get("ui.settings.bar_tab", "formats")
 
     -- Resolved active position & layer
     local position = Store.get("bar.position", "top")
@@ -40,7 +41,6 @@ local function BarPage()
     local section_bg = Store.get("bar.styling_scope.section_background", scope.section_background)
     local widget_bg = Store.get("bar.styling_scope.widget_background", scope.widget_background or false)
     local hide_center = Store.get("bar.styling_scope.hide_center", scope.hide_center or false)
-    local asymmetric_left_bg = Store.get("bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false)
 
     -- Cluster overrides
     local show_left = Store.get("bar.cluster_left_visible", true)
@@ -51,9 +51,9 @@ local function BarPage()
     local opacity = math.max(0.1, math.min(1.0, Store.get("bar.opacity", 1.0)))
 
     -- Window & Auto-hide behavior
-    local autohide = Store.get("barAutoHide", Store.get("bar.styling_scope.autohide", false))
+    local autohide = Store.get("bar.autoHide", false)
     local exclusive_zone = Store.get("bar.exclusive_zone", true)
-    local autohide_delay = Store.get("barAutoHideDelayMs", 450)
+    local autohide_delay = Store.get("bar.autoHideDelayMs", 450)
     local autohide_mode = Store.get("bar.autohide_mode", "smart")
     local trigger_h = Store.get("bar.trigger_height", 3)
     local block_fullscreen = Store.get("bar.autohide_block_fullscreen", false)
@@ -61,47 +61,18 @@ local function BarPage()
     -- Widget Placement in Bar Clusters (Section & Slot)
     local clock_enabled = Store.get("bar.clock.enabled", true)
     local clock_position = Store.get("bar.clock.position", "center")
-    local clock_slot = math.max(1, math.min(3, Store.get("bar.clock.slot", 1)))
-    local telemetry_enabled = Store.get("bar.telemetry.enabled", true)
-    local telemetry_position = Store.get("bar.telemetry.position", "right")
-    local telemetry_slot = math.max(1, math.min(3, Store.get("bar.telemetry.slot", 1)))
 
     -- Handler to activate a new layout preset cleanly without state leaks
     local function apply_preset(p: any)
-        Store.set("bar.format_preset", p.id)
-        Store.set("bar.geometry", p.geometry)
-        Store.set("bar.styling_scope", p.styling_scope)
-        Store.set("bar.height", p.geometry.height)
-        Store.set("bar.border_radius", p.geometry.radius_top)
-        Store.set("bar.geometry.height", p.geometry.height)
-        Store.set("bar.geometry.margin_top", p.geometry.margin_top)
-        Store.set("bar.geometry.margin_bottom", p.geometry.margin_bottom)
-        Store.set("bar.geometry.margin_horizontal", p.geometry.margin_horizontal)
-        Store.set("bar.geometry.module_gap", p.geometry.module_gap)
-        Store.set("bar.geometry.radius_top", p.geometry.radius_top)
-        Store.set("bar.geometry.radius_bottom", p.geometry.radius_bottom)
-        Store.set("bar.geometry.border_width", p.geometry.border_width)
-        Store.set("bar.geometry.padding_horizontal", p.geometry.padding_horizontal)
-        Store.set("bar.geometry.padding_vertical", p.geometry.padding_vertical)
-
-        Store.set("bar.styling_scope.root_background", p.styling_scope.root_background or false)
-        Store.set("bar.styling_scope.section_background", p.styling_scope.section_background or false)
-        Store.set("bar.styling_scope.widget_background", p.styling_scope.widget_background or false)
-        Store.set("bar.styling_scope.compact_mode", p.styling_scope.compact_mode or false)
-        Store.set("bar.styling_scope.auto_width_center", p.styling_scope.auto_width_center or false)
-        Store.set("bar.styling_scope.hide_center", p.styling_scope.hide_center == true)
-        Store.set("bar.styling_scope.asymmetric_left_bg", p.styling_scope.asymmetric_left_bg or false)
-        Store.set("bar.styling_scope.autohide", p.styling_scope.autohide or false)
-        Store.set("barAutoHide", p.styling_scope.autohide or false)
+        Formats.apply(Store, p.id)
     end
 
-    -- Mini wireframe graphic builder for preset cards
     local function make_preset_mini_wireframe(pid: string, is_active: boolean)
         local accent = if is_active then Theme.primary else Theme.border
         local fill_color = if is_active then Theme.primary_container else Theme.surface
         local glow_color = if is_active then Theme.primary else Theme.text_muted
 
-        local function wrap_display(inner: any, align_y: string?)
+        local function wrap_display(inner: any, align_y: any)
             return Zenith.Box({
                 direction = "column",
                 justify_content = align_y or "center",
@@ -740,6 +711,16 @@ local function BarPage()
 
     -- Interactive Live Bar Wireframe Preview (width = 740 aligned)
     local function make_live_bar_preview()
+        -- Mesma resolução de cor de borda e de opções do relógio usada por bar/init e bar/clock
+        local border_choice = Store.get("bar.border_color_type", "subtle")
+        local custom_border_color = if border_choice == "accent" then Theme.primary
+            elseif border_choice == "none" then "transparent"
+            else Theme.border
+        local clock_show_icon = Store.get("bar.clock.show_icon", true) ~= false
+        local clock_format_24h = Store.get("bar.clock.format_24h", true) ~= false
+        local clock_show_seconds = Store.get("bar.clock.show_seconds", false) == true
+        local clock_show_date = Store.get("bar.clock.show_date", true) ~= false
+        local clock_date_format = Store.get("bar.clock.date_format", "standard")
         local bar_color = if root_bg then Theme.surface else "transparent"
         local bar_bw = if root_bg then (if border_w > 0 then border_w else 1) else 0
         local bar_bc = if root_bg then custom_border_color else "transparent"
@@ -1043,7 +1024,7 @@ local function BarPage()
             border_radius = 8,
             cursor = "pointer",
             on_click = function()
-                Store.set("bar.active_settings_tab", tab_id)
+                Store.set("ui.settings.bar_tab", tab_id)
             end,
             children = {
                 Zenith.Text({ text = icon, font_size = 13, color = if is_current then Theme.primary else Theme.text_muted }),
@@ -1294,7 +1275,6 @@ local function BarPage()
                     children = {
                         make_stepper("stepper_bar_height", "Altura da Barra", "󰘵", height, 20, 64, 2, { 24, 32, 36, 40, 48 }, function(new_h)
                             Store.set("bar.geometry.height", new_h)
-                            Store.set("bar.height", new_h)
                         end),
                         make_stepper("stepper_bar_margin_h", "Margem Lateral", "󰖰", margin_h, 0, 48, 2, { 0, 8, 12, 16, 24 }, function(new_mh)
                             Store.set("bar.geometry.margin_horizontal", new_mh)
@@ -1314,7 +1294,6 @@ local function BarPage()
                         make_stepper("stepper_bar_radius", "Arredondamento", "󰺕", radius_t, 0, 999, 2, { 0, 8, 12, 16, 999 }, function(new_r)
                             Store.set("bar.geometry.radius_top", new_r)
                             Store.set("bar.geometry.radius_bottom", new_r)
-                            Store.set("bar.border_radius", new_r)
                         end),
                     },
                 }),
@@ -1761,6 +1740,15 @@ local function BarPage()
                     },
                 }),
 
+                -- Cor da borda das superfícies (consumida por bar/init: border_color_type)
+                WidgetSettings.section("Cor da Borda", "Contorno da barra, das seções e das orelhas/cantos côncavos.", {
+                    WidgetSettings.chips("chip_border_color", "bar.border_color_type", "subtle", {
+                        { value = "subtle", label = "Sutil", hint = "tema" },
+                        { value = "accent", label = "Destaque", hint = "cor primária" },
+                        { value = "none", label = "Nenhuma", hint = "sem contorno" },
+                    }),
+                }),
+
                 -- Section Header: Widget Placement in Bar Clusters
                 Zenith.Box({
                     direction = "column",
@@ -1768,451 +1756,30 @@ local function BarPage()
                     margin = { top = 6 },
                     children = {
                         Zenith.Text({ text = "Alocação de Widgets nos 3 Clusters da Barra", font_size = 13, font_weight = "bold", color = Theme.text }),
-                        Zenith.Text({ text = "Configure em qual seção da barra (Esquerda, Centro, Direita) e em qual vaga (1, 2 ou 3) o relógio é posicionado.", font_size = 10, color = Theme.text_muted }),
+                        Zenith.Text({ text = "Configure em qual seção da barra (Esquerda, Centro, Direita) e em qual vaga (1, 2 ou 3) cada widget é posicionado. Widgets na mesma vaga são exibidos lado a lado.", font_size = 10, color = Theme.text_muted }),
                     },
                 }),
 
-                -- Clock Widget Position & Slot Card
-                Zenith.Box({
-                    id = "card_clusters_clock_widget",
-                    direction = "column",
-                    gap = 10,
-                    width = "100%",
-                    padding = { horizontal = 14, vertical = 10 },
-                    background = Theme.surface_variant,
-                    border_width = 1,
-                    border_color = if clock_enabled then Theme.primary else Theme.border,
-                    border_radius = 10,
-                    children = {
-                        -- Card Header
-                        Zenith.Box({
-                            direction = "row",
-                            align_items = "center",
-                            justify_content = "space_between",
-                            width = "100%",
-                            children = {
-                                Zenith.Box({
-                                    direction = "row",
-                                    align_items = "center",
-                                    gap = 8,
-                                    children = {
-                                        Zenith.Text({ text = "󰅐", font_size = 16, color = Theme.primary }),
-                                        Zenith.Box({
-                                            direction = "column",
-                                            gap = 1,
-                                            children = {
-                                                Zenith.Text({ text = "Posicionamento do Widget de Data e Hora", font_size = 12, font_weight = "bold", color = Theme.text }),
-                                                Zenith.Text({
-                                                    text = "Alocado em: Seção " .. (if clock_position == "center" then "Centro" elseif clock_position == "left" then "Esquerda" else "Direita") .. " • Vaga " .. tostring(clock_slot) .. " • " .. (if clock_enabled then "Ativo" else "Desativado"),
-                                                    font_size = 9,
-                                                    color = Theme.text_muted,
-                                                }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                                Zenith.Box({
-                                    id = "btn_goto_clock_settings",
-                                    direction = "row",
-                                    align_items = "center",
-                                    padding = { horizontal = 8, vertical = 4 },
-                                    background = Theme.surface,
-                                    border_width = 1,
-                                    border_color = Theme.border,
-                                    border_radius = 6,
-                                    cursor = "pointer",
-                                    on_click = function()
-                                        Store.set("settings.active_category", "clock")
-                                    end,
-                                    children = {
-                                        Zenith.Text({ text = "Configurar no Menu Hora e Data 󰅂", font_size = 9, font_weight = "bold", color = Theme.primary }),
-                                    },
-                                }),
-                            },
-                        }),
-
-                        -- Section Selector: Esquerda, Centro, Direita
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 4,
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "Seção da Barra (Cluster):", font_size = 10, font_weight = "bold", color = Theme.text }),
-                                Zenith.Box({
-                                    direction = "row",
-                                    gap = 8,
-                                    width = "100%",
-                                    children = {
-                                        Zenith.Box({
-                                            id = "btn_clock_pos_left",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_position == "left" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_position == "left" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.position", "left")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰘵", font_size = 11, color = if clock_position == "left" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Esquerda", font_size = 10, font_weight = if clock_position == "left" then "bold" else "medium", color = if clock_position == "left" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_clock_pos_center",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_position == "center" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_position == "center" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.position", "center")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰺕", font_size = 11, color = if clock_position == "center" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Centro", font_size = 10, font_weight = if clock_position == "center" then "bold" else "medium", color = if clock_position == "center" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_clock_pos_right",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_position == "right" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_position == "right" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.position", "right")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰘵", font_size = 11, color = if clock_position == "right" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Direita", font_size = 10, font_weight = if clock_position == "right" then "bold" else "medium", color = if clock_position == "right" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                            },
-                        }),
-
-                        -- Vaga Selector (1, 2, 3)
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 4,
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "Vaga na Seção Selecionada (1 a 3):", font_size = 10, font_weight = "bold", color = Theme.text }),
-                                Zenith.Box({
-                                    direction = "row",
-                                    gap = 8,
-                                    width = "100%",
-                                    children = {
-                                        Zenith.Box({
-                                            id = "btn_clock_slot_1",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_slot == 1 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_slot == 1 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.slot", 1)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎤", font_size = 11, color = if clock_slot == 1 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 1", font_size = 10, font_weight = if clock_slot == 1 then "bold" else "medium", color = if clock_slot == 1 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_clock_slot_2",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_slot == 2 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_slot == 2 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.slot", 2)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎧", font_size = 11, color = if clock_slot == 2 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 2", font_size = 10, font_weight = if clock_slot == 2 then "bold" else "medium", color = if clock_slot == 2 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_clock_slot_3",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if clock_slot == 3 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if clock_slot == 3 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.clock.slot", 3)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎪", font_size = 11, color = if clock_slot == 3 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 3", font_size = 10, font_weight = if clock_slot == 3 then "bold" else "medium", color = if clock_slot == 3 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                            },
-                        }),
-                    },
-                }),
-
-                -- Telemetry Widget Position & Slot Card
-                Zenith.Box({
-                    id = "card_clusters_telemetry_widget",
-                    direction = "column",
-                    gap = 10,
-                    width = "100%",
-                    padding = { horizontal = 14, vertical = 10 },
-                    background = Theme.surface_variant,
-                    border_width = 1,
-                    border_color = if telemetry_enabled then Theme.primary else Theme.border,
-                    border_radius = 10,
-                    children = {
-                        -- Card Header
-                        Zenith.Box({
-                            direction = "row",
-                            align_items = "center",
-                            justify_content = "space_between",
-                            width = "100%",
-                            children = {
-                                Zenith.Box({
-                                    direction = "row",
-                                    align_items = "center",
-                                    gap = 8,
-                                    children = {
-                                        Zenith.Text({ text = "󰍛", font_size = 16, color = Theme.primary }),
-                                        Zenith.Box({
-                                            direction = "column",
-                                            gap = 1,
-                                            children = {
-                                                Zenith.Text({ text = "Posicionamento do Widget de Telemetria (CPU & RAM)", font_size = 12, font_weight = "bold", color = Theme.text }),
-                                                Zenith.Text({
-                                                    text = "Alocado em: Seção " .. (if telemetry_position == "center" then "Centro" elseif telemetry_position == "left" then "Esquerda" else "Direita") .. " • Vaga " .. tostring(telemetry_slot) .. " • " .. (if telemetry_enabled then "Ativo" else "Desativado"),
-                                                    font_size = 9,
-                                                    color = Theme.text_muted,
-                                                }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                                Zenith.Box({
-                                    id = "btn_goto_telemetry_settings",
-                                    direction = "row",
-                                    align_items = "center",
-                                    padding = { horizontal = 8, vertical = 4 },
-                                    background = Theme.surface,
-                                    border_width = 1,
-                                    border_color = Theme.border,
-                                    border_radius = 6,
-                                    cursor = "pointer",
-                                    on_click = function()
-                                        Store.set("settings.active_category", "telemetry")
-                                    end,
-                                    children = {
-                                        Zenith.Text({ text = "Configurar no Menu Telemetria 󰅂", font_size = 9, font_weight = "bold", color = Theme.primary }),
-                                    },
-                                }),
-                            },
-                        }),
-
-                        -- Section Selector: Esquerda, Centro, Direita
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 4,
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "Seção da Barra (Cluster):", font_size = 10, font_weight = "bold", color = Theme.text }),
-                                Zenith.Box({
-                                    direction = "row",
-                                    gap = 8,
-                                    width = "100%",
-                                    children = {
-                                        Zenith.Box({
-                                            id = "btn_telem_pos_left",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_position == "left" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_position == "left" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.position", "left")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰘵", font_size = 11, color = if telemetry_position == "left" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Esquerda", font_size = 10, font_weight = if telemetry_position == "left" then "bold" else "medium", color = if telemetry_position == "left" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_telem_pos_center",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_position == "center" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_position == "center" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.position", "center")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰺕", font_size = 11, color = if telemetry_position == "center" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Centro", font_size = 10, font_weight = if telemetry_position == "center" then "bold" else "medium", color = if telemetry_position == "center" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_telem_pos_right",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_position == "right" then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_position == "right" then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.position", "right")
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰘵", font_size = 11, color = if telemetry_position == "right" then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Direita", font_size = 10, font_weight = if telemetry_position == "right" then "bold" else "medium", color = if telemetry_position == "right" then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                            },
-                        }),
-
-                        -- Vaga Selector (1, 2, 3)
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 4,
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "Vaga na Seção Selecionada (1 a 3):", font_size = 10, font_weight = "bold", color = Theme.text }),
-                                Zenith.Box({
-                                    direction = "row",
-                                    gap = 8,
-                                    width = "100%",
-                                    children = {
-                                        Zenith.Box({
-                                            id = "btn_telem_slot_1",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_slot == 1 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_slot == 1 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.slot", 1)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎤", font_size = 11, color = if telemetry_slot == 1 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 1", font_size = 10, font_weight = if telemetry_slot == 1 then "bold" else "medium", color = if telemetry_slot == 1 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_telem_slot_2",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_slot == 2 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_slot == 2 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.slot", 2)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎧", font_size = 11, color = if telemetry_slot == 2 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 2", font_size = 10, font_weight = if telemetry_slot == 2 then "bold" else "medium", color = if telemetry_slot == 2 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                        Zenith.Box({
-                                            id = "btn_telem_slot_3",
-                                            direction = "row",
-                                            align_items = "center",
-                                            justify_content = "center",
-                                            gap = 6,
-                                            flex_grow = 1,
-                                            height = 34,
-                                            background = if telemetry_slot == 3 then Theme.primary_container else Theme.surface,
-                                            border_width = 1,
-                                            border_color = if telemetry_slot == 3 then Theme.primary else Theme.border,
-                                            border_radius = 6,
-                                            cursor = "pointer",
-                                            on_click = function()
-                                                Store.set("bar.telemetry.slot", 3)
-                                            end,
-                                            children = {
-                                                Zenith.Text({ text = "󰎪", font_size = 11, color = if telemetry_slot == 3 then Theme.primary else Theme.text_muted }),
-                                                Zenith.Text({ text = "Vaga 3", font_size = 10, font_weight = if telemetry_slot == 3 then "bold" else "medium", color = if telemetry_slot == 3 then Theme.text else Theme.text_muted }),
-                                            },
-                                        }),
-                                    },
-                                }),
-                            },
-                        }),
-                    },
-                }),
+                -- Cards de alocação dos widgets do registro (bar/widgets) com página dedicada
+                WidgetSettings.placement_card("clock"),
+                WidgetSettings.placement_card("telemetry"),
+                WidgetSettings.placement_card("workspaces"),
+                WidgetSettings.placement_card("window"),
+                WidgetSettings.placement_card("volume"),
+                WidgetSettings.placement_card("network"),
+                WidgetSettings.placement_card("battery"),
+                WidgetSettings.placement_card("media"),
+                WidgetSettings.placement_card("tray"),
+                WidgetSettings.placement_card("bluetooth"),
+                WidgetSettings.placement_card("brightness"),
+                WidgetSettings.placement_card("keyboard"),
+                WidgetSettings.placement_card("notifications"),
+                WidgetSettings.placement_card("power"),
+                WidgetSettings.placement_card("weather"),
+                WidgetSettings.placement_card("clipboard"),
+                WidgetSettings.placement_card("recorder"),
+                WidgetSettings.placement_card("caffeine"),
+                WidgetSettings.placement_card("disk"),
             },
         })
     end
@@ -2255,10 +1822,7 @@ local function BarPage()
                             border_radius = 8,
                             cursor = "pointer",
                             on_click = function()
-                                local next_ah = not autohide
-                                Store.set("barAutoHide", next_ah)
-                                Store.set("bar.autoHide", next_ah)
-                                Store.set("bar.styling_scope.autohide", next_ah)
+                                Store.set("bar.autoHide", not autohide)
                             end,
                             children = {
                                 Zenith.Box({
@@ -2464,7 +2028,7 @@ local function BarPage()
                     width = "100%",
                     children = {
                         make_stepper("stepper_bar_autohide_delay", "Atraso Ocultação", "󰔚", autohide_delay, 150, 1000, 50, { 250, 450, 600, 800 }, function(new_d)
-                            Store.set("barAutoHideDelayMs", new_d)
+                            Store.set("bar.autoHideDelayMs", new_d)
                         end),
                         -- Layer Selector Box
                         Zenith.Box({

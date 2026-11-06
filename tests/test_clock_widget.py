@@ -61,12 +61,15 @@ def test_bar_integration_and_slots():
     with open(bar_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    assert "bar/clock" in content, "bar/init.luau must import bar/clock"
-    assert "ClockWidget" in content, "bar/init.luau must use ClockWidget"
-    assert "bar.clock.enabled" in content, "bar/init.luau must query bar.clock.enabled"
-    assert "bar.clock.position" in content, "bar/init.luau must query bar.clock.position"
-    assert "bar.clock.slot" in content, "bar/init.luau must query bar.clock.slot"
-    assert "is_clock_cluster" in content, "bar/init.luau must identify designated clock cluster"
+    # Montagem via registro (bar/widgets.luau): bar/init percorre seção × vaga
+    assert 'Zenith.import("bar/widgets")' in content, "bar/init.luau must import the widget registry"
+    assert "Widgets.render_at(section_id, s" in content, "bar/init.luau must mount widgets per section and slot"
+    registry_path = os.path.join(CONFIG_DIR, "bar", "widgets.luau")
+    with open(registry_path, "r", encoding="utf-8") as f:
+        registry = f.read()
+    assert 'id = "clock"' in registry and 'module = "bar/clock"' in registry, "Registry must declare the clock widget"
+    for key in ('".enabled"', '".position"', '".slot"'):
+        assert key in registry, f"Registry must resolve bar.<id>{key}"
     print("  ✓ Status bar orchestrator mounts ClockWidget cleanly into designated section and vaga.\n")
 
 
@@ -127,19 +130,10 @@ def test_bar_settings_pure_cluster_allocation():
     assert 'make_tab_button("clock"' not in content, "Bar settings must NOT contain clock as sub-tab"
 
     # Bar cluster allocation controls: 3 sections & 3 vagas
-    allocation_controls = [
-        "card_clusters_clock_widget",
-        "btn_clock_pos_left",
-        "btn_clock_pos_center",
-        "btn_clock_pos_right",
-        "btn_clock_slot_1",
-        "btn_clock_slot_2",
-        "btn_clock_slot_3",
-        "btn_goto_clock_settings",
-    ]
-    for ctrl in allocation_controls:
-        assert ctrl in content, f"Missing cluster allocation control in bar page: {ctrl}"
-        print(f"  ✓ Validated bar allocation control: {ctrl}")
+    # Ids renderizados (card_clusters_clock_widget, btn_clock_pos_*, btn_clock_slot_*, btn_goto_clock_settings)
+    # são verificados no engine: test_clusters_tab_renders_placement_cards.
+    assert 'placement_card("clock")' in content, "Missing clock placement card in bar page"
+    print("  ✓ Validated bar allocation card: placement_card(\"clock\")")
 
     # Ensure format/seconds/calendar toggles were NOT left inside bar.luau
     assert "toggle_clock_format_24h" not in content, "toggle_clock_format_24h should NOT be inside bar.luau"

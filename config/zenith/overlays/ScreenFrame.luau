@@ -4,10 +4,11 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Formats = Zenith.import("bar/formats")
 
 local function ScreenFrame()
-    local preset_id = Store.get("bar.format_preset", "split_islands")
-    local is_bezel_rails = (preset_id == "bezel_rails")
+    local preset = Formats.get(Store.get("bar.format_preset", "split_islands"))
+    local is_bezel_rails = (preset.shape == "bezel_rails")
 
     if not is_bezel_rails then
         -- Inactive when not in bezel_rails preset

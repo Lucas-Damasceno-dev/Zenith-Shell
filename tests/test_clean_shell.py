@@ -35,6 +35,9 @@ def test_file_structure():
         "settings/pages/bar.luau",
         "settings/pages/clock.luau",
         "settings/pages/telemetry.luau",
+        "bar/widgets.luau",
+        "bar/common.luau",
+        "settings/components.luau",
     ]
     for rf in required_files:
         p = os.path.join(CONFIG_DIR, rf)
@@ -56,10 +59,15 @@ def test_config_json():
     with open(p, "r", encoding="utf-8") as f:
         data = json.load(f)
     assert "bar" in data, "config.json missing 'bar' section"
-    assert "height" in data["bar"], "config.json missing bar.height"
+    geometry = data["bar"].get("geometry", {})
+    assert geometry.get("height", 0) > 0, "bar.geometry.height must be positive (fonte única da altura)"
     assert "position" in data["bar"], "config.json missing bar.position"
-    assert data["bar"]["height"] > 0, "bar.height must be positive"
-    print(f"  ✓ config.json valid: height={data['bar']['height']}, position={data['bar']['position']}\n")
+    # Fontes de verdade duplicadas e estado de UI não pertencem ao config versionado
+    for dup in ("height", "border_radius", "active_settings_tab"):
+        assert dup not in data["bar"], f"bar.{dup} duplicado/estado de UI no config.json"
+    assert "settings" not in data and "ui" not in data, "estado de UI vai para storage.json (seção ui.*)"
+    assert "active_category" not in data.get("launcher", {}), "launcher.active_category é estado de UI"
+    print(f"  ✓ config.json valid: height={geometry['height']}, position={data['bar']['position']}\n")
 
 
 def test_empty_bar():
@@ -90,9 +98,7 @@ def test_settings_menu():
         "nav_item_dock",
         "nav_item_wallpaper",
         "nav_item_audio",
-        "nav_item_network",
         "nav_item_bluetooth",
-        "nav_item_battery",
         "nav_item_osd",
         "nav_item_widgets",
         "nav_item_extra",
@@ -128,7 +134,8 @@ def test_bar_formats_catalog():
         print(f"  ✓ Validated preset schema: {pid}")
 
     assert "FormatsList" in content, "formats.luau missing FormatsList"
-    assert "function(id: string)" in content, "formats.luau missing get resolver"
+    assert "local function get(id: string)" in content, "formats.luau missing get resolver"
+    assert "local function apply(store: any, id: string)" in content, "formats.luau missing batch apply"
     print("  ✓ All 10 presets verified in Bar Formats Catalog.\n")
 
 
@@ -244,9 +251,9 @@ def test_clock_widget_integration():
     page_bar_path = os.path.join(CONFIG_DIR, "settings", "pages", "bar.luau")
     with open(page_bar_path, "r", encoding="utf-8") as f:
         page_content = f.read()
-    assert "card_clusters_clock_widget" in page_content, "Missing widget placement card in bar settings"
-    assert "btn_clock_pos_left" in page_content, "Missing btn_clock_pos_left in bar page"
-    assert "btn_clock_slot_1" in page_content, "Missing btn_clock_slot_1 in bar page"
+    # Alocação via card compartilhado (settings/components.placement_card); ids renderizados são
+    # verificados no engine em test_clusters_tab_renders_placement_cards (crates/zenith-runtime).
+    assert 'placement_card("clock")' in page_content, "Missing clock placement card in bar settings"
     assert "toggle_clock_format_24h" not in page_content, "Bar page must NOT contain clock sub-options"
     print("  ✓ Clock widget, dedicated settings page, and bar 3-vaga allocation fully validated.\n")
 

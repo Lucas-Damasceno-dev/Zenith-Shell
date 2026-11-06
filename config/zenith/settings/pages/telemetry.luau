@@ -21,7 +21,6 @@ local function TelemetryPage()
     local raw_cpu_pct = 18
     local raw_mem_pct = 45
     local raw_mem_used_mb = 3680
-    local raw_mem_total_mb = 16000
 
     pcall(function()
         if (Zenith :: any).Services and type((Zenith :: any).Services.cpu) == "function" then
@@ -35,7 +34,6 @@ local function TelemetryPage()
             if type(m) == "table" then
                 if m.percent then raw_mem_pct = m.percent end
                 if m.used_mb then raw_mem_used_mb = m.used_mb end
-                if m.total_mb then raw_mem_total_mb = m.total_mb end
             end
         end
     end)

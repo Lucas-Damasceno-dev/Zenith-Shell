@@ -118,7 +118,7 @@ fn test_storage_and_worker_memory_stability() {
     use zenith_runtime::storage::StorageEngine;
     use zenith_runtime::worker::WorkerThreadPool;
 
-    let storage = StorageEngine::new(None);
+    let storage = StorageEngine::new_isolated();
     let worker_pool = WorkerThreadPool::new(2);
 
     let (initial_rss, _) = read_self_memory();

@@ -1,0 +1,106 @@
+--!strict
+-- Zenith Desktop Shell — Widget de Workspaces (Hyprland IPC)
+-- Indicadores clicáveis por workspace com estado ativo/ocupado/urgente e troca por rolagem.
+-- Re-renderizado pelo daemon a cada evento de workspace do Hyprland (sem polling no Luau).
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
+
+export type WorkspaceItem = { id: number, name: string, windows: number, urgent: boolean }
+
+local STYLES = { dots = true, pills = true, numbers = true }
+
+-- Lista exibida: modo "fixed" mostra 1..N (ocupados ou não); "dynamic" mostra só os existentes
+local function resolve_items(mode: string, fixed_count: number, raw: { any }): { WorkspaceItem }
+    local by_id: { [number]: any } = {}
+    local existing: { WorkspaceItem } = {}
+    for _, ws in ipairs(raw) do
+        local wid = tonumber(ws.id)
+        -- Workspaces especiais (scratchpad) têm id negativo e ficam fora da barra
+        if wid and wid > 0 then
+            local item = { id = wid, name = tostring(ws.name or wid), windows = tonumber(ws.windows) or 0, urgent = ws.urgent == true }
+            by_id[wid] = item
+            table.insert(existing, item)
+        end
+    end
+
+    if mode == "dynamic" then
+        table.sort(existing, function(a, b) return a.id < b.id end)
+        return existing
+    end
+
+    local items: { WorkspaceItem } = {}
+    for i = 1, fixed_count do
+        table.insert(items, by_id[i] or { id = i, name = tostring(i), windows = 0, urgent = false })
+    end
+    return items
+end
+
+local function Workspaces(props: any?)
+    if Store.get("bar.workspaces.enabled", true) == false then
+        return Common.hidden("zenith_workspaces_widget")
+    end
+
+    local compact = Common.style(props)
+    local style = Store.get("bar.workspaces.style", "pills")
+    if not STYLES[style] then
+        style = "pills"
+    end
+    local mode = Store.get("bar.workspaces.count_mode", "fixed")
+    local fixed_count = math.max(1, math.min(10, tonumber(Store.get("bar.workspaces.fixed_count", 5)) or 5))
+    local show_occupied = Store.get("bar.workspaces.show_occupied", true) ~= false
+    local scroll_switch = Store.get("bar.workspaces.scroll_switch", true) ~= false
+
+    local snap = Common.service("Workspaces") or {}
+    local active = tonumber(snap.active) or 1
+    local items = resolve_items(mode, fixed_count, if type(snap.workspaces) == "table" then snap.workspaces else {})
+
+    local dot = if compact then 6 else 8
+    local children: { any } = {}
+    for _, ws in ipairs(items) do
+        local is_active = ws.id == active
+        local occupied = show_occupied and ws.windows > 0
+        local color = if ws.urgent then Theme.error
+            elseif is_active then Theme.primary
+            elseif occupied then Theme.text
+            else Theme.border
+
+        local indicator
+        if style == "numbers" then
+            indicator = Zenith.Text({
+                text = ws.name,
+                font_size = Common.text_size(compact),
+                font_weight = if is_active then "bold" else "medium",
+                color = if is_active or ws.urgent then color elseif occupied then Theme.text else Theme.text_muted,
+            })
+        else
+            local width = if style == "pills" and is_active then dot * 2.5 else dot
+            indicator = Zenith.Box({ width = width, height = dot, background = color, border_radius = dot / 2 })
+        end
+
+        local target = ws.id
+        table.insert(children, Zenith.Box({
+            id = "workspace_btn_" .. tostring(ws.id),
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            padding = { horizontal = if style == "numbers" then 4 else 2, vertical = 2 },
+            cursor = "pointer",
+            tooltip = string.format("Workspace %s • %d janela(s)", ws.name, ws.windows),
+            on_click = function()
+                Zenith.dispatch("workspace", target)
+            end,
+            children = { indicator },
+        }))
+    end
+
+    return Common.frame("zenith_workspaces_widget", props, {
+        gap = if style == "numbers" then 2 else 4,
+        children = children,
+        on_scroll_up = if scroll_switch then function() Zenith.dispatch("workspace", "e-1") end else nil,
+        on_scroll_down = if scroll_switch then function() Zenith.dispatch("workspace", "e+1") end else nil,
+    })
+end
+
+return Workspaces

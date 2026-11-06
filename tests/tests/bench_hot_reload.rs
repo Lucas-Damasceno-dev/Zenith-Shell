@@ -258,3 +258,39 @@ fn bench_reactive_graph_latency() {
         metrics.p95
     );
 }
+
+#[test]
+fn bench_real_shell_bar_hot_reload() {
+    // Reload real: limpa o cache de módulos (como o watcher faz) e reavalia bar.luau com os 14
+    // widgets do registro + layout Taffy. Valida o SLA sub-10ms contra a shell de verdade.
+    let _lock = BENCH_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("config/zenith");
+    let script = std::fs::read_to_string(root.join("bar.luau")).expect("bar.luau");
+
+    let _ = engine.compute_layout(&script, 1920, 44).expect("warmup");
+    let mut durations = Vec::with_capacity(50);
+    for _ in 0..50 {
+        let start = Instant::now();
+        engine.runtime.clear_module_cache();
+        let boxes = engine.compute_layout(&script, 1920, 44).expect("reload da barra real");
+        durations.push(start.elapsed());
+        assert!(!boxes.is_empty());
+    }
+    let metrics = LatencyMetrics::compute(durations);
+    metrics.print_report("Real Shell bar.luau Hot-Reload (module cache cleared, 50 Iterations)");
+    let p95_threshold = if cfg!(debug_assertions) { Duration::from_millis(25) } else { Duration::from_millis(10) };
+    assert!(metrics.p95 < p95_threshold, "P95 do reload real ({:?}) acima do SLA", metrics.p95);
+
+    // Re-render por mudança de estado (evento Hyprland/MPRIS/tick): módulos em cache
+    let mut durations = Vec::with_capacity(50);
+    for _ in 0..50 {
+        let start = Instant::now();
+        let boxes = engine.compute_layout(&script, 1920, 44).expect("re-render da barra real");
+        durations.push(start.elapsed());
+        assert!(!boxes.is_empty());
+    }
+    let metrics = LatencyMetrics::compute(durations);
+    metrics.print_report("Real Shell bar.luau State Re-render (cached modules, 50 Iterations)");
+    assert!(metrics.p95 < p95_threshold, "P95 do re-render real ({:?}) acima do SLA", metrics.p95);
+}

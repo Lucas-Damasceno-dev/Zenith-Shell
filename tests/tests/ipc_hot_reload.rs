@@ -81,11 +81,20 @@ fn test_ipc_socket_full_command_suite() {
             let _ = tx.send("42\n".to_string());
             None
         }
+        ShellCommand::Action(action) => {
+            *last_cmd_clone.lock().unwrap() = format!("action:{}", action);
+            None
+        }
         _ => None,
     })
     .expect("Failed to start IPC test server");
 
     thread::sleep(Duration::from_millis(50));
+
+    // 0. Action genérica (atalhos de volume/brilho/screenshot passam pelo daemon)
+    let res = send_socket_command_to(&sock_path, "action audio:volume_step:5").unwrap();
+    assert_eq!(res, "OK: action dispatched");
+    assert_eq!(*last_command.lock().unwrap(), "action:audio:volume_step:5");
 
     // 1. Reload
     let res = send_socket_command_to(&sock_path, "reload").unwrap();

@@ -3,9 +3,12 @@
 -- Busca rápida, navegação por categorias, ícones nativos e execução de aplicativos desktop
 
 local Store = Zenith.import("core/store")
+local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
 
-local CATEGORIES = {
+type Category = { id: string, label: string, icon: string, pattern: string? }
+
+local CATEGORIES: { Category } = {
     { id = "all", label = "Todos", icon = "󰀻", pattern = nil },
     { id = "dev", label = "Dev", icon = "󰅩", pattern = "develop|ide|editor|programming" },
     { id = "web", label = "Web", icon = "󰖟", pattern = "network|web|browser|internet" },
@@ -91,7 +94,7 @@ local function Launcher()
         then (Zenith :: any).get_selected_index()
         else Store.get("selected_index", 1)
     local max_apps = Store.get("launcher.max_results", 30)
-    local active_cat = Store.get("launcher.active_category", "all")
+    local active_cat = Store.get("ui.launcher.category", "all")
     local launcher_w = Store.get("launcher.width", 640)
     local launcher_h = Store.get("launcher.height", 580)
     local item_h = Store.get("launcher.item_height", 52)
@@ -370,7 +373,7 @@ local function Launcher()
             border_radius = 14,
             cursor = "pointer",
             on_click = function()
-                Store.set("launcher.active_category", cat.id)
+                Store.set("ui.launcher.category", cat.id)
                 Store.set("selected_index", 1)
                 if type((Zenith :: any).set_selected_index) == "function" then
                     (Zenith :: any).set_selected_index(1)
@@ -557,4 +560,15 @@ local function Launcher()
     })
 end
 
-return Launcher()
+-- Janela layer-shell: teclado exclusivo e foco no campo de busca ao abrir
+local anchor, margin = Overlay.placement(nil, 6)
+return Zenith.Window({
+    anchor = anchor,
+    margins = margin,
+    width = Store.get("launcher.width", 640),
+    height = Store.get("launcher.height", 580),
+    layer = "overlay",
+    keyboard = "exclusive",
+    focus = "launcher_search_input",
+    children = { Launcher() },
+} :: any)
