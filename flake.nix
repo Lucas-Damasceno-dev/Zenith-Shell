@@ -38,6 +38,9 @@
             };
 
             cargoBuildFlags = [ "-p" "zenith-cli" ];
+            # Testes no perfil test (opt-level 2) em vez de release com LTO fat: mesmo código
+            # verificado, sem recompilar o grafo inteiro com LTO só para o checkPhase.
+            checkType = "debug";
 
             nativeBuildInputs = with pkgs; [
               pkg-config
