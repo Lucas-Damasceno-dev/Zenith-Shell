@@ -155,6 +155,77 @@ fn test_shm_clips_box_fills_to_scroll_container() {
 }
 
 #[test]
+fn test_corner_radii_square_top_round_bottom() {
+    // border_radius em tabela: topo reto (colado à tela), base arredondada — sem margem negativa
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r##"
+        return Zenith.Box({ width = 100, height = 40, background = "#000000", children = {
+            Zenith.Box({ width = 100, height = 40, background = "#ff0000", border_radius = { top = 0, bottom = 20 } }),
+        } })
+    "##;
+    let buf = engine.render_to_buffer(script, 100, 40).expect("render");
+    let (r, _, _, _) = HeadlessEngine::pixel_at(&buf, 100, 1, 1).unwrap();
+    assert!(r > 200, "canto superior reto: pintado");
+    let (r, _, _, _) = HeadlessEngine::pixel_at(&buf, 100, 1, 38).unwrap();
+    assert!(r < 60, "canto inferior arredondado: fundo aparece");
+    let boxes = engine.compute_layout(script, 100, 40).expect("layout");
+    assert_eq!(boxes[1].corner_radii, Some([0.0, 0.0, 20.0, 20.0]));
+    assert_eq!(boxes[1].border_radius, 20.0);
+}
+
+#[test]
+fn test_text_truncate_ellipsizes_to_layout_width() {
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r##"
+        return Zenith.Box({ width = 120, height = 20, direction = "row", children = {
+            Zenith.Text({ text = "um título de janela bem comprido que não cabe", font_size = 12, truncate = true }),
+        } })
+    "##;
+    let boxes = engine.compute_layout(script, 120, 20).expect("layout");
+    let text_box = boxes.iter().find(|b| b.text.is_some()).expect("caixa de texto");
+    let shown = text_box.text.as_ref().unwrap().0.to_string();
+    assert!(text_box.width <= 120.5, "encolhe até caber: {}", text_box.width);
+    assert!(shown.ends_with('…') && shown.starts_with("um t"), "reticências pela largura: {:?}", shown);
+
+    // Cabe inteiro: texto intacto
+    let short = engine.compute_layout(&script.replace("um título de janela bem comprido que não cabe", "curto"), 120, 20).expect("layout");
+    assert_eq!(short.iter().find(|b| b.text.is_some()).unwrap().text.as_ref().unwrap().0.as_ref(), "curto");
+}
+
+#[test]
+fn test_hover_background_follows_pointer() {
+    // Botão com hover_background: só a caixa sob o cursor troca de cor; fora dela, cor base
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r##"
+        return Zenith.Box({ width = 200, height = 40, background = "#000000", direction = "row", children = {
+            Zenith.Box({ width = 100, height = 40, background = "#0000ff", hover_background = "#00ff00", on_click = "noop" }),
+            Zenith.Box({ width = 100, height = 40, background = "#0000ff", hover_border_color = "#ff0000", border_width = 2 }),
+        } })
+    "##;
+    let idle = engine.render_to_buffer(script, 200, 40).expect("render");
+    let (_, g, b, _) = HeadlessEngine::pixel_at(&idle, 200, 50, 20).unwrap();
+    assert!(b > 200 && g < 50, "sem cursor: cor base");
+
+    let hovered = engine.render_to_buffer_with_pointer(script, 200, 40, Some((50.0, 20.0))).expect("render");
+    let (_, g, b, _) = HeadlessEngine::pixel_at(&hovered, 200, 50, 20).unwrap();
+    assert!(g > 200 && b < 50, "cursor em cima: hover_background");
+    let (_, _, b, _) = HeadlessEngine::pixel_at(&hovered, 200, 150, 20).unwrap();
+    assert!(b > 200, "vizinho sem cursor continua na cor base");
+
+    // Alvo é a caixa mais ao topo com estilo de hover; raiz sem estilo nunca é alvo
+    let mut boxes = engine.compute_layout(script, 200, 40).expect("layout");
+    assert_eq!(zenith_layout::apply_hover(&mut boxes, Some((150.0, 20.0))), Some(2));
+    assert!(boxes[2].hovered && !boxes[1].hovered);
+    assert_eq!(zenith_layout::hover_target(&boxes, None), None);
+}
+
+#[test]
 fn test_flex_basis_zero_centers_middle_without_overlap() {
     // Laterais `flex_grow = 1, flex_basis = 0`: centro no meio exato; lateral maior que a metade empurra
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
@@ -279,8 +350,8 @@ fn test_immediate_bar_reaction_on_setting_change() {
 
 #[test]
 fn test_flush_edge_presets_clip_screen_side_corners() {
-    // notch_hugger/caelestia: o engine não tem raio por canto; a caixa sobe `radius` px para fora
-    // da superfície (y negativo) e o compositor recorta os cantos do lado da tela (topo reto).
+    // notch_hugger/caelestia: raio por canto — topo reto colado à tela, base arredondada, dentro da
+    // superfície (antes: caixa subia `radius` px para fora e o compositor recortava)
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
     use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
@@ -296,8 +367,10 @@ fn test_flush_edge_presets_clip_screen_side_corners() {
         let boxes = engine.compute_layout(&script, 1920, 36).expect("layout do preset");
         let flush = boxes
             .iter()
-            .find(|b| (b.y + 16.0).abs() < 0.5 && b.width > 400.0)
-            .unwrap_or_else(|| panic!("{}: nenhuma caixa estendida 16px acima da superfície", preset));
+            .find(|b| b.corner_radii.is_some() && b.width > 400.0)
+            .unwrap_or_else(|| panic!("{}: nenhuma caixa com raio por canto", preset));
+        assert_eq!(flush.corner_radii, Some([0.0, 0.0, 16.0, 16.0]), "{}: topo reto, base 16", preset);
+        assert!(flush.y >= 0.0, "{}: nada fora da superfície (y={})", preset, flush.y);
         if let Some(ratio) = width_ratio {
             assert!((flush.width - 1920.0 * ratio).abs() < 2.0, "{}: largura {}", preset, flush.width);
         }

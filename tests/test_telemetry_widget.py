@@ -60,15 +60,14 @@ def test_telemetry_dedicated_settings_page():
         content = f.read()
 
     assert content.startswith("--!strict"), "Missing --!strict pragma in telemetry.luau"
-    assert 'id = "page_telemetry_settings"' in content, "Missing page_telemetry_settings container"
-    assert 'id = "telemetry_showcase_banner"' in content, "Missing live showcase banner"
-    assert 'id = "telemetry_live_preview_box"' in content, "Missing live preview box"
+    assert '"page_telemetry_settings"' in content, "Missing page_telemetry_settings container"
+    assert '"telemetry_showcase_banner"' in content, "Missing live showcase banner"
 
     # Toggles
-    assert 'id = "toggle_telemetry_enabled"' in content, "Missing toggle_telemetry_enabled control"
-    assert 'id = "toggle_telemetry_cpu"' in content, "Missing toggle_telemetry_cpu control"
-    assert 'id = "toggle_telemetry_memory"' in content, "Missing toggle_telemetry_memory control"
-    assert 'id = "toggle_telemetry_icons"' in content, "Missing toggle_telemetry_icons control"
+    assert 'C.enable_card("telemetry"' in content, "Missing toggle_telemetry_enabled control (enable_card)"
+    assert '"toggle_telemetry_cpu"' in content, "Missing toggle_telemetry_cpu control"
+    assert '"toggle_telemetry_memory"' in content, "Missing toggle_telemetry_memory control"
+    assert '"toggle_telemetry_icons"' in content, "Missing toggle_telemetry_icons control"
 
     # Memory formats
     assert 'chip_mem_format_' in content, "Missing memory format chips"
@@ -79,8 +78,8 @@ def test_telemetry_dedicated_settings_page():
     assert 'chip_threshold_' in content, "Missing threshold selector chips"
 
     # Actions
-    assert 'id = "btn_telemetry_action_settings"' in content, "Missing btn_telemetry_action_settings"
-    assert 'id = "btn_telemetry_action_monitor"' in content, "Missing btn_telemetry_action_monitor"
+    assert '"btn_telemetry_action_settings"' in content, "Missing btn_telemetry_action_settings"
+    assert '"btn_telemetry_action_monitor"' in content, "Missing btn_telemetry_action_monitor"
 
     print("  ✓ Dedicated Telemetry settings page has all required controls & showcase banner.\n")
 

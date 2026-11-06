@@ -95,7 +95,6 @@ def test_settings_menu():
 
     # Strictly verify that other old categories were NOT left in the navigation
     forbidden_nav_items = [
-        "nav_item_dock",
         "nav_item_wallpaper",
         "nav_item_audio",
         "nav_item_bluetooth",
@@ -103,6 +102,8 @@ def test_settings_menu():
         "nav_item_widgets",
         "nav_item_extra",
     ]
+    # nav_item_dock voltou: Dock reescrito sobre o design system (overlays/Dock.luau + pages/dock)
+    assert "nav_item_dock" in content and "DockPage()" in content, "Dock deve ter página dedicada"
     for fn in forbidden_nav_items:
         assert fn not in content, f"Forbidden legacy nav item found: {fn}"
 
@@ -237,7 +238,7 @@ def test_clock_widget_integration():
     assert os.path.isfile(page_clock_path), "Missing settings/pages/clock.luau"
     with open(page_clock_path, "r", encoding="utf-8") as f:
         clock_page_content = f.read()
-    assert "toggle_clock_enabled" in clock_page_content, "Missing toggle_clock_enabled in clock settings page"
+    assert 'C.enable_card("clock"' in clock_page_content, "Missing toggle_clock_enabled (enable_card) in clock settings page"
     assert "toggle_clock_format_24h" in clock_page_content, "Missing toggle_clock_format_24h in clock settings page"
 
     # Primary navigation in sidebar

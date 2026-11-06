@@ -85,8 +85,9 @@ def test_dedicated_clock_settings_page():
     assert "settings_page_clock" in content, "Missing settings_page_clock container"
     assert "clock_showcase_banner" in content, "Missing live showcase banner in clock page"
 
+    # toggle_clock_enabled vem de C.enable_card("clock") (settings/components)
+    assert 'C.enable_card("clock"' in content, "Missing toggle_clock_enabled (enable_card)"
     required_clock_controls = [
-        "toggle_clock_enabled",
         "toggle_clock_show_icon",
         "toggle_clock_format_24h",
         "toggle_clock_seconds",
@@ -98,7 +99,7 @@ def test_dedicated_clock_settings_page():
         assert ctrl in content, f"Missing control in pages/clock.luau: {ctrl}"
         print(f"  ✓ Validated clock page control: {ctrl}")
 
-    assert '"chip_date_format_" .. fmt_id' in content or "chip_date_format_standard" in content, "Missing date format chips"
+    assert '"chip_date_format_"' in content and '"standard"' in content, "Missing date format chips"
     print("  ✓ Validated dynamic date format chips (standard, compact, extended, iso)")
     print("  ✓ Dedicated Clock Settings page contains complete configuration suite.\n")
 

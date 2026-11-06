@@ -23,13 +23,22 @@ const SAMPLE_SERVICES: &str = r#"
     S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque" } end
     S.Weather = function() return { temp = 27, condition = "Ensolarado", icon = "󰖙", city = "Recife" } end
     S.Tray = function() return {} end
-    S.Bluetooth = function() return { powered = true, connected = false } end
     S.NotificationHistory = function() return {
         { id = 1, app_name = "Firefox", summary = "Download concluído", body = "nixos-25.05.iso", urgency = 1, time = "14:02" },
         { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 2, time = "14:20" } } end
     S.IsDND = function() return false end
     S.ClipboardHistory = function() return { { id = "1", text = "cargo test --workspace", is_image = false }, { id = "2", text = "", is_image = true } } end
     S.PowerProfile = function() return "balanced" end
+    S.Notifications = function() return { { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 1 } } end
+    S.Clients = function() return {
+        { address = "0x1", title = "nvim", class = "foot", workspace = 1, focused = true },
+        { address = "0x2", title = "Docs", class = "org.gnome.Nautilus", workspace = 2, focused = false } } end
+    S.WifiEnabled = function() return true end
+    S.WifiScan = function() return {
+        { ssid = "Casa", signal = 78, security = "WPA2", in_use = true }, { ssid = "Café do Centro", signal = 55, security = "", in_use = false },
+        { ssid = "Vizinho 5G", signal = 32, security = "WPA2", in_use = false } } end
+    S.Bluetooth = function() return { powered = true, connected = true, device_name = "Fone XM4", devices = {
+        { mac = "AA:BB", name = "Fone XM4", connected = true, battery = 80 }, { mac = "CC:DD", name = "Teclado K380", connected = false, battery = 0 } } } end
 "#;
 
 const OVERLAYS: [&str; 9] =["Settings", "Launcher", "Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard"];
@@ -94,11 +103,19 @@ fn render_visual_snapshots() {
     }
 
     // Configurações também na página Aparência (as demais categorias usam as mesmas primitivas)
-    for (name, category) in [("Settings", "bar"), ("Settings_appearance", "appearance")] {
+    for (name, category, tab) in [
+        ("Settings", "bar", "formats"),
+        ("Settings_clusters", "bar", "clusters"),
+        ("Settings_appearance", "appearance", "formats"),
+        ("Settings_dock", "dock", "formats"),
+    ] {
         engine.runtime.clear_module_cache();
         engine
             .runtime
-            .eval_code(&format!("Zenith.Storage.set(\"ui.settings.category\", \"{}\")", category))
+            .eval_code(&format!(
+                "Zenith.Storage.set(\"ui.settings.category\", \"{}\") Zenith.Storage.set(\"ui.settings.bar_tab\", \"{}\") Zenith.Storage.set(\"dock.enabled\", true)",
+                category, tab
+            ))
             .expect("categoria");
         let src = std::fs::read_to_string(root.join("overlays/Settings.luau")).expect("Settings");
         let buffer = engine.render_to_buffer(&src, 1040, 660).expect("render das Configurações");
@@ -114,5 +131,10 @@ fn render_visual_snapshots() {
         let buffer = engine.render_to_buffer(&src, w, h).expect("render do overlay");
         save_png(buffer, w, h, &out.join(format!("overlay_{}.png", name)));
     }
+    // Dock: superfície própria (Box, não Window), na largura da tela
+    engine.runtime.clear_module_cache();
+    let dock = std::fs::read_to_string(root.join("overlays/Dock.luau")).expect("Dock");
+    let buffer = engine.render_to_buffer(&dock, width, 58).expect("render do dock");
+    save_png(buffer, width, 58, &out.join("dock.png"));
     eprintln!("snapshots em {}", out.display());
 }
