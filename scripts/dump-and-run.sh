@@ -14,7 +14,7 @@ mkdir -p "$TARGET_DIR"
 echo "==> Gerando arquivos de contexto em $TARGET_DIR/..."
 
 # 3. Exportar slices de código
-tail -n +1 Cargo.toml flake.nix justfile nix/*.nix crates/*/Cargo.toml PKGBUILD systemd/**/*.service bin/* > "$TARGET_DIR/01-build-system.txt"
+tail -n +1 Cargo.toml flake.nix justfile nix/*.nix crates/*/Cargo.toml systemd/**/*.service > "$TARGET_DIR/01-build-system.txt"
 tail -n +1 crates/zenith-core/src/**/*.rs crates/zenith-layout/src/**/*.rs > "$TARGET_DIR/02-core-layout.txt"
 tail -n +1 crates/zenith-render/src/**/*.rs > "$TARGET_DIR/03-render.txt"
 tail -n +1 crates/zenith-runtime/src/**/*.rs > "$TARGET_DIR/04-runtime.txt"

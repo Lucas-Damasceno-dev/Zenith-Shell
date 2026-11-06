@@ -9,15 +9,16 @@ let
 
   zenith-pkg = (self.packages.${system}.zenith-shell or pkgs.zenith-shell);
 
+  # Ferramentas chamadas pelo engine. Hyprland NÃO entra aqui: vem do compositor do sistema
+  # (programs.hyprland no NixOS) — instalar outra cópia em home.packages divergia de versão.
   runtimeDeps = with pkgs; [
-    # Minimal runtime dependencies: native engine handles D-Bus (zbus) and sockets directly
-    pipewire
-    wireplumber
-    hyprland
+    wireplumber # wpctl (volume/mute)
     wl-clipboard
     cliphist
     grim
     slurp
+    wf-recorder
+    brightnessctl
   ];
 in
 {
@@ -54,6 +55,12 @@ in
       default = true;
       description = "Enable systemd user service for Zenith Shell";
     };
+
+    enableClipboardHistory = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Serviço systemd do histórico de clipboard (wl-paste --watch cliphist store) usado pelo overlay Clipboard";
+    };
   };
 
   config = mkIf cfg.enable {
@@ -84,14 +91,33 @@ in
         Restart = "on-failure";
         RestartSec = 2;
         Slice = "session.slice";
-        MemoryMax = "180M";
-        MemoryHigh = "120M";
+        # Margem sobre o RSS real medido (scripts/measure-rss.sh); MemoryHigh aciona reclaim antes do kill.
+        MemoryMax = "256M";
+        MemoryHigh = "192M";
         CPUWeight = 200;
         Environment = [
           "PATH=${cfg.package}/bin:${lib.makeBinPath runtimeDeps}"
           "ZENITH_CONFIG_DIR=${config.home.homeDirectory}/.config/zenith"
           "MALLOC_ARENA_MAX=2"
         ];
+      };
+      Install = {
+        WantedBy = [ "graphical-session.target" ];
+      };
+    };
+
+    systemd.user.services.zenith-cliphist = mkIf cfg.enableClipboardHistory {
+      Unit = {
+        Description = "Zenith-Shell Clipboard History Watcher";
+        After = [ "graphical-session.target" ];
+        PartOf = [ "graphical-session.target" ];
+        ConditionEnvironment = "WAYLAND_DISPLAY";
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${pkgs.bash}/bin/bash -c '${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store & ${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${pkgs.cliphist}/bin/cliphist store & wait'";
+        Restart = "on-failure";
+        RestartSec = 3;
       };
       Install = {
         WantedBy = [ "graphical-session.target" ];

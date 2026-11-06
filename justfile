@@ -18,21 +18,9 @@ dev config="config/zenith/bar.luau":
 reload:
     cargo run -q -p zenith-cli -- reload
 
-# Toggle an overlay widget (Launcher, Dock, DynamicIsland, MediaPopup, NotificationCenter, AudioPopup, etc.)
+# Toggle an overlay widget (Launcher, Settings, ScreenFrame)
 toggle popup="Launcher":
     cargo run -q -p zenith-cli -- toggle {{popup}}
-
-# Toggle Dock
-dock:
-    cargo run -q -p zenith-cli -- toggle Dock
-
-# Toggle Dynamic Island
-island:
-    cargo run -q -p zenith-cli -- toggle DynamicIsland
-
-# Toggle Desktop Canvas
-canvas:
-    cargo run -q -p zenith-cli -- toggle DesktopCanvas
 
 # Open an overlay widget
 open popup="Launcher":
@@ -66,9 +54,23 @@ gate-bench:
 gate-memory:
     flock -w 180 /tmp/zenith_cargo.lock {{cargo_bin}} test -p zenith-tests --test memory_vmrss -- --nocapture
 
+# Type-check estrito de toda a shell Luau contra as definições do engine (zenith.d.luau)
+luau-check:
+    cd config/zenith && luau-lsp analyze --definitions=@zenith=zenith.d.luau $(find . -name '*.luau' ! -name zenith.d.luau)
+
+# Lint Rust sem warnings (mesmo gate do CI)
+lint:
+    {{cargo_bin}} clippy --workspace --all-targets -- -D warnings
+
+# Pipeline do CI: lint + testes Rust + type-check Luau + asserts estáticos
+ci: lint test luau-check test-fast
+
 # Fast-path for UI/Luau agents: static assertions without triggering Cargo locks
 test-fast:
     python3 tests/test_clean_shell.py
+    python3 tests/test_clock_widget.py
+    python3 tests/test_telemetry_widget.py
+    python3 tests/test_bar_widgets.py
     python3 tests/test_luau_syntax.py
 
 # Isolated per-agent fast-check: 100% parallel with zero lock contention
@@ -95,9 +97,28 @@ bench-reload:
 test-memory:
     {{cargo_bin}} test -p zenith-tests --test memory_vmrss -- --nocapture
 
+# Memória real do daemon release num sway headless isolado (VmRSS/PSS; não toca a sessão atual)
+measure-rss settle="5":
+    {{cargo_bin}} build --release -p zenith-cli
+    nix shell nixpkgs#sway -c ./scripts/measure-rss.sh target/release/zenith {{settle}}
+
 # Run entire QA test suite via nix develop
 qa:
     nix develop --command cargo test --workspace -- --nocapture
+
+# Instalação manual (fora do Home Manager): binário em ~/.local/bin + units systemd do usuário
+install:
+    {{cargo_bin}} install --locked --path crates/zenith-cli --root ~/.local
+    install -Dm644 systemd/user/zenith.service ~/.config/systemd/user/zenith.service
+    install -Dm644 systemd/user/zenith-cliphist.service ~/.config/systemd/user/zenith-cliphist.service
+    systemctl --user daemon-reload
+    systemctl --user enable --now zenith.service zenith-cliphist.service
+
+# Remove a instalação manual (binário e units)
+uninstall:
+    -systemctl --user disable --now zenith.service zenith-cliphist.service
+    rm -f ~/.local/bin/zenith ~/.config/systemd/user/zenith.service ~/.config/systemd/user/zenith-cliphist.service
+    systemctl --user daemon-reload
 
 # Build optimized release binary
 build:

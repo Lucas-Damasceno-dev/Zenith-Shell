@@ -1,0 +1,34 @@
+# CI do Zenith-Shell: mesmo pipeline de `just ci`, dentro do devShell Nix.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Testes de layout medem texto: fonte fixa (DejaVu) torna as larguras determinísticas no runner
+      - name: Fontconfig determinístico
+        run: |
+          conf=$(nix build --no-link --print-out-paths --impure --expr \
+            'let p = (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux; in p.makeFontsConf { fontDirectories = [ p.dejavu_fonts ]; }')
+          echo "FONTCONFIG_FILE=$conf" >> "$GITHUB_ENV"
+
+      - name: Flake checks (pacote, Luau strict, asserts estáticos)
+        run: nix flake check -L
+
+      - name: Clippy (-D warnings)
+        run: nix develop --command cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Testes do workspace
+        run: nix develop --command cargo test --workspace

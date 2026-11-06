@@ -1,3 +1,4 @@
+# Instalada por `just install` (ou programs.zenith-shell.enableClipboardHistory no Home Manager).
 [Unit]
 Description=Zenith-Shell Clipboard History Watcher
 PartOf=graphical-session.target

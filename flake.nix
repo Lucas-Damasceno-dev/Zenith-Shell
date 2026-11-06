@@ -9,26 +9,28 @@
     let
       supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
+      # Versão única: workspace.package.version do Cargo.toml
+      version = (nixpkgs.lib.importTOML ./Cargo.toml).workspace.package.version;
+      runtimeLibsFor = pkgs: with pkgs; [
+        wayland
+        libxkbcommon
+        vulkan-loader
+        libGL
+        dbus
+        pipewire
+        fontconfig
+        freetype
+      ];
     in
     {
       packages = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          runtimeLibs = with pkgs; [
-            wayland
-            libxkbcommon
-            vulkan-loader
-            libGL
-            dbus
-            pipewire
-            fontconfig
-            freetype
-          ];
         in
         rec {
           zenith-shell = pkgs.rustPlatform.buildRustPackage {
             pname = "zenith-shell";
-            version = "0.3.0";
+            inherit version;
             src = ./.;
 
             cargoLock = {
@@ -41,7 +43,7 @@
               pkg-config
             ];
 
-            buildInputs = runtimeLibs;
+            buildInputs = runtimeLibsFor pkgs;
 
             FONTCONFIG_FILE = pkgs.makeFontsConf {
               fontDirectories = [ pkgs.dejavu_fonts ];
@@ -71,19 +73,32 @@
         }
       );
 
+      # `nix flake check`: build + testes do pacote, type-check Luau strict e asserts estáticos da shell
+      checks = forAllSystems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          zenith-shell = self.packages.${system}.zenith-shell;
+          luau-strict = pkgs.runCommand "zenith-luau-strict" { nativeBuildInputs = [ pkgs.luau-lsp ]; } ''
+            cd ${./config/zenith}
+            luau-lsp analyze --definitions=@zenith=zenith.d.luau $(find . -name '*.luau' ! -name zenith.d.luau)
+            touch $out
+          '';
+          shell-static = pkgs.runCommand "zenith-shell-static" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            cp -r ${./.}/tests ${./.}/config . && chmod -R u+w .
+            for t in tests/test_*.py; do python3 "$t"; done
+            touch $out
+          '';
+        }
+      );
+
+      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixpkgs-fmt);
+
       devShells = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          runtimeLibs = with pkgs; [
-            wayland
-            libxkbcommon
-            vulkan-loader
-            libGL
-            dbus
-            pipewire
-            fontconfig
-            freetype
-          ];
+          runtimeLibs = runtimeLibsFor pkgs;
         in
         {
           default = pkgs.mkShell {
@@ -95,6 +110,9 @@
               rust-analyzer
               pkg-config
               just
+              luau
+              luau-lsp
+              python3
             ];
             buildInputs = runtimeLibs;
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
