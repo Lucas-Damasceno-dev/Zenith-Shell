@@ -8,6 +8,8 @@ local Store = {}
 type Listener = (any) -> ()
 
 local listeners: { [string]: { Listener } } = {}
+-- Contador de mudanças (qualquer chave): invalida caches de render (bar/widgets) sem comparar valores
+local version = 0
 -- Fallback só quando o engine não expõe Zenith.Storage (ex.: scripts avaliados fora do daemon)
 local fallback: { [string]: any } = {}
 
@@ -52,7 +54,13 @@ local function is_related(listener_key: string, changed_key: string): boolean
         or string.sub(listener_key, 1, #changed_key + 1) == changed_key .. "."
 end
 
+-- Versão do Store: muda a cada set (Luau ou engine). Caches de render a usam como parte da chave.
+function Store.version(): number
+    return version
+end
+
 local function notify(changed_key: string)
+    version += 1
     for listener_key, cbs in pairs(listeners) do
         if is_related(listener_key, changed_key) then
             local current = Store.get(listener_key, nil)

@@ -14,6 +14,7 @@ export type WindowOpts = {
     keyboard: string?,
     auto_close_ms: number?,
     gap: number?,
+    focus: string?, -- id do TextInput focado ao abrir
 }
 
 -- Distância da borda da tela: altura + margens da barra (mesma conta do engine) + respiro
@@ -46,6 +47,7 @@ function Overlay.window(opts: WindowOpts, children: { any })
         layer = "overlay",
         keyboard = (opts.keyboard or "on_demand") :: any,
         auto_close_ms = opts.auto_close_ms,
+        focus = opts.focus,
         children = {
             Zenith.Box({
                 direction = "column",
@@ -122,6 +124,7 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         border_width = 1,
         border_color = o.highlight or Theme.border,
         border_radius = Theme.radius.md,
+        hover_background = if o.on_click then Theme.surface_container_high else nil,
         cursor = if o.on_click then "pointer" else nil,
         on_click = o.on_click,
         children = children,
@@ -173,6 +176,8 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         border_width = 1,
         border_color = border,
         border_radius = Theme.radius.md,
+        hover_background = if armed or o.accent then nil else Theme.surface_container_high,
+        hover_border_color = if armed then nil elseif o.accent then Theme.primary else Theme.outline,
         cursor = "pointer",
         on_click = on_click,
         children = content,

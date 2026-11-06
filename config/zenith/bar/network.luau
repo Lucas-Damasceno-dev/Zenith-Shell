@@ -1,6 +1,6 @@
 --!strict
 -- Zenith Desktop Shell — Widget de Rede (NetworkManager D-Bus / sysfs)
--- Ícone por tipo de conexão e intensidade do sinal, rótulo opcional (SSID/IP).
+-- Ícone por tipo de conexão e intensidade do sinal, rótulo opcional (SSID/IP); clique abre o overlay Rede.
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -71,7 +71,9 @@ local function Network(props: any?)
 
     return Common.frame("zenith_network_widget", props, {
         children = children,
-        tooltip = tooltip,
+        tooltip = tooltip .. "\nClique: redes • Meio: liga/desliga Wi-Fi",
+        on_click = "popup:toggle:Network",
+        on_middle_click = "wifi:toggle",
     })
 end
 

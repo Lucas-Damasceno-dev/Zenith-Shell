@@ -18,6 +18,18 @@ type PaddingSpec = number | {
     y: number?,
 }
 
+-- Raio por canto; atalhos top/bottom/left/right valem para os dois cantos do lado
+type CornerRadii = {
+    top_left: number?,
+    top_right: number?,
+    bottom_right: number?,
+    bottom_left: number?,
+    top: number?,
+    bottom: number?,
+    left: number?,
+    right: number?,
+}
+
 type ShadowSpec = {
     color: string,
     blur: number,
@@ -101,18 +113,23 @@ type BoxProps = {
     align_items: AlignItems?,
     gap: number?,
     padding: PaddingSpec?,
-    -- Margem (aceita negativa: flush_edge em bar/init). Ignorada no nó raiz pelo layout.
+    -- Margem (aceita negativa). Ignorada no nó raiz pelo layout.
     margin: PaddingSpec?,
     flex_grow: number?,
     flex_shrink: number?,
     -- 0 + flex_grow: colunas de mesma largura que não encolhem abaixo do conteúdo
     flex_basis: (number | string)?,
+    -- 0 em item flex: encolhe abaixo do conteúdo (use com flex_basis = 0 em grades de colunas iguais)
+    min_width: (number | string)?,
     flex_wrap: ("nowrap" | "wrap")?,
     max_width: (number | string)?,
     background: string?,
-    border_radius: number?,
+    border_radius: (number | CornerRadii)?,
     border_width: number?,
     border_color: string?,
+    -- Fundo/borda enquanto o cursor está sobre a caixa (o engine troca sem reavaliar Luau)
+    hover_background: string?,
+    hover_border_color: string?,
     shadow: ShadowSpec?,
     shader: string?,
     uniforms: { [string]: number }?,
@@ -176,6 +193,8 @@ type TextInputProps = {
     color: string?,
     font_size: number?,
     active: boolean?,
+    -- Senha: exibe •, on_submit recebe o texto real, copiar/recortar bloqueados
+    secret: boolean?,
     -- Cor do anel de foco e da seleção (use Theme.primary); alfa 0 esconde só o anel, quando o
     -- container já sinaliza o foco. Padrão: violeta do engine
     accent_color: string?,
@@ -468,14 +487,20 @@ type ZenithStatic = {
         toplevel_set_maximized: (id: string, maximized: boolean) -> (),
 
         -- Network & Connectivity
-        Network: () -> { connected: boolean, ssid: string?, strength: number?, ethernet: boolean },
-        network: () -> { connected: boolean, ssid: string?, strength: number?, ethernet: boolean },
-        WifiScan: () -> { { ssid: string, strength: number, security: string } },
-        wifi_scan: () -> { { ssid: string, strength: number, security: string } },
+        Network: () -> { connected: boolean, type: string, ssid: string, ip: string, signal: number },
+        network: () -> { connected: boolean, type: string, ssid: string, ip: string, signal: number },
+        WifiScan: () -> { { ssid: string, signal: number, security: string, in_use: boolean } },
+        wifi_scan: () -> { { ssid: string, signal: number, security: string, in_use: boolean } },
+        -- nmcli por argumentos (sem shell) em segundo plano; resultado chega como notificação
+        ConnectWifi: (ssid: string, password: string?) -> (),
+        connect_wifi: (ssid: string, password: string?) -> (),
+        -- Rádio Wi-Fi ligado; nil sem rádio detectável
+        WifiEnabled: () -> boolean?,
+        wifi_enabled: () -> boolean?,
         SetWifiEnabled: (enabled: boolean) -> (),
         set_wifi_enabled: (enabled: boolean) -> (),
-        Bluetooth: () -> { powered: boolean, connected: boolean, device_name: string? },
-        bluetooth: () -> { powered: boolean, connected: boolean, device_name: string? },
+        Bluetooth: () -> { powered: boolean, connected: boolean, device_name: string?, devices: { { mac: string, name: string, connected: boolean, battery: number } }? },
+        bluetooth: () -> { powered: boolean, connected: boolean, device_name: string?, devices: { { mac: string, name: string, connected: boolean, battery: number } }? },
 
         -- Audio & Media
         Audio: () -> { volume: number, muted: boolean, default_sink: string },

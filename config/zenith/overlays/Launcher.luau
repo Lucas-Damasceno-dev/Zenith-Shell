@@ -172,6 +172,7 @@ local function Launcher()
             border_width = 1,
             border_color = if is_selected then Theme.primary else Theme.border,
             border_radius = 10,
+            hover_border_color = if is_selected then nil else Theme.outline,
             cursor = "pointer",
             on_click = "cmd:" .. cmd_trimmed,
             children = {
@@ -250,6 +251,7 @@ local function Launcher()
             border_width = 1,
             border_color = border_color,
             border_radius = 10,
+            hover_background = if is_selected then nil else Theme.hover,
             cursor = "pointer",
             on_click = "launch:" .. (app.exec or ""),
             children = {
@@ -371,6 +373,7 @@ local function Launcher()
             border_width = 1,
             border_color = if is_active then Theme.primary else Theme.border,
             border_radius = 14,
+            hover_border_color = if is_active then nil else Theme.outline,
             cursor = "pointer",
             on_click = function()
                 Store.set("ui.launcher.category", cat.id)
@@ -470,6 +473,7 @@ local function Launcher()
                             border_radius = 6,
                             border_width = 1,
                             border_color = Theme.border,
+                            hover_background = Theme.surface_container_high,
                             cursor = "pointer",
                             on_click = "search:clear",
                             children = {
@@ -485,6 +489,7 @@ local function Launcher()
                             border_radius = 4,
                             border_width = 1,
                             border_color = Theme.border,
+                            hover_background = Theme.surface_container_high,
                             cursor = "pointer",
                             on_click = "popup:close",
                             children = {

@@ -11,6 +11,7 @@ local function NotificationsPage()
         C.section("Daemon", "Registrar org.freedesktop.Notifications no Zenith (desative outros daemons antes).", {
             C.row({
                 C.toggle("toggle_notifications_daemon", "notifications.daemon", false, "󰂚", "Daemon do Zenith"),
+                C.toggle("toggle_notifications_toasts", "notifications.toasts", true, "󰍡", "Pop-up ao chegar"),
             }),
         }),
         C.section("Exibição", "Conteúdo mostrado na barra.", {

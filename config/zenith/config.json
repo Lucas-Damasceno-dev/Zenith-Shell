@@ -182,6 +182,7 @@
       "count_mode": "fixed",
       "enabled": true,
       "fixed_count": 5,
+      "per_monitor": true,
       "position": "left",
       "scroll_switch": true,
       "show_occupied": true,
@@ -192,13 +193,16 @@
   "dock": {
     "autoHide": true,
     "enabled": false,
-    "height": 58
+    "height": 58,
+    "icon_size": 40,
+    "show_running": true
   },
   "launcher": {
     "clear_on_close": false
   },
   "notifications": {
-    "daemon": false
+    "daemon": false,
+    "toasts": true
   },
   "services": {
     "systemMonitor": "foot -e btop",

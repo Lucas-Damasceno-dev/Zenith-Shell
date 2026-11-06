@@ -104,6 +104,7 @@ local function accent_chip(value: string, label: string, color: string?, selecte
         border_width = 1,
         border_color = if selected then Theme.primary else Theme.border,
         border_radius = Theme.radius.md,
+        hover_border_color = if selected then nil else Theme.outline,
         cursor = "pointer",
         on_click = function()
             Store.set("appearance.accentColor", value)

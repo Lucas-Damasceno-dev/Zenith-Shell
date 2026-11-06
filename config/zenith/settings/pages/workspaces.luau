@@ -39,6 +39,9 @@ local function WorkspacesPage()
                 C.toggle("toggle_ws_show_occupied", "bar.workspaces.show_occupied", true, "󰖲", "Destacar Ocupados"),
                 C.toggle("toggle_ws_scroll_switch", "bar.workspaces.scroll_switch", true, "󰍽", "Rolar para Trocar"),
             }),
+            C.row({
+                C.toggle("toggle_ws_per_monitor", "bar.workspaces.per_monitor", true, "󰍹", "Por monitor", "Cada barra mostra os workspaces da própria tela"),
+            }),
         }),
     })
 end

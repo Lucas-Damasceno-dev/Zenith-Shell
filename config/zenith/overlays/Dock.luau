@@ -1,0 +1,166 @@
+--!strict
+-- Zenith Desktop Shell — Dock
+-- Superfície própria do engine (dock.enabled), ancorada na base. Fixados + abertos (agrupados por
+-- classe, via Hyprland), ponto de estado e ampliação gaussiana sob o cursor (engine).
+-- Clique: foca/minimiza (aberto) ou abre (fixado) • meio: fecha a janela • direito: fixa/desafixa.
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
+
+export type PinnedApp = { name: string, exec: string, class: string, icon: string? }
+
+local DEFAULT_PINNED: { PinnedApp } = {
+    { name = "Terminal", exec = "foot", class = "foot", icon = "foot" },
+    { name = "Navegador", exec = "brave", class = "brave-browser", icon = "brave-browser" },
+}
+
+local function pinned_list(): { PinnedApp }
+    local stored = Store.get("dock.pinned", nil)
+    if type(stored) == "table" and #stored > 0 then
+        local out: { PinnedApp } = {}
+        for _, p in ipairs(stored) do
+            if type(p) == "table" and type(p.class) == "string" and p.class ~= "" then
+                table.insert(out, { name = tostring(p.name or p.class), exec = tostring(p.exec or p.class), class = p.class, icon = p.icon })
+            end
+        end
+        return out
+    end
+    return DEFAULT_PINNED
+end
+
+-- Janelas abertas agrupadas por classe (minúscula): quantidade, foco e endereço mais relevante
+local function running_apps(): ({ [string]: any }, { string })
+    local clients = Common.service("Clients")
+    local map: { [string]: any } = {}
+    local order: { string } = {}
+    if type(clients) ~= "table" then
+        return map, order
+    end
+    for _, c in ipairs(clients) do
+        local class = if type(c.class) == "string" then c.class else ""
+        if class ~= "" then
+            local key = string.lower(class)
+            local entry = map[key]
+            if not entry then
+                entry = { class = class, title = tostring(c.title or class), address = tostring(c.address or ""), focused = false, count = 0 }
+                map[key] = entry
+                table.insert(order, key)
+            end
+            entry.count += 1
+            if c.focused == true then
+                entry.focused = true
+                entry.address = tostring(c.address or entry.address)
+            end
+        end
+    end
+    return map, order
+end
+
+local function set_pinned(list: { PinnedApp })
+    Store.set("dock.pinned", list)
+end
+
+local function Dock()
+    local icon_size = math.max(28, math.min(64, tonumber(Store.get("dock.icon_size", 40)) or 40))
+    local dock_h = tonumber(Store.get("dock.height", 58)) or 58
+    local show_running = Store.get("dock.show_running", true) ~= false
+    local pinned = pinned_list()
+    local running, order = running_apps()
+
+    local function app_icon(id: string, name: string, class: string, icon: string?, exec: string, run: any?, is_pinned: boolean)
+        local focused = run ~= nil and run.focused
+        local on_click = if run and run.address ~= "" then "window:toggle_minimize:" .. run.address else "launch:" .. exec
+        local dot_w = if focused then 14 elseif run then 5 else 0
+        return Zenith.Box({
+            id = id,
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            gap = 3,
+            width = icon_size + 8,
+            height = icon_size + 10,
+            border_radius = Theme.radius.lg,
+            background = if focused then Theme.primary_container else "transparent",
+            hover_background = if focused then nil else Theme.hover,
+            cursor = "pointer",
+            tooltip = name .. (if run and run.count > 1 then string.format(" • %d janelas", run.count) elseif run then " • aberto" else ""),
+            on_click = on_click,
+            on_middle_click = if run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil,
+            on_right_click = function()
+                local list = table.clone(pinned_list())
+                if is_pinned then
+                    for i = #list, 1, -1 do
+                        if string.lower(list[i].class) == string.lower(class) then
+                            table.remove(list, i)
+                        end
+                    end
+                else
+                    table.insert(list, { name = name, exec = exec, class = class, icon = icon or class })
+                end
+                set_pinned(list)
+            end,
+            children = {
+                -- Nome do ícone XDG = classe com a caixa original (org.gnome.Nautilus), não minúsculas
+                Zenith.Image({ src = icon or class, width = icon_size, height = icon_size }),
+                Zenith.Box({
+                    width = math.max(dot_w, 1),
+                    height = 4,
+                    border_radius = 2,
+                    background = if focused then Theme.primary elseif run then Theme.text_muted else "transparent",
+                }),
+            },
+        })
+    end
+
+    local items: { any } = {}
+    local pinned_keys: { [string]: boolean } = {}
+    for i, p in ipairs(pinned) do
+        local key = string.lower(p.class)
+        pinned_keys[key] = true
+        table.insert(items, app_icon("dock_pinned_" .. tostring(i), p.name, p.class, p.icon, p.exec, running[key], true))
+    end
+
+    if show_running then
+        local extra: { any } = {}
+        for _, key in ipairs(order) do
+            if not pinned_keys[key] then
+                local run = running[key]
+                table.insert(extra, app_icon("dock_running_" .. key, run.title, run.class, nil, run.class, run, false))
+            end
+        end
+        if #extra > 0 then
+            table.insert(items, Zenith.Box({ width = 1, height = math.floor(icon_size * 0.7), background = Theme.border }))
+            for _, node in ipairs(extra) do
+                table.insert(items, node)
+            end
+        end
+    end
+
+    return Zenith.Box({
+        id = "zenith_dock",
+        direction = "row",
+        align_items = "flex_end",
+        justify_content = "center",
+        width = "100%",
+        height = dock_h,
+        padding = { bottom = 4 },
+        on_right_click = "popup:toggle:Settings",
+        children = {
+            Zenith.Box({
+                id = "zenith_dock_capsule",
+                direction = "row",
+                align_items = "center",
+                gap = 4,
+                padding = { horizontal = 8, vertical = 1 },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.border,
+                border_radius = Theme.radius.xl,
+                children = items,
+            }),
+        },
+    })
+end
+
+return Dock()

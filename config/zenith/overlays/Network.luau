@@ -1,0 +1,160 @@
+--!strict
+-- Zenith Desktop Shell — Overlay Rede
+-- Estado da conexão, rádio Wi-Fi e redes próximas. Rede protegida abre o campo de senha na própria
+-- linha (Enter conecta; vazio reaproveita o perfil salvo). A conexão roda no engine via nmcli por
+-- argumentos (sem shell) e o resultado chega como notificação.
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Overlay = Zenith.import("core/overlay")
+local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
+
+local MAX_NETWORKS = 6
+local ROW_H = 36
+local WIFI_ICONS = { "󰤯", "󰤟", "󰤢", "󰤥", "󰤨" }
+
+local function signal_icon(signal: number): string
+    return WIFI_ICONS[math.max(1, math.min(5, math.floor(signal / 25) + 1))]
+end
+
+-- nmcli lista um AP por BSSID: uma linha por SSID (a de melhor sinal), conectada primeiro
+local function dedupe(raw: { any }): { any }
+    local best: { [string]: any } = {}
+    for _, n in ipairs(raw) do
+        local ssid = if type(n.ssid) == "string" then n.ssid else ""
+        if ssid ~= "" then
+            local cur = best[ssid]
+            local signal = tonumber(n.signal) or 0
+            if not cur or n.in_use == true or (cur.in_use ~= true and signal > cur.signal) then
+                best[ssid] = { ssid = ssid, signal = signal, secure = type(n.security) == "string" and n.security ~= "" and n.security ~= "--", in_use = n.in_use == true or (cur ~= nil and cur.in_use) }
+            end
+        end
+    end
+    local list = {}
+    for _, n in pairs(best) do
+        table.insert(list, n)
+    end
+    table.sort(list, function(a, b)
+        if a.in_use ~= b.in_use then
+            return a.in_use
+        end
+        return a.signal > b.signal
+    end)
+    return list
+end
+
+local function connect(ssid: string, password: string?)
+    Common.service("ConnectWifi", ssid, password)
+    Store.set("ui.network.password_for", "")
+end
+
+local function NetworkOverlay()
+    local snap = Common.service("Network") or {}
+    local connected = snap.connected == true
+    local kind = if type(snap.type) == "string" then snap.type else "none"
+    local ssid_now = if type(snap.ssid) == "string" then snap.ssid else ""
+    local ip = if type(snap.ip) == "string" then snap.ip else ""
+    local wifi_on = Common.service("WifiEnabled") -- nil: sem rádio detectável ou engine antigo
+    local pending = tostring(Store.get("ui.network.password_for", ""))
+
+    local raw = if wifi_on ~= false then Common.service("WifiScan") else nil
+    local networks = dedupe(if type(raw) == "table" then raw else {})
+
+    local status = if not connected then "Desconectado"
+        elseif kind == "ethernet" then "Cabeada" .. (if ip ~= "" then " • " .. ip else "")
+        else (if ssid_now ~= "" then ssid_now else "Wi-Fi") .. (if ip ~= "" then " • " .. ip else "")
+
+    local body: { any } = {
+        Overlay.title(if not connected then "󰤮" elseif kind == "ethernet" then "󰈀" else "󰤨", "Rede", status),
+        Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
+            Overlay.button("network_wifi_toggle", if wifi_on == false then "󰤭" else "󰤨",
+                if wifi_on == false then "Wi-Fi desligado" else "Wi-Fi ligado", "wifi:toggle", { accent = wifi_on ~= false, grow = true }),
+            Overlay.button("network_advanced", "󰒓", "Avançado",
+                "cmd:" .. tostring(Store.get("services.networkSettings", "foot -e nmtui")), { grow = true }),
+        } }),
+        Overlay.label(if wifi_on == false then "Ligue o Wi-Fi para ver as redes" else "Redes Wi-Fi"),
+    }
+
+    local rows = 0
+    local extra_h = 0
+    if wifi_on ~= false then
+        for i, n in ipairs(networks) do
+            if i > MAX_NETWORKS then
+                break
+            end
+            rows += 1
+            local ssid = n.ssid
+            local expanded = pending == ssid and not n.in_use
+            local on_click: any = nil
+            if not n.in_use then
+                on_click = if n.secure
+                    then function() Store.set("ui.network.password_for", if expanded then "" else ssid) end
+                    else function() connect(ssid, nil) end
+            end
+            table.insert(body, Overlay.item("network_item_" .. tostring(i), {
+                Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
+                    Zenith.Box({ direction = "row", align_items = "center", gap = 8, children = {
+                        Zenith.Text({ text = signal_icon(n.signal), font_size = 14, color = if n.in_use then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = Strings.truncate(ssid, 26), font_size = Theme.font.label, font_weight = if n.in_use then "bold" else "medium", color = Theme.text }),
+                        if n.secure then Zenith.Text({ text = "󰌾", font_size = 11, color = Theme.text_muted }) else Zenith.Box({ width = 0, height = 0 }),
+                    } }),
+                    Zenith.Text({
+                        text = if n.in_use then "Conectado" elseif expanded then "Enter conecta" else string.format("%d%%", n.signal),
+                        font_size = Theme.font.caption,
+                        font_weight = if n.in_use then "bold" else "regular",
+                        color = if n.in_use then Theme.success else Theme.text_muted,
+                    }),
+                } }),
+            }, { height = ROW_H, on_click = on_click, highlight = if expanded then Theme.primary else nil }))
+
+            if expanded then
+                extra_h += 44
+                table.insert(body, Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 8,
+                    width = "100%",
+                    height = 34,
+                    padding = { horizontal = 12, vertical = 4 },
+                    background = Theme.surface,
+                    border_width = 1,
+                    border_color = Theme.primary,
+                    border_radius = Theme.radius.md,
+                    children = {
+                        Zenith.Text({ text = "󰌋", font_size = 13, color = Theme.primary }),
+                        Zenith.TextInput({
+                            id = "network_password_input",
+                            placeholder = "Senha (vazio = perfil salvo)",
+                            text = "",
+                            secret = true,
+                            font_size = Theme.font.body,
+                            color = Theme.text,
+                            placeholder_color = Theme.text_muted,
+                            accent_color = Theme.alpha(Theme.primary, 0),
+                            flex_grow = 1,
+                            height = 26,
+                            on_submit = function(password: string)
+                                connect(ssid, if password ~= "" then password else nil)
+                            end,
+                        }),
+                    },
+                }))
+            end
+        end
+        if rows == 0 then
+            extra_h += 40
+            table.insert(body, Overlay.empty("󰤯", "Procurando redes… reabra em instantes"))
+        end
+    end
+
+    -- padding 28 + título 30 + botões 34 + rótulo 13 + gaps 10 entre filhos
+    return Overlay.window({
+        side = "right",
+        width = 360,
+        height = 28 + 30 + 10 + 34 + 10 + 13 + rows * (ROW_H + 10) + extra_h + 6,
+        focus = if pending ~= "" then "network_password_input" else nil,
+    }, body)
+end
+
+return NetworkOverlay()

@@ -36,6 +36,8 @@ local function Tray(props: any?)
             align_items = "center",
             justify_content = "center",
             padding = { horizontal = 2, vertical = 1 },
+            border_radius = Theme.radius.xs,
+            hover_background = Theme.hover,
             cursor = "pointer",
             tooltip = title,
             on_click = item.action,

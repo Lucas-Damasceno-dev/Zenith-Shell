@@ -24,6 +24,18 @@ export type FrameOpts = {
 
 local Common = {}
 
+-- Escala de render da barra inteira (miniatura da prévia); 1 na barra de verdade
+local render_scale = 1.0
+
+function Common.set_scale(s: number)
+    render_scale = math.max(0.3, math.min(1, tonumber(s) or 1))
+end
+
+-- Px escalado (paddings, gaps e tamanhos fixos dos widgets)
+function Common.px(v: number): number
+    return if render_scale == 1 then v else math.max(1, math.floor(v * render_scale + 0.5))
+end
+
 -- Widget desativado/indisponível: ocupa zero pixels sem quebrar o layout do cluster
 function Common.hidden(id: string)
     return Zenith.Box({ id = id, direction = "row", width = 0, height = 0, children = {} })
@@ -43,11 +55,11 @@ local function font_scale(): number
 end
 
 function Common.icon_size(compact: boolean): number
-    return math.floor((if compact then 11 else 13) * font_scale() + 0.5)
+    return math.floor((if compact then 11 else 13) * font_scale() * render_scale + 0.5)
 end
 
 function Common.text_size(compact: boolean): number
-    return math.floor((if compact then 10 else 11) * font_scale() + 0.5)
+    return math.floor((if compact then 10 else 11) * font_scale() * render_scale + 0.5)
 end
 
 -- Chama um serviço do engine sem nunca propagar erro para a árvore da barra
@@ -68,7 +80,7 @@ function Common.separator(id: string, compact: boolean)
     return Zenith.Box({
         id = id,
         width = 1,
-        height = if compact then 10 else 12,
+        height = Common.px(if compact then 10 else 12),
         background = Theme.border,
         children = {},
     })
@@ -82,12 +94,13 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
         direction = "row",
         align_items = "center",
         justify_content = "center",
-        gap = opts.gap or (if compact then 4 else 6),
+        gap = Common.px(opts.gap or (if compact then 4 else 6)),
         padding = {
-            horizontal = if widget_bg then (if compact then 8 else 10) else (if compact then 4 else 6),
-            vertical = if compact then 2 else 4,
+            horizontal = Common.px(if widget_bg then (if compact then 8 else 10) else (if compact then 4 else 6)),
+            vertical = Common.px(if compact then 2 else 4),
         },
         background = if widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent",
+        hover_background = if widget_bg then Theme.surface_container_high else Theme.hover,
         border_width = if widget_bg then 1 else 0,
         border_color = if widget_bg then Theme.border else "transparent",
         border_radius = if widget_bg then Theme.radius.md else Theme.radius.sm,

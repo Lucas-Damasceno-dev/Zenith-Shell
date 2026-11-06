@@ -6,8 +6,10 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Formats = Zenith.import("bar/formats")
 local Widgets = Zenith.import("bar/widgets")
+local Common = Zenith.import("bar/common")
 
-local function Bar(props: { preset_id: string? }?)
+-- props.scale (< 1): miniatura proporcional (prévia em Configurações) — geometria, fontes e paddings
+local function build(props: { preset_id: string?, scale: number? }?)
     local preset_id = if props and props.preset_id then props.preset_id else Store.get("bar.format_preset", "split_islands")
     local format_def = Formats.get(preset_id)
     local shape = format_def.shape or "bar"
@@ -18,16 +20,21 @@ local function Bar(props: { preset_id: string? }?)
 
     -- Resolve geometry: preset defaults with reactive overrides from Store
     local geom = format_def.geometry
-    local height = Store.get("bar.geometry.height", geom.height)
-    local margin_t = Store.get("bar.geometry.margin_top", geom.margin_top)
-    local margin_b = Store.get("bar.geometry.margin_bottom", geom.margin_bottom)
-    local margin_h = Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal)
-    local module_gap = Store.get("bar.geometry.module_gap", geom.module_gap)
-    local radius_t = Store.get("bar.geometry.radius_top", geom.radius_top)
-    local radius_b = Store.get("bar.geometry.radius_bottom", geom.radius_bottom)
+    local k = if props and props.scale then math.max(0.3, math.min(1, props.scale)) else 1
+    local function sc(v: any): number
+        local n = tonumber(v) or 0
+        return if k == 1 or n >= 999 then n else math.floor(n * k + 0.5)
+    end
+    local height = sc(Store.get("bar.geometry.height", geom.height))
+    local margin_t = sc(Store.get("bar.geometry.margin_top", geom.margin_top))
+    local margin_b = sc(Store.get("bar.geometry.margin_bottom", geom.margin_bottom))
+    local margin_h = sc(Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal))
+    local module_gap = sc(Store.get("bar.geometry.module_gap", geom.module_gap))
+    local radius_t = sc(Store.get("bar.geometry.radius_top", geom.radius_top))
+    local radius_b = sc(Store.get("bar.geometry.radius_bottom", geom.radius_bottom))
     local border_w = Store.get("bar.geometry.border_width", geom.border_width)
-    local pad_h = Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal)
-    local pad_v = Store.get("bar.geometry.padding_vertical", geom.padding_vertical)
+    local pad_h = sc(Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal))
+    local pad_v = sc(Store.get("bar.geometry.padding_vertical", geom.padding_vertical))
 
     -- Margens espelhadas no rodapé: margin_top é sempre a borda externa (lado da tela).
     -- Total = height + margin_top + margin_bottom em ambas as posições (igual ao get_bar_height do engine).
@@ -74,22 +81,34 @@ local function Bar(props: { preset_id: string? }?)
     local effective_root_bg = if section_bg or widget_bg then false else root_bg
     local effective_root_border = if effective_root_bg then border_w else 0
 
-    -- Borda reta colada à tela sem raio por canto no engine: a caixa cresce `radius` px para fora da
-    -- superfície (margem negativa) e o compositor recorta os dois cantos arredondados do lado da tela.
-    local function flush_extension(radius: number): (number, any, any)
+    -- Borda reta colada à tela: cantos do lado da tela retos, os do lado de dentro com raio
+    -- (raio por canto no engine; antes era margem negativa + recorte do compositor)
+    local function flush_radius(radius: number): any
         local r = math.max(0, radius)
         if is_bottom then
-            return r, { bottom = -r }, { bottom = r }
+            return { top = r, bottom = 0 }
         end
-        return r, { top = -r }, { top = r }
+        return { top = 0, bottom = r }
     end
 
+    -- Cor do tema → atributos SVG: o resvg não lê "#rrggbbaa", então o alfa vira *-opacity
+    -- (mesma cor/opacidade da ilha, inclusive com bar.opacity < 1)
+    local function svg_paint(color: string, attr: string): string
+        if type(color) ~= "string" or color == "transparent" or string.sub(color, 1, 1) ~= "#" then
+            return string.format("%s='none'", attr)
+        end
+        local hex = string.sub(color, 2, 7)
+        local a = if #color >= 9 then (tonumber(string.sub(color, 8, 9), 16) or 255) / 255 else 1
+        return string.format("%s='#%s' %s-opacity='%.3f'", attr, hex, attr, a)
+    end
+    local surface_fill = if opacity < 1.0 then Theme.alpha(Theme.surface, opacity) else Theme.surface
+
     local is_notch_preset = (shape == "split_notches")
-    local ear_size = 14
+    local ear_size = sc(14)
 
     local function make_concave_ear(is_left: boolean)
         -- Tangential organic concave ear: SVG fillet tangent to roof and notch wall
-        local fill_color = Theme.surface
+        local fill_color = surface_fill
         local stroke_color = custom_border_color
         local sw = if border_w > 0 then border_w else 1.0
 
@@ -101,12 +120,12 @@ local function Bar(props: { preset_id: string? }?)
             else string.format("M 0,%d A %d,%d 0 0,0 %d,0", ear_size, ear_size, ear_size, ear_size)
 
         local stroke_elem = if stroke_color and stroke_color ~= "transparent" and sw > 0
-            then string.format('<path d="%s" fill="none" stroke="%s" stroke-width="%.1f" />', path_stroke, stroke_color, sw)
+            then string.format("<path d='%s' fill='none' %s stroke-width='%.1f' />", path_stroke, svg_paint(stroke_color, "stroke"), sw)
             else ""
 
         local svg = string.format(
-            "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'><path d='%s' fill='%s' />%s</svg>",
-            ear_size, ear_size, ear_size, ear_size, path_fill, fill_color, stroke_elem
+            "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'><path d='%s' %s />%s</svg>",
+            ear_size, ear_size, ear_size, ear_size, path_fill, svg_paint(fill_color, "fill"), stroke_elem
         )
 
         return Zenith.Image({
@@ -123,8 +142,8 @@ local function Bar(props: { preset_id: string? }?)
         local b_width = if has_bg then (if border_w > 0 then border_w else 1) else 0
         local b_color = if has_bg then custom_border_color else "transparent"
         local c_radius = resolved_radius
-        local c_pad_h = if has_bg then (if is_compact then 10 else 14) else 4
-        local c_pad_v = if has_bg then (if is_compact then 2 else 4) else 2
+        local c_pad_h = sc(if has_bg then (if is_compact then 10 else 14) else 4)
+        local c_pad_v = sc(if has_bg then (if is_compact then 2 else 4) else 2)
 
         -- Elegant structural slot placeholders (renders 1 to 6 clean-slate slot guides)
         local slot_bg = if widget_bg then (if opacity < 1.0 then Theme.alpha(Theme.surface, opacity) else Theme.surface) else "transparent"
@@ -134,7 +153,7 @@ local function Bar(props: { preset_id: string? }?)
         -- Widgets do registro (bar/widgets) alocados em cada vaga desta seção; vários widgets na mesma vaga
         -- são montados em sequência na ordem do registro. Vaga vazia exibe o guia estrutural.
         local section_id = if is_center then "center" elseif id == "bar_cluster_left" then "left" else "right"
-        local widget_props = { compact = is_compact, widget_bg = widget_bg, height = height }
+        local widget_props = { compact = is_compact, widget_bg = widget_bg, height = height, scale = k }
 
         local slot_items = {}
         local visible = 0
@@ -190,7 +209,7 @@ local function Bar(props: { preset_id: string? }?)
                 background = bg_color,
                 border_width = b_width,
                 border_color = b_color,
-                border_radius = c_radius,
+                border_radius = flush_radius(c_radius),
                 padding = { horizontal = c_pad_h, vertical = c_pad_v },
                 children = {
                     Zenith.Box({
@@ -286,12 +305,9 @@ local function Bar(props: { preset_id: string? }?)
         -- Cápsula central (island, autohide_dock) ou notch colado à borda (notch_hugger)
         local is_notch = shape == "notch"
         local capsule_width = if is_notch then "46%" else nil
-        local ext_h, ext_margin: any, ext_pad: any = 0, {}, {}
-        if is_notch then
-            ext_h, ext_margin, ext_pad = flush_extension(root_radius)
-        end
-        local capsule_pad_h = if pad_h > 0 then pad_h else 12
-        local capsule_pad_v = if pad_v > 0 then pad_v else 2
+        local capsule_radius: any = if is_notch then flush_radius(root_radius) else root_radius
+        local capsule_pad_h = if pad_h > 0 then pad_h else sc(12)
+        local capsule_pad_v = if pad_v > 0 then pad_v else sc(2)
 
         return Zenith.Box({
             id = "zenith_status_bar",
@@ -316,17 +332,16 @@ local function Bar(props: { preset_id: string? }?)
                     justify_content = "space_between",
                     gap = module_gap,
                     width = capsule_width,
-                    height = height + ext_h,
-                    margin = ext_margin,
+                    height = height,
                     background = root_background_color,
                     border_width = root_border_width,
                     border_color = root_border_color,
-                    border_radius = root_radius,
+                    border_radius = capsule_radius,
                     padding = {
                         left = capsule_pad_h,
                         right = capsule_pad_h,
-                        top = capsule_pad_v + (ext_pad.top or 0),
-                        bottom = capsule_pad_v + (ext_pad.bottom or 0),
+                        top = capsule_pad_v,
+                        bottom = capsule_pad_v,
                     },
                     children = {
                         left_side,
@@ -340,11 +355,11 @@ local function Bar(props: { preset_id: string? }?)
 
     local is_bezel_concave = (shape == "bezel_concave" or shape == "bezel_rails")
     local is_bezel_rails = (shape == "bezel_rails")
-    local corner_scoop_size = 18
+    local corner_scoop_size = sc(18)
 
     local function make_bezel_corner(is_left: boolean)
         -- Tangential organic concave corner fillet extending bottom edge of continuous bar into vertical screen rail
-        local fill_color = Theme.surface
+        local fill_color = surface_fill
         local stroke_color = custom_border_color
         local sw = if border_w > 0 then border_w else 1.0
 
@@ -358,12 +373,12 @@ local function Bar(props: { preset_id: string? }?)
         end
 
         local stroke_elem = if stroke_color and stroke_color ~= "transparent" and sw > 0
-            then string.format('<path d="%s" fill="none" stroke="%s" stroke-width="%.1f" />', path_stroke, stroke_color, sw)
+            then string.format("<path d='%s' fill='none' %s stroke-width='%.1f' />", path_stroke, svg_paint(stroke_color, "stroke"), sw)
             else ""
 
         local svg = string.format(
-            "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'><path d='%s' fill='%s' />%s</svg>",
-            corner_scoop_size, corner_scoop_size, corner_scoop_size, corner_scoop_size, path_fill, fill_color, stroke_elem
+            "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'><path d='%s' %s />%s</svg>",
+            corner_scoop_size, corner_scoop_size, corner_scoop_size, corner_scoop_size, path_fill, svg_paint(fill_color, "fill"), stroke_elem
         )
 
         return Zenith.Box({
@@ -422,7 +437,7 @@ local function Bar(props: { preset_id: string? }?)
                     background = root_background_color,
                     border_width = root_border_width,
                     border_color = root_border_color,
-                    border_radius = root_radius,
+                    border_radius = flush_radius(root_radius),
                     padding = {
                         horizontal = pad_h,
                         vertical = pad_v,
@@ -440,10 +455,7 @@ local function Bar(props: { preset_id: string? }?)
     end
 
     -- Faixa/ilhas (continuous, floating, split_islands, segmented, compact...) e flush (caelestia)
-    local ext_h, ext_margin: any, ext_pad: any = 0, {}, {}
-    if shape == "flush" and effective_root_bg then
-        ext_h, ext_margin, ext_pad = flush_extension(root_radius)
-    end
+    local strip_radius: any = if shape == "flush" and effective_root_bg then flush_radius(root_radius) else root_radius
     -- Margens externas viram padding de um wrapper do tamanho da superfície: margem no nó raiz
     -- é ignorada pelo layout (a barra "floating" ficava colada em y=0).
     return Zenith.Box({
@@ -466,17 +478,16 @@ local function Bar(props: { preset_id: string? }?)
                 align_items = "center",
                 justify_content = "space_between",
                 width = "100%",
-                height = height + ext_h,
+                height = height,
                 background = root_background_color,
                 border_width = root_border_width,
                 border_color = root_border_color,
-                border_radius = root_radius,
-                margin = ext_margin,
+                border_radius = strip_radius,
                 padding = {
                     left = pad_h,
                     right = pad_h,
-                    top = pad_v + (ext_pad.top or 0),
-                    bottom = pad_v + (ext_pad.bottom or 0),
+                    top = pad_v,
+                    bottom = pad_v,
                 },
                 children = {
                     left_side,
@@ -486,6 +497,17 @@ local function Bar(props: { preset_id: string? }?)
             }),
         },
     })
+end
+
+local function Bar(props: { preset_id: string?, scale: number? }?)
+    -- Escala dos widgets (bar/common) vale só durante este render
+    Common.set_scale(if props and props.scale then props.scale else 1)
+    local ok, node = pcall(build, props)
+    Common.set_scale(1)
+    if not ok then
+        error(node, 0)
+    end
+    return node
 end
 
 return Bar

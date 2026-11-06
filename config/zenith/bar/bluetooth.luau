@@ -1,6 +1,6 @@
 --!strict
 -- Zenith Desktop Shell — Widget de Bluetooth (BlueZ via D-Bus)
--- Estado do adaptador e dispositivo conectado; clique liga/desliga o rádio.
+-- Estado do adaptador e dispositivo conectado; clique abre o overlay Bluetooth, meio liga/desliga.
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -52,11 +52,12 @@ local function Bluetooth(props: any?)
     end
 
     return Common.frame("zenith_bluetooth_widget", props, {
-        tooltip = string.format("Bluetooth: %s%s\nClique: %s",
+        tooltip = string.format("Bluetooth: %s%s\nClique: dispositivos • Meio: %s",
             if powered then "ligado" else "desligado",
             if #lines > 0 then "\n" .. table.concat(lines, "\n") else "",
             if powered then "desligar" else "ligar"),
-        on_click = "bluetooth:toggle",
+        on_click = "popup:toggle:Bluetooth",
+        on_middle_click = "bluetooth:toggle",
         children = children,
     })
 end

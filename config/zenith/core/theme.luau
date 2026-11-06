@@ -15,6 +15,7 @@
 --   surface_container_high     elevação extra (trilhos de medidor, chips em cartões)
 --   primary / on_primary       destaque e texto sobre destaque
 --   primary_container          seleção: destaque translúcido (mesmo tom em qualquer paleta)
+--   hover                      véu sob o cursor para elementos de fundo transparente
 --   text / text_muted          texto principal / secundário
 --   border / outline           divisórias sutis / contornos fortes
 --   error / warning / success  estados
@@ -202,6 +203,7 @@ function Theme.refresh()
         Theme.on_primary = if luminance(accent) > 0.35 then BUILTIN.dark.on_primary else "#ffffff"
     end
     Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
+    Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
 end
 
 function Theme.get(name: string, fallback: string?): string

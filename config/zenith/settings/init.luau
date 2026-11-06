@@ -6,6 +6,7 @@ local Theme = Zenith.import("core/theme")
 local Strings = Zenith.import("core/strings")
 local Formats = Zenith.import("bar/formats")
 local AppearancePage = Zenith.import("settings/pages/appearance")
+local DockPage = Zenith.import("settings/pages/dock")
 local BarPage = Zenith.import("settings/pages/bar")
 local ClockPage = Zenith.import("settings/pages/clock")
 local TelemetryPage = Zenith.import("settings/pages/telemetry")
@@ -50,7 +51,7 @@ local WIDGET_CATEGORIES = {
 }
 
 -- Altura da lista rolável de widgets na barra lateral (17 categorias não cabem em 660px)
-local WIDGET_NAV_HEIGHT = 280
+local WIDGET_NAV_HEIGHT = 240
 
 local function Settings()
     local active_category = Store.get("ui.settings.category", "bar")
@@ -78,6 +79,7 @@ local function Settings()
             padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
             border_radius = Theme.radius.md,
+            hover_background = if is_active then nil else Theme.hover,
             cursor = "pointer",
             on_click = function()
                 Store.set("ui.settings.category", cat.id)
@@ -110,6 +112,7 @@ local function Settings()
             padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
             border_radius = Theme.radius.md,
+            hover_background = if is_active then nil else Theme.hover,
             cursor = "pointer",
             on_click = function()
                 Store.set("ui.settings.category", item.category)
@@ -231,6 +234,7 @@ local function Settings()
                                     primary_nav({ id = "nav_item_bar", category = "bar", icon = "󰘵", label = "Barra", badge = Strings.truncate(Formats.get(active_preset).name, 11), badge_on = true }),
                                     primary_nav({ id = "nav_item_clock", category = "clock", icon = "󰅐", label = "Hora e Data", badge = if clock_enabled then "Ativo" else "Oculto", badge_on = clock_enabled }),
                                     primary_nav({ id = "nav_item_telemetry", category = "telemetry", icon = "󰍛", label = "Telemetria", badge = if telemetry_enabled then "Ativo" else "Oculto", badge_on = telemetry_enabled }),
+                                    primary_nav({ id = "nav_item_dock", category = "dock", icon = "󱂬", label = "Dock", badge = if Store.get("dock.enabled", false) == true then "Ativo" else "Oculto", badge_on = Store.get("dock.enabled", false) == true }),
 
                                     -- Widgets da barra com página dedicada (lista rolável)
                                     Zenith.Box({
@@ -317,6 +321,7 @@ local function Settings()
                                     Zenith.Text({ text = "›", font_size = 12, color = Theme.outline }),
                                     Zenith.Text({
                                         text = if active_category == "appearance" then "Aparência"
+                                            elseif active_category == "dock" then "Dock"
                                             elseif active_category == "launcher" then "Launcher de Aplicativos"
                                             elseif active_category == "clock" then "Hora e Data"
                                             elseif active_category == "telemetry" then "Telemetria & Recursos"
@@ -337,6 +342,7 @@ local function Settings()
                                 height = 30,
                                 background = Theme.surface_variant,
                                 border_radius = Theme.radius.md,
+                                hover_background = Theme.surface_container_high,
                                 cursor = "pointer",
                                 on_click = "popup:close",
                                 children = {
@@ -352,6 +358,7 @@ local function Settings()
 
                     -- Active Page View: Dynamic selection
                     if active_category == "appearance" then AppearancePage()
+                    elseif active_category == "dock" then DockPage()
                     elseif active_category == "launcher" then LauncherPage()
                     elseif active_category == "clock" then ClockPage()
                     elseif active_category == "telemetry" then TelemetryPage()
