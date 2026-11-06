@@ -24,7 +24,7 @@ A ordem foi priorizada da infraestrutura mais crítica (Core Wayland e IPC) até
 
 ## 🎯 Tier 1: Boot do Daemon, Barra Wayland & Métricas de Memória
 
-Objetivo: Garantir que o binário sobe nativamente sobre o compositor Wayland sem travamento, aloca a barra com transparência correta e cumpre o orçamento de < 15 MB de RAM.
+Objetivo: Garantir que o binário sobe nativamente sobre o compositor Wayland sem travamento, aloca a barra com transparência correta e mantém a memória no patamar medido (`just measure-rss`: ≈21 MB RSS no pipeline SHM; mais com GPU).
 
 - [ ] **1.1 Inicialização Limpa via Daemon**
   - **Comando:** `nix develop --command just run` ou `./target/debug/zenith daemon`
@@ -141,6 +141,9 @@ Objetivo: Garantir captura confiável de toasts do sistema sobre o socket D-Bus 
 
 ## 🎯 Tier 7: Dock Flutuante & Dynamic Island
 
+> 🗄️ **Legado:** Dock e Dynamic Island não existem na shell clean slate (só no branch
+> `backup/zenith-luau-v1`; o engine mantém suporte via `dock.enabled` + `overlays/Dock.luau`).
+
 Objetivo: Testar os componentes de interface periféricos do ecossistema de desktop.
 
 - [x] **7.1 Dock Flutuante (`Dock.luau`)**
@@ -183,15 +186,18 @@ Objetivo: Testar serviços adicionais e conectividade.
 - [ ] **9.1 Menu de Conectividade Wi-Fi (`NetworkPopup.luau`)**
   - **Comando:** `zenith toggle NetworkPopup`
   - **Critério de Sucesso:** Exibe SSID atual, IP local (resolvido in-process via UDP routing) e lista de redes escaneadas.
-- [ ] **9.2 Menu de Bluetooth (`BluetoothPopup.luau`)**
-  - **Comando:** `zenith toggle BluetoothPopup`
-  - **Critério de Sucesso:** Exibe toggle de energia do adaptador e lista de dispositivos pareados com status de conexão.
-- [ ] **9.3 Controlador de Mídia MPRIS2**
+- [ ] **9.2 Bluetooth (`bar/bluetooth.luau`)**
+  - **Ação:** Habilitar o widget em Configurações › Bluetooth; clicar nele.
+  - **Critério de Sucesso:** Ícone reflete adaptador ligado/conectado; clique liga/desliga; dica lista dispositivos conectados com bateria.
+- [ ] **9.3 Controlador de Mídia MPRIS2 (`bar/media.luau` + `overlays/Media.luau`)**
   - **Ação:** Tocar uma música no Spotify, Firefox ou MPV.
-  - **Critério de Sucesso:** A pílula de mídia na barra exibe `󰎆 Título - Artista`. Clicar abre `MediaPopup.luau` com botões funcionais de Play/Pause, Next e Prev.
-- [ ] **9.4 Snipping Tool & REC Indicator**
-  - **Ação:** Clicar no ícone de recorte `󰄀` na barra.
-  - **Critério de Sucesso:** Dispara `grim + slurp` para captura de tela selecionada. Ao gravar tela com `wf-recorder`, o pill vermelho `● REC` aparece na barra.
+  - **Critério de Sucesso:** Widget exibe `Título — Artista`; clique alterna play/pause, rolagem troca de faixa, clique do meio (ou `SUPER+M`) abre o overlay Media com Anterior/Play-Pause/Próxima.
+- [ ] **9.4 Screenshot & Indicador de Gravação**
+  - **Ação:** `Print` / `SUPER+Print` / `SUPER+R`.
+  - **Critério de Sucesso:** `zenith action screenshot:full|area` captura; durante `record:toggle` o indicador `bar/recorder.luau` aparece em vermelho e um clique para a gravação.
+- [ ] **9.5 OSD de Volume/Brilho (`overlays/OSD.luau`)**
+  - **Ação:** Teclas de volume/brilho repetidas.
+  - **Critério de Sucesso:** O OSD atualiza sem piscar a cada tecla e fecha sozinho ~1,5 s após a última.
 
 ---
 

@@ -8,13 +8,12 @@
 
 ## 1. Visão Geral & Identidade do Projeto
 
-O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima performance para Wayland (otimizada para Hyprland), desenvolvida em **Rust (Engine Base v3)** com camada declarativa e lógica de usuário em **Luau** (VM sandboxed via `mlua`).
+O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima performance para Wayland (otimizada para Hyprland), desenvolvida em **Rust (Engine Base v3)** com camada declarativa e lógica de usuário em **Luau** (VM `mlua` com heap limitado e orçamento de execução).
 
-- **Consumo de Memória:** `< 15.0 MB VmRSS` (medido em `~12.9 MB`, vs `180-260 MB` do Quickshell/Qt6).
-- **Latência de Hot-Reload:** `< 10.0 ms` (medido em `~6.8 ms` via inotify e socket UNIX).
-- **Cold Startup:** `< 50.0 ms` (medido em `~24 ms`).
+- **Memória (medida, `just measure-rss`):** pipeline SHM em sway headless ≈ `21 MB VmRSS` / `16 MB PSS`; com GPU (EGL/Mesa) o RSS sobe (≈ 88 MB observado no v0.2.0 sob Hyprland). Não declare números sem medir.
+- **Hot-reload / re-render da barra real:** medidos por `bench_real_shell_bar_hot_reload` (`tests/tests/bench_hot_reload.rs`); SLA p95 < 10 ms em release. Bytecode dos módulos é cacheado por hash do fonte (só recompila o que mudou).
 - **Pipeline Gráfico:** Dual-pipeline acelerado por hardware via EGL + OpenGL ES 3.0 (Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text`, partial damage tracking via `eglSwapBuffersWithDamageEXT/KHR`) com fallback SHM via `tiny-skia`.
-- **Zero Segfaults & Sandboxing:** Runtime Luau isolado da engine Rust, sem dependências de frameworks pesados (zero Qt, zero Electron, zero QML).
+- **Isolamento da VM Luau:** `LUAU_MEMORY_LIMIT` (128 MB) + `DEFAULT_LUAU_BUDGET` (1 s por entrada: render, callback, eval) via interrupt — loop infinito em widget vira erro, não congela o event loop. Stdlib Luau sem `io`/`os.execute`; `Zenith.exec` é capacidade explícita. Zero Qt/Electron/QML.
 
 ---
 
@@ -50,59 +49,74 @@ crates/
 ```text
 config/zenith/
 ├── README.md               # Documentação da arquitetura limpa da shell
-├── config.json             # Estado persistente da configuração (bar, appearance, etc.)
-├── zenith.d.luau           # Definições formais de tipos Luau para LSP e checagem estática
-├── init.luau               # Bootstrapper padrão da shell (retorna a barra)
-├── bar.luau                # Entrypoint direto da barra de status
+├── config.json             # Configuração DECLARATIVA (versionada); overrides de runtime vão para storage.json
+├── zenith.d.luau           # Arquivo de definições do global `Zenith` (luau-lsp `--definitions`, `just luau-check`)
+├── init.luau / bar.luau    # Entrypoints da barra
 ├── settings.luau           # Entrypoint direto para o menu de configurações
-├── ui_kit.luau             # Primitivas visuais do Design System (Card, Button, etc.)
+├── ui_kit.luau             # Proxy de core/ui
 │
 ├── bar/
-│   ├── init.luau           # Orquestrador reativo da barra com slots de clusters (esquerda, centro, direita)
-│   ├── formats.luau        # Catálogo com especificações geométricas dos 10 presets normativos
-│   ├── clock.luau          # Widget modular de data e hora com reatividade e formatação
-│   └── telemetry.luau      # Widget modular reativo de telemetria (CPU & RAM) com alertas visuais
+│   ├── init.luau           # Orquestrador: clusters × vagas; desenha pelo `shape` do preset (nunca por id)
+│   ├── formats.luau        # 10 presets normativos + 4 experimentais (`status = "construction"`); Formats.apply
+│   ├── widgets.luau        # Registro único: id, módulo, seção/vaga padrão (render isolado por pcall)
+│   ├── common.luau         # Moldura, tamanhos (appearance.fontSizeScale), leitura segura de serviços
+│   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
+│                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
+│                           # recorder, caffeine, disk (19 widgets)
 │
 ├── core/
-│   ├── store.luau          # Store reativo conectado ao Zenith.Storage com invalidação de cache
-│   ├── theme.luau          # Resolutor de design tokens e paleta de cores (Material You / Matugen)
-│   ├── strings.luau        # Utilitários de truncamento e tratamento seguro de UTF-8
-│   └── ui/                 # Primitivas atômicas do design system (button, card, icons, slider, switch, virtual_list)
+│   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe
+│   ├── theme.luau          # Tokens Matugen/Stylix; appearance.accentColor ("auto" | hex), darkMode
+│   ├── overlay.luau        # Overlay.window/placement/button/meter (ancoragem segue bar.position)
+│   ├── strings.luau        # Truncamento UTF-8
+│   └── ui/                 # button, card, icons, slider, switch, virtual_list
 │
-├── overlays/
-│   ├── Launcher.luau       # Launcher inteligente de aplicativos XDG com busca fuzzy e navegação
-│   ├── ScreenFrame.luau    # Moldura perimetral contínua estilo cockpit para preset bezel_rails
-│   └── Settings.luau       # Wrapper de layer-shell para o overlay de configurações
+├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
+│                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
+│   ├── Launcher / Settings / Calendar / Media / Audio / Power / Notifications / OSD / Clipboard
+│   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
-    ├── init.luau           # Janela de configurações (sidebar com navegação primária)
-    └── pages/
-        ├── bar.luau        # Painel de customização estrutural da barra e alocação de vagas (1 a 3)
-        ├── clock.luau      # Página dedicada de configuração de data, hora e calendário
-        ├── telemetry.luau  # Página dedicada de monitoramento de CPU e RAM
-        └── launcher.luau   # Painel de configuração do launcher de aplicativos
+    ├── init.luau           # Sidebar: Barra, Hora e Data, Telemetria, lista rolável dos widgets, Launcher
+    ├── components.luau     # page, preview, section, row, toggle, chips, placement_card
+    └── pages/              # bar, clock, telemetry, launcher + settings/pages/<id>.luau por widget
 ```
 
-### 4.1. Catálogo dos 10 Presets da Barra (`bar/formats.luau`)
-1. `continuous`: Borda a borda, sem margens, sem raio.
-2. `floating`: Cápsula flutuante afastada das bordas com cantos arredondados (`14px`).
-3. `island`: Dynamic island centralizada com bordas em pílula completa (`999px`).
-4. `compact`: Perfil reduzido (`24px`), ideal para telas compactas.
-5. `split_islands`: 3 ilhas isoladas (Esquerda, Centro, Direita) suspensas sem barra conectora.
-6. `segmented`: Fundo individual por card/módulo estilo bento box.
-7. `corner_hud`: Blocos de ancoragem nos cantos e centro livre.
-8. `notch_hugger`: Notchs independentes com orelhas orgânicas tangenciais (`split_notches`).
-9. `asymmetric`: Bezel contínua com cantos côncavos fundidos à carcaça do monitor (`bezel_concave`).
-10. `autohide_dock`: Bezel contínua integrada a moldura perimetral completa (`bezel_rails`).
+### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
+Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. Normativos:
+1. `continuous` (bar): borda a borda, sem margens, sem raio.
+2. `floating` (bar): faixa afastada das bordas, cantos arredondados.
+3. `island` (capsule): cápsula central em pílula.
+4. `compact` (bar): perfil reduzido (24px).
+5. `split_islands` (bar): 3 ilhas isoladas sem barra conectora.
+6. `segmented` (bar): fundo individual por widget (bento).
+7. `corner_hud` (bar): âncoras nos cantos, centro oculto.
+8. `notch_hugger` (notch): cápsula central com topo reto colado à tela, base em U.
+9. `asymmetric` (bar): bloco sólido à esquerda (`asymmetric_left_bg`), direita leve.
+10. `autohide_dock` (capsule): cápsula com `bar.autoHide`.
+
+Experimentais: `caelestia` (flush), `split_notches` (orelhas côncavas), `bezel_concave`, `bezel_rails`.
+Formas `notch`/`flush` simulam raio por canto estendendo a caixa `radius` px para fora da superfície
+(margem negativa). Margens externas do caminho `bar` são padding de um wrapper (margem no nó raiz é
+ignorada pelo layout).
 
 ### 4.2. Contrato de Alocação de Vagas (3 Seções × 3 Vagas)
 - **Seções:** `left` (Esquerda), `center` (Centro), `right` (Direita).
 - **Vagas:** `1`, `2`, `3` em cada seção.
-- O painel [`settings/pages/bar.luau`](config/zenith/settings/pages/bar.luau) mantém escopo estrito de alocação de posições e geometria da barra. Sub-opções internas de cada widget residem estritamente em suas páginas dedicadas (`pages/clock.luau`, `pages/telemetry.luau`).
+- O painel [`settings/pages/bar.luau`](config/zenith/settings/pages/bar.luau) mantém escopo estrito de alocação de posições e geometria da barra. Sub-opções internas de cada widget residem estritamente em suas páginas dedicadas (`pages/<id>.luau`).
+- **Novo overlay:** `overlays/<Nome>.luau` retornando `Overlay.window({...}, children)` (`core/overlay`); `zenith toggle <nome>` resolve sem diferenciar maiúsculas. Teste em `test_overlays_evaluate_with_window_meta`.
+- **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão), crie `bar/<id>.luau` usando `bar/common`, a página `settings/pages/<id>.luau` com `settings/components`, a categoria em `settings/init.luau`, `placement_card("<id>")` na aba Clusters, defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
 
 ---
 
 ## 5. Diretrizes de Execução & Comandos de Teste
+
+### 4.3. Persistência em Duas Camadas (`crates/zenith-runtime/src/storage.rs`)
+- `config.json` = configuração declarativa. O engine **só** o escreve em `sync_to_config()` (`zenith settings sync`), promovendo overrides de seções já existentes. Editar o arquivo recarrega a camada (`AppEvent::ConfigChanged`).
+- `$XDG_STATE_HOME/zenith/storage.json` = `{"version": 2, "overrides": {...}}`: só o que mudou em runtime. Formato v1 (snapshot achatado) é movido para `storage.json.v1.bak`.
+- Cache = `flatten(config ⊕ overrides)`; set de objeto faz merge profundo. Sem aliases planos: nomes legados (`barHeight`, `barAutoHide`, `accentColor`...) passam por `StorageEngine::canonical_key`.
+- `ui.*` = estado de UI (aba/categoria): persiste no storage, nunca vai ao `config.json`. `ephemeral:*`/busca/seleção: só memória.
+- `clear()` (reset-defaults) descarta overrides → volta exatamente ao `config.json`.
 
 ### 5.1. Fast-Path de Testes Luau / UI (Execução Instantânea)
 Para validação rápida de integridade da shell sem acionar compilação pesada do workspace:
@@ -110,6 +124,7 @@ Para validação rápida de integridade da shell sem acionar compilação pesada
 python3 tests/test_clean_shell.py
 python3 tests/test_clock_widget.py
 python3 tests/test_telemetry_widget.py
+python3 tests/test_bar_widgets.py
 python3 tests/test_luau_syntax.py
 ```
 
@@ -118,11 +133,16 @@ Como o ambiente utiliza NixOS / Nix Flakes, a compilação do Rust com dependên
 ```bash
 nix develop --command cargo test --workspace
 ```
+> ⚠️ **Isolamento de storage em testes:** `~/.config/zenith` é symlink para `config/zenith/` deste repo. Testes **nunca** devem usar `LuauRuntime::new()` / `StorageEngine::new(None)` (escrevem no config real do usuário). Use `LuauRuntime::new_isolated()` / `StorageEngine::new_isolated()` (diretório temporário + cópia do `config.json`). `HeadlessEngine` já usa storage isolado.
+
 Ou utilizando os atalhos declarados no [`justfile`](justfile):
 ```bash
-just qa         # Executa toda a suite de testes no devShell Nix
-just test-fast  # Roda os testes sintáticos e arquiteturais Luau
+just ci          # clippy -D warnings + cargo test --workspace + luau-check + test-fast (= GitHub Actions)
+just luau-check  # luau-lsp analyze strict contra zenith.d.luau (deve ficar em 0 erros)
+just test-fast   # asserts estáticos Python
+just measure-rss # memória real do daemon release em sway headless isolado
 ```
+> `cargo fmt --check` não é gate: o código anterior nunca foi formatado com rustfmt; não reformate arquivos inteiros (regra de patch cirúrgico).
 
 ---
 

@@ -1,7 +1,7 @@
 # 🧭 Playbook de Migração: Quickshell (Qt6) ➔ Zenith-Shell (Rust/Luau)
 
 > **Instruções Mestras para Sessões de Desenvolvimento com IA**  
-> **Objetivo:** Recriar e portar progressivamente toda a shell desktop customizada originalmente implementada em Quickshell (Qt6/QML/JS) para o framework nativo **Zenith-Shell** (Rust Engine v2 + Luau Declarativo + Wayland Layer-Shell).
+> **Objetivo:** Recriar e portar progressivamente toda a shell desktop customizada originalmente implementada em Quickshell (Qt6/QML/JS) para o framework nativo **Zenith-Shell** (Rust Engine Base v3 + Luau Declarativo + Wayland Layer-Shell; ver status atual em `QUICKSHELL_PARITY_MATRIX.md`).
 
 ---
 
@@ -74,7 +74,7 @@ just toggle <NomeDoPopup>   # ex: just toggle AudioPopup
 # 3. Recarregar instantaneamente (sub-10ms)
 just reload
 
-# 4. Verificar orçamento de memória (<15 MB VmRSS)
+# 4. Medir memória real (just measure-rss: VmRSS/PSS em sway headless isolado)
 just inspect
 
 # 5. Rodar testes de regressão

@@ -8,38 +8,41 @@ This document maps all features from the existing Quickshell configuration (`/et
 
 ## 📊 Overview Matrix
 
+> **Clean slate (Engine v3):** a shell foi reiniciada; componentes marcados 🗄️ existem apenas no branch
+> `backup/zenith-luau-v1`. ✅ Clean slate = implementado na arquitetura atual; 🟡 = parcial.
+
 | Component Area | Quickshell (Qt6/QML) Path | Zenith-Shell (Rust/Luau) Status | Target Milestone |
 | :--- | :--- | :--- | :--- |
-| **Top Bar** | `modules/bar/Bar.qml` | ✅ **Implemented** (`config/zenith/bar.luau`) | Milestone 1-4 |
+| **Top Bar** | `modules/bar/Bar.qml` | ✅ **Clean slate** (`config/zenith/bar.luau` → `bar/init.luau`, 14 formatos) | Milestone 1-4 |
 | **Material You Theme** | `core/ColorScheme.qml` | ✅ **Implemented** (`Zenith.Theme()`, Matugen JSON) | Milestone 3 |
 | **Hardware Telemetry** | `services/SystemMetricsService.qml` | ✅ **Implemented** (CPU, RAM, Battery, Clock) | Milestone 3 |
 | **Audio Service** | `services/AudioService.qml` | ✅ **Implemented** (Native `wpctl` polling) | Milestone 3 |
-| **Network Service** | `services/NetworkService.qml` | ✅ **Implemented** (Native `nmcli` polling) | Milestone 3 |
-| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Implemented** (`config/zenith/lib/widgets/*`) | Milestone 4 |
+| **Network Service** | `services/NetworkService.qml` | ✅ **Implemented** (NetworkManager via D-Bus + sinais) | Milestone 3 |
+| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Clean slate** (`bar/common.luau`, `core/ui/*`, `core/overlay.luau`) | Milestone 4 |
 | **Pointer Clicks** | QML `MouseArea` | ✅ **Implemented** (Wayland seat hit-testing) | Milestone 2 |
-| **Sub-10ms Reload** | `just qs-restart` (~1.5s) | ✅ **Implemented** (File watcher notify: 6.8ms) | Milestone 1 |
+| **Sub-10ms Reload** | `just qs-restart` (~1.5s) | ✅ **Medido** (`bench_real_shell_bar_hot_reload`; bytecode de módulos cacheado) | Milestone 1 |
 | **Workspaces IPC** | Hyprland IPC in QML | ✅ **Implemented** (`zenith-services/hyprland.rs`) | **Milestone 5** |
 | **Window Title** | Active window QML property | ✅ **Implemented** (`hyprland.rs activewindow`) | **Milestone 5** |
-| **Audio Popup** | `overlays/AudioPopup.qml` | ✅ **Implemented** (`overlays/AudioPopup.luau`) | **Milestone 6** |
-| **Network Popup** | `overlays/NetworkPopup.qml` | ✅ **Implemented** (`overlays/NetworkPopup.luau`) | **Milestone 6** |
-| **Calendar Popup** | `overlays/CalendarPopup.qml` | ✅ **Implemented** (`overlays/CalendarPopup.luau`) | **Milestone 6** |
-| **Power Menu** | `modules/dashboard/PowerMenu.qml` | ✅ **Implemented** (`overlays/PowerMenu.luau`) | **Milestone 6** |
+| **Audio Popup** | `overlays/AudioPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau`: volume, mudo, sinks) | **Milestone 6** |
+| **Network Popup** | `overlays/NetworkPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 6** |
+| **Calendar Popup** | `overlays/CalendarPopup.qml` | ✅ **Clean slate** (`overlays/Calendar.luau`) | **Milestone 6** |
+| **Power Menu** | `modules/dashboard/PowerMenu.qml` | ✅ **Clean slate** (`overlays/Power.luau`, confirmação em 2 cliques) | **Milestone 6** |
 | **Drop Shadows & Blur** | QML RectangularGlow & Blur | ✅ **Implemented** (Tiny-Skia shadows + Hyprland blur) | **Milestone 7** |
 | **Spring Animations** | QML NumberAnimation | ✅ **Implemented** (`zenith-core::SpringAnimation`) | **Milestone 7** |
 | **App Launcher** | `modules/launcher/` | ✅ **Implemented** (`overlays/Launcher.luau` + `launcher.rs`) | **Milestone 8** |
-| **MPRIS2 Media Player** | `services/MprisService.qml` | ✅ **Implemented** (`zenith-services/mpris.rs` + `MediaPopup.luau`) | **Milestone 8** |
-| **Notification Center** | `modules/notifications/` | ✅ **Implemented** (`zenith-services/notifications.rs` + `NotificationCenter.luau`) | **Milestone 8** |
-| **OSD HUD** | `overlays/OSD.qml` | ✅ **Implemented** (`overlays/OSD.luau`) | **Milestone 8** |
+| **MPRIS2 Media Player** | `services/MprisService.qml` | ✅ **Clean slate** (`mpris.rs` + `bar/media.luau` + `overlays/Media.luau`) | **Milestone 8** |
+| **Notification Center** | `modules/notifications/` | ✅ **Clean slate** (`notifications.rs` opt-in via `notifications.daemon` + `overlays/Notifications.luau`) | **Milestone 8** |
+| **OSD HUD** | `overlays/OSD.qml` | ✅ **Clean slate** (`overlays/OSD.luau`, `auto_close_ms`) | **Milestone 8** |
 | **NixOS Flake Integration**| `default.nix` in Home Manager | ✅ **Implemented** (`flake.nix` + `home-manager.nix`) | **Milestone 9** |
-| **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Implemented** (`config/zenith/dock.luau` + `overlays/Dock.luau`) | **Milestone 10** |
-| **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | ✅ **Implemented** (`config/zenith/island.luau` + `overlays/DynamicIsland.luau`) | **Milestone 10** |
-| **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | ✅ **Implemented** (`config/zenith/canvas.luau` + `overlays/DesktopCanvas.luau`) | **Milestone 10** |
-| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Implemented** (`overlays/BluetoothPopup.luau` + `bluetooth.rs`) | **Milestone 11** |
-| **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Implemented** (`audio.rs` + `overlays/AudioPopup.luau`) | **Milestone 11** |
-| **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Implemented** (`weather.rs` + `DesktopCanvas.luau`) | **Milestone 11** |
-| **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Implemented** (`recorder.rs` + `bar.luau`) | **Milestone 11** |
-| **Lock Screen Overlay** | `hyprlock` / lock session | ✅ **Implemented** (`LockScreen.luau` + `zenith lock`) | **Milestone 11** |
-| **Multi-Output Cloning** | Quickshell Multi-Screen Bar | ✅ **Implemented** (`current_output` + `workspaces.luau`) | **Milestone 11** |
+| **Interactive Dock** | `modules/dock/Dock.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | 🟡 **Parcial** (`bar/bluetooth.luau`: estado + liga/desliga; sem popup de pareamento) | **Milestone 11** |
+| **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
+| **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
+| **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |
+| **Lock Screen Overlay** | `hyprlock` / lock session | 🟡 **Parcial** (`ext-session-lock` com tela embutida; sem LockScreen.luau → `loginctl lock-session`/hyprlock) | **Milestone 11** |
+| **Multi-Output Cloning** | Quickshell Multi-Screen Bar | 🟡 **Parcial** (uma barra por monitor ou só no primário via `bar.monitor_mode`; workspaces ainda não filtram por monitor) | **Milestone 11** |
 | **Generic Text Input** | QML `TextField` / `TextInput` | ✅ **Implemented** (`Zenith.TextInput`, Wayland seat focus, utf8) | **Milestone 12** |
 | **Raster & SVG Blitting** | QML `Image` (raster & SVG) | ✅ **Implemented** (`Zenith.Image`, tiny-skia blit, resvg + png) | **Milestone 12** |
 | **Scrollable Viewports** | QML `ScrollView` / `Flickable` | ✅ **Implemented** (`overflow = "scroll"`, pointer axis offset) | **Milestone 12** |
@@ -47,19 +50,19 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Brightness Telemetry** | `services/BrightnessService.qml` | ✅ **Implemented** (`brightness.rs`, `/sys/class/backlight`) | **Milestone 12** |
 | **Disk Storage Service** | `services/DiskAnalyzerService.qml` | ✅ **Implemented** (`disk.rs`, libc `statvfs`) | **Milestone 12** |
 | **Power Profile Switching** | Power profiles daemon in QML | ✅ **Implemented** (`power.rs`, `powerprofilesctl`) | **Milestone 12** |
-| **Settings Hub & Center** | `modules/settings/` | ✅ **Implemented** (`overlays/Settings.luau` + `settings_store.luau`) | **Milestone 13** |
-| **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Implemented** (`config/zenith/bar/` + `widgets/*`) | **Milestone 13** |
+| **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`) | **Milestone 13** |
+| **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
 | **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`config/zenith/ui_kit.luau` + `core/ui/*`) | **Milestone 13** |
-| **Control Center**          | `overlays/ControlCenterPopup.qml` | ✅ **Implemented** (`overlays/ControlCenter.luau`) | **Milestone 15 (Onda 5.1)** |
-| **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Implemented** (`overlays/ClipboardPopup.luau` + `lib/widgets/clipboard.luau`) | **Milestone 14 (Onda 2.1)** |
-| **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | ✅ **Implemented** (`overlays/SystemMonitorPopup.luau`) | **Milestone 14 (Onda 2.2)** |
-| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | ✅ **Implemented** (`overlays/USBPopup.luau` + `lib/widgets/usb.luau`) | **Milestone 14 (Onda 2.3)** |
-| **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | ✅ **Implemented** (`overlays/BatteryPopup.luau` + `lib/widgets/battery.luau`) | **Milestone 14 (Onda 2.3)** |
-| **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Implemented** (`overlays/AudioPopup.luau` & `MediaPopup.luau`) | **Milestone 14 (Onda 2.4)** |
-| **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | ✅ **Implemented** (`overlays/ExposePopup.luau`) | **Milestone 15 (Onda 5.2)** |
-| **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | ✅ **Implemented** (`overlays/ScratchpadDrawer.luau`) | **Milestone 15 (Onda 5.3)** |
-| **Screen Draw Annotation**  | `overlays/ScreenDrawOverlay.qml` | ✅ **Implemented** (`overlays/ScreenDrawOverlay.luau`) | **Milestone 15 (Onda 5.4)** |
-| **Custom Luau Validation Suite** | QML lint / parity verification | ✅ **Implemented** (`tests/validate_custom_suite.py` - 61/61 files) | **Milestone 15 (100% Parity)** |
+| **Control Center**          | `overlays/ControlCenterPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.1)** |
+| **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`) | **Milestone 14 (Onda 2.1)** |
+| **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
+| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.3)** |
+| **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | 🟡 **Parcial** (`bar/battery.luau` + perfil em `overlays/Power.luau`; sem popup de saúde) | **Milestone 14 (Onda 2.3)** |
+| **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau` + `overlays/Media.luau`) | **Milestone 14 (Onda 2.4)** |
+| **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.2)** |
+| **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.3)** |
+| **Screen Draw Annotation**  | `overlays/ScreenDrawOverlay.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.4)** |
+| **Custom Luau Validation Suite** | QML lint / parity verification | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (100% Parity)** |
 
 ---
 

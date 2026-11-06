@@ -8,10 +8,10 @@
 [![Hyprland](https://img.shields.io/badge/Hyprland-Wayland-00c8ff.svg)](https://hyprland.org)
 [![Rust Engine](https://img.shields.io/badge/Engine-Rust_v3-red.svg)](crates/)
 [![Luau](https://img.shields.io/badge/Scripting-Luau-blue.svg)](config/zenith/)
-[![Memory](https://img.shields.io/badge/Memory-12.9_MB_VmRSS-brightgreen.svg)](#)
-[![Reload](https://img.shields.io/badge/Reload-6.8_ms-brightgreen.svg)](#)
+[![Memory](https://img.shields.io/badge/Memory-~21_MB_RSS_(SHM)-brightgreen.svg)](#-desempenho-medido)
+[![Luau](https://img.shields.io/badge/Luau-strict_0_erros-blue.svg)](#-testes--verificação-contínua)
 
-**Zenith-Shell** é uma interface e engine de desktop de altíssima performance para Wayland. Construída em Rust com estilização e lógica declarativa em Luau, consome menos de 15 MB de RAM, suporta recarga sub-10ms e oferece paridade total e independente: launcher inteligente, docking interativa com magnificação e auto-hide, painel dinâmico (dynamic island), lock screen de alta segurança, aceleração gráfica GLES 3.0 com blur Kawase, roteamento PipeWire e telemetria de hardware em tempo real sem qualquer dependência de runtimes pesados (zero Qt/Electron).
+**Zenith-Shell** é uma engine e shell de desktop para Wayland (otimizada para Hyprland), em Rust com UI declarativa em Luau. A shell clean slate traz barra com 14 formatos e 19 widgets, launcher, menu de configurações e 9 overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard...), com hot-reload, aceleração GLES 3.0 (fallback SHM) e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
 
 </div>
 
@@ -19,15 +19,17 @@
 
 ## 🌟 Principais Recursos
 
-- ⚡ **Standalone Rust Engine (v3) & Luau Reativo:** Sub-10ms hot-reload (`6.8ms`), consumo ínfimo de memória (`~12.9 MB VmRSS`), sistema de sinais reativos (`Zenith.signal`, `Zenith.computed`, `Zenith.effect`) e persistência atômica chave-valor (`Zenith.Storage`).
-- 📐 **Catálogo de 10 Formatos Normativos & Geometrias Côncavas:** Presets estéticos prontos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`), orelhas tangenciais orgânicas e moldura perimetral contínua de cockpit (`ScreenFrame.luau`, `CONCAVE_BEZEL_SPEC.md`).
-- 🧩 **Arquitetura Luau Clean Slate (Settings-First):** Barra modular e minimalista com alocação estruturada de 3 seções × 3 vagas (1 a 3), desacoplada de sub-opções internas, com páginas dedicadas para Relógio & Data (`pages/clock.luau`) e Telemetria de Hardware (`pages/telemetry.luau`).
+- ⚡ **Engine Rust (v3) & Luau:** hot-reload por inotify/IPC, sinais reativos (`Zenith.signal`, `Zenith.effect`) e persistência em duas camadas (`config.json` declarativo + overrides de runtime em `storage.json`).
+- 🛡️ **VM Luau com limites:** heap limitado (128 MB) e orçamento de execução por entrada (1 s): um loop infinito num widget é interrompido em vez de congelar a shell (`pcall` não suprime). A stdlib Luau não tem `io`/`os.execute`; `Zenith.exec` é a capacidade explícita de spawn.
+- 📐 **14 Formatos da Barra:** 10 normativos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + 4 experimentais (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` (`CONCAVE_BEZEL_SPEC.md`).
+- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 19 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco) cada um com página própria de configurações.
+- 🪟 **Overlays declarativos:** cada overlay declara sua `Zenith.Window` (âncora, tamanho, teclado, foco, `auto_close_ms`) — o engine não tem geometria de overlay hardcoded.
 - 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Renderizador acelerado por hardware via Wayland EGL + OpenGL ES 3.0 com shader Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text` e partial damage tracking por monitor (`eglSwapBuffersWithDamageEXT/KHR`), com fallback eficiente em memória compartilhada via `tiny-skia`.
 - 🎨 **Sincronização Dinâmica de Cores (Material You):** Integração com **Matugen** e Stylix gerando paletas tonais em tempo real com recarga automática via `theme_watcher`.
 - 🔍 **Launcher Inteligente & Editor Interativo:** Busca rápida de aplicativos XDG com fuzzy search, navegação por teclado e editor de texto multilinhas integrado em `zenith-layout` com cursor, seleção e histórico undo/redo.
-- 🖥️ **Multi-Monitor Cloning & Foreign Toplevel:** Renderização independente por monitor filtrando workspaces via `Zenith.current_output()`, com tracking global de janelas via protocolo `zwlr_foreign_toplevel_manager_v1` e suporte DPMS com 0.00% de CPU/GPU em standby.
-- 🔒 **Screen Locker & Segurança Nativa:** Overlay em tela cheia com proteção exclusiva de teclado (`Layer::Overlay`), buffer seguro de senha (`SecurePasswordBuffer`) e gerenciador de lockout (`LockoutManager`).
-- 🎛️ **Audio Sink Switcher & Cliphist:** Seletor interativo de saída de áudio PipeWire via `wpctl status` e histórico de clipboard integrado.
+- 🖥️ **Multi-Monitor:** uma barra por monitor ou só no primário (`bar.monitor_mode`), recriada em runtime ao mudar camada/modo; tracking de janelas via `zwlr_foreign_toplevel_manager_v1` e DPMS.
+- 🔒 **Lock:** `ext-session-lock-v1` com `SecurePasswordBuffer` e `LockoutManager`; sem o protocolo, delega a `loginctl lock-session` (hypridle/hyprlock) em vez de falhar em silêncio.
+- 🎛️ **Áudio & Clipboard:** volume/mudo/sink via WirePlumber (`wpctl`), mixer no overlay Audio e histórico do cliphist no overlay Clipboard.
 - 📊 **Telemetria de Sistema & Alertas em Tempo Real:** Módulos reativos de CPU e RAM com binds diretos em Rust (zero overhead na VM Luau), formatação flexível (`%` ou `GB`) e alertas dinâmicos de sobrecarga com limiares configuráveis.
 
 ---
@@ -48,25 +50,19 @@ Zenith-Shell/
 │   ├── zenith/                 # Nova Arquitetura Limpa Luau (Clean Slate / Settings-First)
 │   │   ├── bar.luau            # Entrypoint direto da barra de status
 │   │   ├── settings.luau       # Entrypoint direto para a janela de configurações
-│   │   ├── bar/                # Orquestrador reativo da barra, catálogo de 10 presets e widgets modulares
-│   │   │   ├── init.luau       # Montagem dinâmica dos clusters e alocação de 3 vagas
-│   │   │   ├── formats.luau    # Especificações geométricas dos 10 presets normativos
-│   │   │   ├── clock.luau      # Widget modular de data e hora (24h/12h, segundos, date styles)
-│   │   │   └── telemetry.luau  # Widget modular de telemetria reativa (CPU & RAM) com alertas
-│   │   ├── overlays/           # Overlays de tela cheia e menus contextuais
-│   │   │   ├── Launcher.luau   # Launcher de aplicativos XDG com busca fuzzy
-│   │   │   ├── ScreenFrame.luau# Moldura perimetral contínua de cockpit (bezel_rails)
-│   │   │   └── Settings.luau   # Painel unificado de configurações com sidebar e reatividade ao vivo
-│   │   ├── settings/           # Módulos do menu de configurações
-│   │   │   ├── init.luau       # Hub de navegação primária (Barra, Hora e Data, Telemetria, Launcher)
-│   │   │   └── pages/          # Páginas dedicadas de configuração
-│   │   │       ├── bar.luau    # Geometria da barra, seleção de presets e alocação de vagas
-│   │   │       ├── clock.luau  # Configurações avançadas de data, hora e calendário
-│   │   │       ├── telemetry.luau # Configurações de CPU, RAM e limiares de alerta
-│   │   │       └── launcher.luau  # Ajustes de busca, colunas e atalhos do launcher
-│   │   ├── core/               # Store reativo, temas e primitivas UI do Design System
-│   │   ├── config.json         # Estado persistente da configuração da shell
-│   │   ├── zenith.d.luau       # Definições formais de tipos para Luau LSP
+│   │   ├── bar/                # Orquestrador (shape do preset), catálogo de 14 formatos e 19 widgets
+│   │   │   ├── init.luau       # Montagem dos clusters (3 seções × 3 vagas)
+│   │   │   ├── formats.luau    # 10 presets normativos + 4 experimentais; Formats.apply em lote
+│   │   │   ├── widgets.luau    # Registro único de widgets (id, módulo, seção/vaga padrão)
+│   │   │   └── <widget>.luau   # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
+│   │   │                       # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
+│   │   │                       # recorder, caffeine, disk
+│   │   ├── overlays/           # Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD,
+│   │   │                       # Clipboard, ScreenFrame — cada um declara sua Zenith.Window
+│   │   ├── settings/           # Hub (sidebar rolável) + components + pages/<widget>.luau
+│   │   ├── core/               # Store, tema, overlay (janelas/botões) e primitivas UI
+│   │   ├── config.json         # Configuração declarativa (overrides de runtime ficam em storage.json)
+│   │   ├── zenith.d.luau       # Arquivo de definições do global Zenith (`just luau-check`)
 │   │   └── README.md           # Guia completo da arquitetura limpa da shell
 │   └── hypr/                   # Configurações do compositor Hyprland e scripts de integração
 ├── docs/                       # Especificações técnicas, guias de migração e matrizes de paridade
@@ -82,54 +78,50 @@ Zenith-Shell/
 ## 💻 CLI & Controle IPC (`zenith`)
 
 ```bash
-zenith daemon [path] [--inspect]  # Inicia o daemon do shell (default: config/zenith/bar.luau)
-zenith reload                     # Recarrega a configuração Luau em sub-10ms
-zenith toggle <popup_id>          # Alterna overlay (ex: Launcher, AudioPopup, CalendarPopup)
-zenith open <popup_id>            # Abre overlay especificado
+zenith daemon [path] [--inspect]  # Inicia o daemon (default: primeiro bar.luau em ZENITH_CONFIG_DIR, ~/.config/zenith, repo)
+zenith reload                     # Recarrega a configuração Luau
+zenith toggle <overlay>           # Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD, Clipboard
+zenith open <overlay>             # Abre (reabrir só atualiza e renova auto_close_ms — ex.: OSD)
 zenith close                      # Fecha o overlay ativo
-zenith lock                       # Bloqueia a sessão com o Lock Screen nativo
-zenith inspect                    # Exibe telemetria em tempo real (VmRSS, heap, popups)
-zenith inspect:toggle             # Alterna bounding boxes visuais na tela para debug
-zenith settings get <key>         # Obtém valor de configuração via IPC
-zenith settings set <key> <val>   # Altera configuração e persiste atomicamente em disco
-zenith settings list              # Lista todas as configurações como JSON
-zenith settings sync              # Força flush e persistência de configurações no config.json
-zenith settings reload            # Recarrega configurações do config.json no estado em tempo real
-zenith eval <code>                # Avalia expressão Luau arbitrária no daemon
-zenith repl                       # Inicia sessão interativa Luau REPL conectada ao daemon
+zenith action <ação>              # Action do engine: audio:volume_step:5, brightness:step:-5, screenshot:area, record:toggle
+zenith lock                       # ext-session-lock; sem suporte → loginctl lock-session
+zenith inspect                    # Telemetria do daemon (VmRSS, heap, socket)
+zenith inspect:toggle             # Bounding boxes visuais para debug
+zenith settings get <key>         # Lê configuração (aceita nomes legados: barHeight → bar.geometry.height)
+zenith settings set <key> <val>   # Override de runtime (persistido em storage.json, não no config.json)
+zenith settings list              # Configuração efetiva (config.json ⊕ overrides) como JSON
+zenith settings sync              # Promove os overrides para o config.json
+zenith settings reload            # Recarrega o config.json do disco (também automático ao salvar)
+zenith settings reset-defaults    # Descarta os overrides: volta exatamente ao config.json
+zenith eval <code>                # Avalia expressão Luau no daemon
+zenith repl                       # REPL Luau conectado ao daemon
 ```
 
 ---
 
 ## 🚀 Instalação
 
-### Opção 1: Instalador Universal (Arch, Fedora, Ubuntu, Debian)
+### Opção 1: NixOS / Home Manager (Flake) — recomendado
+
+Veja a seção abaixo. É o caminho mantido e testado (pacote + serviço systemd via módulo Home Manager).
+
+---
+
+### Opção 2: Build from source (qualquer distro)
+
+Dependências de build: `rust`/`cargo`, `pkg-config`, `wayland`, `libxkbcommon`, `libGL`/EGL, `dbus`, `pipewire`, `fontconfig`, `freetype`.
 
 ```bash
 git clone https://github.com/Lucas-Damasceno-dev/Zenith-Shell.git
 cd Zenith-Shell
-./install.sh
-```
-*O instalador detectará seu gerenciador de pacotes (`pacman`, `dnf`, `apt`), instalará as dependências e configurará os arquivos em `~/.config/hypr` e `~/.config/zenith`.*
-
----
-
-### Opção 2: Arch Linux (AUR / PKGBUILD)
-
-```bash
-cd Zenith-Shell
-makepkg -si
-zenith-shell-installer
-```
-
-Ou com `paru` / `yay`:
-```bash
-paru -S zenith-shell-git
+mkdir -p ~/.config/zenith && cp -r config/zenith/* ~/.config/zenith/
+just install      # cargo install em ~/.local/bin + units zenith/zenith-cliphist habilitadas
+# just uninstall  # remove binário e units
 ```
 
 ---
 
-### Opção 3: NixOS / Home Manager (Flake)
+### NixOS / Home Manager (Flake)
 
 No seu `flake.nix`:
 ```nix
@@ -147,8 +139,9 @@ No seu `flake.nix`:
         {
           programs.zenith-shell = {
             enable = true;
-            terminal = "kitty";
-            browser = "brave";
+            # Config mutável direto do repositório (hot-reload sem rebuild):
+            devPath = "/caminho/para/Zenith-Shell/config/zenith";
+            enableClipboardHistory = true; # serviço zenith-cliphist
           };
         }
       ];
@@ -159,32 +152,23 @@ No seu `flake.nix`:
 
 ---
 
-## ⌨️ Atalhos Principais (Cheatsheet)
+## ⌨️ Atalhos Principais (`config/hypr/hyprland.conf`)
 
 | Atalho | Ação |
 | :--- | :--- |
-| `SUPER` | Abre o Lançador Rápido (Launcher) |
-| `SUPER + Space` | Alterna a Visão Geral de Janelas (Overview) |
-| `SUPER + Q` | Abre o Terminal (`kitty`) |
-| `SUPER + W` | Abre o Navegador Web (`brave`) |
-| `SUPER + E` | Gerenciador de Arquivos (`thunar`) |
-| `SUPER + C` | Fecha a Janela Ativa |
-| `SUPER + V` | Alterna modo Flutuante (Floating) |
-| `SUPER + F` | Alterna Modo Tela Cheia (Fullscreen) |
-| `SUPER + Tab` | Seletor de Workspaces |
-| `SUPER + M` | Menu de Mídia / Playerctl |
-| `SUPER + S` | Hub de Utilitários |
-| `SUPER + /` | Cheat Sheet de Teclas e Comandos |
-| `SUPER + Return` | Scratchpad Terminal do Sistema |
-| `SUPER + N` | Bloco de Notas Rápidas (Quick Note) |
-| `SUPER + T` | OCR na Tela (Extrair texto selecionado) |
-| `SUPER + SHIFT + W` | Próximo Wallpaper & Atualização de Tema Dinâmico |
-| `SUPER + CTRL + W` | Wallpaper Anterior |
-| `SUPER + ALT + W` | Salvar Wallpaper atual como Favorito |
-| `Print` | Screenshot de Tela Cheia |
-| `SUPER + ALT + Print` | Screenshot de Região Selecionada |
-| `SUPER + R` | Alternar Gravação de Tela (Região) |
-| `SUPER + L` | Bloquear Tela (`hyprlock`) |
+| `SUPER + Space` | Launcher |
+| `SUPER + S` | Configurações |
+| `SUPER + ,` | Calendário |
+| `SUPER + .` | Central de notificações |
+| `SUPER + M` / `SUPER + SHIFT + M` | Mídia / Menu de energia |
+| `SUPER + F7` | Mixer de áudio |
+| `Volume ±`, `Mudo`, `Brilho ±` | `zenith action ...` + OSD (atualização instantânea) |
+| `Print` / `SUPER + Print` | Screenshot tela cheia / região |
+| `SUPER + R` | Gravar tela (alternar) |
+| `SUPER + L` | Bloquear (`hyprlock`) |
+| `SUPER + Return` | Scratchpad terminal |
+| `SUPER + N` / `SUPER + T` | Nota rápida / OCR |
+| `SUPER + SHIFT/CTRL/ALT + W` | Próximo / anterior / favoritar wallpaper |
 
 ---
 
@@ -203,23 +187,30 @@ No seu `flake.nix`:
 
 ## 🧪 Testes & Verificação Contínua
 
-O projeto possui validação determinística em múltiplos níveis (Fast-Path estático em Python e suites unitárias e de integração no workspace Rust via Nix Flake):
-
 ```bash
-# 1. Fast-Path UI & Luau (instantâneo, sem compilação do Rust):
-python3 tests/test_clean_shell.py        # Valida contratos da arquitetura limpa e balanceamento
-python3 tests/test_clock_widget.py       # Valida widget de relógio, página dedicada e alocação 3x3
-python3 tests/test_telemetry_widget.py   # Valida widget de telemetria (CPU/RAM) e alertas
-python3 tests/test_luau_syntax.py        # Valida sintaxe e balanceamento de todos os arquivos Luau
-
-# Ou através do Justfile:
-just test-fast
-
-# 2. Workspace Rust & Testes Headless (via Nix Flake devShell):
-nix develop --command cargo test --workspace
-just gate-test                           # Executa testes com trava contra concorrência
-just gate-headless                       # Executa suites headless off-screen
+just ci            # = lint (clippy -D warnings) + cargo test --workspace + luau-check + test-fast
+just luau-check    # luau-lsp analyze (strict) de toda a shell contra zenith.d.luau
+just test-fast     # asserts estáticos Python (contratos de arquivos/config)
+just measure-rss   # memória real do daemon release num sway headless isolado
+nix flake check    # pacote + Luau strict + asserts estáticos (o mesmo roda no GitHub Actions)
 ```
+
+O comportamento da shell é coberto no engine (`crates/zenith-runtime/src/tests.rs`): cada widget com
+serviços mockados, cada overlay com sua `Zenith.Window`, forma de cada preset, storage em duas camadas,
+limites da VM Luau. Layout real em `tests/tests/headless_suites.rs`.
+
+---
+
+## 📊 Desempenho Medido
+
+Medições reprodutíveis (`just measure-rss`, `cargo test -p zenith-tests --test bench_hot_reload -- --nocapture`):
+
+| Métrica | Valor | Como |
+|---|---|---|
+| Memória do daemon (pipeline SHM) | VmRSS ≈ 21 MB, PSS ≈ 16 MB | release, sway headless, barra completa |
+| Memória com GPU (EGL/Mesa) | ≈ 88 MB VmRSS (v0.2.0 em Hyprland) | drivers Mesa dominam; medir com `inspect` |
+| Re-render da barra real (sem limpar cache) | média 4,5 ms • p95 6,0 ms (release) | bench `bench_real_shell_bar_hot_reload` |
+| Hot-reload da barra real (cache limpo) | média 6,1 ms • p95 7,5 ms (release) | idem, módulos recarregados do disco |
 
 ---
 

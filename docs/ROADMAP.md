@@ -1,6 +1,10 @@
-# Zenith-Shell (Engine v2) — Development Roadmap
+# Zenith-Shell (Engine Base v3) — Development Roadmap
 
-Zenith-Shell is an ultra-lightweight, high-performance Wayland desktop shell engine built in Rust with Luau scripting, designed to achieve 100% visual and functional parity with Quickshell while consuming <15 MB RAM (vs 200+ MB Qt6) and reloading in sub-10ms.
+Zenith-Shell is a Wayland desktop shell engine built in Rust with Luau scripting. The milestones below
+record the Engine v2 history; since the clean slate (v3) the shell lives in `config/zenith/` and legacy
+overlays only exist on branch `backup/zenith-luau-v1` (status in `QUICKSHELL_PARITY_MATRIX.md`).
+Measured numbers (memory, reload) are in the README section "Desempenho Medido" — the older
+"<15 MB / 6.8 ms" figures came from synthetic benchmarks.
 
 ---
 
@@ -268,8 +272,8 @@ Zenith-Shell is an ultra-lightweight, high-performance Wayland desktop shell eng
 
 | Metric | Target | Current Status | Gate Status |
 | :--- | :--- | :--- | :--- |
-| **Memory Footprint (VmRSS)** | `< 15.0 MB` | **12.9 MB** | ✅ PASSED |
-| **Config Reload Latency** | `< 10.0 ms` | **6.8 ms** | ✅ PASSED |
+| **Memory Footprint (VmRSS)** | `< 15.0 MB` | **≈21 MB RSS / 16 MB PSS (SHM)** | ❌ meta revista (medido com `just measure-rss`) |
+| **Config Reload Latency** | `< 10.0 ms` | **6.1 ms médio / 7.5 ms p95 (barra real)** | ✅ PASSED |
 | **Cold Startup Time** | `< 50.0 ms` | **~24 ms** | ✅ PASSED |
 | **Vector AA Rendering** | Sub-pixel clean | `tiny-skia` + `cosmic-text` | ✅ PASSED |
 | **Interactive Clicks** | Instant pointer hit-test | Hit-testing + Luau actions | ✅ PASSED |

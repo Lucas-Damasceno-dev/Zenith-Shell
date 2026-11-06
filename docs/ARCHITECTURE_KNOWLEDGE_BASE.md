@@ -19,9 +19,9 @@ A arquitetura do Zenith separa categoricamente a **Engine Base** (framework est�
 ### Why Replace Quickshell (Qt6 / QML)?
 | Dimension | Quickshell (Qt6 / C++) | Zenith-Shell (Rust / Luau) | Improvement Factor |
 | :--- | :--- | :--- | :--- |
-| **Idle Memory (VmRSS)** | `~180 MB - 260 MB` | **12.9 MB** | **~15x - 20x lighter** |
+| **Idle Memory (VmRSS)** | `~180 MB - 260 MB` | **≈21 MB RSS / 16 MB PSS (SHM, headless); ≈88 MB com GPU/Mesa** | **~15x - 20x lighter** |
 | **Private Heap** | `~60 MB - 90 MB` | **1.1 MB** | **~60x less heap** |
-| **Config Reload Time** | `~1.2s - 2.5s` (service restart) | **6.8 ms** (sub-frame) | **~250x faster** |
+| **Config Reload Time** | `~1.2s - 2.5s` (service restart) | **6.1 ms médio / 7.5 ms p95** (barra real, release) | **~250x faster** |
 | **Dependencies** | Qt6 runtime, QML engine, ICU, GLib | Pure Rust + libc + Wayland libs | Zero heavy runtimes |
 | **Language Safety** | C++ memory vulnerabilities, QML crashes | Rust memory safety + Sandboxed Luau | Zero segfaults |
 | **Cold Startup** | `~800 ms` | **~24 ms** | **~33x faster** |
@@ -81,7 +81,7 @@ graph TD
 - Located in [`crates/zenith-cli/src/main.rs`](../crates/zenith-cli/src/main.rs).
 - `calloop::EventLoop` drives both:
   - **Wayland Connection Source:** `calloop_wayland_source::WaylandSource` handles socket readiness and dispatches SCTK queue.
-  - **File Watcher (`notify` 8.0):** Watches `config/zenith/**/*.luau`. On change, sends a channel event to trigger instant VM reload and surface redraw in **6.8 ms**.
+  - **File Watcher (`notify` 8.0):** Watches `config/zenith/**/*.luau`. On change, sends a channel event to trigger instant VM reload and surface redraw (barra real: 6.1 ms médio em release; bytecode dos módulos cacheado por hash).
   - **Timer Source (Telemetry):** Ticks every 1000ms to poll dynamic metrics (CPU, RAM, clock, battery) and request a damage frame.
 
 ---

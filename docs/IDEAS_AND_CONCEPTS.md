@@ -98,9 +98,9 @@ Based on the existing Quickshell architecture in `/etc/nixos/home/lucas/modules/
 ### Target Metrics vs Status
 ```
                     Target       Actual (Milestone 4)
-VmRSS (Resident):   < 15.0 MB    12.9 MB  [EXCEEDED]
+VmRSS (Resident):   < 15.0 MB    ~21 MB   [NOT MET: SHM headless, PSS ~16 MB]
 Private Heap:       < 2.0 MB     1.1 MB   [EXCEEDED]
-Reload Latency:     < 10.0 ms    6.8 ms   [EXCEEDED]
+Reload Latency:     < 10.0 ms    6.1 ms   [MET: barra real, release]
 Startup Time:       < 50.0 ms    24.0 ms  [EXCEEDED]
 Render FPS:         60/120 Hz    V-Sync locked
 ```
