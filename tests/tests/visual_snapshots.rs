@@ -1,0 +1,118 @@
+//! Snapshots visuais (PNG) da shell real: barra em cada preset e cada overlay, renderizados off-screen
+//! pelo pipeline SHM com a paleta ativa do usuário (Matugen). Ferramenta de revisão estética, não gate:
+//!
+//! `ZENITH_SNAPSHOT_DIR=/tmp/zenith-snap just snapshots`
+//!
+//! Variáveis: `ZENITH_SNAPSHOT_WIDTH` (largura da barra, padrão 1366), `ZENITH_SNAPSHOT_DARK` (0 = claro).
+
+use std::path::Path;
+use zenith_tests::use_repo_config;
+use zenith_wayland::headless::HeadlessEngine;
+
+const SAMPLE_SERVICES: &str = r#"
+    local S = Zenith.Services
+    S.Workspaces = function() return { active = 2, workspaces = {
+        { id = 1, name = "1", windows = 2, urgent = false }, { id = 2, name = "2", windows = 1, urgent = false },
+        { id = 3, name = "3", windows = 0, urgent = false }, { id = 4, name = "4", windows = 1, urgent = true } } } end
+    S.ActiveWindow = function() return { title = "zenith-shell — nvim", class = "kitty", address = "0x1" } end
+    S.Audio = function() return { volume = 62, muted = false } end
+    S.AudioSinks = function() return { { id = 41, name = "Alto-falantes", is_default = true }, { id = 52, name = "Fone USB", is_default = false } } end
+    S.Network = function() return { connected = true, type = "wifi", ssid = "Casa", ip = "192.168.0.10", signal = 78 } end
+    S.Battery = function() return { percent = 64, charging = false, status = "Discharging" } end
+    S.Brightness = function() return { percent = 70, current = 700, max = 1000, device = "intel_backlight" } end
+    S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque" } end
+    S.Weather = function() return { temp = 27, condition = "Ensolarado", icon = "󰖙", city = "Recife" } end
+    S.Tray = function() return {} end
+    S.Bluetooth = function() return { powered = true, connected = false } end
+    S.NotificationHistory = function() return {
+        { id = 1, app_name = "Firefox", summary = "Download concluído", body = "nixos-25.05.iso", urgency = 1, time = "14:02" },
+        { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 2, time = "14:20" } } end
+    S.IsDND = function() return false end
+    S.ClipboardHistory = function() return { { id = "1", text = "cargo test --workspace", is_image = false }, { id = "2", text = "", is_image = true } } end
+    S.PowerProfile = function() return "balanced" end
+"#;
+
+const OVERLAYS: [&str; 9] =["Settings", "Launcher", "Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard"];
+
+fn save_png(buffer: Vec<u8>, width: u32, height: u32, path: &Path) {
+    let size = tiny_skia::IntSize::from_wh(width, height).expect("dimensões válidas");
+    let pixmap = tiny_skia::Pixmap::from_vec(buffer, size).expect("buffer RGBA pré-multiplicado");
+    pixmap.save_png(path).unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
+}
+
+#[test]
+#[ignore = "gera PNGs para revisão visual; rode com ZENITH_SNAPSHOT_DIR definido"]
+fn render_visual_snapshots() {
+    let Ok(out) = std::env::var("ZENITH_SNAPSHOT_DIR") else {
+        eprintln!("ZENITH_SNAPSHOT_DIR não definido: nada a fazer");
+        return;
+    };
+    let out = std::path::PathBuf::from(out);
+    std::fs::create_dir_all(&out).expect("criar diretório de snapshots");
+    let width: u32 = std::env::var("ZENITH_SNAPSHOT_WIDTH").ok().and_then(|v| v.parse().ok()).unwrap_or(1366);
+    let dark = std::env::var("ZENITH_SNAPSHOT_DARK").map(|v| v != "0").unwrap_or(true);
+
+    let root = use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("HeadlessEngine");
+    engine
+        .runtime
+        .eval_code(&format!("Zenith.Storage.set(\"appearance.darkMode\", {})", dark))
+        .expect("modo de cor");
+    // Dados fixos: snapshots reproduzíveis e sem conteúdo real da sessão (títulos, clipboard, notificações)
+    engine.runtime.eval_code(SAMPLE_SERVICES).expect("serviços de amostra");
+
+    let bar = std::fs::read_to_string(root.join("bar.luau")).expect("bar.luau");
+    let presets = engine
+        .runtime
+        .eval_code(
+            "local ids = {} for _, p in ipairs(Zenith.import(\"bar/formats\").list) do table.insert(ids, p.id) end \
+             return table.concat(ids, \",\")",
+        )
+        .expect("lista de presets");
+    for (idx, preset) in presets.split(',').filter(|p| !p.is_empty()).enumerate() {
+        engine
+            .runtime
+            .eval_code(&format!(
+                "Zenith.import(\"bar/formats\").apply(Zenith.import(\"core/store\"), \"{}\")",
+                preset
+            ))
+            .expect("aplicar preset");
+        engine.runtime.clear_module_cache();
+        let height: u32 = engine
+            .runtime
+            .eval_code(
+                "local S = Zenith.import(\"core/store\") \
+                 return tostring(S.get(\"bar.geometry.height\", 36) + S.get(\"bar.geometry.margin_top\", 0) + S.get(\"bar.geometry.margin_bottom\", 0))",
+            )
+            .ok()
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .map(|v| v.ceil() as u32)
+            .unwrap_or(44)
+            .max(1);
+        let buffer = engine.render_to_buffer(&bar, width, height).expect("render da barra");
+        save_png(buffer, width, height, &out.join(format!("bar_{:02}_{}.png", idx + 1, preset)));
+    }
+
+    // Configurações também na página Aparência (as demais categorias usam as mesmas primitivas)
+    for (name, category) in [("Settings", "bar"), ("Settings_appearance", "appearance")] {
+        engine.runtime.clear_module_cache();
+        engine
+            .runtime
+            .eval_code(&format!("Zenith.Storage.set(\"ui.settings.category\", \"{}\")", category))
+            .expect("categoria");
+        let src = std::fs::read_to_string(root.join("overlays/Settings.luau")).expect("Settings");
+        let buffer = engine.render_to_buffer(&src, 1040, 660).expect("render das Configurações");
+        save_png(buffer, 1040, 660, &out.join(format!("overlay_{}.png", name)));
+    }
+
+    for name in OVERLAYS.iter().filter(|n| **n != "Settings") {
+        engine.runtime.clear_module_cache();
+        let src = std::fs::read_to_string(root.join(format!("overlays/{}.luau", name))).expect("overlay");
+        let node = engine.runtime.eval_ui(&src).unwrap_or_else(|e| panic!("{}: {:?}", name, e));
+        let meta = node.window_meta().expect("overlay declara Zenith.Window");
+        let (w, h) = (meta.width.unwrap_or(400), meta.height.unwrap_or(300));
+        let buffer = engine.render_to_buffer(&src, w, h).expect("render do overlay");
+        save_png(buffer, w, h, &out.join(format!("overlay_{}.png", name)));
+    }
+    eprintln!("snapshots em {}", out.display());
+}
