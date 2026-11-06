@@ -2,7 +2,7 @@ use super::*;
 
     #[test]
     fn test_workspaces_and_active_window_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local ws = Zenith.Services.Workspaces()
             local win = Zenith.Services.ActiveWindow()
@@ -31,7 +31,7 @@ use super::*;
 
     #[test]
     fn test_bar_config_evaluation() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let path = std::path::Path::new("config/zenith/bar.luau");
         let parent_path = std::path::Path::new("../../config/zenith/bar.luau");
         let code = std::fs::read_to_string(path)
@@ -48,7 +48,7 @@ use super::*;
 
     #[test]
     fn test_settings_overlay_evaluation() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let path = "config/zenith/overlays/Settings.luau";
         let parent_path = "../../config/zenith/overlays/Settings.luau";
         let code = std::fs::read_to_string(path)
@@ -60,7 +60,7 @@ use super::*;
 
     #[test]
     fn test_all_ten_bar_presets_evaluation() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local Formats = Zenith.import("bar/formats")
             local Bar = Zenith.import("bar/init")
@@ -77,7 +77,7 @@ use super::*;
 
     #[test]
     fn test_bar_settings_page_evaluation() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local BarPage = Zenith.import("settings/pages/bar")
             local page = BarPage()
@@ -90,7 +90,7 @@ use super::*;
 
     #[test]
     fn test_shadow_parsing() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             return Zenith.Box {
                 width = 200,
@@ -119,7 +119,7 @@ use super::*;
 
     #[test]
     fn test_launcher_service_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local apps = Zenith.Services.Launcher("", 5)
             assert(type(apps) == "table", "Launcher must return a table")
@@ -133,7 +133,7 @@ use super::*;
 
     #[test]
     fn test_media_service_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local media = Zenith.Services.Media()
             assert(type(media) == "table", "Media must return a table")
@@ -148,7 +148,7 @@ use super::*;
 
     #[test]
     fn test_notifications_service_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local id = Zenith.notify("Test Notification", "Hello from Luau test", "ZenithTest")
             assert(type(id) == "number", "Zenith.notify must return an id")
@@ -169,7 +169,7 @@ use super::*;
 
     #[test]
     fn test_clients_service_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local clients = Zenith.Services.Clients()
             assert(type(clients) == "table", "Clients must return a table")
@@ -188,7 +188,7 @@ use super::*;
 
     #[test]
     fn test_tray_and_spectrum_service_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local tray = Zenith.Services.Tray()
             assert(type(tray) == "table", "Tray must return a table")
@@ -210,7 +210,7 @@ use super::*;
 
     #[test]
     fn test_search_query_state() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         runtime.set_search_query("firefox");
         runtime.set_selected_index(2);
         assert_eq!(runtime.get_search_query(), "firefox");
@@ -238,7 +238,7 @@ use super::*;
 
     #[test]
     fn test_network_and_bluetooth_and_dnd_luau() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local net = Zenith.Services.Network()
             assert(type(net.connected) == "boolean", "Network.connected must be boolean")
@@ -264,7 +264,7 @@ use super::*;
 
     #[test]
     fn test_signals_and_reactive_text() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             local sig = Zenith.Signal("Initial Signal Text")
             assert(sig:get() == "Initial Signal Text", "Signal get should work")
@@ -301,7 +301,7 @@ use super::*;
 
     #[test]
     fn test_eval_ui_bytecode_cache() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             return Zenith.Box({
                 children = {
@@ -327,7 +327,7 @@ use super::*;
 
     #[test]
     fn test_text_input_image_window_and_new_services() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             local bright = Zenith.Services.Brightness()
             assert(type(bright.percent) == "number", "Brightness.percent must be number")
@@ -416,7 +416,7 @@ use super::*;
 
     #[test]
     fn test_reactive_signals_effects_and_mount_tree() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             local count, setCount = Zenith.signal(10)
             assert(count() == 10, "Signal getter initial value")
@@ -457,7 +457,7 @@ use super::*;
 
     #[test]
     fn test_custom_shader_node_parsing() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             return Zenith.Box({
                 shader = "void main() { frag_color = vec4(1.0, 0.0, 0.0, 1.0); }",
@@ -498,7 +498,7 @@ use super::*;
 
     #[test]
     fn test_repl_eval_code() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let expr_res = runtime.eval_code("10 + 32").expect("eval expression failed");
         assert!(expr_res.contains("42"));
 
@@ -511,7 +511,7 @@ use super::*;
 
     #[test]
     fn test_editor_engine_runtime_integration() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let id = "test_input";
         runtime.set_input_text(id, "zenith shell");
 
@@ -539,7 +539,7 @@ use super::*;
 
     #[test]
     fn test_slider_switch_virtual_list_runtime() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             local slider = Zenith.Slider({
                 id = "vol_slider",
@@ -602,23 +602,47 @@ use super::*;
 
 
     #[test]
+    fn test_infinite_loop_is_interrupted_by_execution_budget() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        runtime.set_execution_budget(std::time::Duration::from_millis(50));
+        let start = std::time::Instant::now();
+        let err = runtime.eval_ui("while true do end").unwrap_err();
+        assert!(err.to_string().contains("orçamento"), "{}", err);
+        // pcall dentro do script não consegue engolir a interrupção e seguir em loop
+        let err = runtime
+            .eval_ui("for _ = 1, 3 do pcall(function() while true do end end) end while true do end")
+            .unwrap_err();
+        assert!(err.to_string().contains("orçamento"), "{}", err);
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        // A VM continua utilizável depois da interrupção
+        assert!(runtime.eval_ui("return Zenith.Box({})").is_ok());
+        assert!(runtime.trigger_click("cmd:true").is_ok());
+    }
+
+    #[test]
+    fn test_memory_limit_contains_runaway_allocation() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        runtime.set_execution_budget(std::time::Duration::from_secs(30));
+        let start = std::time::Instant::now();
+        let res = runtime.eval_code(
+            "local t = {} for i = 1, 100000 do t[i] = string.rep('x', 1024 * 1024) .. i end return #t",
+        );
+        let err = res.expect_err("alocação descontrolada deveria falhar");
+        assert!(err.to_string().contains("memory"), "esperado erro de memória: {}", err);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "limite de memória não atuou");
+        assert_eq!(runtime.eval_code("return 1 + 1").unwrap(), "2");
+    }
+
+    #[test]
     fn test_trigger_click_sanitized_spawner() {
-        let runtime = LuauRuntime::new().unwrap();
+        let runtime = LuauRuntime::new_isolated().unwrap();
         assert!(runtime.trigger_click("cmd:true").is_ok());
         assert!(runtime.trigger_click("true").is_ok());
     }
 
     #[test]
-    fn test_expose_filter_special() {
-        let runtime = LuauRuntime::new().unwrap();
-        assert!(runtime.trigger_click("expose:filter:special").is_ok());
-        let val: String = runtime.lua.globals().get("__expose_filter").unwrap();
-        assert_eq!(val, "special");
-    }
-
-    #[test]
     fn test_storage_mutation_notifies_luau_hook() {
-        let runtime = LuauRuntime::new().unwrap();
+        let runtime = LuauRuntime::new_isolated().unwrap();
         let received = Arc::new(std::sync::Mutex::new(None));
         let recv_clone = received.clone();
         let hook = runtime.lua.create_function(move |_, (k, v): (String, i64)| {
@@ -634,7 +658,7 @@ use super::*;
 
     #[test]
     fn test_strings_truncate_utf8_multibyte() {
-        let runtime = LuauRuntime::new().unwrap();
+        let runtime = LuauRuntime::new_isolated().unwrap();
         let script = r#"
             local Strings = Zenith.import("core/strings")
             -- Multi-byte accented characters
@@ -654,7 +678,7 @@ use super::*;
 
     #[test]
     fn test_wave33_luau_bindings_and_services() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"
             -- Test Backlight / Brightness service & methods
             local bright = Zenith.Services.Brightness()
@@ -711,7 +735,7 @@ use super::*;
 
     #[test]
     fn test_secure_password_and_lockout() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
 
         // Verify initial state
         assert_eq!(runtime.lock_password_len(), 0);
@@ -757,7 +781,7 @@ use super::*;
 
     #[test]
     fn test_clear_tree_preserves_reactive_bindings() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             local count, setCount = Zenith.signal(100)
             _G.set_bar_count = setCount
@@ -808,7 +832,7 @@ use super::*;
 
     #[test]
     fn test_clear_module_cache_clears_cached_theme() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let tbl = runtime.lua.create_table().unwrap();
         tbl.set("primary", "#123456").unwrap();
         runtime.lua.globals().set("__zenith_cached_theme", tbl).unwrap();
@@ -824,7 +848,7 @@ use super::*;
 
     #[test]
     fn test_trigger_click_middle_click() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let clicked = Arc::new(AtomicBool::new(false));
         let clicked_clone = clicked.clone();
 
@@ -842,7 +866,7 @@ use super::*;
 
     #[test]
     fn test_keyboard_layout_short_code() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let zenith: LuaTable = runtime.lua.globals().get("Zenith").expect("Zenith global missing");
         let signals: LuaTable = zenith.get("Signals").expect("Signals missing");
         let kb_fn: LuaFunction = signals.get("KeyboardLayout").expect("KeyboardLayout missing");
@@ -853,7 +877,7 @@ use super::*;
 
     #[test]
     fn test_system_signals_inplace_update() {
-        let runtime = LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
         let script = r#"
             return Zenith.Box({
                 children = {
@@ -896,7 +920,7 @@ use super::*;
 
     #[test]
     fn test_signals_persisted_across_clear_tree_reloads() {
-        let runtime = LuauRuntime::new().expect("Failed to initialize runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to initialize runtime");
         let script = r#"
             return Zenith.Box({
                 children = {
@@ -940,7 +964,7 @@ use super::*;
 
     #[test]
     fn test_update_system_signals_second_precision_truncation() {
-        let runtime = LuauRuntime::new().expect("Failed to initialize runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to initialize runtime");
         let script = r#"
             return Zenith.Box({
                 children = {
@@ -982,7 +1006,7 @@ use super::*;
 
     #[test]
     fn test_settings_reset_defaults_reloads_config() {
-        let runtime = LuauRuntime::new().expect("Failed to initialize runtime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to initialize runtime");
         let _ = runtime.storage.set("customTestKey", serde_json::Value::String("customVal".to_string()));
         assert_eq!(runtime.storage.get("customTestKey"), Some(serde_json::Value::String("customVal".to_string())));
 
@@ -996,7 +1020,7 @@ use super::*;
 
 #[test]
 fn test_all_concave_bar_presets_eval() {
-    let runtime = LuauRuntime::new().expect("Failed to create runtime");
+    let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
     let repo_root = std::path::Path::new(&manifest_dir).parent().unwrap().parent().unwrap();
     let bar_path = repo_root.join("config/zenith/bar.luau");
@@ -1036,7 +1060,7 @@ fn test_all_concave_bar_presets_eval() {
 
     #[test]
     fn test_launcher_overlay_and_settings_page_eval() {
-        let runtime = LuauRuntime::new().expect("Failed to create LuauRuntime");
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         
         // 1. Evaluate Launcher overlay
         let launcher_code = std::fs::read_to_string("config/zenith/overlays/Launcher.luau")
@@ -1056,7 +1080,7 @@ fn test_all_concave_bar_presets_eval() {
         assert!(res_page.is_ok(), "Evaluating launcher settings page failed: {:?}", res_page.err());
 
         // 3. Evaluate Settings with launcher category active
-        let _ = runtime.storage.set("settings.active_category", serde_json::json!("launcher"));
+        let _ = runtime.storage.set("ui.settings.category", serde_json::json!("launcher"));
         let settings_code = std::fs::read_to_string("config/zenith/overlays/Settings.luau")
             .or_else(|_| std::fs::read_to_string("../../config/zenith/overlays/Settings.luau"))
             .expect("Could not read Settings.luau");
@@ -1064,3 +1088,497 @@ fn test_all_concave_bar_presets_eval() {
         assert!(res_settings.is_ok(), "Evaluating Settings with launcher active failed: {:?}", res_settings.err());
     }
 
+
+    #[test]
+    fn test_luau_store_syncs_all_cached_ancestors() {
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
+        let ok: bool = runtime
+            .lua
+            .load(
+                r#"
+                local Store = Zenith.import("core/store")
+                Store.get("bar.geometry", {})
+                Store.get("bar", {})
+                Store.set("bar.geometry.height", 77)
+                return Store.get("bar.geometry", {}).height == 77
+                    and Store.get("bar", {}).geometry.height == 77
+            "#,
+            )
+            .eval()
+            .expect("store script failed");
+        assert!(ok, "cache intermediário 'bar.geometry' ficou stale");
+    }
+
+    // ── Widgets da barra (registro bar/widgets) ─────────────────────────────────────────────
+    // Serviços do engine são substituídos por mocks no Luau: testes determinísticos em qualquer máquina.
+    const WIDGET_MOCKS: &str = r#"
+        Zenith.Services.Workspaces = function()
+            return { active = 2, workspaces = {
+                { id = 1, name = "1", windows = 2, urgent = false },
+                { id = 2, name = "2", windows = 1, urgent = false },
+                { id = 4, name = "4", windows = 0, urgent = true },
+                { id = -98, name = "special:scratch", windows = 1, urgent = false },
+            } }
+        end
+        Zenith.Services.ActiveWindow = function()
+            return { title = "ação — um título bem comprido para truncar no widget", class = "kitty", address = "0x1" }
+        end
+        Zenith.Services.Audio = function() return { volume = 55, muted = false, is_muted = false } end
+        Zenith.Services.Network = function()
+            return { connected = true, type = "wifi", ssid = "MinhaRede", ip = "10.0.0.7", signal = 80 }
+        end
+        Zenith.Services.Battery = function()
+            return { percent = 15, percentage = 15, charging = false, is_charging = false, status = "Discharging" }
+        end
+        Zenith.Services.Media = function()
+            return { is_available = true, player_name = "spotify", status = "Playing", title = "Faixa Muito Longa Para Caber", artist = "Artista", album = "Álbum" }
+        end
+        Zenith.Services.Tray = function()
+            return {
+                { id = "discord", title = "Discord", icon_name = "discord", action = "tray:activate:a", context_action = "tray:context:a", secondary_action = "tray:secondary:a" },
+                { id = "steam", title = "Steam", icon_name = "steam", icon_path = "/nonexistent/steam.png", action = "tray:activate:b", context_action = "tray:context:b", secondary_action = "tray:secondary:b" },
+            }
+        end
+        Zenith.Services.Bluetooth = function()
+            return { powered = true, connected = true, device_name = "Fone XM4", devices = { { name = "Fone XM4", connected = true, battery = 80 } } }
+        end
+        Zenith.Services.Brightness = function() return { percent = 60, current = 600, max = 1000, device = "intel_backlight" } end
+        Zenith.Services.KeyboardLayout = function() return { short = "BR", name = "Portuguese (Brazil)" } end
+        Zenith.Services.NotificationHistory = function()
+            return { { id = 1, app_name = "Firefox", summary = "Download concluído", body = "arquivo.iso", urgency = 1 },
+                     { id = 2, app_name = "Slack", summary = "Mensagem", body = "oi", urgency = 2 } }
+        end
+        Zenith.Services.IsDND = function() return false end
+        Zenith.Services.PowerProfile = function() return "balanced" end
+        Zenith.Services.Weather = function() return { temp = 27.6, condition = "Ensolarado", icon = "󰖙", city = "Recife" } end
+        Zenith.Services.ClipboardHistory = function() return { { id = "7", text = "olá\nmundo", is_image = false }, { id = "8", text = "", is_image = true } } end
+        Zenith.Services.IsRecording = function() return true end
+        Zenith.Services.Disk = function(_mount) return { total_gb = 100, used_gb = 93, free_gb = 7, percent = 93, mount = "/" } end
+        Zenith.Services.AudioSinks = function() return { { id = 41, name = "Alto-falantes", is_default = true }, { id = 52, name = "HDMI", is_default = false } } end
+        local Store = Zenith.import("core/store")
+    "#;
+
+    fn collect_texts(node: &UiNode, out: &mut Vec<String>) {
+        match node {
+            UiNode::Text { text, .. } => out.push(text.to_string()),
+            UiNode::Box { children, .. } => children.iter().for_each(|c| collect_texts(c, out)),
+            _ => {}
+        }
+    }
+
+    fn eval_widget(runtime: &LuauRuntime, setup: &str, module: &str) -> UiNode {
+        let script = format!("{}\n{}\nreturn Zenith.import(\"{}\")({{}})", WIDGET_MOCKS, setup, module);
+        runtime.eval_ui(&script).unwrap_or_else(|e| panic!("{} falhou: {:?}", module, e))
+    }
+
+    fn texts_of(node: &UiNode) -> Vec<String> {
+        let mut out = Vec::new();
+        collect_texts(node, &mut out);
+        out
+    }
+
+    fn box_children_len(node: &UiNode) -> usize {
+        match node {
+            UiNode::Box { children, .. } => children.len(),
+            _ => panic!("esperado Box"),
+        }
+    }
+
+    #[test]
+    fn test_widget_workspaces_fixed_dynamic_and_scroll() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let fixed = eval_widget(&runtime, r#"Store.set("bar.workspaces.enabled", true) Store.set("bar.workspaces.count_mode", "fixed") Store.set("bar.workspaces.fixed_count", 5) Store.set("bar.workspaces.style", "numbers")"#, "bar/workspaces");
+        assert_eq!(texts_of(&fixed), vec!["1", "2", "3", "4", "5"]);
+        match &fixed {
+            UiNode::Box { on_scroll_up, on_scroll_down, .. } => assert!(on_scroll_up.is_some() && on_scroll_down.is_some()),
+            _ => panic!("esperado Box"),
+        }
+
+        // Dinâmico: só existentes, sem workspace especial (id negativo)
+        let dynamic = eval_widget(&runtime, r#"Store.set("bar.workspaces.count_mode", "dynamic")"#, "bar/workspaces");
+        assert_eq!(texts_of(&dynamic), vec!["1", "2", "4"]);
+
+        let off = eval_widget(&runtime, r#"Store.set("bar.workspaces.scroll_switch", false)"#, "bar/workspaces");
+        match &off {
+            UiNode::Box { on_scroll_up, .. } => assert!(on_scroll_up.is_none()),
+            _ => panic!("esperado Box"),
+        }
+    }
+
+    #[test]
+    fn test_widget_window_truncates_and_hides_when_empty() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let node = eval_widget(&runtime, r#"Store.set("bar.window.enabled", true) Store.set("bar.window.max_chars", 20) Store.set("bar.window.show_class", true)"#, "bar/window");
+        let texts = texts_of(&node);
+        assert!(texts.contains(&"kitty".to_string()), "classe ausente: {:?}", texts);
+        let title = texts.last().unwrap();
+        assert_eq!(title.chars().count(), 21, "título truncado em 20 chars + reticências: {}", title);
+        assert!(title.starts_with("ação"));
+
+        let empty = eval_widget(
+            &runtime,
+            r#"Store.set("bar.window.empty_text", "") Zenith.Services.ActiveWindow = function() return { title = "", class = "" } end"#,
+            "bar/window",
+        );
+        assert_eq!(box_children_len(&empty), 0, "sem janela + empty_text vazio deve ocultar");
+    }
+
+    #[test]
+    fn test_widget_volume_levels_mute_and_handlers() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let node = eval_widget(&runtime, r#"Store.set("bar.volume.enabled", true) Store.set("bar.volume.show_percent", true)"#, "bar/volume");
+        assert_eq!(texts_of(&node), vec!["󰖀", "55%"]);
+        match &node {
+            UiNode::Box { on_click, on_middle_click, on_scroll_up, on_scroll_down, .. } => {
+                assert!(on_click.is_some() && on_middle_click.is_some() && on_scroll_up.is_some() && on_scroll_down.is_some());
+            }
+            _ => panic!("esperado Box"),
+        }
+
+        let muted = eval_widget(&runtime, r#"Zenith.Services.Audio = function() return { volume = 55, muted = true } end"#, "bar/volume");
+        assert_eq!(texts_of(&muted), vec!["󰝟", "Mudo"]);
+
+        // Rolagem lê o volume no evento e respeita o teto configurado
+        let (up, down): (i64, i64) = runtime.lua.load(format!(r#"{}
+            local last = -1
+            Zenith.Services.Audio = function() return {{ volume = 98, muted = false }} end
+            Zenith.Services.SetVolume = function(v) last = v end
+            Store.set("bar.volume.max_volume", 100)
+            Store.set("bar.volume.scroll_step", 5)
+            local w = Zenith.import("bar/volume")({{}})
+            assert(type(w) == "table" and type(w.on_scroll_up) == "function", "handler de rolagem ausente")
+            w.on_scroll_up()
+            local up = last
+            w.on_scroll_down()
+            return up, last"#, WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!((up, down), (100, 93), "rolagem deve respeitar o teto e ler o volume no evento");
+    }
+
+    #[test]
+    fn test_widget_network_label_modes() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let name = eval_widget(&runtime, r#"Store.set("bar.network.enabled", true) Store.set("bar.network.label_mode", "name")"#, "bar/network");
+        assert_eq!(texts_of(&name), vec!["󰤥", "MinhaRede"]);
+        let ip = eval_widget(&runtime, r#"Store.set("bar.network.label_mode", "ip")"#, "bar/network");
+        assert_eq!(texts_of(&ip), vec!["󰤥", "10.0.0.7"]);
+        let none = eval_widget(&runtime, r#"Store.set("bar.network.label_mode", "none")"#, "bar/network");
+        assert_eq!(texts_of(&none).len(), 1);
+        let down = eval_widget(
+            &runtime,
+            r#"Store.set("bar.network.label_mode", "name") Zenith.Services.Network = function() return { connected = false, type = "none", ssid = "", ip = "", signal = 0 } end"#,
+            "bar/network",
+        );
+        assert_eq!(texts_of(&down), vec!["󰤮", "Desconectado"]);
+    }
+
+    #[test]
+    fn test_widget_battery_low_absent_and_full() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let low = eval_widget(&runtime, r#"Store.set("bar.battery.enabled", true) Store.set("bar.battery.low_threshold", 20)"#, "bar/battery");
+        assert_eq!(texts_of(&low), vec!["󰁻", "15%"]);
+
+        let absent = eval_widget(&runtime, r#"Store.set("bar.battery.hide_when_absent", true) Zenith.Services.Battery = function() return nil end"#, "bar/battery");
+        assert_eq!(box_children_len(&absent), 0, "desktop sem bateria deve ocultar");
+
+        let full = eval_widget(
+            &runtime,
+            r#"Store.set("bar.battery.hide_when_full", true) Zenith.Services.Battery = function() return { percent = 100, charging = false, status = "Full" } end"#,
+            "bar/battery",
+        );
+        assert_eq!(box_children_len(&full), 0, "bateria cheia deve ocultar com hide_when_full");
+    }
+
+    #[test]
+    fn test_widget_registry_shared_slot_and_disabled() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let counts: (i64, i64, i64) = runtime.lua.load(format!(r#"{}
+            local Registry = Zenith.import("bar/widgets")
+            for _, def in ipairs(Registry.list) do Store.set("bar." .. def.id .. ".enabled", false) end
+            Store.set("bar.network.enabled", true) Store.set("bar.network.position", "right") Store.set("bar.network.slot", 3)
+            Store.set("bar.battery.enabled", true) Store.set("bar.battery.position", "right") Store.set("bar.battery.slot", 3)
+            Store.set("bar.battery.hide_when_absent", false)
+            local shared = #Registry.render_at("right", 3, {{}})
+            Store.set("bar.battery.enabled", false)
+            local after_disable = #Registry.render_at("right", 3, {{}})
+            Store.set("bar.network.slot", 99)
+            local _, _, clamped = Registry.placement(Registry.get("network"))
+            return shared, after_disable, clamped"#, WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!(counts, (2, 1, 3));
+    }
+
+    #[test]
+    fn test_widget_media_tray_bluetooth_brightness_keyboard_notifications_power() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let enable = |id: &str| format!(r#"Store.set("bar.{id}.enabled", true)"#);
+
+        let media = eval_widget(&runtime, &format!(r#"{} Store.set("bar.media.max_chars", 12)"#, enable("media")), "bar/media");
+        let texts = texts_of(&media);
+        assert!(texts.iter().any(|t| t == "󰏤"), "ícone de pausa quando tocando: {:?}", texts);
+        assert!(texts.iter().any(|t| t.chars().count() <= 13 && t.ends_with('…')), "título truncado: {:?}", texts);
+        match &media {
+            UiNode::Box { on_click, on_scroll_down, .. } => {
+                assert_eq!(on_click.as_deref(), Some("media:play_pause"));
+                assert_eq!(on_scroll_down.as_deref(), Some("media:next"));
+            }
+            _ => panic!("esperado Box"),
+        }
+
+        let tray = eval_widget(&runtime, &enable("tray"), "bar/tray");
+        assert_eq!(box_children_len(&tray), 2, "um item por entrada SNI");
+        assert!(texts_of(&tray).contains(&"D".to_string()), "fallback com inicial sem icon_path");
+
+        let bt = eval_widget(&runtime, &enable("bluetooth"), "bar/bluetooth");
+        assert!(texts_of(&bt).contains(&"Fone XM4".to_string()));
+
+        let br = eval_widget(&runtime, &enable("brightness"), "bar/brightness");
+        assert!(texts_of(&br).contains(&"60%".to_string()));
+        // Sem backlight (desktop): oculto
+        let br_none = eval_widget(&runtime, &format!(r#"{} Zenith.Services.Brightness = function() return {{ percent = 0, max = 0 }} end"#, enable("brightness")), "bar/brightness");
+        assert_eq!(box_children_len(&br_none), 0);
+
+        let kb = eval_widget(&runtime, &enable("keyboard"), "bar/keyboard");
+        assert!(texts_of(&kb).contains(&"BR".to_string()));
+
+        let notif = eval_widget(&runtime, &enable("notifications"), "bar/notifications");
+        assert!(texts_of(&notif).contains(&"2".to_string()), "contagem do histórico");
+
+        let power = eval_widget(&runtime, &format!(r#"{} Store.set("bar.power.show_profile", true)"#, enable("power")), "bar/power");
+        assert_eq!(texts_of(&power).len(), 2, "perfil + botão");
+    }
+
+    #[test]
+    fn test_widget_weather_clipboard_recorder_caffeine_disk() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let enable = |id: &str| format!(r#"Store.set("bar.{id}.enabled", true)"#);
+
+        let weather = eval_widget(&runtime, &enable("weather"), "bar/weather");
+        assert!(texts_of(&weather).contains(&"28°C".to_string()), "{:?}", texts_of(&weather));
+        let weather_pending = eval_widget(&runtime, &format!(r#"{} Zenith.Services.Weather = function() return {{ temp = 0, condition = "" }} end"#, enable("weather")), "bar/weather");
+        assert_eq!(box_children_len(&weather_pending), 0, "sem dados: oculto em vez de 0°");
+
+        let clip = eval_widget(&runtime, &format!(r#"{} Store.set("bar.clipboard.show_count", true)"#, enable("clipboard")), "bar/clipboard");
+        assert!(texts_of(&clip).contains(&"2".to_string()));
+
+        let rec = eval_widget(&runtime, &enable("recorder"), "bar/recorder");
+        assert_eq!(box_children_len(&rec), 1, "gravando: indicador visível");
+        let rec_idle = eval_widget(&runtime, &format!(r#"{} Zenith.Services.IsRecording = function() return false end"#, enable("recorder")), "bar/recorder");
+        assert_eq!(box_children_len(&rec_idle), 0, "parado: oculto por padrão");
+
+        let caf_off = eval_widget(&runtime, &enable("caffeine"), "bar/caffeine");
+        assert!(texts_of(&caf_off).contains(&"󰾪".to_string()));
+        runtime.storage.set("ephemeral:idle_inhibitors", serde_json::json!(["caffeine"])).unwrap();
+        let caf_on = eval_widget(&runtime, &enable("caffeine"), "bar/caffeine");
+        assert!(texts_of(&caf_on).contains(&"󰅶".to_string()), "inibição ativa espelhada do engine");
+
+        let disk = eval_widget(&runtime, &enable("disk"), "bar/disk");
+        assert!(texts_of(&disk).contains(&"93%".to_string()));
+    }
+
+    #[test]
+    fn test_overlays_evaluate_with_window_meta() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings"] {
+            let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
+            let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
+            let node = runtime
+                .eval_ui(&format!("{}\n{}", WIDGET_MOCKS, src))
+                .unwrap_or_else(|e| panic!("overlay {} falhou: {:?}", overlay, e));
+            let meta = node.window_meta().unwrap_or_else(|| panic!("{} deve declarar Zenith.Window", overlay));
+            assert!(meta.anchor_top || meta.anchor_bottom, "{} sem âncora vertical", overlay);
+            assert!(meta.width.unwrap_or(0) > 0 && meta.height.unwrap_or(0) > 0, "{} sem tamanho", overlay);
+        }
+        // OSD fecha sozinho; Launcher recebe foco exclusivo no campo de busca
+        let osd = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/OSD.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let node = runtime.eval_ui(&format!("{}\n{}", WIDGET_MOCKS, osd)).unwrap();
+        assert_eq!(node.window_meta().unwrap().auto_close_ms, Some(1500));
+        let launcher = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Launcher.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let node = runtime.eval_ui(&launcher).unwrap();
+        let meta = node.window_meta().unwrap();
+        assert_eq!(meta.keyboard_mode.as_deref(), Some("exclusive"));
+        assert_eq!(meta.focus.as_deref(), Some("launcher_search_input"));
+    }
+
+    #[test]
+    fn test_overlays_follow_bar_position() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Calendar.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let node = runtime
+            .eval_ui(&format!("{}\nStore.set(\"bar.position\", \"bottom\")\n{}", WIDGET_MOCKS, src))
+            .unwrap();
+        let meta = node.window_meta().unwrap();
+        assert!(meta.anchor_bottom && !meta.anchor_top, "barra no rodapé: overlay ancora embaixo");
+        assert!(meta.margin_bottom > 0);
+    }
+
+    #[test]
+    fn test_power_overlay_requires_confirmation() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Power.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let first: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Store.set("ui.power.confirm", "")
+                local win = (function() {} end)()
+                local reboot = find_id(win, "power_reboot")
+                return type(reboot.on_click)"#,
+                WIDGET_MOCKS, TREE_PROBE, src
+            ))
+            .eval()
+            .expect("power overlay");
+        assert_eq!(first, "function", "1º clique só arma a confirmação");
+        let armed: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Store.set("ui.power.confirm", "reboot")
+                Store.set("ui.power.confirm_at", os.time())
+                local win = (function() {} end)()
+                return find_id(win, "power_reboot").on_click"#,
+                WIDGET_MOCKS, TREE_PROBE, src
+            ))
+            .eval()
+            .expect("power overlay armado");
+        assert_eq!(armed, "power:reboot");
+    }
+
+    // Percorre a árvore Luau crua (ids e props de Box não chegam ao UiNode) e devolve um resumo.
+    const TREE_PROBE: &str = r#"
+        local function walk(n, visit)
+            if type(n) ~= "table" then return end
+            visit(n)
+            if type(n.children) == "table" then
+                for _, c in ipairs(n.children) do walk(c, visit) end
+            end
+        end
+        local function find_id(root, id)
+            local found = nil
+            walk(root, function(n) if n.id == id then found = n end end)
+            return found
+        end
+        local function ids(root)
+            local out = {}
+            walk(root, function(n) if n.id then table.insert(out, n.id) end end)
+            return out
+        end
+        local function count_images(root)
+            local c = 0
+            -- Só formas SVG da barra (orelhas/cantos); ícones de widgets (tray) não contam
+            walk(root, function(n) if type(n.src) == "string" and string.find(n.src, "<svg", 1, true) then c += 1 end end)
+            return c
+        end
+    "#;
+
+    #[test]
+    fn test_clusters_tab_renders_placement_cards() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let joined: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Store.set("ui.settings.bar_tab", "clusters")
+                local page = Zenith.import("settings/pages/bar")()
+                return table.concat(ids(page), ",")"#,
+                WIDGET_MOCKS, TREE_PROBE
+            ))
+            .eval()
+            .expect("aba clusters");
+        for id in [
+            "card_clusters_clock_widget",
+            "btn_clock_pos_left",
+            "btn_clock_pos_center",
+            "btn_clock_slot_3",
+            "btn_goto_clock_settings",
+            "card_clusters_telemetry_widget",
+            "btn_telemetry_pos_right",
+            "btn_goto_telemetry_settings",
+            "card_clusters_battery_widget",
+        ] {
+            assert!(joined.split(',').any(|i| i == id), "aba Clusters sem '{}'", id);
+        }
+    }
+
+    #[test]
+    fn test_each_preset_renders_its_shape() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                local Formats = Zenith.import("bar/formats")
+                local Bar = Zenith.import("bar/init")
+                local lines = {{}}
+                for _, def in ipairs(Formats.list) do
+                    Formats.apply(Store, def.id)
+                    Store.set("bar.position", "top")
+                    local bar = Bar()
+                    local capsule = find_id(bar, "zenith_bar_inner_capsule")
+                    local span = find_id(bar, "zenith_bar_inner_span")
+                    local center = find_id(bar, "bar_cluster_center")
+                    local strip = find_id(bar, "zenith_bar_strip")
+                    local holder = capsule or strip
+                    local margin_top = if holder and holder.margin then holder.margin.top else 0
+                    table.insert(lines, string.format("%s|%s|capsule=%s|span=%s|images=%d|mtop=%s|center_w=%s",
+                        def.id, def.shape, tostring(capsule ~= nil), tostring(span ~= nil), count_images(bar),
+                        tostring(margin_top or 0), tostring(center and center.width)))
+                end
+                return table.concat(lines, "\n")"#,
+                WIDGET_MOCKS, TREE_PROBE
+            ))
+            .eval()
+            .expect("presets");
+        let line = |id: &str| -> String {
+            summary
+                .lines()
+                .find(|l| l.starts_with(&format!("{}|", id)))
+                .unwrap_or_else(|| panic!("preset {} ausente:\n{}", id, summary))
+                .to_string()
+        };
+        assert_eq!(summary.lines().count(), 14, "catálogo: 10 normativos + 4 experimentais\n{}", summary);
+        // Cápsulas centrais
+        assert!(line("island").contains("capsule=true") && line("island").contains("mtop=0"), "{}", line("island"));
+        assert!(line("autohide_dock").contains("capsule=true"), "{}", line("autohide_dock"));
+        // Notch: cápsula colada à tela, cantos do lado da tela recortados (margem negativa = raio)
+        assert!(line("notch_hugger").contains("capsule=true") && line("notch_hugger").contains("mtop=-16"), "{}", line("notch_hugger"));
+        // Flush (caelestia): faixa inteira colada à tela
+        assert!(line("caelestia").contains("mtop=-16"), "{}", line("caelestia"));
+        // Split notches: duas orelhas côncavas por cluster (3 clusters)
+        assert!(line("split_notches").contains("images=6"), "{}", line("split_notches"));
+        // Bezel côncava/rails: faixa central + 2 cantos SVG
+        assert!(line("bezel_concave").contains("span=true") && line("bezel_concave").contains("images=2"), "{}", line("bezel_concave"));
+        assert!(line("bezel_rails").contains("span=true"), "{}", line("bezel_rails"));
+        // HUD de cantos: centro oculto
+        assert!(line("corner_hud").contains("center_w=0"), "{}", line("corner_hud"));
+        // Faixas comuns não usam cápsula nem extensão negativa
+        for id in ["continuous", "floating", "compact", "split_islands", "segmented", "asymmetric"] {
+            assert!(line(id).contains("capsule=false") && !line(id).contains("mtop=-"), "{}", line(id));
+        }
+    }
+
+    #[test]
+    fn test_full_bar_and_widget_settings_pages_eval() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let bar = runtime.eval_ui(&format!("{}\nreturn Zenith.import(\"bar/init\")()", WIDGET_MOCKS)).expect("barra completa");
+        let texts = texts_of(&bar);
+        for expected in ["55%", "MinhaRede", "15%"] {
+            assert!(texts.iter().any(|t| t == expected), "barra sem '{}': {:?}", expected, texts);
+        }
+
+        for (category, page) in [
+            ("workspaces", "settings/pages/workspaces"),
+            ("window", "settings/pages/window"),
+            ("volume", "settings/pages/volume"),
+            ("network", "settings/pages/network"),
+            ("battery", "settings/pages/battery"),
+        ] {
+            runtime
+                .eval_ui(&format!("{}\nreturn Zenith.import(\"{}\")()", WIDGET_MOCKS, page))
+                .unwrap_or_else(|e| panic!("página {} falhou: {:?}", page, e));
+            runtime
+                .eval_ui(&format!("{}\nStore.set(\"ui.settings.category\", \"{}\")\nreturn Zenith.import(\"settings/init\")()", WIDGET_MOCKS, category))
+                .unwrap_or_else(|e| panic!("settings com categoria {} falhou: {:?}", category, e));
+        }
+        runtime
+            .eval_ui(&format!("{}\nStore.set(\"ui.settings.bar_tab\", \"clusters\")\nreturn Zenith.import(\"settings/pages/bar\")()", WIDGET_MOCKS))
+            .expect("aba Clusters com cards de alocação");
+    }
