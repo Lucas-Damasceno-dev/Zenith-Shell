@@ -646,8 +646,9 @@ mod tests {
     fn test_worker_thread_pool_large_output_no_pipe_deadlock() {
         let pool = WorkerThreadPool::new(2);
         let id = pool.spawn_process_with_timeout(
-            "python3".to_string(),
-            vec!["-c".to_string(), "import sys; sys.stdout.write('X' * 131072); sys.stderr.write('Y' * 131072)".to_string()],
+            // POSIX sh + coreutils (presentes no sandbox Nix; python3 não está): 128 KiB em cada pipe
+            "sh".to_string(),
+            vec!["-c".to_string(), "head -c 131072 /dev/zero; head -c 131072 /dev/zero >&2".to_string()],
             Some(Duration::from_secs(5)),
         );
         let start = std::time::Instant::now();

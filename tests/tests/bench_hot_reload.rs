@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use zenith_tests::{realistic_bar_script, LatencyMetrics};
+use zenith_tests::{realistic_bar_script, use_repo_config, LatencyMetrics};
 use zenith_wayland::HeadlessEngine;
 
 static BENCH_MUTEX: Mutex<()> = Mutex::new(());
@@ -264,8 +264,9 @@ fn bench_real_shell_bar_hot_reload() {
     // Reload real: limpa o cache de módulos (como o watcher faz) e reavalia bar.luau com os 14
     // widgets do registro + layout Taffy. Valida o SLA sub-10ms contra a shell de verdade.
     let _lock = BENCH_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    // Sem ~/.config/zenith (CI, sandbox Nix) os módulos precisam vir do repositório
+    let root = use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("config/zenith");
     let script = std::fs::read_to_string(root.join("bar.luau")).expect("bar.luau");
 
     let _ = engine.compute_layout(&script, 1920, 44).expect("warmup");

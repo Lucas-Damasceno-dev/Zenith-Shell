@@ -1,7 +1,7 @@
 //! Off-Screen Headless Integration Test Suite (Auto-Hide, Gaussian Curves & Desktop Canvas)
 
 use std::sync::Mutex;
-use zenith_tests::{realistic_canvas_script, realistic_dock_magnified_script};
+use zenith_tests::{realistic_canvas_script, realistic_dock_magnified_script, use_repo_config};
 use zenith_wayland::headless::HeadlessEngine;
 
 static SUITE_MUTEX: Mutex<()> = Mutex::new(());
@@ -9,6 +9,7 @@ static SUITE_MUTEX: Mutex<()> = Mutex::new(());
 #[test]
 fn test_offscreen_auto_hide_transitions() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let script = r##"
@@ -55,6 +56,7 @@ fn test_offscreen_auto_hide_transitions() {
 #[test]
 fn test_offscreen_dock_gaussian_magnification() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let slot_centers = vec![30.0, 82.0, 134.0, 186.0, 238.0];
@@ -94,6 +96,7 @@ fn test_offscreen_dock_gaussian_magnification() {
 #[test]
 fn test_offscreen_canvas_rendering_and_memory() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
 
     let script = realistic_canvas_script("12:34:56", 24.5, 62.0);
@@ -141,9 +144,9 @@ fn bar_cluster_count(node: &zenith_layout::UiNode) -> usize {
 #[test]
 fn test_inspect_bar_layout() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let config_dir = root.join("config/zenith");
-    std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
     let engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
     let script = std::fs::read_to_string(config_dir.join("bar.luau")).expect("read bar.luau");
     
@@ -173,9 +176,9 @@ fn test_inspect_bar_layout() {
 #[test]
 fn test_immediate_bar_reaction_on_setting_change() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
     let config_dir = root.join("config/zenith");
-    std::env::set_var("ZENITH_CONFIG_DIR", &config_dir);
     let engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
     let script = std::fs::read_to_string(config_dir.join("bar.luau")).expect("read bar.luau");
 
@@ -233,6 +236,7 @@ fn test_flush_edge_presets_clip_screen_side_corners() {
     // notch_hugger/caelestia: o engine não tem raio por canto; a caixa sobe `radius` px para fora
     // da superfície (y negativo) e o compositor recorta os cantos do lado da tela (topo reto).
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
     for (preset, width_ratio) in [("notch_hugger", Some(0.46f32)), ("caelestia", None)] {
         let script = format!(
@@ -258,6 +262,7 @@ fn test_flush_edge_presets_clip_screen_side_corners() {
 #[test]
 fn test_floating_bar_respects_outer_margins() {
     let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
     let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
     let script = r#"
         local Store = Zenith.import("core/store")

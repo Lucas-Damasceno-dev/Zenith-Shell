@@ -296,3 +296,12 @@ return Zenith.Box({{
     )
 }
 
+
+/// Aponta `Zenith.import` para `config/zenith` do repositório (CI/sandbox Nix não têm
+/// `~/.config/zenith`). Idempotente; chame antes de criar o primeiro `HeadlessEngine` do teste.
+pub fn use_repo_config() -> std::path::PathBuf {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("config/zenith");
+    ONCE.call_once(|| std::env::set_var("ZENITH_CONFIG_DIR", &dir));
+    dir
+}

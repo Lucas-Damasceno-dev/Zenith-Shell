@@ -1021,8 +1021,7 @@ use super::*;
 #[test]
 fn test_all_concave_bar_presets_eval() {
     let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
-    let repo_root = std::path::Path::new(&manifest_dir).parent().unwrap().parent().unwrap();
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     let bar_path = repo_root.join("config/zenith/bar.luau");
     let script_bar = std::fs::read_to_string(&bar_path).expect("Read bar.luau");
     
