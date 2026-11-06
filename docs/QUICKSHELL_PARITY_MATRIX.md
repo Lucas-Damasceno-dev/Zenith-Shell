@@ -18,7 +18,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Hardware Telemetry** | `services/SystemMetricsService.qml` | ✅ **Implemented** (CPU, RAM, Battery, Clock) | Milestone 3 |
 | **Audio Service** | `services/AudioService.qml` | ✅ **Implemented** (Native `wpctl` polling) | Milestone 3 |
 | **Network Service** | `services/NetworkService.qml` | ✅ **Implemented** (NetworkManager via D-Bus + sinais) | Milestone 3 |
-| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Clean slate** (`bar/common.luau`, `core/ui/*`, `core/overlay.luau`) | Milestone 4 |
+| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Clean slate** (`bar/common.luau`, `core/overlay.luau`, `settings/components.luau`) | Milestone 4 |
 | **Pointer Clicks** | QML `MouseArea` | ✅ **Implemented** (Wayland seat hit-testing) | Milestone 2 |
 | **Sub-10ms Reload** | `just qs-restart` (~1.5s) | ✅ **Medido** (`bench_real_shell_bar_hot_reload`; bytecode de módulos cacheado) | Milestone 1 |
 | **Workspaces IPC** | Hyprland IPC in QML | ✅ **Implemented** (`zenith-services/hyprland.rs`) | **Milestone 5** |
@@ -52,7 +52,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Power Profile Switching** | Power profiles daemon in QML | ✅ **Implemented** (`power.rs`, `powerprofilesctl`) | **Milestone 12** |
 | **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`) | **Milestone 13** |
 | **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
-| **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`config/zenith/ui_kit.luau` + `core/ui/*`) | **Milestone 13** |
+| **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
 | **Control Center**          | `overlays/ControlCenterPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.1)** |
 | **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`) | **Milestone 14 (Onda 2.1)** |
 | **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
@@ -113,5 +113,5 @@ This document maps all features from the existing Quickshell configuration (`/et
   - Overlays em `config/zenith/overlays/` (`AudioPopup`, `BatteryPopup`, `ControlCenter`, `Dock`, `Launcher`, `LockScreen`, `OSD`, `PowerMenu`, `Settings`, etc.)
   - Widgets modulares categorizados em `config/zenith/widgets/` (`desktop/`, `media/`, `shared/`, `system/`, `tools/`)
   - Módulos de subsistemas dedicados: `config/zenith/bar/`, `dock/`, `canvas/`, `launcher/`, `osd/`, `settings/`
-  - Design tokens, serviços e UI Kit em `config/zenith/core/` e `ui_kit.luau`
+  - Design tokens (`core/theme.luau`) e primitivas em `config/zenith/core/`
   - Ponto de entrada e contratos de tipos: `bar.luau`, `dock.luau`, `canvas.luau`, `island.luau`, `zenith.d.luau`

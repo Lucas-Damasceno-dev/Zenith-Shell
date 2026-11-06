@@ -25,23 +25,21 @@ config/zenith/
 ├── zenith.d.luau           # Arquivo de definições Luau (global `Zenith`) — `just luau-check`
 ├── init.luau / bar.luau    # Entrypoints da barra
 ├── settings.luau           # Entrypoint direto do menu de configurações
-├── ui_kit.luau             # Proxy de core/ui
 │
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas, renderização guiada por `shape` do preset
 │   ├── formats.luau        # Catálogo: 10 presets normativos + 4 experimentais; Formats.apply (lote)
 │   ├── widgets.luau        # Registro único (id, módulo, seção/vaga padrão), render isolado por pcall
-│   ├── common.luau         # Moldura, tamanhos (appearance.fontSizeScale) e leitura segura de serviços
+│   ├── common.luau         # Common.frame (moldura única dos widgets), separator, tamanhos, serviços
 │   ├── clock / telemetry / workspaces / window / volume / network / battery.luau
 │   ├── media / tray / bluetooth / brightness / keyboard / notifications / power.luau
 │   └── weather / clipboard / recorder / caffeine / disk.luau
 │
 ├── core/
 │   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe
-│   ├── theme.luau          # Tokens (Matugen/Stylix), accentColor "auto"|hex, darkMode
-│   ├── overlay.luau        # Janela/cartão/botões dos overlays, ancorados do lado da barra
-│   ├── strings.luau        # Truncamento UTF-8
-│   └── ui/                 # button, card, icons, slider, switch, virtual_list
+│   ├── theme.luau          # Design system: papéis de cor, escalas (radius/font), paleta e destaque ao vivo
+│   ├── overlay.luau        # Janela, título, botão, rótulo, item, estado vazio e medidor dos overlays
+│   └── strings.luau        # Truncamento UTF-8
 │
 ├── overlays/               # Cada overlay declara a própria Zenith.Window (âncora, tamanho, teclado)
 │   ├── Launcher.luau       # Apps XDG com busca fuzzy (teclado exclusivo, foco no campo de busca)
@@ -56,9 +54,9 @@ config/zenith/
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
-    ├── init.luau           # Sidebar: Barra, Hora e Data, Telemetria, 17 widgets (lista rolável), Launcher
+    ├── init.luau           # Sidebar: Aparência, Barra, Hora e Data, Telemetria, 17 widgets (lista rolável), Launcher
     ├── components.luau     # page, preview, section, toggle, chips, placement_card
-    └── pages/              # bar, clock, telemetry, launcher + uma página por widget
+    └── pages/              # appearance, bar, clock, telemetry, launcher + uma página por widget
 ```
 
 ---
@@ -90,7 +88,7 @@ Fonte única por configuração (sem aliases): a altura vive só em `bar.geometr
 resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 ```json
 {
-  "appearance": { "accentColor": "auto", "darkMode": true, "fontSizeScale": 1.0, "fontUI": "JetBrainsMono Nerd Font" },
+  "appearance": { "palette": "matugen", "accentColor": "auto", "darkMode": true, "fontSizeScale": 1.0, "fontUI": "JetBrainsMono Nerd Font" },
   "bar": {
     "format_preset": "split_islands",
     "position": "top", "layer": "top", "monitor_mode": "all", "exclusive_zone": true,
@@ -106,7 +104,9 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   "services": { "systemMonitor": "foot -e btop", "weatherUnits": "metric" }
 }
 ```
-- `appearance.accentColor`: `"auto"` segue a paleta (Matugen/Stylix); um hex sobrescreve a cor primária.
+- `appearance.palette`: `"matugen"` (cores do wallpaper, na variante de `darkMode`) ou `"catppuccin"` (Mocha/Latte, a família do Stylix). Se o `colors.json` não trouxer a variante pedida, a paleta embutida assume inteira (nunca texto de uma paleta sobre fundo de outra).
+- `appearance.accentColor`: `"auto"` segue a paleta; um nome (`mauve`, `lavender`, `blue`, `sapphire`, `teal`, `green`, `yellow`, `peach`, `red`, `pink`) usa o tom Catppuccin do modo atual; um hex sobrescreve a cor primária.
+- Tudo de `appearance.*` é editável em **Configurações › Aparência** e aplica na hora (o tema se recalcula sem hot-reload).
 - `appearance.fontUI`: fonte padrão do renderer (aplicada ao iniciar o daemon). `fontSizeScale` (0,75–1,5) escala textos e ícones da barra.
 - `bar.layer` e `bar.monitor_mode` (`all`/`primary`) recriam as superfícies da barra em runtime.
 - `notifications.daemon`: registra `org.freedesktop.Notifications` (opt-in, reiniciar a shell).

@@ -53,23 +53,21 @@ config/zenith/
 ├── zenith.d.luau           # Arquivo de definições do global `Zenith` (luau-lsp `--definitions`, `just luau-check`)
 ├── init.luau / bar.luau    # Entrypoints da barra
 ├── settings.luau           # Entrypoint direto para o menu de configurações
-├── ui_kit.luau             # Proxy de core/ui
 │
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas; desenha pelo `shape` do preset (nunca por id)
 │   ├── formats.luau        # 10 presets normativos + 4 experimentais (`status = "construction"`); Formats.apply
 │   ├── widgets.luau        # Registro único: id, módulo, seção/vaga padrão (render isolado por pcall)
-│   ├── common.luau         # Moldura, tamanhos (appearance.fontSizeScale), leitura segura de serviços
+│   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
 │   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
 │                           # recorder, caffeine, disk (19 widgets)
 │
 ├── core/
 │   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe
-│   ├── theme.luau          # Tokens Matugen/Stylix; appearance.accentColor ("auto" | hex), darkMode
-│   ├── overlay.luau        # Overlay.window/placement/button/meter (ancoragem segue bar.position)
-│   ├── strings.luau        # Truncamento UTF-8
-│   └── ui/                 # button, card, icons, slider, switch, virtual_list
+│   ├── theme.luau          # Papéis de cor + escalas (radius, font); ver §4.3 Design System
+│   ├── overlay.luau        # Overlay.window/title/badge/button/label/item/empty/meter (segue bar.position)
+│   └── strings.luau        # Truncamento UTF-8 (texto não quebra linha no engine: trunque)
 │
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
 │                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
@@ -77,9 +75,9 @@ config/zenith/
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
-    ├── init.luau           # Sidebar: Barra, Hora e Data, Telemetria, lista rolável dos widgets, Launcher
+    ├── init.luau           # Sidebar (primary_nav): Aparência, Barra, Hora e Data, Telemetria, widgets, Launcher
     ├── components.luau     # page, preview, section, row, toggle, chips, placement_card
-    └── pages/              # bar, clock, telemetry, launcher + settings/pages/<id>.luau por widget
+    └── pages/              # appearance, bar, clock, telemetry, launcher + settings/pages/<id>.luau por widget
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
@@ -106,6 +104,15 @@ ignorada pelo layout).
 - O painel [`settings/pages/bar.luau`](config/zenith/settings/pages/bar.luau) mantém escopo estrito de alocação de posições e geometria da barra. Sub-opções internas de cada widget residem estritamente em suas páginas dedicadas (`pages/<id>.luau`).
 - **Novo overlay:** `overlays/<Nome>.luau` retornando `Overlay.window({...}, children)` (`core/overlay`); `zenith toggle <nome>` resolve sem diferenciar maiúsculas. Teste em `test_overlays_evaluate_with_window_meta`.
 - **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão), crie `bar/<id>.luau` usando `bar/common`, a página `settings/pages/<id>.luau` com `settings/components`, a categoria em `settings/init.luau`, `placement_card("<id>")` na aba Clusters, defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
+- **Vagas vazias:** não desenham nada; seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
+
+### 4.3. Design System (`core/theme.luau`)
+- **Papéis de cor** (únicos nomes permitidos): `background`, `surface`, `surface_container_low`, `surface_variant` (cartões), `surface_container_high`, `primary`/`on_primary`, `primary_container` (seleção = destaque translúcido), `text`/`text_muted`, `border`/`outline`, `error`/`warning`/`success`.
+- **Fonte:** `appearance.palette` = `"matugen"` (variante de `appearance.darkMode` via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso.
+- **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
+- **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
+- **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
+- **Regras:** sem hex fixo fora de `core/theme` (texto sobre `primary` = `Theme.on_primary`); widgets da barra só via `Common.frame`; overlays só via `Overlay.*`; páginas via `settings/components`. Revise visualmente com `just snapshots` (PNG por preset e overlay, serviços com dados fixos).
 
 ---
 
