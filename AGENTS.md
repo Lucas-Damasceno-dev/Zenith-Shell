@@ -57,7 +57,7 @@ config/zenith/
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas; desenha pelo `shape` do preset (nunca por id)
 │   ├── formats.luau        # 10 presets normativos + 4 experimentais (`status = "construction"`); Formats.apply
-│   ├── widgets.luau        # Registro único: id, módulo, seção/vaga padrão (render isolado por pcall)
+│   ├── widgets.luau        # Registro: id, módulo, vaga padrão e `deps` (serviços); render memoizado por assinatura
 │   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
 │   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
@@ -72,6 +72,9 @@ config/zenith/
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
 │                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
 │   ├── Launcher / Settings / Calendar / Media / Audio / Power / Notifications / OSD / Clipboard
+│   ├── Network / Bluetooth # Menus abertos pelos widgets (rede: senha inline mascarada; nmcli sem shell)
+│   ├── Toast.luau          # Notificação na tela (daemon abre se nada estiver aberto; notifications.toasts)
+│   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
@@ -94,9 +97,10 @@ Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. N
 10. `autohide_dock` (capsule): cápsula com `bar.autoHide`.
 
 Experimentais: `caelestia` (flush), `split_notches` (orelhas côncavas), `bezel_concave`, `bezel_rails`.
-Formas `notch`/`flush` simulam raio por canto estendendo a caixa `radius` px para fora da superfície
-(margem negativa). Margens externas do caminho `bar` são padding de um wrapper (margem no nó raiz é
-ignorada pelo layout).
+Formas coladas à tela (`notch`/`flush`/`split_notches`/`bezel_*`) usam **raio por canto**
+(`border_radius = { top = 0, bottom = r }`): lado da tela reto, lado de dentro arredondado. Margens externas
+do caminho `bar` são padding de um wrapper (margem no nó raiz é ignorada pelo layout). Cantos côncavos em
+SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê `#rrggbbaa`).
 
 ### 4.2. Contrato de Alocação de Vagas (3 Seções × 3 Vagas)
 - **Seções:** `left` (Esquerda), `center` (Centro), `right` (Direita).
@@ -104,6 +108,8 @@ ignorada pelo layout).
 - O painel [`settings/pages/bar.luau`](config/zenith/settings/pages/bar.luau) mantém escopo estrito de alocação de posições e geometria da barra. Sub-opções internas de cada widget residem estritamente em suas páginas dedicadas (`pages/<id>.luau`).
 - **Novo overlay:** `overlays/<Nome>.luau` retornando `Overlay.window({...}, children)` (`core/overlay`); `zenith toggle <nome>` resolve sem diferenciar maiúsculas. Teste em `test_overlays_evaluate_with_window_meta`.
 - **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão), crie `bar/<id>.luau` usando `bar/common`, a página `settings/pages/<id>.luau` com `settings/components`, a categoria em `settings/init.luau`, `placement_card("<id>")` na aba Clusters, defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
+- **Reatividade fina:** cada widget declara `deps` em `bar/widgets.luau`; `Registry.render_at` só reconstrói o nó quando a assinatura (versão do Store, saída, props, resultado dos serviços) muda. Novo widget sem `deps` é sempre reavaliado — declare-as.
+- **Barra por monitor:** cada saída tem sua árvore (`bar`, `bar@<saída>`), avaliada com `Zenith.current_output()` dela; `Services.Workspaces()` traz `monitor` e `visible` (o visível naquela saída). `bar.workspaces.per_monitor` filtra.
 - **Vagas vazias:** não desenham nada; seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
 
 ### 4.3. Design System (`core/theme.luau`)
@@ -112,6 +118,10 @@ ignorada pelo layout).
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
 - **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
 - **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
+- **Hover:** `hover_background`/`hover_border_color` em qualquer Box; o engine troca a cor da caixa mais ao topo sob o cursor sem reavaliar Luau (`zenith_layout::apply_hover` após o layout). Use `Theme.hover` em fundo transparente e `Theme.surface_container_high` em cartões; selecionado não muda no hover.
+- **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida; `Strings.truncate` fica para limites de caracteres configuráveis.
+- **Componentes de página:** `C.page/section/row/grid/toggle(hint)/chips(id por opção)/stepper/button/placement_card` — páginas novas não desenham controles à mão.
+- **Transitórios:** overlay com `auto_close_ms` (OSD, Toast) não fecha por troca de foco. `TextInput.secret` mascara senha (submit recebe o texto real; copiar/recortar bloqueados).
 - **Regras:** sem hex fixo fora de `core/theme` (texto sobre `primary` = `Theme.on_primary`); widgets da barra só via `Common.frame`; overlays só via `Overlay.*`; páginas via `settings/components`. Revise visualmente com `just snapshots` (PNG por preset e overlay, serviços com dados fixos).
 
 ---

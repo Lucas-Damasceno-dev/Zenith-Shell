@@ -268,6 +268,18 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 16: Design System, Coesão Visual & UX ✅
+**Goal:** Uma linguagem visual única (tema, escalas, componentes) e lacunas de UX fechadas.
+
+- [x] **Tema:** papéis de cor sem mistura de paletas; `Zenith.Theme("dark"|"light")` (variante do Matugen) com fallback Catppuccin; destaques nomeados por modo; página **Aparência**.
+- [x] **Engine de UI:** `hover_background`/`hover_border_color`, raio por canto (`border_radius` em tabela; fim da margem negativa e da heurística de "teto" no SHM), `Text.truncate` (reticências pela largura medida), `flex_basis`/`min_width`, clip de containers roláveis no SHM, `TextInput.secret`/`accent_color`.
+- [x] **Overlays:** primitivas `Overlay.*`; novos Rede (senha inline, nmcli sem shell), Bluetooth, Toast (notificação na tela, respeita não perturbe) e Dock reescrito.
+- [x] **Configurações:** páginas da Barra/Hora/Telemetria/Launcher sobre `settings/components` (≈3.900 → ≈550 linhas); prévia = a própria barra em miniatura.
+- [x] **Reatividade e multi-monitor:** widgets com `deps` (render memoizado), tick sem limpar o cache de módulos; uma árvore de barra por saída e workspaces por monitor.
+- [x] **Revisão visual:** `just snapshots` (PNG por preset/overlay, dados fixos).
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

@@ -51,6 +51,9 @@ config/zenith/
 │   ├── Notifications.luau  # Central: histórico, não perturbe, limpar
 │   ├── OSD.luau            # Volume/brilho; fecha sozinho (auto_close_ms)
 │   ├── Clipboard.luau      # Histórico do cliphist (clique copia)
+│   ├── Network.luau        # Rádio Wi-Fi, redes próximas e senha inline (mascarada); nmcli sem shell
+│   ├── Bluetooth.luau      # Liga/desliga e conecta/desconecta pareados
+│   ├── Toast.luau          # Notificação na tela ao chegar (notifications.toasts; respeita não perturbe)
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
@@ -66,9 +69,8 @@ config/zenith/
 ### 3.1. Catálogo de Formatos da Barra (`bar/formats.luau`)
 10 presets normativos + 4 experimentais (`status = "construction"`). Cada preset declara um `shape`
 (`bar`, `capsule`, `notch`, `flush`, `split_notches`, `bezel_concave`, `bezel_rails`) e `bar/init`
-desenha pela forma, nunca comparando ids. Formas `notch`/`flush` têm topo reto colado à tela: sem raio
-por canto no engine, a caixa se estende `radius` px para fora da superfície (margem negativa) e o
-compositor recorta os cantos do lado da tela. Os 10 normativos:
+desenha pela forma, nunca comparando ids. Formas `notch`/`flush` têm topo reto colado à tela via raio por
+canto (`border_radius = { top = 0, bottom = r }`). Os 10 normativos:
 1. **Contínua (`continuous` / Edge-to-Edge):** 100% de largura, sem margens, sem raio, fundo contínuo.
 2. **Flutuante (`floating` / Docked Pill):** Destacada das bordas com margens simétricas (`8px 12px 0 12px`) e cantos arredondados (`14px`).
 3. **Ilha Dinâmica (`island` / Dynamic Island):** Cápsula centralizada com bordas em pílula completa (`999px`) e largura ajustada ao conteúdo.
@@ -110,6 +112,8 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - `appearance.fontUI`: fonte padrão do renderer (aplicada ao iniciar o daemon). `fontSizeScale` (0,75–1,5) escala textos e ícones da barra.
 - `bar.layer` e `bar.monitor_mode` (`all`/`primary`) recriam as superfícies da barra em runtime.
 - `notifications.daemon`: registra `org.freedesktop.Notifications` (opt-in, reiniciar a shell).
+- `notifications.toasts` (padrão `true`): com o daemon ativo, mostra o Toast quando chega notificação e nenhum outro overlay está aberto. Não Perturbe só deixa passar urgência crítica.
+- `services.networkSettings` / `services.bluetoothSettings`: comando do botão "Avançado"/"Parear…" (padrões `foot -e nmtui` / `foot -e bluetoothctl`).
 
 ### 3.3. Painel Interativo de Configurações (`settings/pages/bar.luau`)
 - **Vitrine do Preset Ativo:** Banner superior destacando ícone, nome, subtítulo, descrição e métricas instantâneas.
@@ -184,7 +188,10 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 
 ## 4. Próxima Etapa (Roadmap)
 
-1. **Reatividade fina:** migrar widgets para `Zenith.signal`/`effect` (hoje um evento re-avalia a barra inteira, coalescido por iteração).
-2. **Workspaces por monitor:** a árvore da barra é única para todos os outputs; filtrar workspaces por monitor exige uma árvore por output no engine.
-3. **Dock:** portar `overlays/Dock.luau` do branch `backup/zenith-luau-v1` (o engine ainda suporta `dock.enabled`).
-4. **Raio por canto no renderer:** substituir a extensão por margem negativa das formas `notch`/`flush`.
+Concluído: reatividade fina por `deps` (render memoizado por widget; o tick não limpa mais o cache de módulos),
+barra/workspaces por monitor, Dock reescrito, raio por canto no renderer (sem margem negativa) e texto com
+reticências pela largura real.
+
+1. **Signals por propriedade:** além do memo por widget, ligar ícone/cor a sinais do engine (hoje só texto) para
+   atualizar sem reavaliar o widget.
+2. **Quebra de linha:** `truncate` corta em uma linha; texto multi-linha com altura medida exige measure function no Taffy.
