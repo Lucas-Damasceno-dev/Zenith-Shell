@@ -6,6 +6,7 @@ pub mod clamp;
 pub mod errors;
 pub mod kinetic_scroll;
 pub mod magnification;
+pub mod paths;
 pub mod math {
     pub use crate::clamp::*;
 }

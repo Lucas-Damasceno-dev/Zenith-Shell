@@ -1,201 +1,205 @@
 //! Persistent State Storage Engine for Zenith Shell.
 //!
-//! Exposes `Zenith.Storage` to Luau scripts with in-memory caching and atomic
-//! disk persistence to prevent file corruption during sudden system shutdowns.
+//! Modelo de duas camadas (fonte única de verdade por camada):
+//! - `config.json` (declarativo, versionado): padrões e configuração do usuário. O engine só o
+//!   escreve em `sync_to_config()` explícito, que promove os overrides para o arquivo.
+//! - `storage.json` (`$XDG_STATE_HOME/zenith`): apenas os overrides feitos em runtime
+//!   (`Zenith.Storage.set`), como árvore aninhada `{ "version": 2, "overrides": { ... } }`.
+//!
+//! O cache em memória é sempre `flatten(config ⊕ overrides)`: cada caminho pontuado
+//! (`bar.geometry.height`) e cada objeto ancestral (`bar`, `bar.geometry`) ficam coerentes.
+//! Chaves efêmeras (busca, índice selecionado, idle) vivem só em memória.
 
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, RwLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use mlua::prelude::*;
-use serde_json::Value as JsonValue;
-use tracing::{error, info};
+use serde_json::{Map as JsonMap, Value as JsonValue};
+use tracing::{error, info, warn};
 
-use std::sync::mpsc::{channel, Sender};
-use std::time::Duration;
+/// Versão do formato de `storage.json`. O formato v1 (snapshot achatado do cache inteiro)
+/// sobrescrevia o `config.json` a cada boot e é descartado com backup na migração.
+const STORAGE_VERSION: u64 = 2;
+
+/// Seção de estado de UI (aba ativa, categoria selecionada): persiste em `storage.json`,
+/// mas nunca é promovida ao `config.json` versionado.
+const STATE_ONLY_SECTION: &str = "ui";
 
 enum StorageMsg {
-    SyncKey { key: String, val: JsonValue },
+    Dirty,
     Flush(Sender<()>),
     Shutdown,
 }
 
-/// Local storage engine handling key-value state persistence with bidirectional config.json sync.
+type JsonTree = JsonMap<String, JsonValue>;
+
+/// Engine de persistência chave-valor: `config.json` (declarativo) + overrides (`storage.json`).
 pub struct StorageEngine {
     file_path: PathBuf,
     config_path: Option<PathBuf>,
+    config_root: Arc<RwLock<JsonTree>>,
+    overrides: Arc<RwLock<JsonTree>>,
     cache: Arc<RwLock<HashMap<String, JsonValue>>>,
+    ephemeral: Arc<RwLock<HashMap<String, JsonValue>>>,
     tx: Sender<StorageMsg>,
+    worker: Option<JoinHandle<()>>,
+}
+
+fn split_path(key: &str) -> Vec<&str> {
+    key.split('.').filter(|p| !p.is_empty()).collect()
+}
+
+/// Insere `val` no caminho; objeto sobre objeto faz merge profundo (mesma semântica do cache).
+fn tree_set(map: &mut JsonTree, parts: &[&str], val: JsonValue) {
+    match parts {
+        [] => {}
+        [last] => match (map.get_mut(*last), val) {
+            (Some(JsonValue::Object(dst)), JsonValue::Object(src)) => deep_merge(dst, &src),
+            (_, val) => {
+                map.insert((*last).to_string(), val);
+            }
+        },
+        [head, rest @ ..] => {
+            let entry = map
+                .entry((*head).to_string())
+                .or_insert_with(|| JsonValue::Object(JsonMap::new()));
+            if !entry.is_object() {
+                *entry = JsonValue::Object(JsonMap::new());
+            }
+            if let JsonValue::Object(sub) = entry {
+                tree_set(sub, rest, val);
+            }
+        }
+    }
+}
+
+/// Remove o caminho e poda ancestrais que ficaram vazios. Retorna se algo foi removido.
+fn tree_remove(map: &mut JsonTree, parts: &[&str]) -> bool {
+    match parts {
+        [] => false,
+        [last] => map.remove(*last).is_some(),
+        [head, rest @ ..] => {
+            let Some(JsonValue::Object(sub)) = map.get_mut(*head) else {
+                return false;
+            };
+            let removed = tree_remove(sub, rest);
+            if removed && sub.is_empty() {
+                map.remove(*head);
+            }
+            removed
+        }
+    }
+}
+
+fn deep_merge(dst: &mut JsonTree, src: &JsonTree) {
+    for (k, v) in src {
+        match (dst.get_mut(k), v) {
+            (Some(JsonValue::Object(d)), JsonValue::Object(s)) => deep_merge(d, s),
+            _ => {
+                dst.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+/// Achata a árvore: cada objeto e cada folha ganham sua chave pontuada.
+fn flatten_into(prefix: &str, val: &JsonValue, out: &mut HashMap<String, JsonValue>) {
+    if !prefix.is_empty() {
+        out.insert(prefix.to_string(), val.clone());
+    }
+    if let JsonValue::Object(map) = val {
+        for (k, v) in map {
+            let next = if prefix.is_empty() { k.clone() } else { format!("{}.{}", prefix, k) };
+            flatten_into(&next, v, out);
+        }
+    }
+}
+
+/// Escrita atômica (tmp oculto no mesmo diretório + fsync + rename).
+fn atomic_write_json(path: &Path, val: &JsonValue) -> Result<(), std::io::Error> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(dir)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("storage.json");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp_path = dir.join(format!(".{}.tmp.{}.{}", name, std::process::id(), nanos));
+    let json_str = serde_json::to_string_pretty(val).map_err(std::io::Error::other)?;
+    {
+        let mut file = File::create(&temp_path)?;
+        file.write_all(json_str.as_bytes())?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+    }
+    fs::rename(&temp_path, path)
+}
+
+/// Remove arquivos temporários órfãos (`*.tmp.<pid>.*`) de processos que já morreram
+/// (com `panic = "abort"` uma escrita interrompida não tem chance de limpar o próprio tmp).
+fn cleanup_stale_temp_files(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some((_, rest)) = name.split_once(".tmp.") else {
+            continue;
+        };
+        let pid_alive = rest
+            .split('.')
+            .next()
+            .and_then(|p| p.parse::<u32>().ok())
+            .is_some_and(|pid| pid == std::process::id() || Path::new(&format!("/proc/{}", pid)).exists());
+        if !pid_alive {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+fn read_json_object(path: &Path) -> Option<JsonTree> {
+    let content = fs::read_to_string(path).ok()?;
+    match serde_json::from_str::<JsonValue>(&content) {
+        Ok(JsonValue::Object(map)) => Some(map),
+        _ => None,
+    }
 }
 
 impl StorageEngine {
     /// Resolves canonical path for central config.json (~/.config/zenith/config.json or project config).
     pub fn resolve_config_path() -> Option<PathBuf> {
-        let mut candidates = Vec::new();
-        if let Ok(home) = std::env::var("HOME") {
-            candidates.push(PathBuf::from(home).join(".config/zenith/config.json"));
-        }
-        candidates.push(PathBuf::from("config/zenith/config.json"));
-        candidates.push(PathBuf::from("../../config/zenith/config.json"));
-
-        candidates.into_iter().find(|p| p.exists())
+        zenith_core::paths::config_dirs()
+            .into_iter()
+            .map(|d| d.join("config.json"))
+            .find(|p| p.exists())
     }
 
-    /// Recursively flattens and maps config.json sections into cache.
-    fn flatten_json_recursive(prefix: &str, val: &JsonValue, data: &mut HashMap<String, JsonValue>) {
-        match val {
-            JsonValue::Object(map) => {
-                if !prefix.is_empty() {
-                    data.insert(prefix.to_string(), val.clone());
-                }
-                for (k, v) in map {
-                    let next_prefix = if prefix.is_empty() {
-                        k.clone()
-                    } else {
-                        format!("{}.{}", prefix, k)
-                    };
-                    Self::flatten_json_recursive(&next_prefix, v, data);
-                    if let Some((sec, inner)) = next_prefix.split_once('.') {
-                        let flat_k = Self::canonical_flat_key(sec, inner);
-                        data.insert(flat_k, v.clone());
-                    }
-                }
-            }
-            _ => {
-                if !prefix.is_empty() {
-                    data.insert(prefix.to_string(), val.clone());
-                    if let Some((sec, inner)) = prefix.split_once('.') {
-                        let flat_k = Self::canonical_flat_key(sec, inner);
-                        data.insert(flat_k, val.clone());
-                    }
-                }
-            }
-        }
-    }
-
-    fn load_from_config(config_path: &std::path::Path, data: &mut HashMap<String, JsonValue>) {
-        if let Ok(content) = fs::read_to_string(config_path) {
-            if let Ok(root) = serde_json::from_str::<JsonValue>(&content) {
-                Self::flatten_json_recursive("", &root, data);
-            }
-        }
-    }
-
-    /// Maps section and key to canonical flat settings key.
-    fn canonical_flat_key(section: &str, key: &str) -> String {
-        match (section, key) {
-            ("quick", "accentColor") | ("appearance", "accentColor") => "accentColor".to_string(),
-            ("quick", "layoutPreset") => "layoutPreset".to_string(),
-            ("quick", "colorScheme") => "colorScheme".to_string(),
-            ("quick", "darkMode") => "darkMode".to_string(),
-            ("quick", "barAutoHide") | ("bar", "autoHide") => "barAutoHide".to_string(),
-            ("quick", "barCompactMode") | ("bar", "compactMode") => "barCompactMode".to_string(),
-            ("quick", "reducedMotion") => "reducedMotion".to_string(),
-            ("quick", "privacyMode") => "privacyMode".to_string(),
-            ("quick", "focusMode") => "focusMode".to_string(),
-            ("quick", "lowPowerMode") => "lowPowerMode".to_string(),
-            ("bar", "height") => "barHeight".to_string(),
-            ("bar", "customRounding") => "barRadius".to_string(),
-            ("bar", "position") => "barPosition".to_string(),
-            ("bar", "autoHideDelayMs") | ("quick", "barAutoHideDelayMs") => "barAutoHideDelayMs".to_string(),
-            ("appearance", "blurOpacity") => "barGlassOpacity".to_string(),
-            ("dock", "enable") => "dockEnabled".to_string(),
-            ("dock", "height") => "dockHeight".to_string(),
-            ("quick", "dockAutoHide") | ("dock", "autoHide") => "dockAutoHide".to_string(),
-            ("dock", "enableBlurGlass") => "dockBlurGlass".to_string(),
-            ("dock", "showMpris") => "dockShowMpris".to_string(),
-            ("dock", "showTrash") => "dockShowTrash".to_string(),
-            ("wallpaper", "backend") => "wallpaperBackend".to_string(),
-            ("wallpaper", "slideshow") => "wallpaperSlideshow".to_string(),
-            ("system", "audioVolumeStep") => "audioVolumeStep".to_string(),
-            ("system", "audioProtection") => "audioProtection".to_string(),
-            ("system", "batteryChargeLimit") => "batteryChargeLimit".to_string(),
-            ("system", "batteryPowerProfile") => "batteryPowerProfile".to_string(),
-            ("system", "batteryLowThreshold") => "batteryLowThreshold".to_string(),
-            ("system", "batteryCriticalThreshold") => "batteryCriticalThreshold".to_string(),
-            ("system", "batteryNotifyFull") => "batteryNotifyFull".to_string(),
-            ("system", "nightLightEnabled") => "nightLightEnabled".to_string(),
-            ("system", "nightLightValue") => "nightLightTemp".to_string(),
-            ("system", "grayscaleValue") => "grayscaleIntensity".to_string(),
-            ("system", "hyprlockBlur") => "hyprlockBlur".to_string(),
-            ("compositor", "layout") => "hyprLayout".to_string(),
-            ("compositor", "gapsIn") => "gapsIn".to_string(),
-            ("compositor", "gapsOut") => "gapsOut".to_string(),
-            ("compositor", "borderSize") => "borderSize".to_string(),
-            ("tools", "ocrLanguage") => "toolsOcrLang".to_string(),
-            ("tools", "crosshairEnable") => "toolsCrosshair".to_string(),
-            ("services", "weatherProvider") => "weatherProvider".to_string(),
-            ("services", "weatherUnits") => "weatherUnits".to_string(),
-            ("services", "appTerminal") => "appTerminal".to_string(),
-            ("services", "appBrowser") => "appBrowser".to_string(),
-            ("services", "appFileManager") => "appFileManager".to_string(),
-            ("services", "appEditor") => "appEditor".to_string(),
-            ("ai", "provider") => "aiProvider".to_string(),
-            ("ai", "model") => "aiModel".to_string(),
-            ("ai", "temperature") => "aiTemperature".to_string(),
-            ("appearance", "springStiffness") => "springStiffness".to_string(),
-            ("appearance", "springDamping") => "springDamping".to_string(),
-            _ => key.to_string(),
-        }
-    }
-
-    /// Maps flat key back to (section, key) target locations in config.json.
-    fn flat_key_to_sections(key: &str) -> Vec<(&'static str, &'static str)> {
+    /// Nomes legados (planos, herdados do Quickshell) → caminho canônico pontuado.
+    /// Aplicado em toda leitura/escrita: um único valor por configuração, sem aliases no cache.
+    pub fn canonical_key(key: &str) -> &str {
         match key {
-            "accentColor" => vec![("quick", "accentColor"), ("appearance", "accentColor")],
-            "layoutPreset" => vec![("quick", "layoutPreset")],
-            "colorScheme" => vec![("quick", "colorScheme")],
-            "darkMode" => vec![("quick", "darkMode")],
-            "barAutoHide" => vec![("quick", "barAutoHide"), ("bar", "autoHide")],
-            "barCompactMode" => vec![("quick", "barCompactMode"), ("bar", "compactMode")],
-            "reducedMotion" => vec![("quick", "reducedMotion")],
-            "privacyMode" => vec![("quick", "privacyMode")],
-            "focusMode" => vec![("quick", "focusMode")],
-            "lowPowerMode" => vec![("quick", "lowPowerMode")],
-            "barHeight" => vec![("bar", "height")],
-            "barRadius" => vec![("bar", "customRounding")],
-            "barPosition" => vec![("bar", "position")],
-            "barAutoHideDelayMs" => vec![("bar", "autoHideDelayMs")],
-            "barGlassOpacity" => vec![("appearance", "blurOpacity")],
-            "dockEnabled" => vec![("dock", "enable")],
-            "dockHeight" => vec![("dock", "height")],
-            "dockAutoHide" => vec![("quick", "dockAutoHide"), ("dock", "autoHide")],
-            "dockBlurGlass" => vec![("dock", "enableBlurGlass")],
-            "dockShowMpris" => vec![("dock", "showMpris")],
-            "dockShowTrash" => vec![("dock", "showTrash")],
-            "wallpaperBackend" => vec![("wallpaper", "backend")],
-            "wallpaperSlideshow" => vec![("wallpaper", "slideshow")],
-            "audioVolumeStep" => vec![("system", "audioVolumeStep")],
-            "audioProtection" => vec![("system", "audioProtection")],
-            "batteryChargeLimit" => vec![("system", "batteryChargeLimit")],
-            "batteryPowerProfile" => vec![("system", "batteryPowerProfile")],
-            "batteryLowThreshold" => vec![("system", "batteryLowThreshold")],
-            "batteryCriticalThreshold" => vec![("system", "batteryCriticalThreshold")],
-            "batteryNotifyFull" => vec![("system", "batteryNotifyFull")],
-            "nightLightEnabled" => vec![("system", "nightLightEnabled")],
-            "nightLightTemp" => vec![("system", "nightLightValue")],
-            "grayscaleIntensity" => vec![("system", "grayscaleValue")],
-            "hyprlockBlur" => vec![("system", "hyprlockBlur")],
-            "hyprLayout" => vec![("compositor", "layout")],
-            "gapsIn" => vec![("compositor", "gapsIn")],
-            "gapsOut" => vec![("compositor", "gapsOut")],
-            "borderSize" => vec![("compositor", "borderSize")],
-            "toolsOcrLang" => vec![("tools", "ocrLanguage")],
-            "toolsCrosshair" => vec![("tools", "crosshairEnable")],
-            "weatherProvider" => vec![("services", "weatherProvider")],
-            "weatherUnits" => vec![("services", "weatherUnits")],
-            "appTerminal" => vec![("services", "appTerminal")],
-            "appBrowser" => vec![("services", "appBrowser")],
-            "appFileManager" => vec![("services", "appFileManager")],
-            "appEditor" => vec![("services", "appEditor")],
-            "aiProvider" => vec![("ai", "provider")],
-            "aiModel" => vec![("ai", "model")],
-            "aiTemperature" => vec![("ai", "temperature")],
-            "springStiffness" => vec![("appearance", "springStiffness")],
-            "springDamping" => vec![("appearance", "springDamping")],
-            _ => Vec::new(),
+            "barAutoHide" => "bar.autoHide",
+            "barAutoHideDelayMs" => "bar.autoHideDelayMs",
+            "barCompactMode" | "bar.compactMode" => "bar.styling_scope.compact_mode",
+            "barHeight" | "bar.height" => "bar.geometry.height",
+            "barPosition" => "bar.position",
+            "dockEnabled" => "dock.enabled",
+            "dockHeight" => "dock.height",
+            "dockAutoHide" => "dock.autoHide",
+            "accentColor" => "appearance.accentColor",
+            "darkMode" => "appearance.darkMode",
+            "weatherUnits" => "services.weatherUnits",
+            "weatherCity" => "services.weatherCity",
+            "gapsIn" => "compositor.gapsIn",
+            "gapsOut" => "compositor.gapsOut",
+            "borderSize" => "compositor.borderSize",
+            _ => key,
         }
     }
 
@@ -214,203 +218,121 @@ impl StorageEngine {
             || key.starts_with("temp:")
     }
 
-    /// Atomically syncs a batch of modified keys into config.json in a single file write.
-    fn sync_batch_to_config(config_path: &std::path::Path, keys: &HashMap<String, JsonValue>) -> Result<(), std::io::Error> {
-        if !config_path.exists() || keys.is_empty() {
-            return Ok(());
-        }
-        let content = fs::read_to_string(config_path)?;
-        let mut root: JsonValue = match serde_json::from_str(&content) {
-            Ok(v) => v,
-            Err(_) => return Ok(()),
-        };
-
-        fn insert_deep(map: &mut serde_json::Map<String, JsonValue>, parts: &[&str], val: JsonValue) {
-            if parts.is_empty() {
-                return;
-            }
-            if parts.len() == 1 {
-                map.insert(parts[0].to_string(), val);
-                return;
-            }
-            let entry = map.entry(parts[0].to_string()).or_insert_with(|| JsonValue::Object(serde_json::Map::new()));
-            if let JsonValue::Object(ref mut sub_map) = entry {
-                insert_deep(sub_map, &parts[1..], val);
-            }
-        }
-
-        if let JsonValue::Object(ref mut root_map) = root {
-            for (key, val) in keys {
-                if key.contains('.') {
-                    let parts: Vec<&str> = key.split('.').collect();
-                    insert_deep(root_map, &parts, val.clone());
-                } else {
-                    let targets = Self::flat_key_to_sections(key);
-                    if !targets.is_empty() {
-                        for (sec, target_k) in targets {
-                            if let Some(JsonValue::Object(ref mut sec_map)) = root_map.get_mut(sec) {
-                                sec_map.insert(target_k.to_string(), val.clone());
-                            }
-                        }
-                    } else {
-                        for sec_val in root_map.values_mut() {
-                            if let JsonValue::Object(ref mut sec_map) = sec_val {
-                                if sec_map.contains_key(key) {
-                                    sec_map.insert(key.to_string(), val.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let temp_path = config_path.with_extension(format!("tmp.{}.{}", std::process::id(), nanos));
-        let json_str = serde_json::to_string_pretty(&root)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-
-        {
-            let mut file = File::create(&temp_path)?;
-            file.write_all(json_str.as_bytes())?;
-            file.flush()?;
-            file.sync_all()?;
-        }
-        fs::rename(&temp_path, config_path)?;
-        Ok(())
-    }
-
     /// Initialize storage engine from default or explicit file path.
     pub fn new(custom_path: Option<PathBuf>) -> Self {
         let file_path = custom_path.unwrap_or_else(Self::default_storage_path);
-        let config_path = Self::resolve_config_path();
-        let mut initial_data = HashMap::new();
-
-        // 1. Load defaults and schema values from config.json
-        if let Some(ref cp) = config_path {
-            Self::load_from_config(cp, &mut initial_data);
-        }
-
-        // 2. Layer local state storage overrides from storage.json
-        if file_path.exists() {
-            if let Ok(content) = fs::read_to_string(&file_path) {
-                if let Ok(parsed) = serde_json::from_str::<HashMap<String, JsonValue>>(&content) {
-                    for (k, v) in parsed {
-                        initial_data.insert(k, v);
-                    }
-                }
-            }
-        }
-
-        let cache = Arc::new(RwLock::new(initial_data));
-        let tx = Self::start_worker(cache.clone(), file_path.clone(), config_path.clone());
-
-        Self {
-            file_path,
-            config_path,
-            cache,
-            tx,
-        }
+        Self::with_paths(file_path, Self::resolve_config_path())
     }
 
-    /// Starts a dedicated debounced persistence worker thread.
-    fn start_worker(
-        cache: Arc<RwLock<HashMap<String, JsonValue>>>,
-        file_path: PathBuf,
-        config_path: Option<PathBuf>,
-    ) -> Sender<StorageMsg> {
+    /// Engine isolada para testes/headless: storage.json e cópia do config.json do repositório
+    /// em diretório temporário único. Nunca toca `~/.config/zenith` nem `$XDG_STATE_HOME`.
+    pub fn new_isolated() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "zenith_isolated_{}_{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let repo_cfg = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/zenith/config.json"));
+        let config_path = Some(dir.join("config.json")).filter(|dst| fs::copy(&repo_cfg, dst).is_ok());
+        Self::with_paths(dir.join("storage.json"), config_path)
+    }
+
+    /// Engine com caminhos explícitos de overrides (`storage.json`) e config declarativo.
+    pub fn with_paths(file_path: PathBuf, config_path: Option<PathBuf>) -> Self {
+        if let Some(dir) = file_path.parent() {
+            cleanup_stale_temp_files(dir);
+        }
+        let config_root = config_path.as_deref().and_then(read_json_object).unwrap_or_default();
+        let overrides = Self::load_overrides(&file_path);
+
+        let overrides = Arc::new(RwLock::new(overrides));
+        let (tx, worker) = Self::start_worker(overrides.clone(), file_path.clone());
+        let engine = Self {
+            file_path,
+            config_path,
+            config_root: Arc::new(RwLock::new(config_root)),
+            overrides,
+            cache: Arc::new(RwLock::new(HashMap::new())),
+            ephemeral: Arc::new(RwLock::new(HashMap::new())),
+            tx,
+            worker: Some(worker),
+        };
+        engine.rebuild_all();
+        engine
+    }
+
+    /// Lê os overrides v2; um `storage.json` v1 ou corrompido é preservado como backup e ignorado.
+    fn load_overrides(file_path: &Path) -> JsonTree {
+        let Ok(content) = fs::read_to_string(file_path) else {
+            return JsonMap::new();
+        };
+        if let Ok(JsonValue::Object(mut obj)) = serde_json::from_str::<JsonValue>(&content) {
+            if obj.get("version").and_then(|v| v.as_u64()) == Some(STORAGE_VERSION) {
+                return match obj.remove("overrides") {
+                    Some(JsonValue::Object(o)) => o,
+                    _ => JsonMap::new(),
+                };
+            }
+        }
+        let backup = file_path.with_extension("json.v1.bak");
+        warn!(
+            "storage.json em formato legado/inválido; movido para {} (config.json passa a ser a fonte)",
+            backup.display()
+        );
+        let _ = fs::rename(file_path, &backup);
+        JsonMap::new()
+    }
+
+    /// Worker de persistência com debounce por prazo (100ms após a 1ª escrita pendente).
+    fn start_worker(overrides: Arc<RwLock<JsonTree>>, file_path: PathBuf) -> (Sender<StorageMsg>, JoinHandle<()>) {
         let (tx, rx) = channel();
-        std::thread::Builder::new()
+        let write = move |overrides: &Arc<RwLock<JsonTree>>| {
+            let snapshot = overrides.read().unwrap().clone();
+            let doc = serde_json::json!({ "version": STORAGE_VERSION, "overrides": snapshot });
+            if let Err(e) = atomic_write_json(&file_path, &doc) {
+                error!("Zenith.Storage: falha ao gravar overrides: {}", e);
+            }
+        };
+        let handle = std::thread::Builder::new()
             .name("zenith-storage-debouncer".into())
             .spawn(move || {
-                let debounce_duration = Duration::from_millis(100);
-                let mut pending_keys: HashMap<String, JsonValue> = HashMap::new();
-
+                let mut deadline: Option<Instant> = None;
                 loop {
-                    if !pending_keys.is_empty() {
-                        match rx.recv_timeout(debounce_duration) {
-                            Ok(StorageMsg::SyncKey { key, val }) => {
-                                pending_keys.insert(key, val);
-                            }
-                            Ok(StorageMsg::Flush(ack)) => {
-                                let _ = Self::flush_to_path(&cache, &file_path);
-                                if let Some(ref cp) = config_path {
-                                    let _ = Self::sync_batch_to_config(cp, &pending_keys);
-                                    pending_keys.clear();
-                                }
-                                let _ = ack.send(());
-                            }
-                            Ok(StorageMsg::Shutdown) => {
-                                let _ = Self::flush_to_path(&cache, &file_path);
-                                if let Some(ref cp) = config_path {
-                                    let _ = Self::sync_batch_to_config(cp, &pending_keys);
-                                    pending_keys.clear();
-                                }
-                                break;
-                            }
-                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                                let _ = Self::flush_to_path(&cache, &file_path);
-                                if let Some(ref cp) = config_path {
-                                    let _ = Self::sync_batch_to_config(cp, &pending_keys);
-                                    pending_keys.clear();
-                                }
-                            }
-                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                                let _ = Self::flush_to_path(&cache, &file_path);
-                                if let Some(ref cp) = config_path {
-                                    let _ = Self::sync_batch_to_config(cp, &pending_keys);
-                                    pending_keys.clear();
-                                }
-                                break;
-                            }
+                    let msg = match deadline {
+                        Some(d) => match rx.recv_timeout(d.saturating_duration_since(Instant::now())) {
+                            Ok(m) => Some(m),
+                            Err(RecvTimeoutError::Timeout) => None,
+                            Err(RecvTimeoutError::Disconnected) => Some(StorageMsg::Shutdown),
+                        },
+                        None => Some(rx.recv().unwrap_or(StorageMsg::Shutdown)),
+                    };
+                    match msg {
+                        Some(StorageMsg::Dirty) => {
+                            deadline.get_or_insert_with(|| Instant::now() + Duration::from_millis(100));
                         }
-                    } else {
-                        match rx.recv() {
-                            Ok(StorageMsg::SyncKey { key, val }) => {
-                                pending_keys.insert(key, val);
+                        None => {
+                            write(&overrides);
+                            deadline = None;
+                        }
+                        Some(StorageMsg::Flush(ack)) => {
+                            write(&overrides);
+                            deadline = None;
+                            let _ = ack.send(());
+                        }
+                        Some(StorageMsg::Shutdown) => {
+                            if deadline.is_some() {
+                                write(&overrides);
                             }
-                            Ok(StorageMsg::Flush(ack)) => {
-                                let _ = Self::flush_to_path(&cache, &file_path);
-                                let _ = ack.send(());
-                            }
-                            Ok(StorageMsg::Shutdown) => {
-                                break;
-                            }
-                            Err(_) => {
-                                break;
-                            }
+                            break;
                         }
                     }
                 }
             })
             .expect("Failed to spawn zenith-storage debouncer thread");
-
-        tx
-    }
-
-    /// Sets explicit config path (for testing and isolation).
-    pub fn with_config_path(mut self, path: Option<PathBuf>) -> Self {
-        let _ = self.tx.send(StorageMsg::Shutdown);
-        self.config_path = path;
-        let mut new_data = HashMap::new();
-        if let Some(ref cp) = self.config_path {
-            Self::load_from_config(cp, &mut new_data);
-        }
-        if self.file_path.exists() {
-            if let Ok(content) = fs::read_to_string(&self.file_path) {
-                if let Ok(parsed) = serde_json::from_str::<HashMap<String, JsonValue>>(&content) {
-                    for (k, v) in parsed {
-                        new_data.insert(k, v);
-                    }
-                }
-            }
-        }
-        *self.cache.write().unwrap() = new_data;
-        self.tx = Self::start_worker(self.cache.clone(), self.file_path.clone(), self.config_path.clone());
-        self
+        (tx, handle)
     }
 
     /// Resolves the canonical file path ($XDG_STATE_HOME/zenith/storage.json).
@@ -425,146 +347,161 @@ impl StorageEngine {
         base_dir.join("zenith").join("storage.json")
     }
 
+    /// Recalcula o cache inteiro: `flatten(config ⊕ overrides)`.
+    fn rebuild_all(&self) {
+        let mut merged = self.config_root.read().unwrap().clone();
+        deep_merge(&mut merged, &self.overrides.read().unwrap());
+        let mut cache = self.cache.write().unwrap();
+        cache.clear();
+        flatten_into("", &JsonValue::Object(merged), &mut cache);
+    }
+
+    /// Recalcula só a seção raiz afetada (`bar` para `bar.geometry.height`).
+    fn rebuild_section(&self, section: &str) {
+        let merged = {
+            let cfg = self.config_root.read().unwrap();
+            let ov = self.overrides.read().unwrap();
+            match (cfg.get(section), ov.get(section)) {
+                (Some(JsonValue::Object(c)), Some(JsonValue::Object(o))) => {
+                    let mut m = c.clone();
+                    deep_merge(&mut m, o);
+                    Some(JsonValue::Object(m))
+                }
+                (_, Some(o)) => Some(o.clone()),
+                (Some(c), None) => Some(c.clone()),
+                (None, None) => None,
+            }
+        };
+        let prefix = format!("{}.", section);
+        let mut cache = self.cache.write().unwrap();
+        cache.retain(|k, _| k != section && !k.starts_with(&prefix));
+        if let Some(v) = merged {
+            flatten_into(section, &v, &mut cache);
+        }
+    }
+
     /// Retrieves a value by key.
     pub fn get(&self, key: &str) -> Option<JsonValue> {
+        let key = Self::canonical_key(key);
+        if Self::is_ephemeral_key(key) {
+            return self.ephemeral.read().unwrap().get(key).cloned();
+        }
         self.cache.read().unwrap().get(key).cloned()
     }
 
-    /// Sets a value for key and persists with debounced flush (100ms) to disk.
+    /// Define um override (objeto sobre objeto faz merge profundo) e persiste com debounce de 100ms.
     pub fn set(&self, key: &str, val: JsonValue) -> Result<(), std::io::Error> {
-        {
-            let mut writer = self.cache.write().unwrap();
-            if writer.get(key) == Some(&val) {
-                return Ok(());
-            }
-            writer.insert(key.to_string(), val.clone());
-            if let Some((section, inner_k)) = key.split_once('.') {
-                let flat_k = Self::canonical_flat_key(section, inner_k);
-                if flat_k != key {
-                    writer.insert(flat_k.clone(), val.clone());
-                    for (s, k) in Self::flat_key_to_sections(&flat_k) {
-                        let dot_k = format!("{}.{}", s, k);
-                        writer.insert(dot_k, val.clone());
-                    }
-                }
-            } else {
-                for (s, k) in Self::flat_key_to_sections(key) {
-                    let dot_k = format!("{}.{}", s, k);
-                    writer.insert(dot_k, val.clone());
-                }
-            }
-        }
-
+        let key = Self::canonical_key(key);
         if Self::is_ephemeral_key(key) {
+            self.ephemeral.write().unwrap().insert(key.to_string(), val);
             return Ok(());
         }
-
-        let _ = self.tx.send(StorageMsg::SyncKey {
-            key: key.to_string(),
-            val,
-        });
+        let parts = split_path(key);
+        let Some(section) = parts.first().copied() else {
+            return Ok(());
+        };
+        if self.cache.read().unwrap().get(key) == Some(&val) {
+            return Ok(());
+        }
+        tree_set(&mut self.overrides.write().unwrap(), &parts, val);
+        self.rebuild_section(section);
+        let _ = self.tx.send(StorageMsg::Dirty);
         Ok(())
     }
 
-    /// Reloads current values from central config.json into cache.
+    /// Recarrega o `config.json` do disco (edição manual, `git pull`) e recalcula o cache.
     pub fn reload_from_config(&self) -> Result<(), std::io::Error> {
         if let Some(ref cp) = self.config_path {
-            let mut new_data = HashMap::new();
-            Self::load_from_config(cp, &mut new_data);
-            let mut writer = self.cache.write().unwrap();
-            for (k, v) in new_data {
-                writer.insert(k, v);
+            match read_json_object(cp) {
+                Some(root) => *self.config_root.write().unwrap() = root,
+                None => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        format!("config.json ilegível ou inválido: {}", cp.display()),
+                    ))
+                }
             }
         }
+        self.rebuild_all();
         Ok(())
     }
 
-    /// Forces immediate bidirectional flush of all cache keys to config.json.
+    /// Promove os overrides para o `config.json` (merge atômico) e limpa-os do `storage.json`.
+    /// Só seções já existentes no config são promovidas; a seção `ui` nunca sai do estado.
     pub fn sync_to_config(&self) -> Result<(), std::io::Error> {
-        if let Some(ref cp) = self.config_path {
-            let reader = self.cache.read().unwrap();
-            let _ = Self::sync_batch_to_config(cp, &reader);
+        let Some(ref cp) = self.config_path else {
+            return Ok(());
+        };
+        let mut root = read_json_object(cp).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("config.json inválido: {}", cp.display()))
+        })?;
+        let promoted: JsonTree = self
+            .overrides
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|(k, _)| k.as_str() != STATE_ONLY_SECTION && root.contains_key(k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if promoted.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        deep_merge(&mut root, &promoted);
+        atomic_write_json(cp, &JsonValue::Object(root.clone()))?;
+        *self.config_root.write().unwrap() = root;
+        self.overrides.write().unwrap().retain(|k, _| !promoted.contains_key(k));
+        self.rebuild_all();
+        self.flush()
     }
 
     /// Checks if a key exists.
     pub fn has(&self, key: &str) -> bool {
-        self.cache.read().unwrap().contains_key(key)
+        self.get(key).is_some()
     }
 
-    /// Removes a key from storage.
+    /// Desfaz o override de `key` (o valor volta ao do `config.json`, se houver).
     pub fn remove(&self, key: &str) -> Result<bool, std::io::Error> {
-        let removed = {
-            let mut writer = self.cache.write().unwrap();
-            writer.remove(key).is_some()
-        };
+        let key = Self::canonical_key(key);
+        if Self::is_ephemeral_key(key) {
+            return Ok(self.ephemeral.write().unwrap().remove(key).is_some());
+        }
+        let parts = split_path(key);
+        let removed = tree_remove(&mut self.overrides.write().unwrap(), &parts);
         if removed {
-            let (ack_tx, ack_rx) = channel();
-            let _ = self.tx.send(StorageMsg::Flush(ack_tx));
-            let _ = ack_rx.recv();
+            if let Some(section) = parts.first() {
+                self.rebuild_section(section);
+            }
+            self.flush()?;
         }
         Ok(removed)
     }
 
-    /// Clears all keys from storage.
+    /// Descarta todos os overrides: o estado volta exatamente ao `config.json` (reset real).
     pub fn clear(&self) -> Result<(), std::io::Error> {
-        {
-            let mut writer = self.cache.write().unwrap();
-            writer.clear();
-        }
-        let (ack_tx, ack_rx) = channel();
-        let _ = self.tx.send(StorageMsg::Flush(ack_tx));
-        let _ = ack_rx.recv();
-        Ok(())
+        self.overrides.write().unwrap().clear();
+        self.ephemeral.write().unwrap().clear();
+        self.rebuild_all();
+        self.flush()
     }
 
     /// Returns a copy of all stored key-value pairs.
     pub fn all(&self) -> HashMap<String, JsonValue> {
-        self.cache.read().unwrap().clone()
+        let mut all = self.cache.read().unwrap().clone();
+        all.extend(self.ephemeral.read().unwrap().iter().map(|(k, v)| (k.clone(), v.clone())));
+        all
     }
 
-    /// Explicitly flushes the cache to disk synchronously.
+    /// Overrides atuais (o que difere do `config.json`), como árvore.
+    pub fn overrides(&self) -> JsonValue {
+        JsonValue::Object(self.overrides.read().unwrap().clone())
+    }
+
+    /// Explicitly flushes the overrides to disk synchronously.
     pub fn flush(&self) -> Result<(), std::io::Error> {
         let (ack_tx, ack_rx) = channel();
         if self.tx.send(StorageMsg::Flush(ack_tx)).is_ok() {
             let _ = ack_rx.recv();
-        } else {
-            Self::flush_to_path(&self.cache, &self.file_path)?;
         }
-        Ok(())
-    }
-
-    /// Atomically flushes the cache to disk via temporary file rename.
-    fn flush_to_path(cache: &Arc<RwLock<HashMap<String, JsonValue>>>, file_path: &std::path::Path) -> Result<(), std::io::Error> {
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let temp_path = file_path.with_extension(format!("tmp.{}.{}", std::process::id(), nanos));
-        let json_str = {
-            let reader = cache.read().unwrap();
-            let persistent: HashMap<_, _> = reader
-                .iter()
-                .filter(|(k, _)| !Self::is_ephemeral_key(k))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            serde_json::to_string_pretty(&persistent)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
-        };
-
-        {
-            let mut file = File::create(&temp_path)?;
-            file.write_all(json_str.as_bytes())?;
-            file.flush()?;
-            file.sync_all()?;
-        }
-
-        fs::rename(&temp_path, file_path)?;
         Ok(())
     }
 }
@@ -572,7 +509,30 @@ impl StorageEngine {
 impl Drop for StorageEngine {
     fn drop(&mut self) {
         let _ = self.tx.send(StorageMsg::Shutdown);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
     }
+}
+/// Converte um valor textual da CLI/IPC/actions (`true`, `42`, `0.5`, `{"a":1}`, `texto`) em JSON.
+pub fn parse_cli_value(raw: &str) -> JsonValue {
+    match raw {
+        "true" => return JsonValue::Bool(true),
+        "false" => return JsonValue::Bool(false),
+        _ => {}
+    }
+    if let Ok(num) = raw.parse::<i64>() {
+        return JsonValue::from(num);
+    }
+    if let Ok(num) = raw.parse::<f64>() {
+        return serde_json::Number::from_f64(num).map(JsonValue::Number).unwrap_or(JsonValue::Null);
+    }
+    if (raw.starts_with('{') && raw.ends_with('}')) || (raw.starts_with('[') && raw.ends_with(']')) {
+        if let Ok(v) = serde_json::from_str::<JsonValue>(raw) {
+            return v;
+        }
+    }
+    JsonValue::String(raw.to_string())
 }
 
 /// Converts LuaValue to serde_json::Value.
@@ -733,35 +693,57 @@ pub fn setup_storage_bindings(
 mod tests {
     use super::*;
 
+    fn temp_dir(tag: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "zenith_test_{}_{}_{}",
+            tag,
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn isolated_with_config(tag: &str, cfg: JsonValue) -> (StorageEngine, PathBuf, PathBuf) {
+        let dir = temp_dir(tag);
+        let config_file = dir.join("config.json");
+        fs::write(&config_file, serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+        let engine = StorageEngine::with_paths(dir.join("storage.json"), Some(config_file.clone()));
+        (engine, config_file, dir)
+    }
+
+    fn read_json(path: &Path) -> JsonValue {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
     #[test]
     fn test_storage_engine_crud() {
-        let temp_dir = std::env::temp_dir().join(format!("zenith_test_storage_{}", std::process::id()));
-        let file_path = temp_dir.join("storage.json");
+        let dir = temp_dir("crud");
+        let file_path = dir.join("storage.json");
 
-        let engine = StorageEngine::new(Some(file_path.clone())).with_config_path(None);
+        let engine = StorageEngine::with_paths(file_path.clone(), None);
         assert!(!engine.has("theme"));
-
         engine.set("theme", JsonValue::String("catppuccin".into())).unwrap();
         assert!(engine.has("theme"));
         assert_eq!(engine.get("theme").unwrap(), JsonValue::String("catppuccin".into()));
-
         engine.flush().unwrap();
-        // Persistence check via new instance
-        let loaded_engine = StorageEngine::new(Some(file_path.clone())).with_config_path(None);
-        assert_eq!(loaded_engine.get("theme").unwrap(), JsonValue::String("catppuccin".into()));
+        drop(engine);
 
-        assert!(loaded_engine.remove("theme").unwrap());
-        assert!(!loaded_engine.has("theme"));
+        let loaded = StorageEngine::with_paths(file_path, None);
+        assert_eq!(loaded.get("theme").unwrap(), JsonValue::String("catppuccin".into()));
+        assert!(loaded.remove("theme").unwrap());
+        assert!(!loaded.has("theme"));
 
-        let _ = fs::remove_dir_all(temp_dir);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn test_storage_luau_binding() -> Result<(), LuaError> {
-        let temp_dir = std::env::temp_dir().join(format!("zenith_test_lua_storage_{}", std::process::id()));
-        let file_path = temp_dir.join("storage.json");
-
-        let engine = Arc::new(StorageEngine::new(Some(file_path)).with_config_path(None));
+        let dir = temp_dir("lua_binding");
+        let engine = Arc::new(StorageEngine::with_paths(dir.join("storage.json"), None));
         let lua = Lua::new();
         let zenith_tbl = lua.create_table()?;
 
@@ -782,56 +764,164 @@ mod tests {
         assert_eq!(a, "lavender");
         assert_eq!(def, "fallback");
 
-        let _ = fs::remove_dir_all(temp_dir);
+        let _ = fs::remove_dir_all(dir);
         Ok(())
     }
 
     #[test]
-    fn test_storage_bidirectional_config_json_sync() {
-        let temp_dir = std::env::temp_dir().join(format!("zenith_test_cfg_sync_{}", std::process::id()));
-        let _ = fs::create_dir_all(&temp_dir);
-        let storage_file = temp_dir.join("storage.json");
-        let config_file = temp_dir.join("config.json");
+    fn test_runtime_set_never_writes_config_json_until_sync() {
+        let cfg = serde_json::json!({ "bar": { "geometry": { "height": 36 }, "clock": { "slot": 2 } } });
+        let (engine, config_file, dir) = isolated_with_config("no_implicit_write", cfg.clone());
 
-        let initial_cfg = serde_json::json!({
-            "quick": {
-                "accentColor": "#fcbc00",
-                "darkMode": true,
-                "barAutoHide": true
-            },
-            "appearance": {
-                "accentColor": "#fcbc00",
-                "springStiffness": 4.0
-            },
-            "bar": {
-                "height": 44,
-                "autoHide": true
-            }
-        });
-        fs::write(&config_file, serde_json::to_string_pretty(&initial_cfg).unwrap()).unwrap();
+        engine.set("bar.geometry.height", JsonValue::from(40)).unwrap();
+        engine.flush().unwrap();
+        assert_eq!(read_json(&config_file), cfg, "config.json não pode mudar sem sync explícito");
 
-        // 1. StorageEngine initializes and absorbs config.json values
-        let engine = StorageEngine::new(Some(storage_file.clone()))
-            .with_config_path(Some(config_file.clone()));
+        let state = read_json(&dir.join("storage.json"));
+        assert_eq!(state["version"], STORAGE_VERSION);
+        assert_eq!(state["overrides"], serde_json::json!({ "bar": { "geometry": { "height": 40 } } }));
 
-        assert_eq!(engine.get("accentColor").unwrap(), JsonValue::String("#fcbc00".into()));
-        assert_eq!(engine.get("quick.accentColor").unwrap(), JsonValue::String("#fcbc00".into()));
-        assert_eq!(engine.get("barHeight").unwrap(), JsonValue::from(44));
-        assert_eq!(engine.get("barAutoHide").unwrap(), JsonValue::Bool(true));
+        let _ = fs::remove_dir_all(dir);
+    }
 
-        // 2. Modify value in storage and sync back to config.json
-        engine.set("accentColor", JsonValue::String("#7aa2f7".into())).unwrap();
-        engine.set("barHeight", JsonValue::from(48)).unwrap();
-        engine.sync_to_config().unwrap();
+    #[test]
+    fn test_sync_promotes_overrides_without_junk_sections() {
+        // Regressão: aliases planos ("geometry", "clock", "active_category") reescreviam seções com
+        // valores velhos em ordem aleatória de HashMap (teste intermitente 4/12).
+        for _ in 0..16 {
+            let (engine, config_file, dir) = isolated_with_config(
+                "no_junk_sections",
+                serde_json::json!({
+                    "bar": { "clock": { "slot": 2 }, "geometry": { "height": 36 } },
+                    "launcher": { "clear_on_close": false }
+                }),
+            );
+            engine.set("bar.geometry.height", JsonValue::from(40)).unwrap();
+            engine.set("ui.settings.category", JsonValue::from("clock")).unwrap();
+            engine.set("customRuntimeKey", JsonValue::from(1)).unwrap();
+            engine.sync_to_config().unwrap();
 
-        // 3. Inspect modified config.json on disk
-        let disk_content = fs::read_to_string(&config_file).unwrap();
-        let parsed: JsonValue = serde_json::from_str(&disk_content).unwrap();
+            let parsed = read_json(&config_file);
+            let mut keys: Vec<_> = parsed.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            assert_eq!(keys, vec!["bar", "launcher"], "seções extras: {:?}", keys);
+            assert_eq!(parsed["bar"]["geometry"]["height"], 40);
+            assert_eq!(parsed["bar"]["clock"]["slot"], 2);
 
-        assert_eq!(parsed["quick"]["accentColor"], "#7aa2f7");
-        assert_eq!(parsed["appearance"]["accentColor"], "#7aa2f7");
-        assert_eq!(parsed["bar"]["height"], 48);
+            // Estado de UI e chaves sem seção no config permanecem só no storage.json
+            assert_eq!(engine.get("ui.settings.category").unwrap(), "clock");
+            assert_eq!(engine.overrides()["bar"], JsonValue::Null);
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
 
-        let _ = fs::remove_dir_all(temp_dir);
+    #[test]
+    fn test_nested_set_keeps_ancestors_and_children_coherent() {
+        let (engine, _cfg, dir) = isolated_with_config(
+            "nested_coherence",
+            serde_json::json!({ "bar": { "clock": { "slot": 2, "enabled": true } } }),
+        );
+
+        engine.set("bar.clock.slot", JsonValue::from(3)).unwrap();
+        assert_eq!(engine.get("bar.clock").unwrap()["slot"], 3);
+        assert_eq!(engine.get("bar").unwrap()["clock"]["slot"], 3);
+        assert_eq!(engine.get("bar").unwrap()["clock"]["enabled"], true);
+
+        // Objeto sobre objeto faz merge profundo: campos ausentes mantêm o valor
+        engine.set("bar.clock", serde_json::json!({ "slot": 1 })).unwrap();
+        assert_eq!(engine.get("bar.clock.slot").unwrap(), 1);
+        assert_eq!(engine.get("bar.clock.enabled").unwrap(), true);
+        assert_eq!(engine.get("bar").unwrap()["clock"]["slot"], 1);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_legacy_flat_keys_resolve_to_single_canonical_value() {
+        let (engine, _cfg, dir) = isolated_with_config(
+            "canonical_keys",
+            serde_json::json!({ "bar": { "autoHide": false, "geometry": { "height": 36 } }, "appearance": { "accentColor": "#111111" } }),
+        );
+        assert_eq!(engine.get("barAutoHide").unwrap(), false);
+        assert_eq!(engine.get("barHeight").unwrap(), 36);
+        assert_eq!(engine.get("accentColor").unwrap(), "#111111");
+
+        engine.set("barAutoHide", JsonValue::Bool(true)).unwrap();
+        engine.set("barHeight", JsonValue::from(44)).unwrap();
+        assert_eq!(engine.get("bar.autoHide").unwrap(), true);
+        assert_eq!(engine.get("bar.geometry.height").unwrap(), 44);
+        assert_eq!(engine.get("bar").unwrap()["geometry"]["height"], 44);
+        assert!(!engine.has("geometry"), "nenhum alias plano pode existir no cache");
+        assert!(!engine.has("clock"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_reset_restores_config_values_and_reload_picks_manual_edits() {
+        let (engine, config_file, dir) = isolated_with_config(
+            "reset_reload",
+            serde_json::json!({ "bar": { "format_preset": "floating", "geometry": { "height": 36 } } }),
+        );
+        engine.set("bar.format_preset", JsonValue::from("island")).unwrap();
+        engine.set("bar.geometry.height", JsonValue::from(50)).unwrap();
+        engine.clear().unwrap();
+        assert_eq!(engine.get("bar.format_preset").unwrap(), "floating");
+        assert_eq!(engine.get("bar.geometry.height").unwrap(), 36);
+
+        // Edição manual do config.json é aplicada no reload (não é mascarada por snapshot antigo)
+        fs::write(&config_file, r#"{ "bar": { "format_preset": "compact", "geometry": { "height": 24 } } }"#).unwrap();
+        engine.reload_from_config().unwrap();
+        assert_eq!(engine.get("bar.format_preset").unwrap(), "compact");
+        assert_eq!(engine.get("bar").unwrap()["geometry"]["height"], 24);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_legacy_v1_snapshot_is_backed_up_and_ignored() {
+        let dir = temp_dir("v1_migration");
+        let config_file = dir.join("config.json");
+        fs::write(&config_file, r#"{ "bar": { "geometry": { "height": 30 } } }"#).unwrap();
+        fs::write(dir.join("storage.json"), r#"{ "bar.geometry.height": 99, "geometry": { "height": 99 } }"#).unwrap();
+        fs::write(dir.join("storage.tmp.999999999.1"), "").unwrap();
+
+        let engine = StorageEngine::with_paths(dir.join("storage.json"), Some(config_file));
+        assert_eq!(engine.get("bar.geometry.height").unwrap(), 30);
+        assert!(dir.join("storage.json.v1.bak").exists());
+        assert!(!dir.join("storage.tmp.999999999.1").exists(), "tmp órfão deve ser limpo");
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_ephemeral_keys_never_hit_disk() {
+        let dir = temp_dir("ephemeral");
+        let engine = StorageEngine::with_paths(dir.join("storage.json"), None);
+        engine.set("search_query", JsonValue::from("firefox")).unwrap();
+        engine.flush().unwrap();
+        assert_eq!(engine.get("search_query").unwrap(), "firefox");
+        assert_eq!(read_json(&dir.join("storage.json"))["overrides"], serde_json::json!({}));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_parse_cli_value_types() {
+        assert_eq!(parse_cli_value("true"), JsonValue::Bool(true));
+        assert_eq!(parse_cli_value("42"), JsonValue::from(42));
+        assert_eq!(parse_cli_value("0.85"), serde_json::json!(0.85));
+        assert_eq!(parse_cli_value(r#"{"a":1}"#), serde_json::json!({ "a": 1 }));
+        assert_eq!(parse_cli_value("[1"), JsonValue::String("[1".into()));
+        assert_eq!(parse_cli_value("pills"), JsonValue::String("pills".into()));
+    }
+
+    #[test]
+    fn test_isolated_engine_never_touches_user_paths() {
+        let engine = StorageEngine::new_isolated();
+        let tmp = std::env::temp_dir();
+        assert!(engine.file_path.starts_with(&tmp));
+        if let Some(ref cp) = engine.config_path {
+            assert!(cp.starts_with(&tmp));
+        }
     }
 }
