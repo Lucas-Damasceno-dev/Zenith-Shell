@@ -12,7 +12,9 @@ static CPU_PREV: OnceLock<Mutex<(u64, u64, u8, Instant)>> = OnceLock::new();
 static THEME_CACHE: OnceLock<RwLock<(ThemePalette, Instant)>> = OnceLock::new();
 static CPU_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
 static MEM_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
-static NET_STATS: OnceLock<RwLock<(RingBuffer<f32, 60>, RingBuffer<f32, 60>, Instant, u64, u64)>> = OnceLock::new();
+/// (rx_kbps, tx_kbps, última amostra, rx_bytes, tx_bytes)
+type NetStats = (RingBuffer<f32, 60>, RingBuffer<f32, 60>, Instant, u64, u64);
+static NET_STATS: OnceLock<RwLock<NetStats>> = OnceLock::new();
 
 pub mod error;
 pub use error::{AudioError, DbusError, MprisError, NotificationError, ServiceError};
@@ -166,8 +168,8 @@ impl<T: Copy + Default, const N: usize> RingBuffer<T, N> {
             return out;
         }
         let start = if self.count < N { 0 } else { self.head };
-        for i in 0..self.count {
-            out[i] = self.data[(start + i) % N];
+        for (i, slot) in out.iter_mut().enumerate().take(self.count) {
+            *slot = self.data[(start + i) % N];
         }
         out
     }
@@ -535,6 +537,22 @@ impl SystemService {
         guard.0.clone()
     }
 
+    /// Hash barato do estado exibido pelos widgets de volume, bateria e rede da barra.
+    /// O daemon compara a cada tick e só re-avalia a barra quando muda.
+    pub fn bar_status_fingerprint() -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let a = Self::audio_snapshot();
+        (a.volume, a.is_muted).hash(&mut h);
+        if let Some(b) = Self::battery_snapshot() {
+            (b.percentage, b.is_charging, b.status).hash(&mut h);
+        }
+        let n = crate::NetworkService::status();
+        // Sinal em faixas de 25% (mesma granularidade dos ícones) para não re-avaliar a cada oscilação.
+        (n.connected, n.connection_type, n.ssid, n.ip_address, n.signal_percent / 25).hash(&mut h);
+        h.finish()
+    }
+
     /// Read audio sink volume and mute state via non-blocking zero-fork cache.
     pub fn audio_snapshot() -> AudioSnapshot {
         static FETCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -544,7 +562,8 @@ impl SystemService {
         });
 
         let needs_update = if let Ok(guard) = cache_lock.read() {
-            guard.1.elapsed() >= Duration::from_secs(30)
+            // 3s: mudanças externas (teclas de volume via wpctl) precisam chegar rápido ao widget da barra.
+            guard.1.elapsed() >= Duration::from_secs(3)
         } else {
             false
         };

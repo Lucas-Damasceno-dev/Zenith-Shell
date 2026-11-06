@@ -729,8 +729,9 @@ mod tests {
     fn test_damage_ring_rotate_with_age() {
         let mut ring = DamageRing::<4>::new();
 
+        let rect2 = DamageRect::new(100, 100, 40, 40);
         let dmg1 = Some(DamageRect::new(10, 10, 50, 50));
-        let dmg2 = Some(DamageRect::new(100, 100, 40, 40));
+        let dmg2 = Some(rect2);
 
         // Age 0 or unseeded requires full damage
         let r0 = ring.rotate_damage_with_age(dmg1, Some(0), 800, 600);
@@ -745,6 +746,6 @@ mod tests {
 
         // Age 2: Back buffer is 2 frames old -> union of dmg2 and previous frame's dmg1
         let r2 = ring.rotate_damage_with_age(dmg1, Some(2), 800, 600);
-        assert_eq!(r2, Some(DamageRect::new(10, 10, 50, 50).union(&dmg2.unwrap())));
+        assert_eq!(r2, Some(DamageRect::new(10, 10, 50, 50).union(&rect2)));
     }
 }

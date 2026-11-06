@@ -113,6 +113,11 @@ impl HyprlandService {
         r.active_window.clone()
     }
 
+    /// Nome completo do layout de teclado ativo (ex.: "Portuguese (Brazil)").
+    pub fn active_layout_name() -> String {
+        Self::get_state().read().unwrap().active_layout.clone()
+    }
+
     /// Retrieve active keyboard layout abbreviated to 2-letter ISO code.
     pub fn active_layout() -> String {
         let state = Self::get_state();
@@ -859,6 +864,11 @@ fn spawn_event_listener(
 }
 
 /// Process a single event line from Hyprland event socket (`.socket2.sock`).
+/// Eventos do socket2 trazem endereços sem `0x`; o JSON de `j/clients` traz com prefixo.
+fn normalize_address(addr: &str) -> &str {
+    addr.trim().trim_start_matches("0x")
+}
+
 fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
     let line = line.trim();
     if line.is_empty() {
@@ -978,6 +988,21 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 }
                 changed = true;
             }
+            // Título mudou sem troca de foco (aba do navegador, cwd do terminal). Formato: ADDRESS,TITLE.
+            // `windowtitle` (v1, só endereço) é emitido junto e ignorado.
+            "windowtitlev2" => {
+                if let Some((addr, title)) = data.split_once(',') {
+                    let addr = normalize_address(addr);
+                    let mut w = state.write().unwrap();
+                    for c in w.clients.iter_mut().filter(|c| normalize_address(&c.address) == addr) {
+                        c.title = title.to_string();
+                    }
+                    if normalize_address(&w.active_window.address) == addr {
+                        w.active_window.title = title.to_string();
+                        changed = true;
+                    }
+                }
+            }
             "activelayout" => {
                 let layout = if let Some((_kb, lay)) = data.split_once(',') {
                     lay.trim().to_string()
@@ -1019,12 +1044,9 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 } else {
                     data.trim()
                 };
+                // Sempre remove: o modo "fixed" da barra já completa 1..N; manter destruídos criava fantasmas.
                 if let Ok(id) = ws_str.parse::<i32>() {
-                    let mut w = state.write().unwrap();
-                    let active_id = w.active_workspace;
-                    if id != active_id && w.workspaces.len() > 4 {
-                        w.workspaces.retain(|item| item.id != id);
-                    }
+                    state.write().unwrap().workspaces.retain(|item| item.id != id);
                 }
                 changed = true;
             }
@@ -1332,6 +1354,17 @@ mod tests {
             let r = state.read().unwrap();
             assert_eq!(r.active_workspace, 1);
         }
+
+        // Título da janela focada muda sem troca de foco (endereço sem/com 0x)
+        state.write().unwrap().active_window.address = "0x55aa".to_string();
+        handle_event_line("windowtitlev2>>55aa,nvim — main.rs, com vírgula", dummy_path, &state);
+        assert_eq!(state.read().unwrap().active_window.title, "nvim — main.rs, com vírgula");
+        handle_event_line("windowtitlev2>>77bb,outra janela", dummy_path, &state);
+        assert_eq!(state.read().unwrap().active_window.title, "nvim — main.rs, com vírgula");
+
+        // Workspace destruído sai da lista mesmo com poucos workspaces (sem fantasmas no modo dynamic)
+        handle_event_line("destroyworkspacev2>>2,2", dummy_path, &state);
+        assert!(state.read().unwrap().workspaces.iter().all(|w| w.id != 2));
     }
 
     #[test]

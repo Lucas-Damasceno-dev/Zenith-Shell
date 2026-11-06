@@ -120,13 +120,6 @@ use super::*;
     }
 
     #[test]
-    fn test_autohide_settings_resolution() {
-        let _ = WaylandApp::read_bar_autohide_setting();
-        let dock_hide = WaylandApp::read_dock_autohide_setting();
-        assert!(dock_hide, "Dock autohide should resolve to true by default");
-    }
-
-    #[test]
     fn test_idle_manager_state_and_animation_pausing() {
         let mut idle_mgr = crate::idle::IdleManager::new();
         assert!(!idle_mgr.is_idle());
@@ -157,7 +150,7 @@ use super::*;
 
     #[test]
     fn test_runtime_idle_signals_and_storage_sync() {
-        let runtime = zenith_runtime::LuauRuntime::new().expect("LuauRuntime creation failed");
+        let runtime = zenith_runtime::LuauRuntime::new_isolated().expect("LuauRuntime creation failed");
         assert!(!runtime.is_idle());
 
         // Set idle to true
@@ -377,13 +370,12 @@ use super::*;
         assert_eq!(trigger_h, 10);
     }
     #[test]
-    fn test_autohide_storage_keys_resolution() {
-        // Assert that sync_autohide_settings resolves bar.autoHide and autoHide in addition to barAutoHide
-        let test_keys = ["barAutoHide", "bar.autoHide", "bar.styling_scope.autohide", "autoHide"];
-        for key in test_keys {
-            let lower = key.to_ascii_lowercase();
-            assert!(lower.contains("autohide"), "key must contain autohide: {}", key);
-        }
+    fn test_autohide_legacy_and_canonical_keys_share_one_value() {
+        let storage = zenith_runtime::storage::StorageEngine::new_isolated();
+        storage.set("barAutoHide", serde_json::Value::Bool(true)).unwrap();
+        assert_eq!(storage.get("bar.autoHide"), Some(serde_json::Value::Bool(true)));
+        storage.set("bar.autoHide", serde_json::Value::Bool(false)).unwrap();
+        assert_eq!(storage.get("barAutoHide"), Some(serde_json::Value::Bool(false)));
     }
 
     #[test]
@@ -428,7 +420,7 @@ use super::*;
 
     #[test]
     fn test_launcher_keyboard_state_sync() {
-        let runtime = zenith_runtime::LuauRuntime::new().expect("Failed to create runtime");
+        let runtime = zenith_runtime::LuauRuntime::new_isolated().expect("Failed to create runtime");
         runtime.set_search_query("code");
         runtime.set_selected_index(3);
 

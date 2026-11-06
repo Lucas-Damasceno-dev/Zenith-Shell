@@ -20,19 +20,12 @@ pub struct BluetoothDevice {
 
 /// Overall Bluetooth controller status.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Default)]
 pub struct BluetoothStatus {
     pub powered: bool,
     pub devices: Vec<BluetoothDevice>,
 }
 
-impl Default for BluetoothStatus {
-    fn default() -> Self {
-        Self {
-            powered: false,
-            devices: Vec::new(),
-        }
-    }
-}
 
 impl BluetoothStatus {
     #[cfg(test)]

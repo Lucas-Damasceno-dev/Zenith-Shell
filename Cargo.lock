@@ -2516,6 +2516,7 @@ dependencies = [
  "tracing",
  "wayland-client",
  "zenith-core",
+ "zenith-runtime",
  "zenith-services",
  "zenith-wayland",
 ]

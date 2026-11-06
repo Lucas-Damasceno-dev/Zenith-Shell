@@ -162,13 +162,10 @@ impl ImageCache {
         // Zero-allocation cache lookup using &str directly without format!
         if let Some(iv) = self.textures.get_mut(src) {
             if let Some(variant) = iv.variants.iter_mut().find(|v| v.width == target_w && v.height == target_h) {
-                if let Some(ref mut entry) = variant.entry {
-                    entry.last_used = current_access;
-                    return Some((entry.texture, entry.width, entry.height));
-                } else {
-                    // Cached failure: never repeat disk I/O on invalid/missing images
-                    return None;
-                }
+                // Falha em cache (entry = None): nunca repete I/O de disco para imagem inválida/ausente
+                let entry = variant.entry.as_mut()?;
+                entry.last_used = current_access;
+                return Some((entry.texture, entry.width, entry.height));
             }
         }
 

@@ -108,10 +108,8 @@ impl LuauRuntime {
                     "black" => Some(900),
                     _ => None,
                 }
-            } else if let Ok(w_num) = tbl.get::<u16>("font_weight") {
-                Some(w_num)
             } else {
-                None
+                tbl.get::<u16>("font_weight").ok()
             };
 
             Ok(UiNode::Text {
@@ -499,6 +497,12 @@ impl LuauRuntime {
         }
         if let Ok(kb) = tbl.get::<String>("keyboard") {
             meta.keyboard_mode = Some(kb);
+        }
+        if let Ok(focus) = tbl.get::<String>("focus") {
+            meta.focus = Some(focus);
+        }
+        if let Ok(ms) = tbl.get::<u32>("auto_close_ms") {
+            meta.auto_close_ms = Some(ms);
         }
 
         meta

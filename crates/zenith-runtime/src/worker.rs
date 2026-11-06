@@ -50,6 +50,9 @@ enum Job {
     Shutdown,
 }
 
+/// Callback opcional disparado quando um job termina (acorda o event loop via calloop ping).
+type CompletionNotifier = Arc<RwLock<Option<Arc<dyn Fn() + Send + Sync>>>>;
+
 /// Threadpool executing background operations.
 pub struct WorkerThreadPool {
     sender: Sender<Job>,
@@ -59,7 +62,7 @@ pub struct WorkerThreadPool {
     cancelled_tasks: Arc<(Mutex<HashSet<u64>>, Condvar)>,
     next_task_id: AtomicU64,
     result_receiver: Mutex<Receiver<TaskCompletion>>,
-    completion_notifier: Arc<RwLock<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    completion_notifier: CompletionNotifier,
 }
 
 impl WorkerThreadPool {
@@ -70,7 +73,7 @@ impl WorkerThreadPool {
         let job_rx = Arc::new(Mutex::new(job_rx));
         let running = Arc::new(AtomicBool::new(true));
         let cancelled_tasks = Arc::new((Mutex::new(HashSet::new()), Condvar::new()));
-        let completion_notifier: Arc<RwLock<Option<Arc<dyn Fn() + Send + Sync>>>> =
+        let completion_notifier: CompletionNotifier =
             Arc::new(RwLock::new(None));
 
         let mut threads = Vec::with_capacity(num_workers);

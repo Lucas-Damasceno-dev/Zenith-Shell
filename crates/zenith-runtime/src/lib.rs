@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 
 use mlua::prelude::*;
 use tracing::info;
@@ -34,10 +35,82 @@ pub struct SystemSignals {
     pub keyboard: SignalId,
 }
 
+thread_local! {
+    /// Bytecode Luau por hash do código-fonte (sobrevive a `clear_module_cache`).
+    static MODULE_BYTECODE: std::cell::RefCell<HashMap<u64, std::rc::Rc<Vec<u8>>>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Compila (ou reaproveita) o bytecode de um módulo `Zenith.import`.
+fn compiled_module_bytecode(source: &str) -> Result<std::rc::Rc<Vec<u8>>, LuaError> {
+    let mut hasher = DefaultHasher::new();
+    source.hash(&mut hasher);
+    let key = hasher.finish();
+    if let Some(hit) = MODULE_BYTECODE.with(|c| c.borrow().get(&key).cloned()) {
+        return Ok(hit);
+    }
+    let bytecode = std::rc::Rc::new(mlua::chunk::Compiler::new().compile(source)?);
+    MODULE_BYTECODE.with(|c| {
+        let mut cache = c.borrow_mut();
+        // Teto simples: edições sucessivas não acumulam versões antigas indefinidamente
+        if cache.len() > 512 {
+            cache.clear();
+        }
+        cache.insert(key, bytecode.clone());
+    });
+    Ok(bytecode)
+}
+
+/// Orçamento padrão por entrada na VM (render de árvore, callback, eval): interrompe loops
+/// infinitos sem congelar o event loop Wayland. O `pcall` do script não suprime a interrupção.
+pub const DEFAULT_LUAU_BUDGET: Duration = Duration::from_millis(1000);
+/// Teto do heap Luau (a shell clean slate usa poucos MB).
+pub const LUAU_MEMORY_LIMIT: usize = 128 * 1024 * 1024;
+
+/// Prazo de execução compartilhado com o callback de interrupção da VM Luau.
+struct ExecBudget {
+    base: Instant,
+    deadline_ns: AtomicU64,
+    budget_ns: AtomicU64,
+}
+
+impl ExecBudget {
+    fn new(budget: Duration) -> Self {
+        Self { base: Instant::now(), deadline_ns: AtomicU64::new(0), budget_ns: AtomicU64::new(budget.as_nanos() as u64) }
+    }
+
+    fn now_ns(&self) -> u64 {
+        self.base.elapsed().as_nanos() as u64 + 1
+    }
+
+    /// Arma o prazo na entrada mais externa; chamadas aninhadas reutilizam o prazo vigente.
+    fn arm(self: &Arc<Self>) -> Option<BudgetGuard> {
+        let deadline = self.now_ns() + self.budget_ns.load(Ordering::Relaxed);
+        self.deadline_ns
+            .compare_exchange(0, deadline, Ordering::AcqRel, Ordering::Relaxed)
+            .ok()
+            .map(|_| BudgetGuard(self.clone()))
+    }
+
+    fn exceeded(&self) -> bool {
+        let d = self.deadline_ns.load(Ordering::Acquire);
+        d != 0 && self.now_ns() > d
+    }
+}
+
+struct BudgetGuard(Arc<ExecBudget>);
+
+impl Drop for BudgetGuard {
+    fn drop(&mut self) {
+        self.0.deadline_ns.store(0, Ordering::Release);
+    }
+}
+
 /// Runtime environment executing user Luau configs.
 pub struct LuauRuntime {
     lua: Lua,
-    pub reactive: Arc<ReactiveGraph>,
+    exec_budget: Arc<ExecBudget>,
+    /// Grafo reativo vive na thread da VM Luau (não é Send/Sync): Rc, não Arc.
+    pub reactive: std::rc::Rc<ReactiveGraph>,
     pub worker_pool: Arc<WorkerThreadPool>,
     pub storage: Arc<StorageEngine>,
     pub is_idle: Arc<AtomicBool>,
@@ -58,10 +131,31 @@ pub struct LuauRuntime {
 impl LuauRuntime {
     /// Initialize the Luau virtual machine with Zenith standard library bindings.
     pub fn new() -> Result<Self, LuaError> {
+        Self::with_storage(StorageEngine::new(None))
+    }
+
+    /// Runtime com storage isolado em diretório temporário (testes e HeadlessEngine).
+    pub fn new_isolated() -> Result<Self, LuaError> {
+        Self::with_storage(StorageEngine::new_isolated())
+    }
+
+    /// Initialize the Luau VM backed by the given storage engine.
+    pub fn with_storage(storage: StorageEngine) -> Result<Self, LuaError> {
         let lua = Lua::new();
+        // Isolamento de recursos: heap limitado + interrupção por prazo (loop infinito em widget).
+        lua.set_memory_limit(LUAU_MEMORY_LIMIT)?;
+        let exec_budget = Arc::new(ExecBudget::new(DEFAULT_LUAU_BUDGET));
+        let interrupt_budget = exec_budget.clone();
+        lua.set_interrupt(move |_| {
+            if interrupt_budget.exceeded() {
+                Err(LuaError::runtime("Zenith: script Luau excedeu o orçamento de execução (loop infinito?)"))
+            } else {
+                Ok(mlua::VmState::Continue)
+            }
+        });
         let is_idle = Arc::new(AtomicBool::new(false));
         let close_requested = Arc::new(AtomicBool::new(false));
-        let storage = Arc::new(StorageEngine::new(None));
+        let storage = Arc::new(storage);
         let search_query = Arc::new(RwLock::new(String::new()));
         let selected_index = Arc::new(RwLock::new(1usize));
         let current_output = Arc::new(RwLock::new("default".to_string()));
@@ -69,7 +163,7 @@ impl LuauRuntime {
         let focused_input_id = Arc::new(RwLock::new(None));
         let input_buffers = Arc::new(RwLock::new(HashMap::new()));
         let editor_engines = Arc::new(RwLock::new(HashMap::new()));
-        let reactive = Arc::new(crate::reactive::ReactiveGraph::new());
+        let reactive = std::rc::Rc::new(crate::reactive::ReactiveGraph::new());
         let lock_password = Arc::new(RwLock::new(SecurePasswordBuffer::new()));
         let lockout = Arc::new(RwLock::new(LockoutManager::new()));
 
@@ -865,6 +959,10 @@ impl LuauRuntime {
                 item_tbl.set("title", item.title.clone())?;
                 item_tbl.set("icon", item.icon_name.clone())?;
                 item_tbl.set("icon_name", item.icon_name.clone())?;
+                // Caminho resolvido no tema de ícones (Zenith.Image precisa de arquivo, não de nome)
+                if let Some(path) = zenith_services::XdgIconResolver::resolve(&item.icon_name, 22) {
+                    item_tbl.set("icon_path", path.to_string_lossy().into_owned())?;
+                }
                 item_tbl.set("service", item.service.clone())?;
                 item_tbl.set("action", format!("tray:activate:{}", item.service))?;
                 item_tbl.set("context_action", format!("tray:context:{}", item.service))?;
@@ -873,6 +971,16 @@ impl LuauRuntime {
             }
             Ok(tbl)
         })?;
+        // Layout de teclado ativo (evento activelayout do Hyprland): sigla ISO + nome completo
+        let kb_layout_fn = lua.create_function(|lua, ()| {
+            let tbl = lua.create_table()?;
+            tbl.set("short", zenith_services::HyprlandService::active_layout())?;
+            tbl.set("name", zenith_services::HyprlandService::active_layout_name())?;
+            Ok(tbl)
+        })?;
+        services_table.set("KeyboardLayout", kb_layout_fn.clone())?;
+        services_table.set("keyboard_layout", kb_layout_fn)?;
+
         services_table.set("Tray", tray_fn.clone())?;
         services_table.set("tray", tray_fn)?;
 
@@ -1143,8 +1251,8 @@ impl LuauRuntime {
         // Weather service
         let storage_weather = Arc::clone(&storage);
         let weather_fn = lua.create_function(move |lua, ()| {
-            let city = storage_weather.get("weatherCity").and_then(|v| v.as_str().map(|s| s.to_string()));
-            let units = storage_weather.get("weatherUnits").and_then(|v| v.as_str().map(|s| s.to_string()));
+            let city = storage_weather.get("services.weatherCity").and_then(|v| v.as_str().map(|s| s.to_string()));
+            let units = storage_weather.get("services.weatherUnits").and_then(|v| v.as_str().map(|s| s.to_string()));
             if let Some(c) = city.as_deref() {
                 zenith_services::WeatherService::set_config(c, units.as_deref().unwrap_or("metric"));
             }
@@ -1431,21 +1539,8 @@ impl LuauRuntime {
 
             static CONFIG_BASE_DIRS: std::sync::OnceLock<Vec<std::path::PathBuf>> = std::sync::OnceLock::new();
             let base_dirs = CONFIG_BASE_DIRS.get_or_init(|| {
-                let mut dirs = Vec::new();
-                if let Ok(dir) = std::env::var("ZENITH_CONFIG_DIR") {
-                    dirs.push(std::path::PathBuf::from(dir));
-                }
-                if let Ok(home) = std::env::var("HOME") {
-                    dirs.push(std::path::PathBuf::from(format!("{}/.config/zenith", home)));
-                }
-                dirs.push(std::path::PathBuf::from("config/zenith"));
-                dirs.push(std::path::PathBuf::from("../../config/zenith"));
-                dirs.push(std::path::PathBuf::from("/run/current-system/sw/share/zenith"));
-                dirs.retain(|p| p.is_dir());
-                if dirs.is_empty() {
-                    dirs.push(std::path::PathBuf::from("."));
-                }
-                dirs
+                let dirs = zenith_core::paths::config_dirs();
+                if dirs.is_empty() { vec![std::path::PathBuf::from(".")] } else { dirs }
             });
 
             let mut resolved_content = None;
@@ -1500,7 +1595,10 @@ impl LuauRuntime {
             }
 
             if let Some(content) = resolved_content {
-                let chunk = lua.load(&content);
+                // Bytecode cacheado por hash do fonte: o hot-reload reexecuta todos os módulos, mas só
+                // recompila os arquivos que mudaram (compilar dominava o custo do reload da barra).
+                let bytecode = compiled_module_bytecode(&content)?;
+                let chunk = lua.load(&bytecode[..]).set_name(format!("@{}", path));
                 let val: LuaValue = chunk.eval()?;
                 let _ = modules_tbl.set(path.as_str(), val.clone());
                 Ok(val)
@@ -1525,6 +1623,7 @@ impl LuauRuntime {
         info!("Luau Runtime initialized successfully");
         Ok(Self {
             lua,
+            exec_budget,
             reactive,
             worker_pool,
             storage,
@@ -1547,6 +1646,7 @@ impl LuauRuntime {
     /// Efficiently queries and notifies all registered system reactive signals in-place.
     /// Updates bound text and properties on mounted UI trees without Luau VM script re-evaluation.
     pub fn update_system_signals(&self) {
+        let _budget = self.exec_budget.arm();
         let (mut t, d) = zenith_services::SystemService::current_time();
         let second_precision = self.storage.get("secondPrecision")
             .and_then(|v| v.as_bool())
@@ -1571,7 +1671,7 @@ impl LuauRuntime {
 
     fn make_str_system_signal(
         lua: &Lua,
-        reactive: &Arc<crate::reactive::ReactiveGraph>,
+        reactive: &std::rc::Rc<crate::reactive::ReactiveGraph>,
         id: SignalId,
         init_val: &str,
     ) -> Result<LuaTable, LuaError> {
@@ -1622,7 +1722,13 @@ impl LuauRuntime {
 
     /// Polls completed background workers and triggers Promise resolution callbacks.
     pub fn poll_async_events(&self) -> Result<usize, LuaError> {
+        let _budget = self.exec_budget.arm();
         poll_async_completions(&self.lua, &self.worker_pool)
+    }
+
+    /// Ajusta o orçamento de execução por entrada na VM (padrão: `DEFAULT_LUAU_BUDGET`).
+    pub fn set_execution_budget(&self, budget: Duration) {
+        self.exec_budget.budget_ns.store(budget.as_nanos() as u64, Ordering::Relaxed);
     }
 
     /// Sets an event notifier to wake up the main event loop immediately when an async worker job completes.
@@ -1632,6 +1738,7 @@ impl LuauRuntime {
 
     /// Evaluates arbitrary Luau expression or code snippet for Live REPL and diagnostics.
     pub fn eval_code(&self, code: &str) -> Result<String, LuaError> {
+        let _budget = self.exec_budget.arm();
         let trimmed = code.trim();
         let attempt = if !trimmed.starts_with("return ") && !trimmed.contains('=') && !trimmed.starts_with("local ") {
             format!("return {}", trimmed)
@@ -1704,11 +1811,9 @@ impl LuauRuntime {
             if let Ok(f) = callbacks.get::<LuaFunction>(key) {
                 return Some(f);
             }
-            for pair in callbacks.pairs::<LuaValue, LuaTable>() {
-                if let Ok((_k, sub_tbl)) = pair {
-                    if let Ok(f) = sub_tbl.get::<LuaFunction>(key) {
-                        return Some(f);
-                    }
+            for (_k, sub_tbl) in callbacks.pairs::<LuaValue, LuaTable>().flatten() {
+                if let Ok(f) = sub_tbl.get::<LuaFunction>(key) {
+                    return Some(f);
                 }
             }
         }
@@ -1830,6 +1935,7 @@ impl LuauRuntime {
 
     /// Notifies registered Luau store signals and bindings of a direct storage mutation.
     pub fn notify_storage_change(&self, key: &str, val: &serde_json::Value) {
+        let _budget = self.exec_budget.arm();
         if let Ok(func) = self.lua.globals().get::<mlua::Function>("__zenith_on_storage_change") {
             let lua_val = match val {
                 serde_json::Value::Null => mlua::Value::Nil,
@@ -1984,12 +2090,9 @@ impl LuauRuntime {
 
     /// Trigger a registered Lua callback with a single string argument.
     pub fn trigger_callback_with_arg(&self, key: &str, arg: &str) -> Result<(), LuaError> {
+        let _budget = self.exec_budget.arm();
         if let Some(cb) = Self::find_callback(&self.lua, key) {
             cb.call::<()>(arg)?;
-            return Ok(());
-        }
-        if key == "settings:search:change" {
-            let _ = self.storage.set("settings_search_query", serde_json::Value::String(arg.to_string()));
             return Ok(());
         }
         if let Some(storage_key) = key.strip_prefix("storage:set:") {
@@ -2020,6 +2123,7 @@ impl LuauRuntime {
 
     /// Trigger a registered click action by command or function key.
     pub fn trigger_click(&self, action: &str) -> Result<(), LuaError> {
+        let _budget = self.exec_budget.arm();
         if let Some(rest) = action.strip_prefix("dispatch:") {
             let (dispatcher, arg) = rest.split_once(':').unwrap_or((rest, ""));
             if let Err(e) = zenith_services::HyprlandService::dispatch(dispatcher, arg) {
@@ -2139,31 +2243,17 @@ impl LuauRuntime {
             let _ = self.storage.reload_from_config();
         } else if let Some(key_val) = action.strip_prefix("storage:set:") {
             if let Some((k, v)) = key_val.split_once(':') {
-                let json_val = if v == "true" {
-                    serde_json::Value::Bool(true)
-                } else if v == "false" {
-                    serde_json::Value::Bool(false)
-                } else if let Ok(num) = v.parse::<i64>() {
-                    serde_json::Value::from(num)
-                } else if let Ok(num) = v.parse::<f64>() {
-                    if (num - num.round()).abs() < 1e-4 {
-                        serde_json::Value::from(num.round() as i64)
-                    } else {
-                        serde_json::Number::from_f64(num).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null)
-                    }
-                } else {
-                    serde_json::Value::String(v.to_string())
-                };
+                let json_val = crate::storage::parse_cli_value(v);
                 let _ = self.storage.set(k, json_val.clone());
                 self.notify_storage_change(k, &json_val);
-                match k {
-                    "gapsIn" => {
+                match crate::storage::StorageEngine::canonical_key(k) {
+                    "compositor.gapsIn" => {
                         let _ = zenith_services::HyprlandService::keyword("general:gaps_in", v);
                     }
-                    "gapsOut" => {
+                    "compositor.gapsOut" => {
                         let _ = zenith_services::HyprlandService::keyword("general:gaps_out", v);
                     }
-                    "borderSize" => {
+                    "compositor.borderSize" => {
                         let _ = zenith_services::HyprlandService::keyword("general:border_size", v);
                     }
                     _ => {}
@@ -2174,47 +2264,9 @@ impl LuauRuntime {
             let next_val = serde_json::Value::Bool(!cur);
             let _ = self.storage.set(k, next_val.clone());
             self.notify_storage_change(k, &next_val);
-        } else if let Some(page_str) = action.strip_prefix("settings:page:") {
-            if let Ok(idx) = page_str.parse::<i64>() {
-                let _ = self.storage.set("settings_active_page", serde_json::Value::from(idx));
-            }
-        } else if let Some(task_id) = action.strip_prefix("settings:task:") {
-            let active_page = self.storage.get("settings_active_page").and_then(|v| v.as_i64()).unwrap_or(0);
-            let page_keys = [
-                "general", "appearance", "wallpaper", "bar", "dock", "launcher", "osd", "widgets",
-                "sys_audio", "tools", "compositor", "monitors", "media", "network", "power", "security", "about"
-            ];
-            let key = if (active_page as usize) < page_keys.len() {
-                format!("settings_task_{}", page_keys[active_page as usize])
-            } else {
-                "settings_active_task".to_string()
-            };
-            let _ = self.storage.set(&key, serde_json::Value::String(task_id.to_string()));
-            let _ = self.storage.set("settings_active_task", serde_json::Value::String(task_id.to_string()));
-        } else if action == "settings:search:clear" {
-            let _ = self.storage.set("settings_search_query", serde_json::Value::String(String::new()));
-            self.set_input_text("settings_search_input", "");
-        } else if action == "settings:toggle_overlay" {
-            let cur = self.storage.get("settings_overlay_mode").and_then(|v| v.as_bool()).unwrap_or(false);
-            let _ = self.storage.set("settings_overlay_mode", serde_json::Value::Bool(!cur));
         } else if action == "bar:toggle_compact" {
-            let cur = self.storage.get("barCompactMode").and_then(|v| v.as_bool()).unwrap_or(false);
-            let _ = self.storage.set("barCompactMode", serde_json::Value::Bool(!cur));
-        } else if action == "quick-term" {
-            let _ = zenith_services::HyprlandService::dispatch("togglespecialworkspace", "quick-term");
-        } else if action == "trash:///" {
-            let _ = spawner::spawn_detached("xdg-open trash:///");
-        } else if action == "trash-empty" {
-            let _ = spawner::spawn_detached("gio trash --empty");
-        } else if action == "expose:filter:all" {
-            let _ = self.lua.globals().set("__expose_filter", "all");
-            let _ = self.storage.set("expose_filter", serde_json::Value::String("all".into()));
-        } else if action == "expose:filter:current" {
-            let _ = self.lua.globals().set("__expose_filter", "current");
-            let _ = self.storage.set("expose_filter", serde_json::Value::String("current".into()));
-        } else if action == "expose:filter:special" {
-            let _ = self.lua.globals().set("__expose_filter", "special");
-            let _ = self.storage.set("expose_filter", serde_json::Value::String("special".into()));
+            let cur = self.storage.get("bar.styling_scope.compact_mode").and_then(|v| v.as_bool()).unwrap_or(false);
+            let _ = self.storage.set("bar.styling_scope.compact_mode", serde_json::Value::Bool(!cur));
         } else if action.starts_with("click_")
             || action.starts_with("right_click_")
             || action.starts_with("middle_click_")
@@ -2238,6 +2290,7 @@ impl LuauRuntime {
 
     /// Mounts a UI tree into the reactive graph, binding signals and persisting the tree across frames.
     pub fn mount_tree(&self, tree_id: &str, script: &str) -> Result<UiNode, LuaError> {
+        let _budget = self.exec_budget.arm();
         self.clear_tree_callbacks(tree_id);
         self.reactive.clear_tree(tree_id);
         let hash = Self::hash_script(script);

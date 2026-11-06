@@ -11,6 +11,8 @@ thread_local! {
 pub struct ShmFallbackRenderer;
 
 impl ShmFallbackRenderer {
+    /// Retângulo arredondado com raio por canto (sup-esq, sup-dir, inf-dir, inf-esq): 4 coordenadas + 4 raios.
+    #[allow(clippy::too_many_arguments)]
     pub fn build_rect_path_radii(x: f32, y: f32, w: f32, h: f32, rtl: f32, rtr: f32, rbr: f32, rbl: f32) -> Option<tiny_skia::Path> {
         let mut pb = tiny_skia::PathBuilder::new();
         let max_r = (w * 0.5).min(h * 0.5).max(0.0);
@@ -429,9 +431,7 @@ impl ShmFallbackRenderer {
 
                 let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
                     [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
-                }).or_else(|| {
-                    Some([box_x, box_y, box_w, box_h])
-                });
+                }).or(Some([box_x, box_y, box_w, box_h]));
                 buffer.draw(
                     font_system,
                     swash_cache,

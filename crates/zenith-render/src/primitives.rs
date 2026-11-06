@@ -292,7 +292,7 @@ impl SdfRectShader {
         self.gl.uniform_2_f32(Some(&self.loc_resolution), resolution.0, resolution.1);
 
         self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.instance_vbo));
-        let needed_bytes = instances.len() * std::mem::size_of::<SdfInstance>();
+        let needed_bytes = std::mem::size_of_val(instances);
         let slice = std::slice::from_raw_parts(
             instances.as_ptr() as *const u8,
             needed_bytes,
@@ -324,6 +324,10 @@ impl SdfRectShader {
 
     /// Convenience draw call for a single rounded rectangle box.
     #[allow(clippy::too_many_arguments)]
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn draw(
         &self,
         resolution: (f32, f32),
@@ -360,6 +364,10 @@ impl SdfRectShader {
     }
 
     /// Compiles and links an OpenGL shader program from vertex and fragment GLSL source.
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn compile_program(
         gl: &glow::Context,
         vs_src: &str,

@@ -92,22 +92,20 @@ impl MprisService {
                             &("type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0namespace='org.mpris.MediaPlayer2'"),
                         );
 
-                        for msg in zbus::blocking::MessageIterator::from(&conn) {
-                            if let Ok(msg) = msg {
-                                let header = msg.header();
-                                if let Some(member) = header.member() {
-                                    let member_str = member.as_str();
-                                    if member_str == "PropertiesChanged" || member_str == "NameOwnerChanged" {
-                                        let (fresh_snap, bus_name) = Self::query_active_player();
-                                        if let Some(cache_arc) = CACHE.get() {
-                                            if let Ok(mut writer) = cache_arc.write() {
-                                                writer.snapshot = fresh_snap;
-                                                writer.active_bus_name = bus_name;
-                                                writer.last_query = Instant::now();
-                                            }
+                        for msg in zbus::blocking::MessageIterator::from(&conn).flatten() {
+                            let header = msg.header();
+                            if let Some(member) = header.member() {
+                                let member_str = member.as_str();
+                                if member_str == "PropertiesChanged" || member_str == "NameOwnerChanged" {
+                                    let (fresh_snap, bus_name) = Self::query_active_player();
+                                    if let Some(cache_arc) = CACHE.get() {
+                                        if let Ok(mut writer) = cache_arc.write() {
+                                            writer.snapshot = fresh_snap;
+                                            writer.active_bus_name = bus_name;
+                                            writer.last_query = Instant::now();
                                         }
-                                        Self::notify_change();
                                     }
+                                    Self::notify_change();
                                 }
                             }
                         }
@@ -218,7 +216,7 @@ impl MprisService {
 
     /// Dispatch media transport control command ("play-pause", "next", "prev").
     pub fn control(cmd: &str) -> std::io::Result<()> {
-        Self::try_control(cmd).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+        Self::try_control(cmd).map_err(|e| std::io::Error::other(e.to_string()))
     }
 
     #[allow(dead_code)]
@@ -232,7 +230,7 @@ impl MprisService {
 
     fn find_mpris_players() -> Vec<String> {
         if let Some(conn) = Self::get_session_connection() {
-            if let Ok(dbus_proxy) = zbus::blocking::fdo::DBusProxy::new(&*conn) {
+            if let Ok(dbus_proxy) = zbus::blocking::fdo::DBusProxy::new(&conn) {
                 if let Ok(names) = dbus_proxy.list_names() {
                     return names
                         .into_iter()
@@ -311,7 +309,7 @@ impl MprisService {
         let mut first_match = None;
         for player_bus in players {
             let proxy = match zbus::blocking::Proxy::new(
-                &*conn,
+                &conn,
                 player_bus.clone(),
                 "/org/mpris/MediaPlayer2",
                 "org.mpris.MediaPlayer2.Player",

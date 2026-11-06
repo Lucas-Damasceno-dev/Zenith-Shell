@@ -6,6 +6,14 @@ use std::time::Instant;
 use glow::HasContext;
 use zenith_layout::CustomShaderStyle;
 
+/// Programa compilado + uniforms opcionais (resolução, tempo, retângulo).
+type CompiledShader = (
+    glow::NativeProgram,
+    Option<glow::UniformLocation>,
+    Option<glow::UniformLocation>,
+    Option<glow::UniformLocation>,
+);
+
 const SHADER_QUAD_VS: &str = r#"#version 300 es
 precision highp float;
 
@@ -231,15 +239,7 @@ out vec4 frag_color;
         &self,
         vs_src: &str,
         fs_src: &str,
-    ) -> Result<
-        (
-            glow::NativeProgram,
-            Option<glow::UniformLocation>,
-            Option<glow::UniformLocation>,
-            Option<glow::UniformLocation>,
-        ),
-        String,
-    > {
+    ) -> Result<CompiledShader, String> {
         let gl = &self.gl;
 
         let vs = gl.create_shader(glow::VERTEX_SHADER).map_err(|e| e.to_string())?;

@@ -72,8 +72,9 @@ fn test_shm_offscreen_render_pipeline() {
 fn test_damage_ring_quadruple_buffering_lifecycle() {
     let mut ring: DamageRing<4> = DamageRing::new();
 
-    let dmg1 = Some(DamageRect::new(0, 0, 100, 40));
-    let dmg2 = Some(DamageRect::new(700, 0, 100, 40));
+    let rect1 = DamageRect::new(0, 0, 100, 40);
+    let rect2 = DamageRect::new(700, 0, 100, 40);
+    let (dmg1, dmg2) = (Some(rect1), Some(rect2));
 
     // Frame 0: cold start
     let r0 = ring.rotate_damage_with_age(dmg1, Some(0), 800, 60);
@@ -85,7 +86,7 @@ fn test_damage_ring_quadruple_buffering_lifecycle() {
 
     // Frame 2: age 2 (union with preceding frame)
     let r2 = ring.rotate_damage_with_age(dmg1, Some(2), 800, 60);
-    assert_eq!(r2, Some(dmg1.unwrap().union(&dmg2.unwrap())));
+    assert_eq!(r2, Some(rect1.union(&rect2)));
 }
 
 #[test]

@@ -218,7 +218,7 @@ impl ReactiveGraph {
         // 1. Clean stale node bindings
         {
             let mut bindings = self.node_bindings.write().unwrap();
-            for (_, list) in bindings.iter_mut() {
+            for list in bindings.values_mut() {
                 list.retain(|b| b.tree_id != tree_id);
             }
         }
@@ -231,7 +231,7 @@ impl ReactiveGraph {
                 for id in &eff_ids {
                     effects.remove(id);
                 }
-                for (_, list) in subs.iter_mut() {
+                for list in subs.values_mut() {
                     list.retain(|id| !eff_ids.contains(id));
                 }
             }
@@ -466,13 +466,10 @@ impl ReactiveGraph {
                     UiNode::TextInput { text, .. } => *text = val.as_str().into_owned(),
                     _ => {}
                 },
-                BoundProperty::Color => match node {
-                    UiNode::Text { color, .. } => {
-                        if let Some(c) = val.as_color() {
-                            *color = c;
-                        }
+                BoundProperty::Color => if let UiNode::Text { color, .. } = node {
+                    if let Some(c) = val.as_color() {
+                        *color = c;
                     }
-                    _ => {}
                 },
                 BoundProperty::Background => {
                     if let (Some(style), Some(c)) = (Self::get_node_style_mut(node), val.as_color()) {
@@ -604,7 +601,7 @@ mod tests {
 
     #[test]
     fn test_batch_coalescence() -> LuaResult<()> {
-        let graph = Arc::new(ReactiveGraph::new());
+        let graph = std::rc::Rc::new(ReactiveGraph::new());
         let sig = ReactiveGraph::next_signal_id();
 
         let root = UiNode::Box {
@@ -663,7 +660,7 @@ mod tests {
 
     #[test]
     fn test_identical_signal_value_short_circuits() {
-        let graph = Arc::new(ReactiveGraph::new());
+        let graph = std::rc::Rc::new(ReactiveGraph::new());
         let lua = Lua::new();
         let sig = ReactiveGraph::next_signal_id();
 

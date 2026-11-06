@@ -31,19 +31,22 @@ fn measure_text_cursor_idx(
     );
     buffer.shape_until_scroll(font_system, false);
 
-    for run in buffer.layout_runs() {
+    // Retorna offset em BYTES (contrato de TextEditorEngine::handle_click/drag), não índice de glifo.
+    // TextInput é single-line: só a primeira linha importa.
+    if let Some(run) = buffer.layout_runs().next() {
         let mut total_w = 0.0f32;
-        for (idx, glyph) in run.glyphs.iter().enumerate() {
+        for glyph in run.glyphs.iter() {
             if rel_x < total_w + glyph.w * 0.5 {
-                return idx;
+                return glyph.start;
             }
             total_w += glyph.w;
         }
-        return run.glyphs.len();
+        return run.glyphs.last().map_or(0, |g| g.end);
     }
 
     let char_w = (font_size * 0.62).max(1.0);
-    (rel_x / char_w).round() as usize
+    let chars = (rel_x / char_w).round() as usize;
+    text.char_indices().nth(chars).map_or(text.len(), |(b, _)| b)
 }
 
 impl PointerHandler for WaylandApp {
@@ -734,6 +737,24 @@ impl PointerHandler for WaylandApp {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cursor_idx_tests {
+    use super::measure_text_cursor_idx;
+
+    #[test]
+    fn test_cursor_idx_is_byte_offset_on_char_boundary() {
+        let mut fs = cosmic_text::FontSystem::new();
+        let mut buffer = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(14.0, 18.0));
+        let text = "ação çã";
+        for x in [0.5f32, 5.0, 12.0, 20.0, 33.0, 47.0, 400.0] {
+            let idx = measure_text_cursor_idx(&mut buffer, &mut fs, text, 14.0, x);
+            assert!(idx <= text.len(), "idx {} fora do texto em x={}", idx, x);
+            assert!(text.is_char_boundary(idx), "idx {} não é char boundary em x={}", idx, x);
+        }
+        assert_eq!(measure_text_cursor_idx(&mut buffer, &mut fs, text, 14.0, 400.0), text.len());
     }
 }
 

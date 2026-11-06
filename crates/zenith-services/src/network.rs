@@ -27,12 +27,13 @@ pub struct NetworkStatus {
 
 impl Default for NetworkStatus {
     fn default() -> Self {
+        // Estado desconhecido = desconectado. Nunca dados fictícios (o widget da barra exibiria uma rede falsa).
         Self {
-            connected: true,
-            connection_type: "wifi".to_string(),
-            ssid: Some("Zenith-Net-5G".to_string()),
-            ip_address: Some("192.168.1.105".to_string()),
-            signal_percent: 85,
+            connected: false,
+            connection_type: "none".to_string(),
+            ssid: None,
+            ip_address: None,
+            signal_percent: 0,
         }
     }
 }
@@ -329,9 +330,19 @@ impl NetworkService {
             0
         };
 
+        // NetworkManager reporta tipos crus ("802-3-ethernet", "802-11-wireless"); normaliza para o contrato.
+        let normalized_type = if is_wifi {
+            "wifi".to_string()
+        } else if conn_type.contains("ethernet") {
+            "ethernet".to_string()
+        } else if !connected {
+            "none".to_string()
+        } else {
+            conn_type
+        };
         Some(NetworkStatus {
             connected,
-            connection_type: if is_wifi { "wifi".to_string() } else { conn_type },
+            connection_type: normalized_type,
             ssid,
             ip_address: ip,
             signal_percent: signal,
@@ -468,8 +479,21 @@ mod tests {
     #[test]
     fn test_network_status_query() {
         let status = NetworkService::status();
-        assert!(status.connected);
         assert!(!status.connection_type.is_empty());
+        // Primeira leitura pode vir do cache inicial; ele precisa ser honesto (desconectado), nunca fictício.
+        if !status.connected {
+            assert_eq!(status.connection_type, "none");
+            assert!(status.ssid.is_none());
+        }
+    }
+
+    #[test]
+    fn test_default_status_is_not_fake() {
+        let d = NetworkStatus::default();
+        assert!(!d.connected);
+        assert_eq!(d.connection_type, "none");
+        assert!(d.ssid.is_none() && d.ip_address.is_none());
+        assert_eq!(d.signal_percent, 0);
     }
 
     #[test]

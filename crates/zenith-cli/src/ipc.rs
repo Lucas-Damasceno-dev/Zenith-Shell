@@ -21,6 +21,8 @@ pub enum ShellCommand {
     Open(String),
     Close,
     Lock,
+    /// Executa uma action do engine (`audio:volume_step:5`, `screenshot:area`, `popup:toggle:X`...).
+    Action(String),
     Inspect,
     ToggleInspect,
     Eval(String, std::sync::mpsc::Sender<String>),
@@ -323,6 +325,9 @@ where
             } else if trimmed == "close" {
                 let _ = handler_ref(ShellCommand::Close);
                 let _ = stream.write_all(b"OK: close dispatched\n");
+            } else if let Some(stripped) = trimmed.strip_prefix("action ") {
+                let _ = handler_ref(ShellCommand::Action(stripped.trim().to_string()));
+                let _ = stream.write_all(b"OK: action dispatched\n");
             } else if trimmed == "lock" {
                 let _ = handler_ref(ShellCommand::Lock);
                 let _ = stream.write_all(b"OK: native lock screen activated\n");

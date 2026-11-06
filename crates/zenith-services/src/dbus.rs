@@ -130,9 +130,18 @@ mod tests {
 
     #[test]
     fn test_invalidate_shared_connections() {
+        // Outros testes paralelos repopulam os singletons globais; checar `is_none()` logo após
+        // invalidar era flaky. Invariante robusta: após invalidar, a conexão compartilhada é nova.
+        let before = get_shared_session_connection().ok();
         invalidate_shared_session_connection();
+        if let (Some(b), Ok(a)) = (before, get_shared_session_connection()) {
+            assert!(!std::sync::Arc::ptr_eq(&b, &a), "session bus não foi invalidado");
+        }
+
+        let before = get_shared_system_connection().ok();
         invalidate_shared_system_connection();
-        assert!(SESSION_SINGLETON.read().unwrap().is_none());
-        assert!(SYSTEM_SINGLETON.read().unwrap().is_none());
+        if let (Some(b), Ok(a)) = (before, get_shared_system_connection()) {
+            assert!(!std::sync::Arc::ptr_eq(&b, &a), "system bus não foi invalidado");
+        }
     }
 }

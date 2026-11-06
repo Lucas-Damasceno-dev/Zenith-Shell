@@ -176,7 +176,7 @@ fn test_dbus_connection_provider_trait_and_mock() {
 
 #[test]
 fn test_dbus_manager_implements_provider() {
-    let manager = DbusManager::default();
+    let manager = DbusManager;
     let provider: &dyn DbusConnectionProvider = &manager;
     let _ = provider.get_session_connection();
     let _ = provider.get_system_connection();

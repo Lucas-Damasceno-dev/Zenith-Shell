@@ -19,7 +19,7 @@ pub struct HeadlessEngine {
 impl HeadlessEngine {
     /// Initialize a new headless rendering instance.
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let runtime = LuauRuntime::new()?;
+        let runtime = LuauRuntime::new_isolated()?;
         let layout_engine = LayoutEngine::new();
         let font_system = FontSystem::new();
         let swash_cache = SwashCache::new();

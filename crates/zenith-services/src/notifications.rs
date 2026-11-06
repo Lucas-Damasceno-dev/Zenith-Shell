@@ -64,6 +64,7 @@ struct NotificationState {
 }
 
 static STATE: OnceLock<Arc<RwLock<NotificationState>>> = OnceLock::new();
+static SERVER_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CHANGE_LISTENER: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
 static DND_ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -83,7 +84,7 @@ impl NotificationService {
             let before = w.active.len();
             w.active.retain(|item| {
                 if item.expire_timeout_ms > 0 {
-                    let expire_secs = (item.expire_timeout_ms as u64 + 999) / 1000;
+                    let expire_secs = (item.expire_timeout_ms as u64).div_ceil(1000);
                     if now >= item.timestamp_secs + expire_secs {
                         return false;
                     }
@@ -321,17 +322,25 @@ impl NotificationService {
 
     fn get_state() -> &'static Arc<RwLock<NotificationState>> {
         STATE.get_or_init(|| {
-            let state = Arc::new(RwLock::new(NotificationState {
+            Arc::new(RwLock::new(NotificationState {
                 next_id: 1,
                 active: Vec::new(),
                 history: Vec::new(),
-            }));
-
-            // Spawn D-Bus background listener thread
-            Self::spawn_bus_monitor(state.clone());
-
-            state
+            }))
         })
+    }
+
+    /// Registra o daemon `org.freedesktop.Notifications` (opt-in: `notifications.daemon`).
+    /// Ler o estado nunca toma o nome no barramento: sem UI de notificações elas seriam engolidas.
+    pub fn start_server() {
+        if !SERVER_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            Self::spawn_bus_monitor(Self::get_state().clone());
+        }
+    }
+
+    /// Indica se o servidor D-Bus foi solicitado neste processo.
+    pub fn server_requested() -> bool {
+        SERVER_STARTED.load(std::sync::atomic::Ordering::Acquire)
     }
 
     #[allow(dead_code)]
@@ -451,6 +460,9 @@ impl NotificationService {
         let _ = std::thread::Builder::new()
             .name("zenith-notifications-dbus".to_string())
             .spawn(move || {
+                // Backoff exponencial (3s → 60s) e aviso único: outro daemon (mako, swaync) pode ser o dono.
+                let mut backoff = Duration::from_secs(3);
+                let mut warned = false;
                 loop {
                     let uid = unsafe { libc::getuid() };
                     let direct = format!("unix:path=/run/user/{}/bus", uid);
@@ -481,16 +493,21 @@ impl NotificationService {
                                         std::thread::sleep(Duration::from_secs(3600));
                                     }
                                 }
-                                Err(e) => {
-                                    tracing::warn!("Failed to bind org.freedesktop.Notifications: {}. Retrying in 3s...", e);
+                                Err(e) if !warned => {
+                                    warned = true;
+                                    tracing::warn!("org.freedesktop.Notifications indisponível ({}); tentando em segundo plano", e);
                                 }
+                                Err(e) => tracing::debug!("org.freedesktop.Notifications ainda indisponível: {}", e),
                             }
                         }
-                        Err(e) => {
-                            tracing::warn!("Failed to create D-Bus connection builder: {}. Retrying in 3s...", e);
+                        Err(e) if !warned => {
+                            warned = true;
+                            tracing::warn!("Sessão D-Bus indisponível para notificações: {}", e);
                         }
+                        Err(e) => tracing::debug!("Sessão D-Bus indisponível: {}", e),
                     }
-                    std::thread::sleep(Duration::from_secs(3));
+                    std::thread::sleep(backoff);
+                    backoff = (backoff * 2).min(Duration::from_secs(60));
                 }
             });
     }
@@ -559,6 +576,13 @@ impl NotificationService {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_reading_notifications_never_claims_dbus_name() {
+        let _ = NotificationService::clean_expired();
+        assert!(!NotificationService::server_requested(), "ler estado não pode registrar o daemon D-Bus");
+    }
+
     use super::*;
 
     #[test]

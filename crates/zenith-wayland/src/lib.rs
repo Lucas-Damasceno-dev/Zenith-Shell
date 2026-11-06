@@ -46,7 +46,7 @@ use smithay_client_toolkit::{
     },
     subcompositor::SubcompositorState,
 };
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_output, wl_shm, wl_surface},
@@ -200,20 +200,17 @@ impl Dispatch<ExtSessionLockSurfaceV1, ()> for WaylandApp {
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
     ) {
-        match event {
-            ext_session_lock_surface_v1::Event::Configure { serial, width, height } => {
-                proxy.ack_configure(serial);
-                for surf in &mut state.session_lock.surfaces {
-                    if &surf.lock_surface == proxy {
-                        surf.width = width;
-                        surf.height = height;
-                        surf.configured = true;
-                        break;
-                    }
+        if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = event {
+            proxy.ack_configure(serial);
+            for surf in &mut state.session_lock.surfaces {
+                if &surf.lock_surface == proxy {
+                    surf.width = width;
+                    surf.height = height;
+                    surf.configured = true;
+                    break;
                 }
-                let _ = state.draw_lock_surfaces();
             }
-            _ => {}
+            let _ = state.draw_lock_surfaces();
         }
     }
 }
@@ -360,6 +357,8 @@ pub struct WaylandApp {
     pub gles_renderer: Option<crate::render::GlesRenderer>,
     pub layer_shell: LayerShell,
     pub bars: Vec<BarInstance>,
+    /// Assinatura dos parâmetros que exigem recriar as superfícies da barra (camada, monitores).
+    bar_surface_sig: String,
     pub popup: Option<PopupWindow>,
     pub dock: Option<PopupWindow>,
     pub dock_autohide: bool,
@@ -403,6 +402,8 @@ pub struct WaylandApp {
     pub last_pointer_enter_serial: Option<u32>,
     pub current_cursor_shape: Option<Shape>,
     pub tooltip_hover: Option<((TooltipSurface, usize), std::time::Instant)>,
+    /// Prazo de fechamento automático do popup atual (`auto_close_ms` do `Zenith.Window`).
+    pub popup_deadline: Option<std::time::Instant>,
     pub session_lock: SessionLockState,
     pub needs_redraw_bars: bool,
     pub needs_redraw_popup: bool,
@@ -510,6 +511,7 @@ impl WaylandApp {
             gles_renderer,
             layer_shell,
             bars: Vec::new(),
+            bar_surface_sig: String::new(),
             popup: None,
             dock: None,
             dock_autohide: false,
@@ -552,6 +554,7 @@ impl WaylandApp {
             last_pointer_enter_serial: None,
             current_cursor_shape: None,
             tooltip_hover: None,
+            popup_deadline: None,
             session_lock,
             needs_redraw_bars: false,
             needs_redraw_popup: false,
@@ -589,42 +592,19 @@ impl WaylandApp {
     }
 
     pub fn get_bar_height(&self) -> u32 {
-        let val_to_u32 = |v: &serde_json::Value| -> Option<u32> {
-            v.as_u64().map(|n| n as u32).or_else(|| v.as_f64().map(|f| f.round() as u32))
+        let num = |key: &str, default: u32| -> u32 {
+            self.runtime.storage.get(key)
+                .and_then(|v| v.as_u64().map(|n| n as u32).or_else(|| v.as_f64().map(|f| f.round().max(0.0) as u32)))
+                .unwrap_or(default)
         };
-        let is_compact = self.runtime.storage.get("barCompactMode")
-            .or_else(|| self.runtime.storage.get("bar.styling_scope.compact_mode"))
-            .and_then(|v| v.as_bool()).unwrap_or(false);
-        if is_compact {
-            if let Some(h) = self.runtime.storage.get("barCompactHeight").as_ref().and_then(val_to_u32) {
-                return h;
-            }
-        }
-
-        let geom_h = self.runtime.storage.get("bar.geometry.height")
-            .or_else(|| self.runtime.storage.get("bar_geometry_height"))
-            .as_ref().and_then(val_to_u32);
-        let geom_mt = self.runtime.storage.get("bar.geometry.margin_top")
-            .or_else(|| self.runtime.storage.get("bar_geometry_margin_top"))
-            .as_ref().and_then(val_to_u32).unwrap_or(0);
-        let geom_mb = self.runtime.storage.get("bar.geometry.margin_bottom")
-            .or_else(|| self.runtime.storage.get("bar_geometry_margin_bottom"))
-            .as_ref().and_then(val_to_u32).unwrap_or(0);
-
-        if let Some(h) = geom_h {
-            return h + geom_mt + geom_mb;
-        }
-
-        self.runtime.storage.get("barHeight")
-            .or_else(|| self.runtime.storage.get("bar.height"))
-            .as_ref().and_then(val_to_u32).unwrap_or(42)
+        // Superfície = altura da barra + margens externa/interna (o Luau espelha as margens no rodapé).
+        num("bar.geometry.height", 36) + num("bar.geometry.margin_top", 0) + num("bar.geometry.margin_bottom", 0)
     }
 
     /// Returns the target dock height from runtime storage schema.
     /// Returns the target bar anchor from runtime storage schema (supporting top vs bottom position).
     pub fn get_bar_anchor(&self) -> Anchor {
         let is_bottom = self.runtime.storage.get("bar.position")
-            .or_else(|| self.runtime.storage.get("barPosition"))
             .map(|v| match v {
                 serde_json::Value::String(ref s) => s.eq_ignore_ascii_case("bottom"),
                 _ => false,
@@ -642,7 +622,7 @@ impl WaylandApp {
         let val_to_u32 = |v: &serde_json::Value| -> Option<u32> {
             v.as_u64().map(|n| n as u32).or_else(|| v.as_f64().map(|f| f.round() as u32))
         };
-        self.runtime.storage.get("dockHeight").as_ref().and_then(val_to_u32).unwrap_or(58)
+        self.runtime.storage.get("dock.height").as_ref().and_then(val_to_u32).unwrap_or(58)
     }
 
     /// Securely locks the Wayland desktop session via `ext-session-lock-v1` if supported,
@@ -680,7 +660,15 @@ impl WaylandApp {
                 return;
             }
         }
-        let _ = self.open_popup("LockScreen");
+        // Sem ext-session-lock-v1: overlay LockScreen.luau, se existir. Se não houver overlay, nunca
+        // falha aberto em silêncio — delega ao locker da sessão (logind → hypridle/hyprlock).
+        if let Err(e) = self.open_popup("LockScreen") {
+            warn!("Lock sem ext-session-lock e sem overlay LockScreen ({}); delegando a `loginctl lock-session`", e);
+            self.clipboard_manager.set_locked(false);
+            if let Err(e) = std::process::Command::new("loginctl").arg("lock-session").spawn() {
+                error!("Falha ao bloquear a sessão via loginctl: {}", e);
+            }
+        }
     }
 
     /// Unlocks the session, destroying compositor lock and dismissing lockscreen.
@@ -702,7 +690,7 @@ impl WaylandApp {
         output: Option<&wl_output::WlOutput>,
         output_name: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let autohide = self.runtime.storage.get("barAutoHide").and_then(|v| v.as_bool()).unwrap_or_else(Self::read_bar_autohide_setting);
+        let autohide = self.runtime.storage.get("bar.autoHide").and_then(|v| v.as_bool()).unwrap_or(false);
         self.bar_autohide = autohide;
         self.height = self.get_bar_height();
         self.bar_hovered = false;
@@ -763,6 +751,78 @@ impl WaylandApp {
         let _ = self.update_bar_visibility();
 
         Ok(())
+    }
+
+    /// `bar.monitor_mode`: "all" (uma barra por monitor) ou "primary" (só no primário).
+    pub fn bar_monitor_mode(&self) -> String {
+        self.runtime.storage.get("bar.monitor_mode")
+            .and_then(|v| v.as_str().map(str::to_lowercase))
+            .filter(|m| m == "primary")
+            .unwrap_or_else(|| "all".to_string())
+    }
+
+    /// Monitor primário: id 0 no Hyprland; fora dele (ou sem correspondência), o primeiro output.
+    pub fn primary_output_name(output_names: &[String]) -> Option<String> {
+        let hypr_primary = zenith_services::HyprlandService::monitors()
+            .into_iter()
+            .find(|m| m.id == 0)
+            .map(|m| m.name)
+            .filter(|n| output_names.contains(n));
+        hypr_primary.or_else(|| output_names.first().cloned())
+    }
+
+    /// Garante exatamente as barras desejadas para os outputs conectados (sem "adotar" a barra
+    /// padrão criada antes dos outputs serem conhecidos: o compositor pode tê-la posto em outro monitor).
+    pub fn reconcile_bars(&mut self, removed: Option<&wl_output::WlOutput>) {
+        let outputs: Vec<(wl_output::WlOutput, String)> = self
+            .output_state
+            .outputs()
+            .filter(|o| Some(o) != removed)
+            .filter_map(|o| {
+                let name = self.output_state.info(&o)?.name?;
+                Some((o, name))
+            })
+            .collect();
+        if outputs.is_empty() {
+            if self.bars.is_empty() {
+                let _ = self.create_bar_for_output(None, "default");
+            }
+            return;
+        }
+        let wanted: Vec<(wl_output::WlOutput, String)> = if self.bar_monitor_mode() == "primary" {
+            let names: Vec<String> = outputs.iter().map(|(_, n)| n.clone()).collect();
+            let primary = Self::primary_output_name(&names);
+            outputs.into_iter().filter(|(_, n)| Some(n) == primary.as_ref()).collect()
+        } else {
+            outputs
+        };
+        self.bars.retain(|b| b.output.as_ref().is_some_and(|o| wanted.iter().any(|(w, _)| w == o)));
+        for (output, name) in wanted {
+            if !self.bars.iter().any(|b| b.output.as_ref() == Some(&output)) {
+                if let Err(e) = self.create_bar_for_output(Some(&output), &name) {
+                    error!("Failed to create bar for output '{}': {}", name, e);
+                }
+            }
+        }
+    }
+
+    /// Recria as barras quando camada (`bar.layer`) ou `bar.monitor_mode` mudam em runtime
+    /// (a camada de uma layer surface é fixada na criação).
+    fn sync_bar_surfaces(&mut self) {
+        let layer = self.runtime.storage.get("bar.layer")
+            .and_then(|v| v.as_str().map(str::to_lowercase))
+            .unwrap_or_else(|| "top".to_string());
+        let sig = format!("{}|{}", layer, self.bar_monitor_mode());
+        if self.bar_surface_sig.is_empty() {
+            self.bar_surface_sig = sig;
+            return;
+        }
+        if sig != self.bar_surface_sig {
+            info!("Configuração de superfície da barra mudou ({} → {}); recriando barras", self.bar_surface_sig, sig);
+            self.bar_surface_sig = sig;
+            self.bars.clear();
+            self.reconcile_bars(None);
+        }
     }
 
     /// Creates the top status bar layer surface.
@@ -844,17 +904,29 @@ impl WaylandApp {
             self.dock.as_ref().map(|dock| dock.surface.wl_surface().clone())
         };
 
-        if let Some(surf) = surface {
+        let ok = if let Some(surf) = surface {
             self.idle_manager.inhibit_idle(&surf, &self.qh, reason)
         } else {
             self.idle_manager.active_inhibitors.insert(reason.to_string());
             false
-        }
+        };
+        self.publish_idle_inhibitors();
+        ok
     }
 
     /// Release idle inhibition for a given reason tag.
     pub fn uninhibit_idle(&mut self, reason: &str) -> bool {
-        self.idle_manager.uninhibit_idle(reason)
+        let removed = self.idle_manager.uninhibit_idle(reason);
+        self.publish_idle_inhibitors();
+        removed
+    }
+
+    /// Espelha os motivos de inibição ativos em `ephemeral:idle_inhibitors` (widget caffeine).
+    fn publish_idle_inhibitors(&self) {
+        let mut reasons: Vec<&String> = self.idle_manager.active_inhibitors.iter().collect();
+        reasons.sort();
+        let val = serde_json::Value::Array(reasons.into_iter().map(|r| serde_json::Value::String(r.clone())).collect());
+        let _ = self.runtime.storage.set("ephemeral:idle_inhibitors", val);
     }
 
     /// Check if session is currently idle.
@@ -1114,50 +1186,12 @@ impl WaylandApp {
                 return Ok(content);
             }
         }
-
-        let mut candidates = vec![
-            format!("config/zenith/overlays/{}.luau", script_name),
-            format!("config/zenith/overlays/{}.lua", script_name),
-            format!("config/zenith/overlays/{}Popup.luau", script_name),
-            format!("config/zenith/overlays/{}.luau", id),
-            format!("config/zenith/{}.luau", script_name.to_lowercase()),
-            format!("../../config/zenith/overlays/{}.luau", script_name),
-            format!("../../config/zenith/overlays/{}.luau", id),
-        ];
-
-        if let Ok(config_dir) = std::env::var("ZENITH_CONFIG_DIR") {
-            candidates.push(format!("{}/overlays/{}.luau", config_dir, script_name));
-            candidates.push(format!("{}/overlays/{}.luau", config_dir, id));
-        }
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            candidates.push(format!("{}/zenith/overlays/{}.luau", xdg, script_name));
-            candidates.push(format!("{}/zenith/overlays/{}.luau", xdg, id));
-        }
-
-        for c in &candidates {
-            let p = std::path::PathBuf::from(c);
-            if let Ok(content) = std::fs::read_to_string(&p) {
-                self.overlay_path_cache.insert(id.to_string(), p);
-                return Ok(content);
-            }
-        }
-
-        if let Ok(home) = std::env::var("HOME") {
-            let home_candidates = [
-                format!("{}/.config/zenith/overlays/{}.luau", home, script_name),
-                format!("{}/.config/zenith/overlays/{}.luau", home, id),
-                format!("{}/.config/zenith/{}.luau", home, script_name.to_lowercase()),
-            ];
-            for c in &home_candidates {
-                let p = std::path::PathBuf::from(c);
-                if let Ok(content) = std::fs::read_to_string(&p) {
-                    self.overlay_path_cache.insert(id.to_string(), p);
-                    return Ok(content);
-                }
-            }
-        }
-
-        Err(format!("Cannot find overlay script for popup '{}'", id))
+        let path = zenith_core::paths::find_overlay_script(script_name)
+            .or_else(|| zenith_core::paths::find_overlay_script(id))
+            .ok_or_else(|| format!("Cannot find overlay script for popup '{}'", id))?;
+        let content = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
+        self.overlay_path_cache.insert(id.to_string(), path);
+        Ok(content)
     }
 
     /// Opens or switches to a popup window by overlay id.
@@ -1166,73 +1200,43 @@ impl WaylandApp {
             return self.open_dock();
         }
 
-        self.destroy_popup_immediately();
-
-        if id.eq_ignore_ascii_case("audio") || id.eq_ignore_ascii_case("audiopopup") {
-            zenith_services::AudioService::invalidate_sinks_cache();
-            zenith_services::invalidate_audio_cache();
+        // Reabrir o overlay já aberto (ex.: OSD a cada tecla de volume) só reavalia o conteúdo e
+        // renova o prazo de auto-fechamento — sem destruir/recriar a superfície (sem flicker).
+        if let Some(p) = self.popup.as_ref().filter(|p| p.id.eq_ignore_ascii_case(id) && !p.closing) {
+            let popup_id = p.id.clone();
+            let auto_close = p.root_ui.window_meta().and_then(|m| m.auto_close_ms);
+            self.reload_popup(&popup_id)?;
+            self.popup_deadline = auto_close.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
+            return Ok(());
         }
 
-        let (script_name, anchor, mut width, mut height, margin_top, margin_right, margin_bottom, margin_left) = match id.to_lowercase().as_str() {
-            "dock" => ("Dock", Anchor::BOTTOM, 640, self.get_dock_height(), 0, 0, 12, 0),
-            "island" | "dynamicisland" => ("DynamicIsland", Anchor::TOP, 380, 52, 8, 0, 0, 0),
-            "launcher" => ("Launcher", Anchor::TOP, 640, 560, 48, 0, 0, 0),
-            "media" | "mediapopup" => ("MediaPopup", Anchor::TOP, 360, 360, 48, 0, 0, 0),
-            "notifications" | "notificationcenter" => ("NotificationCenter", Anchor::TOP | Anchor::RIGHT, 420, 600, 48, 14, 0, 0),
-            "audio" | "audiopopup" => ("AudioPopup", Anchor::TOP | Anchor::RIGHT, 360, 480, 48, 14, 0, 0),
-            "network" | "networkpopup" => ("NetworkPopup", Anchor::TOP | Anchor::RIGHT, 380, 500, 48, 14, 0, 0),
-            "bluetooth" | "bluetoothpopup" => ("BluetoothPopup", Anchor::TOP | Anchor::RIGHT, 380, 460, 48, 14, 0, 0),
-            "battery" | "batterypopup" => ("BatteryPopup", Anchor::TOP | Anchor::RIGHT, 360, 400, 48, 14, 0, 0),
-            "calendar" | "calendarpopup" => ("CalendarPopup", Anchor::TOP, 360, 360, 48, 0, 0, 0),
-            "power" | "powermenu" => ("PowerMenu", Anchor::TOP | Anchor::RIGHT, 300, 260, 48, 14, 0, 0),
-            "osd" => ("OSD", Anchor::TOP, 280, 110, 60, 0, 0, 0),
-            "controlcenter" => ("ControlCenter", Anchor::TOP | Anchor::RIGHT, 380, 700, 48, 14, 0, 0),
-            "canvas" | "desktopcanvas" => ("DesktopCanvas", Anchor::TOP | Anchor::LEFT, 380, 340, 16, 0, 0, 24),
-            "settings" | "settingsmenu" => ("Settings", Anchor::TOP, 1040, 660, 48, 0, 0, 0),
-            "lock" | "lockscreen" => ("LockScreen", Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, 0, 0, 0, 0, 0),
-            "expose" | "exposepopup" => ("ExposePopup", Anchor::TOP, 780, 480, 48, 0, 0, 0),
-            "cheatsheet" => ("CheatSheet", Anchor::TOP, 460, 560, 48, 0, 0, 0),
-            "weather" | "weatherpopup" => ("WeatherPopup", Anchor::TOP | Anchor::RIGHT, 360, 420, 48, 14, 0, 0),
-            "pomodoro" | "pomodoropopup" => ("PomodoroPopup", Anchor::TOP | Anchor::RIGHT, 340, 380, 48, 14, 0, 0),
-            "clipboard" | "clipboardpopup" => ("ClipboardPopup", Anchor::TOP | Anchor::RIGHT, 380, 500, 48, 14, 0, 0),
-            "systemmonitor" | "systemmonitorpopup" => ("SystemMonitorPopup", Anchor::TOP | Anchor::RIGHT, 420, 520, 48, 14, 0, 0),
-            "usb" | "usbpopup" => ("USBPopup", Anchor::TOP | Anchor::RIGHT, 340, 340, 48, 14, 0, 0),
-            "screenframe" | "frame" => ("ScreenFrame", Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, 0, 0, 0, 0, 0, 0),
-            _ => (id, Anchor::TOP | Anchor::RIGHT, 340, 380, 48, 14, 0, 0),
-        };
+        self.destroy_popup_immediately();
 
+        // Geometria, camada e teclado vêm do `Zenith.Window{...}` declarado pelo overlay Luau
+        // (engine agnóstica de estética). Sem metadados: dropdown no canto superior direito.
+        let script_name = match id.to_lowercase().as_str() {
+            "lock" => "LockScreen",
+            "frame" => "ScreenFrame",
+            _ => id,
+        };
+        let is_lock = script_name.eq_ignore_ascii_case("lockscreen");
         let content = self.resolve_overlay_script(id, script_name)?;
+        let tree_id = format!("popup_{}", id);
 
         self.runtime.set_search_query("");
         self.runtime.set_selected_index(1);
-        if id.eq_ignore_ascii_case("launcher") {
-            self.runtime.set_input_text("launcher_search_input", "");
-            self.runtime.set_focused_input(Some("launcher_search_input".to_string()));
-        }
+        let mut root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
 
-        let is_lock = id.eq_ignore_ascii_case("lock") || id.eq_ignore_ascii_case("lockscreen");
-        let is_frame = id.eq_ignore_ascii_case("screenframe") || id.eq_ignore_ascii_case("frame");
-        if is_lock || is_frame {
-            width = self.screen_width.max(1366);
-            height = self.screen_height.max(768);
-            self.runtime.set_current_output_geometry("default", width, height);
-        }
-
-        let root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &content)?;
-
-        // Apply dynamic window metadata if defined in the Luau script
-        let (mut anchor, mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (anchor, margin_top, margin_right, margin_bottom, margin_left);
+        let mut anchor = Anchor::TOP | Anchor::RIGHT;
+        let (mut width, mut height) = (340u32, 380u32);
+        let (mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (48, 14, 0, 0);
         let mut layer_level = Layer::Overlay;
-        let mut kb_mode = if is_lock || id.eq_ignore_ascii_case("launcher") {
-            KeyboardInteractivity::Exclusive
-        } else if id.eq_ignore_ascii_case("dock") || id.eq_ignore_ascii_case("desktopcanvas") || is_frame {
-            KeyboardInteractivity::None
-        } else {
-            KeyboardInteractivity::OnDemand
-        };
-        let mut exclusive = if id.eq_ignore_ascii_case("dock") { self.get_dock_height() as i32 } else { 0 };
+        let mut kb_mode = if is_lock { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
+        let mut exclusive = 0;
+        let mut focus_input = None;
+        let mut auto_close_ms = None;
 
-        if let Some(meta) = root_ui.window_meta() {
+        if let Some(meta) = root_ui.window_meta().cloned() {
             let mut dynamic_anchor = Anchor::empty();
             if meta.anchor_top { dynamic_anchor |= Anchor::TOP; }
             if meta.anchor_bottom { dynamic_anchor |= Anchor::BOTTOM; }
@@ -1269,18 +1273,30 @@ impl WaylandApp {
                     "none" => KeyboardInteractivity::None,
                     _ => KeyboardInteractivity::OnDemand,
                 };
-            } else if id.eq_ignore_ascii_case("launcher") {
-                kb_mode = KeyboardInteractivity::Exclusive;
-            } else if id.eq_ignore_ascii_case("controlcenter")
-                || id.eq_ignore_ascii_case("settings")
-                || id.eq_ignore_ascii_case("clipboard")
-            {
-                kb_mode = KeyboardInteractivity::OnDemand;
             }
+            focus_input = meta.focus;
+            auto_close_ms = meta.auto_close_ms;
+        }
+        self.popup_deadline = auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
+
+        // Ancorado nos 4 lados = overlay de tela cheia (moldura, lock): tamanho do output atual.
+        let is_fullscreen = is_lock || anchor.contains(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+        if is_fullscreen {
+            width = self.screen_width.max(1366);
+            height = self.screen_height.max(768);
+            self.runtime.set_current_output_geometry("default", width, height);
+        }
+        if let Some(ref input_id) = focus_input {
+            self.runtime.set_input_text(input_id, "");
+            self.runtime.set_focused_input(Some(input_id.clone()));
+        }
+        if is_fullscreen || focus_input.is_some() {
+            // Reavalia com geometria/foco atualizados (o primeiro frame já sai correto).
+            root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
         }
 
         // Ensure layer surface is large enough to contain root window + drop shadows
-        if !is_lock && !is_frame {
+        if !is_fullscreen {
             match &root_ui {
                 UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
                     if let Some(dim) = style.width {
@@ -1323,7 +1339,7 @@ impl WaylandApp {
 
         info!("Created popup layer surface for '{}' ({}x{})", id, width, height);
 
-        let spring = if is_lock || is_frame {
+        let spring = if is_fullscreen {
             None
         } else {
             let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
@@ -1417,6 +1433,7 @@ impl WaylandApp {
 
     /// Immediately destroys the active popup window without animation.
     pub fn destroy_popup_immediately(&mut self) {
+        self.popup_deadline = None;
         if let Some(popup) = self.popup.take() {
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
                 let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
@@ -1427,6 +1444,7 @@ impl WaylandApp {
 
     /// Closes the currently active popup window with smooth spring exit physics.
     pub fn close_popup(&mut self) {
+        self.popup_deadline = None;
         if let Some(ref mut popup) = self.popup {
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
                 let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
@@ -1450,30 +1468,6 @@ impl WaylandApp {
             popup.surface.wl_surface().frame(&self.qh, popup.surface.wl_surface().clone());
             let _ = self.draw_popup();
         }
-    }
-
-    /// Reads bar auto-hide preference from zenith config.json.
-    pub fn read_bar_autohide_setting() -> bool {
-        let home_cfg = std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".config/zenith/config.json"));
-        let mut config_paths = Vec::new();
-        if let Some(p) = home_cfg {
-            config_paths.push(p);
-        }
-        config_paths.push(std::path::PathBuf::from("config/zenith/config.json"));
-        config_paths.push(std::path::PathBuf::from("../../config/zenith/config.json"));
-
-        config_paths
-            .iter()
-            .find_map(|p| {
-                std::fs::read_to_string(p)
-                    .ok()
-                    .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-                    .and_then(|v| {
-                        let b = v.get("bar")?;
-                        b.get("autoHide").or_else(|| v.get("quick")?.get("barAutoHide")).and_then(|val| val.as_bool())
-                    })
-            })
-            .unwrap_or(false)
     }
 
     /// Evaluates whether any window on a specific output collides with the top bar area.
@@ -1544,8 +1538,7 @@ impl WaylandApp {
 
     /// Returns the auto-hide delay duration from storage or default 450ms.
     pub fn get_autohide_delay(&self) -> std::time::Duration {
-        let ms = self.runtime.storage.get("barAutoHideDelayMs")
-            .or_else(|| self.runtime.storage.get("bar.autohide_delay_ms"))
+        let ms = self.runtime.storage.get("bar.autoHideDelayMs")
             .and_then(|v| v.as_u64())
             .unwrap_or(450);
         std::time::Duration::from_millis(ms)
@@ -1558,7 +1551,6 @@ impl WaylandApp {
         }
         if self.bar_hovered {
             let block_fullscreen = self.runtime.storage.get("bar.autohide_block_fullscreen")
-                .or_else(|| self.runtime.storage.get("barAutohideBlockFullscreen"))
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
 
@@ -1628,15 +1620,11 @@ impl WaylandApp {
 
     /// Synchronizes internal auto-hide state with StorageEngine.
     pub fn sync_autohide_settings(&mut self) {
-        if let Some(val) = self.runtime.storage.get("barAutoHide")
-            .or_else(|| self.runtime.storage.get("bar.autoHide"))
-            .or_else(|| self.runtime.storage.get("bar.styling_scope.autohide"))
-            .or_else(|| self.runtime.storage.get("autoHide"))
-            .and_then(|v| v.as_bool())
-        {
+        self.sync_bar_surfaces();
+        if let Some(val) = self.runtime.storage.get("bar.autoHide").and_then(|v| v.as_bool()) {
             self.bar_autohide = val;
         }
-        if let Some(val) = self.runtime.storage.get("dockAutoHide").and_then(|v| v.as_bool()) {
+        if let Some(val) = self.runtime.storage.get("dock.autoHide").and_then(|v| v.as_bool()) {
             self.dock_autohide = val;
         }
     }
@@ -1676,7 +1664,6 @@ impl WaylandApp {
         }
 
         let trigger_h = self.runtime.storage.get("bar.trigger_height")
-            .or_else(|| self.runtime.storage.get("barTriggerHeight"))
             .and_then(|v| v.as_u64().map(|n| n as i32).or_else(|| v.as_f64().map(|f| f.round() as i32)))
             .unwrap_or(3)
             .clamp(2, 12);
@@ -1731,30 +1718,6 @@ impl WaylandApp {
         }
 
         Ok(false)
-    }
-
-    /// Reads dock auto-hide preference from zenith config.json.
-    pub fn read_dock_autohide_setting() -> bool {
-        let home_cfg = std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".config/zenith/config.json"));
-        let mut config_paths = Vec::new();
-        if let Some(p) = home_cfg {
-            config_paths.push(p);
-        }
-        config_paths.push(std::path::PathBuf::from("config/zenith/config.json"));
-        config_paths.push(std::path::PathBuf::from("../../config/zenith/config.json"));
-
-        config_paths
-            .iter()
-            .find_map(|p| {
-                std::fs::read_to_string(p)
-                    .ok()
-                    .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-                    .and_then(|v| {
-                        let d = v.get("dock")?;
-                        d.get("autoHide").or_else(|| d.get("hoverToReveal")).or_else(|| v.get("quick")?.get("dockAutoHide")).and_then(|b| b.as_bool())
-                    })
-            })
-            .unwrap_or(true)
     }
 
     /// Evaluates whether any window on the active workspace collides with the bottom dock area.
@@ -1827,7 +1790,7 @@ impl WaylandApp {
 
     /// Updates the dock surface geometry and visibility based on intelligent auto-hide and dynamic window resizing.
     pub fn update_dock_visibility(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        let dock_enabled = self.runtime.storage.get("dockEnabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        let dock_enabled = self.runtime.storage.get("dock.enabled").and_then(|v| v.as_bool()).unwrap_or(false);
         if !dock_enabled {
             if self.dock.is_some() {
                 self.destroy_dock();
@@ -1916,28 +1879,7 @@ impl WaylandApp {
             return Ok(());
         }
 
-        let mut candidates = vec![
-            "config/zenith/overlays/Dock.luau".to_string(),
-            "config/zenith/overlays/Dock.lua".to_string(),
-            "../../config/zenith/overlays/Dock.luau".to_string(),
-        ];
-        if let Ok(config_dir) = std::env::var("ZENITH_CONFIG_DIR") {
-            candidates.push(format!("{}/overlays/Dock.luau", config_dir));
-        }
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            candidates.push(format!("{}/zenith/overlays/Dock.luau", xdg));
-        }
-        if let Ok(home) = std::env::var("HOME") {
-            candidates.push(format!("{}/.config/zenith/overlays/Dock.luau", home));
-        }
-
-        let mut script_content = None;
-        for c in &candidates {
-            if let Ok(content) = std::fs::read_to_string(c) {
-                script_content = Some(content);
-                break;
-            }
-        }
+        let script_content = zenith_core::paths::find_overlay_script("Dock").and_then(|p| std::fs::read_to_string(p).ok());
 
         let content = script_content.ok_or("Cannot find Dock.luau overlay script")?;
         let root_ui = self.runtime.eval_ui_for_tree("dock", &content)?;
@@ -1946,9 +1888,9 @@ impl WaylandApp {
         let height = self.get_dock_height();
         let margin_bottom = 0i32;
 
-        let autohide = self.runtime.storage.get("dockAutoHide")
+        let autohide = self.runtime.storage.get("dock.autoHide")
             .and_then(|v| v.as_bool())
-            .unwrap_or_else(Self::read_dock_autohide_setting);
+            .unwrap_or(true);
         self.dock_autohide = autohide;
         self.dock_hovered = false;
         self.dock_hidden = false;
@@ -2505,22 +2447,20 @@ impl WaylandApp {
                 self.start_pam_auth(&pwd);
             }
         } else if action == "bar:toggle_autohide" {
-            let cur = self.runtime.storage.get("barAutoHide").and_then(|v| v.as_bool()).unwrap_or_else(Self::read_bar_autohide_setting);
-            let next = !cur;
-            let _ = self.runtime.storage.set("barAutoHide", serde_json::Value::Bool(next));
+            let next = !self.bar_autohide;
+            let _ = self.runtime.storage.set("bar.autoHide", serde_json::Value::Bool(next));
             self.bar_autohide = next;
             let _ = self.update_bar_visibility();
             let _ = self.request_redraw();
         } else if action == "dock:toggle_autohide" {
-            let cur = self.runtime.storage.get("dockAutoHide").and_then(|v| v.as_bool()).unwrap_or_else(Self::read_dock_autohide_setting);
-            let next = !cur;
-            let _ = self.runtime.storage.set("dockAutoHide", serde_json::Value::Bool(next));
+            let next = !self.dock_autohide;
+            let _ = self.runtime.storage.set("dock.autoHide", serde_json::Value::Bool(next));
             self.dock_autohide = next;
             let _ = self.update_dock_visibility();
             let _ = self.request_redraw();
         } else if action == "bar:toggle_compact" {
-            let cur = self.runtime.storage.get("barCompactMode").and_then(|v| v.as_bool()).unwrap_or(false);
-            let _ = self.runtime.storage.set("barCompactMode", serde_json::Value::Bool(!cur));
+            let cur = self.runtime.storage.get("bar.styling_scope.compact_mode").and_then(|v| v.as_bool()).unwrap_or(false);
+            let _ = self.runtime.storage.set("bar.styling_scope.compact_mode", serde_json::Value::Bool(!cur));
             let _ = self.update_bar_visibility();
             let _ = self.request_redraw();
         } else if let Some(id) = action.strip_prefix("popup:open:") {
@@ -3499,33 +3439,7 @@ impl OutputHandler for WaylandApp {
 
         self.monitor_manager.register_output(&name, log_size, scale, current_mode);
 
-        // If we have an existing bar with this exact output name:
-        if let Some(pos) = self.bars.iter().position(|b| b.output_name == name) {
-            if self.bars[pos].output.as_ref() == Some(&output) {
-                return;
-            }
-            // Output handle changed; replace existing bar cleanly with a new surface on the new output
-            self.bars.remove(pos);
-            if let Err(e) = self.create_bar_for_output(Some(&output), &name) {
-                error!("Failed to recreate bar for reconnected output '{}': {}", name, e);
-            }
-            return;
-        }
-
-        // If we only had the unassigned default bar, adopt this explicit output directly
-        if self.bars.len() == 1 && self.bars[0].output.is_none() {
-            self.bars[0].output = Some(output);
-            self.bars[0].output_name = name.to_string();
-            return;
-        }
-
-        // Spawn a cloned bar for this new output if it doesn't already have one
-        let exists = self.bars.iter().any(|b| b.output.as_ref() == Some(&output) || b.output_name == name);
-        if !exists {
-            if let Err(e) = self.create_bar_for_output(Some(&output), &name) {
-                error!("Failed to create bar for output '{}': {}", name, e);
-            }
-        }
+        self.reconcile_bars(None);
     }
 
     fn update_output(
@@ -3586,6 +3500,8 @@ impl OutputHandler for WaylandApp {
             self.monitor_manager.unregister_output(&name);
         }
         self.bars.retain(|b| b.output.as_ref() != Some(&output));
+        // Modo "primary": se o monitor primário saiu, a barra migra para o novo primário.
+        self.reconcile_bars(Some(&output));
     }
 }
 
@@ -3627,7 +3543,6 @@ impl LayerShellHandler for WaylandApp {
             if dock.surface.wl_surface() == layer.wl_surface() {
                 info!("Layer surface closed by compositor: dock");
                 self.dock = None;
-                return;
             }
         }
     }

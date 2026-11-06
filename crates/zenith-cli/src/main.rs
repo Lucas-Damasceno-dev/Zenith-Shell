@@ -19,6 +19,8 @@ use zenith_cli::ShellCommand;
 enum AppEvent {
     Reload(String),
     ReloadActiveTrees,
+    /// `config.json` editado fora do engine (editor, `git pull`): recarrega a camada declarativa.
+    ConfigChanged,
     Tick,
     StateChanged,
     DismissPopup,
@@ -40,6 +42,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             send_socket_command(&format!("open {}", target))
         }
         "close" => send_socket_command("close"),
+        "action" => match args.get(2) {
+            Some(action) => send_socket_command(&format!("action {}", action)),
+            None => {
+                eprintln!("Usage: zenith action <ação>  (ex.: audio:volume_step:5, screenshot:area)");
+                std::process::exit(1);
+            }
+        },
         "lock" => send_socket_command("lock"),
         "inspect" => send_socket_command("inspect"),
         "inspect:toggle" | "inspect-toggle" => send_socket_command("inspect:toggle"),
@@ -77,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "launcher" => {
             if args.get(2).map(|s| s.as_str()) == Some("filter") {
                 if let Some(cat) = args.get(3) {
-                    send_socket_command(&format!("settings:set launcher_category {}", cat))?;
+                    send_socket_command(&format!("settings:set ui.launcher.category {}", cat))?;
                 }
             }
             Ok(())
@@ -140,17 +149,19 @@ fn print_help() {
     println!("COMMANDS:");
     println!("    daemon [path] [--inspect] Run shell daemon (default: config/zenith/bar.luau)");
     println!("    reload                    Trigger sub-10ms hot-reload of active Luau configuration");
-    println!("    toggle <popup_id>         Toggle an overlay popup (e.g. Launcher, AudioPopup)");
+    println!("    toggle <popup_id>         Toggle an overlay popup (Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD)");
     println!("    open <popup_id>           Open specified overlay popup");
     println!("    close                     Close currently open overlay popup");
+    println!("    action <ação>             Run an engine action (audio:volume_step:5, brightness:step:-5, screenshot:area)");
     println!("    lock                      Activate screen locker overlay");
     println!("    inspect                   Display live shell telemetry (RSS, heap, popups)");
     println!("    inspect:toggle            Toggle on-screen visual bounding box overlays");
     println!("    settings get <key>        Get configuration setting value via IPC");
     println!("    settings set <key> <val>  Set configuration setting and persist atomically");
     println!("    settings list             List all configuration key-values as JSON");
-    println!("    settings sync             Flush and persist all settings to config.json");
-    println!("    settings reload           Reload settings from config.json into live state");
+    println!("    settings sync             Promote runtime overrides (storage.json) into config.json");
+    println!("    settings reload           Reload config.json from disk into live state");
+    println!("    settings reset-defaults   Discard runtime overrides (back to config.json)");
     println!("    eval <code>               Evaluate arbitrary Luau expression via daemon");
     println!("    repl                      Start interactive live Luau shell session");
     println!("    help                      Show this help message");
@@ -180,29 +191,30 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     init_logging();
     info!("Starting Zenith Desktop Shell (Engine Base v3)...");
 
+    // Script principal: argumento explícito > config_dirs() (ZENITH_CONFIG_DIR, XDG, ~/.config, repo).
+    let script_path = custom_path
+        .map(|p| p.canonicalize().unwrap_or(p))
+        .or_else(|| zenith_core::paths::find_config_file("bar.luau"));
+
+    // Módulos (`Zenith.import`), overlays e config.json passam a vir do mesmo diretório do script
+    // principal. Definido antes de qualquer thread do engine existir.
+    if std::env::var_os("ZENITH_CONFIG_DIR").is_none() {
+        if let Some(dir) = script_path.as_deref().and_then(Path::parent) {
+            std::env::set_var("ZENITH_CONFIG_DIR", dir);
+        }
+    }
+    // Fonte padrão do renderer (lida uma vez, antes do primeiro texto): appearance.fontUI.
+    if std::env::var_os("ZENITH_FONT").is_none() {
+        if let Some(font) = configured_ui_font() {
+            std::env::set_var("ZENITH_FONT", font);
+        }
+    }
+
     let (mut app, conn, event_queue) = WaylandApp::init()?;
     if inspect_mode {
         app.set_inspect_mode(true);
         info!("Inspect mode enabled: Taffy bounding box overlays active");
     }
-
-    // Locate Luau configuration file
-    let local_cfg = Path::new("config/zenith/bar.luau");
-    let home_cfg = dirs_config_path();
-
-    let script_path = if let Some(ref p) = custom_path {
-        Some(p.clone())
-    } else if local_cfg.exists() {
-        Some(local_cfg.to_path_buf())
-    } else if let Some(ref p) = home_cfg {
-        if p.exists() {
-            Some(p.clone())
-        } else {
-            None
-        }
-    } else {
-        None
-    };
 
     // Initial load
     if let Some(ref path) = script_path {
@@ -215,13 +227,20 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     }
 
     // Auto-launch Dock if enabled in configuration
-    let dock_enabled = app.runtime.storage.get("dockEnabled")
+    // Dock é opt-in (dock.enabled) e exige overlays/Dock.luau; a shell clean slate não traz dock.
+    let dock_enabled = app.runtime.storage.get("dock.enabled")
         .and_then(|v| v.as_bool())
-        .unwrap_or(true);
+        .unwrap_or(false)
+        && zenith_core::paths::find_overlay_script("Dock").is_some();
 
     if dock_enabled {
         info!("Dock enabled in configuration, launching dock overlay...");
         let _ = app.open_dock();
+    }
+
+    // Daemon de notificações é opt-in: tomar org.freedesktop.Notifications sem UI engoliria notificações.
+    if app.runtime.storage.get("notifications.daemon").and_then(|v| v.as_bool()).unwrap_or(false) {
+        zenith_services::NotificationService::start_server();
     }
 
     // Set up calloop event loop
@@ -235,7 +254,12 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     let (event_sender, event_channel) = calloop::channel::channel::<AppEvent>();
     let needs_redraw = Arc::new(AtomicBool::new(false));
     let needs_redraw_cb = needs_redraw.clone();
+    // Rajadas de eventos (Hyprland/MPRIS/áudio) viram um único re-render por iteração do loop.
+    let state_dirty = Arc::new(AtomicBool::new(false));
+    let state_dirty_cb = state_dirty.clone();
 
+    // Fingerprint de áudio/bateria/rede: re-avalia a barra só quando o estado exibido muda.
+    let mut last_status_fp: u64 = 0;
     loop_handle.insert_source(event_channel, move |event, _, app: &mut WaylandApp| {
         if let calloop::channel::Event::Msg(app_evt) = event {
             match app_evt {
@@ -264,9 +288,30 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     info!("Active trees and Luau module cache reloaded in {:?}!", elapsed);
                     needs_redraw_cb.store(true, Ordering::Release);
                 }
+                AppEvent::ConfigChanged => {
+                    match app.runtime.storage.reload_from_config() {
+                        Ok(()) => {
+                            info!("config.json alterado no disco; configuração recarregada");
+                            app.sync_autohide_settings();
+                            let _ = app.update_bar_visibility();
+                            let _ = app.update_dock_visibility();
+                            app.reload_active_trees();
+                            needs_redraw_cb.store(true, Ordering::Release);
+                        }
+                        // Arquivo no meio de uma edição/inválido: mantém a última configuração boa.
+                        Err(e) => error!("config.json ignorado: {}", e),
+                    }
+                }
                 AppEvent::Tick => {
                     zenith_services::NotificationService::clean_expired();
                     app.runtime.update_system_signals();
+                    let status_fp = zenith_services::SystemService::bar_status_fingerprint();
+                    if status_fp != last_status_fp {
+                        last_status_fp = status_fp;
+                        let script = app.bar_script.clone();
+                        let _ = app.reload_script(&script);
+                        needs_redraw_cb.store(true, Ordering::Release);
+                    }
                     app.sync_autohide_settings();
                     let prev_bar_hidden = app.bar_hidden;
                     let prev_dock_hidden = app.dock_hidden;
@@ -283,20 +328,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     }
                 }
                 AppEvent::StateChanged => {
-                    let script = app.bar_script.clone();
-                    let _ = app.reload_script(&script);
-                    app.sync_autohide_settings();
-                    if app.bar_last_leave.is_none() {
-                        let _ = app.update_bar_visibility();
-                    }
-                    if app.dock_last_leave.is_none() {
-                        let _ = app.update_dock_visibility();
-                    }
-                    if !app.dock_hidden {
-                        let _ = app.reload_dock();
-                    }
-                    needs_redraw_cb.store(true, Ordering::Release);
-                    let _ = app.request_redraw();
+                    state_dirty_cb.store(true, Ordering::Release);
                 }
                 AppEvent::DismissPopup => {
                     if let Some(ref popup) = app.popup {
@@ -379,25 +411,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     let _ = tx.send(resp);
                 }
                 ShellCommand::SettingsSet(key, val_str, tx) => {
-                    let json_val = if val_str == "true" {
-                        serde_json::Value::Bool(true)
-                    } else if val_str == "false" {
-                        serde_json::Value::Bool(false)
-                    } else if let Ok(num) = val_str.parse::<i64>() {
-                        serde_json::Value::from(num)
-                    } else if let Ok(num) = val_str.parse::<f64>() {
-                        if (num - num.round()).abs() < 1e-4 {
-                            serde_json::Value::from(num.round() as i64)
-                        } else {
-                            serde_json::Number::from_f64(num).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null)
-                        }
-                    } else if (val_str.starts_with('{') && val_str.ends_with('}'))
-                        || (val_str.starts_with('[') && val_str.ends_with(']'))
-                    {
-                        serde_json::from_str::<serde_json::Value>(&val_str).unwrap_or(serde_json::Value::String(val_str.clone()))
-                    } else {
-                        serde_json::Value::String(val_str.clone())
-                    };
+                    let json_val = zenith_runtime::storage::parse_cli_value(&val_str);
 
                     let res = match app.runtime.storage.set(&key, json_val.clone()) {
                         Ok(_) => {
@@ -460,6 +474,12 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                         Err(e) => format!("ERR: failed to reset settings: {}\n", e),
                     };
                     let _ = tx.send(resp);
+                }
+                ShellCommand::Action(action) => {
+                    info!("IPC command: action '{}'", action);
+                    app.execute_action(&action);
+                    cmd_needs_redraw.store(true, Ordering::Release);
+                    let _ = app.request_redraw();
                 }
                 ShellCommand::Lock => {
                     info!("IPC command: lock screen");
@@ -546,84 +566,51 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     let _watcher = if let Some(ref path) = script_path {
         let watch_path = path.clone();
         let watcher_sender = event_sender.clone();
-
         let mut watcher = RecommendedWatcher::new(
             move |res: notify::Result<notify::Event>| {
-                if let Ok(event) = res {
-                    if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
-                        // Prevent feedback loops with StorageEngine by ignoring config/storage files and temp rename files
-                        let is_ephemeral_or_config = event.paths.iter().any(|p| {
-                            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                            name == "config.json"
-                                || name == "storage.json"
-                                || name.contains(".tmp.")
-                                || name.ends_with(".tmp")
-                        });
-                        if is_ephemeral_or_config {
-                            return;
-                        }
-
-                        let is_theme_change = event.paths.iter().any(|p| {
-                            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                            name == "colors.json" || name == "theme.json" || name == "palette.json"
-                        });
-                        if is_theme_change {
-                            zenith_services::SystemService::invalidate_theme_cache();
-                            let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
-                            return;
-                        }
-
-                        let is_main_script = event.paths.iter().any(|p| p == &watch_path);
-                        let is_overlay_or_lib = event.paths.iter().any(|p| {
-                            let s = p.to_string_lossy();
-                            s.contains("overlays")
-                                || s.contains("lib/widgets")
-                                || s.contains("widgets")
-                                || s.contains("lib")
-                        });
-
-                        if is_main_script {
-                            if let Ok(code) = fs::read_to_string(&watch_path) {
-                                let _ = watcher_sender.send(AppEvent::Reload(code));
-                            }
-                        } else if is_overlay_or_lib {
-                            let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
-                        } else {
-                            let is_luau = event.paths.iter().any(|p| {
-                                p.extension().and_then(|ext| ext.to_str()) == Some("luau")
-                                    || p.extension().and_then(|ext| ext.to_str()) == Some("lua")
-                            });
-                            if is_luau {
-                                let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
-                            }
-                        }
+                let Ok(event) = res else { return };
+                if !matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+                    return;
+                }
+                let names: Vec<&str> = event
+                    .paths
+                    .iter()
+                    .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
+                    .collect();
+                // Temporários de escrita atômica (storage/config) nunca disparam reload.
+                if names.iter().all(|n| n.contains(".tmp.") || n.ends_with(".tmp") || *n == "storage.json") {
+                    return;
+                }
+                if names.iter().any(|n| matches!(*n, "colors.json" | "theme.json" | "palette.json")) {
+                    zenith_services::SystemService::invalidate_theme_cache();
+                    let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
+                } else if names.contains(&"config.json") {
+                    let _ = watcher_sender.send(AppEvent::ConfigChanged);
+                } else if event.paths.iter().any(|p| p == &watch_path) {
+                    if let Ok(code) = fs::read_to_string(&watch_path) {
+                        let _ = watcher_sender.send(AppEvent::Reload(code));
                     }
+                } else if event
+                    .paths
+                    .iter()
+                    .any(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("luau") | Some("lua")))
+                {
+                    let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
                 }
             },
             Config::default().with_poll_interval(Duration::from_millis(50)),
         )?;
-
-        // Watch directory containing the script to catch atomics/swaps from text editors and nested modules
-        if let Some(parent) = path.parent() {
-            watcher.watch(parent, RecursiveMode::Recursive)?;
-            info!("Hot-reload watcher active on directory: {} (recursive)", parent.display());
-        } else {
-            watcher.watch(path, RecursiveMode::Recursive)?;
-            info!("Hot-reload watcher active on file: {} (recursive)", path.display());
-        }
-
-        // Add native inotify watchers for theme directories without polling disk
+        // Diretório do script (recursivo) captura renames atômicos de editores e módulos aninhados.
+        let config_dir = path.parent().unwrap_or(path).to_path_buf();
+        watcher.watch(&config_dir, RecursiveMode::Recursive)?;
+        info!("Hot-reload watcher active on directory: {} (recursive)", config_dir.display());
+        // Paleta Matugen (tema dinâmico) sem polling.
         if let Ok(home) = std::env::var("HOME") {
-            let matugen_cache = std::path::PathBuf::from(&home).join(".cache/matugen");
+            let matugen_cache = PathBuf::from(&home).join(".cache/matugen");
             if matugen_cache.exists() {
                 let _ = watcher.watch(&matugen_cache, RecursiveMode::Recursive);
             }
-            let zenith_config = std::path::PathBuf::from(&home).join(".config/zenith");
-            if zenith_config.exists() && Some(zenith_config.as_path()) != path.parent() {
-                let _ = watcher.watch(&zenith_config, RecursiveMode::Recursive);
-            }
         }
-
         Some(watcher)
     } else {
         None
@@ -651,6 +638,8 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             } else {
                 Some(Duration::from_millis(8))
             }
+        } else if let Some(deadline) = app.popup_deadline {
+            Some(deadline.saturating_duration_since(std::time::Instant::now()).max(Duration::from_millis(1)))
         } else if let Some(lt) = leave_timeout {
             Some(lt.max(Duration::from_millis(1)))
         } else if app.tooltip_hover.is_some() {
@@ -660,12 +649,32 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
         };
 
         event_loop.dispatch(timeout, &mut app)?;
+        if state_dirty.swap(false, Ordering::AcqRel) {
+            let script = app.bar_script.clone();
+            let _ = app.reload_script(&script);
+            app.sync_autohide_settings();
+            if app.bar_last_leave.is_none() {
+                let _ = app.update_bar_visibility();
+            }
+            if app.dock_last_leave.is_none() {
+                let _ = app.update_dock_visibility();
+            }
+            if !app.dock_hidden {
+                let _ = app.reload_dock();
+            }
+            needs_redraw.store(true, Ordering::Release);
+            let _ = app.request_redraw();
+        }
 
         if app.tooltip_hover.is_some() && app.check_tooltip_timer() {
             needs_redraw.store(true, Ordering::Release);
         }
 
         if app.runtime.check_close_requested() {
+            app.close_popup();
+            needs_redraw.store(true, Ordering::Release);
+        }
+        if app.popup_deadline.is_some_and(|d| std::time::Instant::now() >= d) {
             app.close_popup();
             needs_redraw.store(true, Ordering::Release);
         }
@@ -709,10 +718,11 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     Ok(())
 }
 
-fn dirs_config_path() -> Option<PathBuf> {
-    std::env::var("HOME").ok().map(|h| {
-        PathBuf::from(h).join(".config/zenith/bar.luau")
-    })
+/// `appearance.fontUI` do config.json declarativo (sem iniciar o StorageEngine).
+fn configured_ui_font() -> Option<String> {
+    let path = zenith_core::paths::find_config_file("config.json")?;
+    let root: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    root.get("appearance")?.get("fontUI")?.as_str().map(str::trim).filter(|f| !f.is_empty()).map(String::from)
 }
 
 fn run_repl() -> Result<(), Box<dyn std::error::Error>> {
@@ -762,7 +772,7 @@ fn run_repl() -> Result<(), Box<dyn std::error::Error>> {
         {
             trimmed.to_string()
         } else if let Some(stripped) = trimmed.strip_prefix("settings ") {
-            let parts: Vec<&str> = stripped.trim().split_whitespace().collect();
+            let parts: Vec<&str> = stripped.split_whitespace().collect();
             match parts.as_slice() {
                 ["get", key] => format!("settings:get {}", key),
                 ["set", key, val] => format!("settings:set {} {}", key, val),

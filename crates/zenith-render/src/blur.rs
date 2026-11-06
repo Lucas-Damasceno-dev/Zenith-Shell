@@ -102,6 +102,10 @@ pub struct DualKawaseBlur {
 
 impl DualKawaseBlur {
     /// Initialize Dual-Kawase blur pipeline, compiling down/up shaders and allocating quad buffer.
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn new(gl: Arc<glow::Context>) -> Result<Self, Box<dyn std::error::Error>> {
         let down_program = Self::compile_program(&gl, DOWNSAMPLE_VS, DOWNSAMPLE_FS)?;
         let up_program = Self::compile_program(&gl, UPSAMPLE_VS, UPSAMPLE_FS)?;
@@ -157,6 +161,10 @@ impl DualKawaseBlur {
     }
 
     /// Pre-allocates or resizes ping-pong FBO textures according to base surface size.
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn ensure_fbo_sizes(&mut self, width: u32, height: u32) -> Result<(), Box<dyn std::error::Error>> {
         let half_w = (width / 2).max(1);
         let half_h = (height / 2).max(1);
@@ -227,6 +235,10 @@ impl DualKawaseBlur {
     }
 
     /// Executes Dual-Kawase blur passes on an input texture, returning the blurred texture (FBO 0).
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn blur(
         &mut self,
         source_tex: glow::NativeTexture,

@@ -11,6 +11,11 @@ use super::custom_shader::CustomShaderPipeline;
 use super::image_cache::ImageCache;
 use super::primitives::{SdfInstance, SdfRectShader};
 
+/// (texto, família, peso, layout moldado, último acesso) por (hash do texto, tamanho).
+type ShapedTextEntry = (String, String, u16, CachedTextLayout, u64);
+/// Retângulo (x, y, largura, altura) ou cor RGBA em f32.
+type Rect4 = (f32, f32, f32, f32);
+
 #[inline]
 fn color_to_norm(c: zenith_layout::Color) -> (f32, f32, f32, f32) {
     (
@@ -116,7 +121,7 @@ pub struct GlesRenderer {
     text_buffer: Buffer,
     pub text_vbo_capacity: usize,
     text_shaping_access_counter: u64,
-    text_shaping_cache: HashMap<(u64, u32), (String, String, u16, CachedTextLayout, u64)>,
+    text_shaping_cache: HashMap<(u64, u32), ShapedTextEntry>,
     pub inspect_mode: bool,
     pub frame_counter: u32,
     pub last_fps_instant: std::time::Instant,
@@ -187,6 +192,10 @@ impl GlesRenderer {
         })
     }
 
+    ///
+    /// # Safety
+    /// Exige o contexto GL (EGL/GLES 3.0) desta instância corrente na thread chamadora; os handles
+    /// GL recebidos devem pertencer a esse contexto e continuar vivos durante a chamada.
     pub unsafe fn flush_glyphs(&mut self, res: (f32, f32)) {
         if self.glyph_scratch.is_empty() {
             return;
@@ -237,7 +246,7 @@ impl GlesRenderer {
         let current_access = self.text_shaping_access_counter;
 
         let default_family = current_font_family();
-        let font_family = font_family_opt.unwrap_or(&default_family);
+        let font_family = font_family_opt.unwrap_or(default_family);
         let font_weight = font_weight_opt.unwrap_or(400);
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -832,7 +841,7 @@ impl GlesRenderer {
 
             // Pass 4: Shaped Typography with VRAM Texture Atlas (Batched into 1 draw call)
             self.glyph_scratch.clear();
-            let mut active_cursor: Option<((f32, f32, f32, f32), (f32, f32, f32, f32))> = None;
+            let mut active_cursor: Option<(Rect4, Rect4)> = None;
 
             for b in boxes {
                 let bx = b.x * scale_factor;

@@ -60,6 +60,10 @@ pub struct WindowMeta {
     pub layer: Option<String>,
     pub exclusive_zone: Option<i32>,
     pub keyboard_mode: Option<String>,
+    /// Id do `TextInput` que recebe foco (texto zerado) ao abrir o overlay.
+    pub focus: Option<String>,
+    /// Fecha o overlay sozinho após N ms (OSD); reabrir o mesmo overlay renova o prazo.
+    pub auto_close_ms: Option<u32>,
 }
 
 pub mod editor;
@@ -797,7 +801,7 @@ impl LayoutEngine {
         Self::collect_computed(
             &self.taffy,
             &mut self.measure_buffer,
-            font_system.as_deref_mut(),
+            font_system,
             root,
             &root_cache,
             0.0,
@@ -818,7 +822,7 @@ impl LayoutEngine {
     fn compute_taffy_style(
         node: &UiNode,
         buffer: &mut cosmic_text::Buffer,
-        mut font_system: Option<&mut cosmic_text::FontSystem>,
+        font_system: Option<&mut cosmic_text::FontSystem>,
     ) -> Style {
         match node {
             UiNode::Box { style, .. } | UiNode::Window { style, .. } => Self::convert_style(style),
@@ -827,7 +831,7 @@ impl LayoutEngine {
                 if style.width.is_none() {
                     let actual_width = Self::measure_text_substring_width(
                         buffer,
-                        font_system.as_deref_mut(),
+                        font_system,
                         text,
                         *font_size,
                         font_family.as_deref(),
@@ -1054,11 +1058,12 @@ impl LayoutEngine {
                 None,
             );
             buffer.shape_until_scroll(fs, false);
-            for run in buffer.layout_runs() {
-                let mut w = 0.0f32;
-                for glyph in run.glyphs.iter() {
-                    w += glyph.w;
-                }
+            // Largura intrínseca = linha mais larga (antes só a 1ª linha era medida).
+            if let Some(w) = buffer
+                .layout_runs()
+                .map(|run| run.glyphs.iter().map(|g| g.w).sum::<f32>())
+                .reduce(f32::max)
+            {
                 return w;
             }
         }
@@ -1234,7 +1239,7 @@ impl LayoutEngine {
                     );
                     let end_x = Self::measure_text_substring_width(
                         buffer,
-                        font_system.as_deref_mut(),
+                        font_system,
                         e_sub,
                         *font_size,
                         None,
@@ -1890,6 +1895,19 @@ mod tests {
             None,
         );
         assert!(w_nerd > 0.0);
+    }
+
+    #[test]
+    fn test_text_measurement_multiline_uses_widest_line() {
+        let mut buffer = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(14.0, 18.0));
+        let mut fs = cosmic_text::FontSystem::new();
+        let mut measure = |t: &str| {
+            LayoutEngine::measure_text_substring_width(&mut buffer, Some(&mut fs), t, 14.0, None, None)
+        };
+        let w_long = measure("Zenith Desktop Shell");
+        let w_multi = measure("ab\nZenith Desktop Shell");
+        assert!(w_long > 0.0);
+        assert!((w_multi - w_long).abs() < 0.5, "multi={} long={}", w_multi, w_long);
     }
     #[test]
     fn test_scroll_offset_bounded_by_content() {
