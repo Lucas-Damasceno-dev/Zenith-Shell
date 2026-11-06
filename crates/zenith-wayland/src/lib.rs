@@ -327,6 +327,9 @@ pub struct BarInstance {
     pub damage_ring: crate::render::damage::DamageRing<4>,
     pub frame_callback_pending: bool,
     pub layout_engine: LayoutEngine,
+    /// Árvore Luau desta barra: "bar" na primeira, "bar@<saída>" nas demais (cada uma avaliada com
+    /// `Zenith.current_output()` da própria saída: workspaces por monitor)
+    pub tree_id: String,
 }
 
 impl Drop for BarInstance {
@@ -372,6 +375,8 @@ pub struct WaylandApp {
     pub pointer: Option<wayland_client::protocol::wl_pointer::WlPointer>,
     pub keyboard: Option<wayland_client::protocol::wl_keyboard::WlKeyboard>,
     pub pointer_pos: (f64, f64),
+    /// Superfície sob o cursor (None após Leave): só ela recebe estado de hover
+    pub pointer_surface: Option<wayland_client::protocol::wl_surface::WlSurface>,
     pub width: u32,
     pub height: u32,
     pub screen_width: u32,
@@ -525,6 +530,7 @@ impl WaylandApp {
             pointer: None,
             keyboard: None,
             pointer_pos: (0.0, 0.0),
+            pointer_surface: None,
             width: 1920,
             height: 42,
             screen_width: 1366,
@@ -730,7 +736,9 @@ impl WaylandApp {
 
         let scale_tracker = Some(self.fractional_scale_mgr.attach_surface(&self.qh, layer_surface.wl_surface()));
 
+        let tree_id = if self.bars.is_empty() { "bar".to_string() } else { format!("bar@{}", output_name) };
         self.bars.push(BarInstance {
+            tree_id,
             output: output.cloned(),
             output_name: output_name.to_string(),
             surface: layer_surface,
@@ -948,6 +956,51 @@ impl WaylandApp {
     }
 
     /// Requests an optimized redraw of the active bar, popup and dock surfaces via VSync frame callbacks.
+    /// Redesenha só as superfícies cuja caixa sob o cursor (com estilo de hover) mudou. Relayout do
+    /// root_ui já avaliado (sem reavaliar Luau); o hover em si é aplicado nos caminhos de draw.
+    pub fn update_hover(&mut self) {
+        let pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let surf = self.pointer_surface.clone();
+        let changed = |boxes: &[zenith_layout::ComputedBox], s: &wayland_client::protocol::wl_surface::WlSurface| {
+            let pointer = (surf.as_ref() == Some(s)).then_some(pos);
+            zenith_layout::hover_target(boxes, pointer) != boxes.iter().position(|b| b.hovered)
+        };
+        let bars_changed = self.bars.iter().any(|b| b.configured && changed(&b.computed_boxes, b.surface.wl_surface()));
+        let popup_changed = self.popup.as_ref().is_some_and(|p| p.configured && !p.closing && changed(&p.computed_boxes, p.surface.wl_surface()));
+        let dock_changed = self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface()));
+
+        if bars_changed {
+            if self.bars.iter().any(|b| b.frame_callback_pending) {
+                self.needs_redraw_bars = true;
+            } else {
+                for bar in &mut self.bars {
+                    bar.frame_callback_pending = bar.configured;
+                }
+                let _ = self.draw();
+            }
+        }
+        if popup_changed {
+            if let Some(ref mut popup) = self.popup {
+                if popup.frame_callback_pending {
+                    self.needs_redraw_popup = true;
+                } else {
+                    popup.frame_callback_pending = true;
+                    let _ = self.draw_popup();
+                }
+            }
+        }
+        if dock_changed {
+            if let Some(ref mut dock) = self.dock {
+                if dock.frame_callback_pending {
+                    self.needs_redraw_dock = true;
+                } else {
+                    dock.frame_callback_pending = true;
+                    let _ = self.draw_dock();
+                }
+            }
+        }
+    }
+
     pub fn request_redraw(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if self.should_pause_animations() {
             return Ok(());
@@ -1108,14 +1161,34 @@ impl WaylandApp {
         if script.is_empty() {
             return Ok(());
         }
-        let new_ui = match self.runtime.eval_ui_for_tree("bar", &script) {
-            Ok(ui) => ui,
-            Err(e) => {
-                tracing::warn!("Failed to re-evaluate bar script: {}", e);
-                return Ok(());
-            }
+        // Uma avaliação por barra, com a saída dela em Zenith.current_output() (a 1ª alimenta root_ui)
+        let targets: Vec<(String, String)> = if self.bars.is_empty() {
+            vec![("bar".to_string(), self.runtime.get_current_output())]
+        } else {
+            self.bars.iter().map(|b| (b.tree_id.clone(), b.output_name.clone())).collect()
         };
-        self.root_ui = new_ui;
+        for (i, (tree_id, output_name)) in targets.iter().enumerate() {
+            let (sw, sh) = self
+                .monitor_manager
+                .monitors
+                .get(output_name)
+                .map(|m| (m.logical_size.0.max(1), m.logical_size.1.max(1)))
+                .unwrap_or((self.screen_width.max(1), self.screen_height.max(1)));
+            self.runtime.set_current_output_geometry(output_name, sw, sh);
+            match self.runtime.eval_ui_for_tree(tree_id, &script) {
+                Ok(ui) => {
+                    if i == 0 {
+                        self.root_ui = ui;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to re-evaluate bar script ({}): {}", tree_id, e);
+                    if i == 0 {
+                        return Ok(());
+                    }
+                }
+            }
+        }
         let target_anchor = self.get_bar_anchor();
         let target_height = self.get_bar_height();
         let ez = self.compute_effective_exclusive_zone();
@@ -2317,6 +2390,9 @@ impl WaylandApp {
         let dt = dock.last_frame_instant.map(|prev| (now - prev).as_secs_f32()).unwrap_or(0.016).clamp(0.001, 0.05);
         dock.last_frame_instant = Some(now);
 
+        let pointer = (self.pointer_surface.as_ref() == Some(dock.surface.wl_surface()))
+            .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
+        zenith_layout::apply_hover(&mut dock.scratch_boxes, pointer);
         let is_mag_animating = zenith_layout::apply_dock_magnification_with_tracker(
             &mut dock.scratch_boxes,
             &self.dock_magnification,
@@ -2550,6 +2626,8 @@ impl WaylandApp {
         }
         let is_hidden = self.bar_hidden;
         let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
+        let hover_surface = self.pointer_surface.clone();
+        let hover_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
         for bar in &mut self.bars {
             if !bar.configured {
                 bar.frame_callback_pending = false;
@@ -2628,7 +2706,7 @@ impl WaylandApp {
             self.runtime.set_current_output_geometry(&bar.output_name, screen_w, screen_h);
 
             // Compute Taffy layout on the Luau tree by reference without cloning
-            let computed = self.runtime.reactive.with_tree("bar", |root_ui| {
+            let computed = self.runtime.reactive.with_tree(&bar.tree_id, |root_ui| {
                 bar.layout_engine.compute_into(
                     root_ui,
                     width as f32,
@@ -2646,6 +2724,8 @@ impl WaylandApp {
                     Some(&mut self.font_system),
                 );
             }
+            let pointer = (hover_surface.as_ref() == Some(bar.surface.wl_surface())).then_some(hover_pos);
+            zenith_layout::apply_hover(&mut bar.scratch_boxes, pointer);
             let damage = Self::compute_damage_rect(&bar.computed_boxes, &bar.scratch_boxes, width, height);
 
             // Frame-skip optimization: if nothing changed in the computed boxes, avoid redrawing and committing!
@@ -2732,6 +2812,9 @@ impl WaylandApp {
                 &mut popup.scratch_boxes,
                 Some(&mut self.font_system),
             );
+            let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
+                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
+            zenith_layout::apply_hover(&mut popup.scratch_boxes, pointer);
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))
             } else {

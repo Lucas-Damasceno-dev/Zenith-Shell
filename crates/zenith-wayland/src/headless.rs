@@ -51,7 +51,19 @@ impl HeadlessEngine {
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let boxes = self.compute_layout(script, width, height)?;
+        self.render_to_buffer_with_pointer(script, width, height, None)
+    }
+
+    /// Como `render_to_buffer`, com o cursor em `pointer` (aplica estados de hover como o daemon).
+    pub fn render_to_buffer_with_pointer(
+        &mut self,
+        script: &str,
+        width: u32,
+        height: u32,
+        pointer: Option<(f32, f32)>,
+    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let mut boxes = self.compute_layout(script, width, height)?;
+        zenith_layout::apply_hover(&mut boxes, pointer);
         let buffer_size = (width * height * 4) as usize;
         let mut buffer = vec![0u8; buffer_size];
 

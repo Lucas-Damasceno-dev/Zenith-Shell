@@ -171,6 +171,10 @@ impl PointerHandler for WaylandApp {
 
                     self.set_cursor_shape(desired_shape);
 
+                    // Hover: estado visual sob o cursor, sem reavaliar Luau
+                    self.pointer_surface = Some(event.surface.clone());
+                    self.update_hover();
+
                     // 2. Tooltip Hover Timer (>400ms)
                     let now = std::time::Instant::now();
                     let is_tooltip_active = match (&self.tooltip_hover, &hovered_box_target) {
@@ -231,10 +235,10 @@ impl PointerHandler for WaylandApp {
                                             let (px, _) = self.pointer_pos;
                                             let rel_x = (px - b.x as f64).max(0.0) as f32;
                                             let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &inp.text, inp.font_size, rel_x);
-                                            self.runtime.editor_drag(input_id, char_idx);
+                                            let real = self.runtime.get_input_text(input_id);
+                                            self.runtime.editor_drag(input_id, inp.display_to_real(&real, char_idx));
                                             let (cur, sel) = self.runtime.get_editor_state(input_id);
-                                            inp.cursor_pos = cur;
-                                            inp.selection_range = sel;
+                                            inp.sync_editor(&real, cur, sel);
                                             moved_input = true;
                                             break;
                                         }
@@ -331,6 +335,10 @@ impl PointerHandler for WaylandApp {
                 }
                 PointerEventKind::Leave { .. } => {
                     self.current_cursor_shape = None;
+                    if self.pointer_surface.as_ref() == Some(&event.surface) {
+                        self.pointer_surface = None;
+                        self.update_hover();
+                    }
                     self.tooltip_hover = None;
                     let mut cleared_tooltip = false;
                     if let Some(ref mut popup) = self.popup {
@@ -464,6 +472,7 @@ impl PointerHandler for WaylandApp {
                                         let id = input.id.clone().unwrap_or_else(|| "text_input".to_string());
                                         let rel_x = (px - b.x as f64).max(0.0) as f32;
                                         let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &input.text, input.font_size, rel_x);
+                                        let char_idx = input.display_to_real(&self.runtime.get_input_text(&id), char_idx);
                                         self.runtime.editor_click(&id, char_idx, self.modifiers.shift, std::time::Instant::now());
                                         let (cur, sel) = self.runtime.get_editor_state(&id);
                                         focused_new_input = Some((id, cur, sel));
@@ -538,8 +547,8 @@ impl PointerHandler for WaylandApp {
                                         let is_target = inp.id.as_deref().unwrap_or("text_input") == input_id;
                                         inp.active = is_target;
                                         if is_target {
-                                            inp.cursor_pos = cursor_pos;
-                                            inp.selection_range = selection_range;
+                                            let real = self.runtime.get_input_text(&input_id);
+                                            inp.sync_editor(&real, cursor_pos, selection_range);
                                         }
                                     }
                                 }

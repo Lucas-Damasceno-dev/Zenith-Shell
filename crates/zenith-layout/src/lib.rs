@@ -85,6 +85,8 @@ pub struct ComputedTextInput {
     pub selection_rect: Option<(f32, f32, f32, f32)>,
     /// Cor do anel de foco e da seleção (tema); None = violeta padrão do engine
     pub accent_color: Option<Color>,
+    /// Campo de senha: `text` já chega mascarado (•) e copiar/recortar ficam bloqueados
+    pub secret: bool,
     pub on_change: Option<Arc<str>>,
     pub on_submit: Option<Arc<str>>,
 }
@@ -152,7 +154,15 @@ pub struct NodeStyle {
     /// Base flexível (`flex_basis = 0` + `flex_grow` = colunas iguais que ainda respeitam o conteúdo,
     /// ao contrário de `width = 0`, que zera o mínimo e deixa o conteúdo sobrepor)
     pub flex_basis: Option<Dimension>,
+    /// `min_width = 0` em item flex: pode encolher abaixo do conteúdo (colunas iguais de verdade)
+    pub min_width: Option<Dimension>,
     pub max_width: Option<Dimension>,
+    pub hover_background: Option<Color>,
+    pub hover_border_color: Option<Color>,
+    /// `border_radius = { top_left, top_right, bottom_right, bottom_left }` (ou top/bottom/left/right)
+    pub corner_radii: Option<[f32; 4]>,
+    /// Text: pode encolher até 0 no flex (e no máximo 100% do pai); o excedente vira "…" medido com a fonte
+    pub truncate: bool,
     pub shadow: Option<ShadowStyle>,
     pub custom_shader: Option<CustomShaderStyle>,
     pub overflow: Overflow,
@@ -181,7 +191,12 @@ impl Default for NodeStyle {
             flex_grow: 0.0,
             flex_shrink: 1.0,
             flex_basis: None,
+            min_width: None,
             max_width: None,
+            hover_background: None,
+            hover_border_color: None,
+            corner_radii: None,
+            truncate: false,
             shadow: None,
             custom_shader: None,
             overflow: Overflow::Visible,
@@ -224,6 +239,7 @@ pub enum UiNode {
         cursor_pos: usize,
         selection_range: Option<(usize, usize)>,
         accent_color: Option<Color>,
+        secret: bool,
         style: NodeStyle,
         on_change: Option<Arc<str>>,
         on_submit: Option<Arc<str>>,
@@ -303,8 +319,93 @@ pub struct ComputedBox {
     pub on_scroll_down: Option<Arc<str>>,
     pub tooltip: Option<Arc<str>>,
     pub tooltip_active: bool,
+    /// Fundo/borda sob o cursor (Box com hover_background/hover_border_color); `hovered` é ligado por
+    /// `apply_hover` logo após o layout, com a posição do ponteiro na superfície
+    pub hover_background: Option<Color>,
+    pub hover_border_color: Option<Color>,
+    pub hovered: bool,
+    /// Raio por canto (tl, tr, br, bl); None = `border_radius` uniforme
+    pub corner_radii: Option<[f32; 4]>,
     pub font_family: Option<Arc<str>>,
     pub font_weight: Option<u16>,
+}
+
+/// Texto exibido de um campo de senha: um • por caractere
+pub fn secret_mask(real: &str) -> String {
+    "•".repeat(real.chars().count())
+}
+
+/// Índice de byte no texto real → índice de byte no texto mascarado
+pub fn secret_to_display(real: &str, idx: usize) -> usize {
+    real.get(..idx).map_or_else(|| real.chars().count(), |s| s.chars().count()) * '•'.len_utf8()
+}
+
+/// Índice de byte no texto mascarado → índice de byte no texto real
+pub fn secret_to_real(real: &str, idx: usize) -> usize {
+    let chars = idx / '•'.len_utf8();
+    real.char_indices().nth(chars).map_or(real.len(), |(b, _)| b)
+}
+
+impl ComputedTextInput {
+    /// Byte clicado no texto exibido → byte no texto real do editor
+    pub fn display_to_real(&self, real: &str, idx: usize) -> usize {
+        if self.secret { secret_to_real(real, idx) } else { idx }
+    }
+
+    /// Atualiza a exibição com o estado do editor (texto real), mascarando quando `secret`
+    pub fn sync_editor(&mut self, real: &str, cursor: usize, selection: Option<(usize, usize)>) {
+        if self.secret {
+            self.text = secret_mask(real);
+            self.cursor_pos = secret_to_display(real, cursor);
+            self.selection_range = selection.map(|(a, b)| (secret_to_display(real, a), secret_to_display(real, b)));
+        } else {
+            self.text = real.to_string();
+            self.cursor_pos = cursor;
+            self.selection_range = selection;
+        }
+    }
+}
+
+impl ComputedBox {
+    /// Fundo efetivo (troca pelo de hover quando a caixa está sob o cursor)
+    pub fn effective_background(&self) -> Color {
+        match (self.hovered, self.hover_background) {
+            (true, Some(c)) => c,
+            _ => self.background_color,
+        }
+    }
+
+    /// Borda efetiva (troca pela de hover quando a caixa está sob o cursor)
+    pub fn effective_border(&self) -> Color {
+        match (self.hovered, self.hover_border_color) {
+            (true, Some(c)) => c,
+            _ => self.border_color,
+        }
+    }
+
+    fn has_hover_style(&self) -> bool {
+        self.hover_background.is_some() || self.hover_border_color.is_some()
+    }
+}
+
+/// Índice da caixa mais ao topo sob `pointer` que declara estilo de hover (fora do clip não conta)
+pub fn hover_target(boxes: &[ComputedBox], pointer: Option<(f32, f32)>) -> Option<usize> {
+    let (px, py) = pointer?;
+    boxes.iter().enumerate().rev().find_map(|(i, b)| {
+        let inside = px >= b.x && px <= b.x + b.width && py >= b.y && py <= b.y + b.height;
+        let clipped = b.clip_rect.is_some_and(|[cx, cy, cw, ch]| px < cx || px > cx + cw || py < cy || py > cy + ch);
+        (inside && !clipped && b.has_hover_style()).then_some(i)
+    })
+}
+
+/// Marca como `hovered` a caixa mais ao topo sob `pointer` que declara estilo de hover (respeitando o
+/// clip de containers roláveis) e desmarca as demais. Retorna o índice marcado.
+pub fn apply_hover(boxes: &mut [ComputedBox], pointer: Option<(f32, f32)>) -> Option<usize> {
+    let target = hover_target(boxes, pointer);
+    for (i, b) in boxes.iter_mut().enumerate() {
+        b.hovered = Some(i) == target;
+    }
+    target
 }
 
 impl Default for ComputedBox {
@@ -335,6 +436,10 @@ impl Default for ComputedBox {
             on_scroll_down: None,
             tooltip: None,
             tooltip_active: false,
+            hover_background: None,
+            hover_border_color: None,
+            hovered: false,
+            corner_radii: None,
             font_family: None,
             font_weight: None,
         }
@@ -445,6 +550,12 @@ pub fn apply_dock_magnification_with_tracker(
 
         if count == 0 {
             return false;
+        }
+
+        // Um único filho de topo (raiz → cápsula → ícones): a fileira de itens está um nível abaixo
+        if count == 1 && subtrees[0].1 - subtrees[0].0 > 2 {
+            let (start, end) = subtrees[0];
+            return apply_dock_magnification_with_tracker(&mut boxes[start..end], model, tracker, pointer_x, dt, anchor_bottom);
         }
 
         let first_idx = subtrees[0].0;
@@ -846,6 +957,12 @@ impl LayoutEngine {
                     );
                     taffy_style.size.width = length(actual_width.max(*font_size * 0.7));
                 }
+                if style.truncate {
+                    taffy_style.min_size.width = dim_to_lpa(length(0.0));
+                    if style.max_width.is_none() {
+                        taffy_style.max_size.width = dim_to_lpa(percent(1.0));
+                    }
+                }
                 if style.height.is_none() {
                     taffy_style.size.height = length(*font_size * 1.2);
                 }
@@ -1004,6 +1121,10 @@ impl LayoutEngine {
                 width: style.width.unwrap_or_else(auto),
                 height: style.height.unwrap_or_else(auto),
             },
+            min_size: Size {
+                width: style.min_width.map(dim_to_lpa).unwrap_or_else(LengthPercentageAuto::auto),
+                height: LengthPercentageAuto::auto(),
+            },
             max_size: Size {
                 width: style.max_width.map(dim_to_lpa).unwrap_or_else(LengthPercentageAuto::auto),
                 height: LengthPercentageAuto::auto(),
@@ -1033,6 +1154,32 @@ impl LayoutEngine {
             },
             ..Default::default()
         }
+    }
+
+    /// Maior prefixo de `text` que, com "…", cabe em `avail` px (busca binária sobre caracteres)
+    #[allow(clippy::too_many_arguments)]
+    fn ellipsize(
+        buffer: &mut cosmic_text::Buffer,
+        mut font_system: Option<&mut cosmic_text::FontSystem>,
+        text: &str,
+        avail: f32,
+        font_size: f32,
+        font_family: Option<&str>,
+        font_weight: Option<u16>,
+    ) -> String {
+        let bounds: Vec<usize> = text.char_indices().map(|(b, _)| b).chain(std::iter::once(text.len())).collect();
+        let candidate = |k: usize| format!("{}…", text[..bounds[k]].trim_end());
+        let (mut lo, mut hi) = (0usize, bounds.len() - 1);
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            let w = Self::measure_text_substring_width(buffer, font_system.as_deref_mut(), &candidate(mid), font_size, font_family, font_weight);
+            if w <= avail {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        candidate(lo)
     }
 
     fn measure_text_substring_width(
@@ -1138,6 +1285,10 @@ impl LayoutEngine {
                     on_scroll_down: on_sd,
                     tooltip: tip,
                     tooltip_active: false,
+                    hover_background: style.hover_background,
+                    hover_border_color: style.hover_border_color,
+                    hovered: false,
+                    corner_radii: style.corner_radii,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1179,6 +1330,19 @@ impl LayoutEngine {
                 }
             }
             UiNode::Text { style, text, color, font_size, font_family, font_weight } => {
+                // Texto que não coube: prefixo + "…" na largura real que o layout deu
+                let shown: Arc<str> = if style.truncate {
+                    let natural = Self::measure_text_substring_width(
+                        buffer, font_system.as_deref_mut(), text, *font_size, font_family.as_deref(), *font_weight,
+                    );
+                    if layout.size.width + 0.5 < natural {
+                        Self::ellipsize(buffer, font_system.as_deref_mut(), text, layout.size.width, *font_size, font_family.as_deref(), *font_weight).into()
+                    } else {
+                        text.clone()
+                    }
+                } else {
+                    text.clone()
+                };
                 out.push(ComputedBox {
                     x: abs_x,
                     y: abs_y,
@@ -1190,7 +1354,7 @@ impl LayoutEngine {
                     border_radius: style.border_radius,
                     shadow: style.shadow,
                     custom_shader: None,
-                    text: Some((text.clone(), *color, *font_size)),
+                    text: Some((shown, *color, *font_size)),
                     image: None,
                     text_input: None,
                     slider: None,
@@ -1205,6 +1369,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: font_family.clone(),
                     font_weight: *font_weight,
                 });
@@ -1221,6 +1389,7 @@ impl LayoutEngine {
                 cursor_pos,
                 selection_range,
                 accent_color,
+                secret,
                 on_change,
                 on_submit,
             } => {
@@ -1285,6 +1454,7 @@ impl LayoutEngine {
                         cursor_offset_x,
                         selection_rect,
                         accent_color: *accent_color,
+                        secret: *secret,
                         on_change: on_change.clone(),
                         on_submit: on_submit.clone(),
                     }),
@@ -1300,6 +1470,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1331,6 +1505,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1365,6 +1543,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1419,6 +1601,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1465,6 +1651,10 @@ impl LayoutEngine {
                     on_scroll_down: None,
                     tooltip: None,
                     tooltip_active: false,
+                    hover_background: None,
+                    hover_border_color: None,
+                    hovered: false,
+                    corner_radii: None,
                     font_family: None,
                     font_weight: None,
                 });
@@ -1476,6 +1666,26 @@ impl LayoutEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_secret_mask_maps_byte_indices_both_ways() {
+        let real = "sẽnha"; // multibyte: índices de byte do real ≠ do mascarado
+        assert_eq!(secret_mask(real), "•••••");
+        let after_e = real.char_indices().nth(2).unwrap().0; // cursor depois de "sẽ"
+        let shown = secret_to_display(real, after_e);
+        assert_eq!(shown, 2 * '•'.len_utf8());
+        assert_eq!(secret_to_real(real, shown), after_e);
+        assert_eq!(secret_to_real(real, 99), real.len(), "além do fim prende no fim");
+
+        let mut inp = ComputedTextInput {
+            id: None, text: String::new(), placeholder: String::new(), font_size: 12.0,
+            color: Color::rgb(255, 255, 255), placeholder_color: Color::rgb(255, 255, 255), active: true,
+            cursor_pos: 0, selection_range: None, cursor_offset_x: 0.0, selection_rect: None,
+            accent_color: None, secret: true, on_change: None, on_submit: None,
+        };
+        inp.sync_editor(real, real.len(), Some((0, after_e)));
+        assert_eq!((inp.text.as_str(), inp.cursor_pos, inp.selection_range), ("•••••", 15, Some((0, 6))));
+    }
 
     #[test]
     fn test_root_layout_width() {
@@ -1631,6 +1841,7 @@ mod tests {
                     cursor_pos: 5,
                     selection_range: None,
                     accent_color: None,
+                    secret: false,
                     style: NodeStyle {
                         width: Some(length(300.0)),
                         height: Some(length(36.0)),

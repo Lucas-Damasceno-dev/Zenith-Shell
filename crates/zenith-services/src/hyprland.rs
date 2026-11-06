@@ -47,6 +47,9 @@ pub struct WorkspaceItem {
 pub struct WorkspacesSnapshot {
     pub active: i32,
     pub workspaces: Vec<WorkspaceItem>,
+    /// Workspace visível em cada monitor (barra por monitor destaca o seu, não o focado global)
+    #[serde(default)]
+    pub visible_by_monitor: std::collections::HashMap<String, i32>,
 }
 
 /// Snapshot of currently focused window.
@@ -86,6 +89,8 @@ struct HyprlandState {
     gaps_out: u32,
     active_layout: String,
     socket_dir: Option<PathBuf>,
+    /// Workspace visível em cada monitor (nome → id): `active` só marca o focado globalmente
+    visible_by_monitor: std::collections::HashMap<String, i32>,
 }
 
 static STATE: OnceLock<Arc<RwLock<HyprlandState>>> = OnceLock::new();
@@ -103,6 +108,7 @@ impl HyprlandService {
         WorkspacesSnapshot {
             active: r.active_workspace,
             workspaces: r.workspaces.clone(),
+            visible_by_monitor: r.visible_by_monitor.clone(),
         }
     }
 
@@ -160,6 +166,19 @@ impl HyprlandService {
         let state = Self::get_state();
         let r = state.read().unwrap();
         r.gaps_out
+    }
+
+    /// `activeWorkspace.id` de cada monitor em `j/monitors` (nome → id)
+    pub fn parse_monitor_active_workspaces(resp: &str) -> std::collections::HashMap<String, i32> {
+        let mut out = std::collections::HashMap::new();
+        if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(resp) {
+            for m in items {
+                if let (Some(name), Some(id)) = (m["name"].as_str(), m["activeWorkspace"]["id"].as_i64()) {
+                    out.insert(name.to_string(), id as i32);
+                }
+            }
+        }
+        out
     }
 
     /// Parses JSON array from `j/monitors` into a list of MonitorItems.
@@ -493,8 +512,10 @@ impl HyprlandService {
 
                 // Query initial monitors
                 let mut monitors = Vec::new();
+                let mut visible_by_monitor = std::collections::HashMap::new();
                 if let Ok(resp) = send_socket_command(&cmd_sock, "j/monitors") {
                     monitors = Self::parse_monitors_json(&resp);
+                    visible_by_monitor = Self::parse_monitor_active_workspaces(&resp);
                 }
 
                 let gaps_out = query_gaps_out(&cmd_sock);
@@ -519,6 +540,7 @@ impl HyprlandService {
                     gaps_out,
                     active_layout: "Portuguese (Brazil)".to_string(),
                     socket_dir: Some(dir),
+                    visible_by_monitor,
                 }));
 
                 // Spawn background event listener thread for .socket2.sock
@@ -649,6 +671,7 @@ impl HyprlandService {
                     gaps_out: 10,
                     active_layout: "Portuguese (Brazil)".to_string(),
                     socket_dir: None,
+                    visible_by_monitor: std::collections::HashMap::new(),
                 }))
             }
         })
@@ -785,8 +808,10 @@ fn resync_hyprland_state(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
     }
 
     let mut monitors = Vec::new();
+    let mut visible_by_monitor = std::collections::HashMap::new();
     if let Ok(resp) = send_socket_command(cmd_sock, "j/monitors") {
         monitors = HyprlandService::parse_monitors_json(&resp);
+        visible_by_monitor = HyprlandService::parse_monitor_active_workspaces(&resp);
     }
     let gaps_out = query_gaps_out(cmd_sock);
 
@@ -796,6 +821,9 @@ fn resync_hyprland_state(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
         w.workspaces = workspaces;
         w.active_window = active_window;
         w.clients = clients;
+        if !visible_by_monitor.is_empty() {
+            w.visible_by_monitor = visible_by_monitor;
+        }
         if !monitors.is_empty() {
             w.monitors = monitors;
         }
@@ -901,6 +929,14 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                         item.active = item.id == ws_id || item.name == ws_str;
                     }
                     ensure_minimum_workspaces(&mut w.workspaces, ws_id, 4);
+                    let focused_mon = w.monitors.iter().find(|m| m.focused).map(|m| m.name.clone());
+                    let ws_mon = w.workspaces.iter().find(|i| i.id == ws_id).map(|i| i.monitor.clone()).filter(|m| !m.is_empty());
+                    if let Some(mon) = ws_mon.or(focused_mon) {
+                        if let Some(item) = w.workspaces.iter_mut().find(|i| i.id == ws_id && i.monitor.is_empty()) {
+                            item.monitor = mon.clone();
+                        }
+                        w.visible_by_monitor.insert(mon, ws_id);
+                    }
                 }
                 resync_clients(cmd_sock, state);
                 notify_focus_change();
@@ -921,6 +957,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                         for mon in &mut w.monitors {
                             mon.focused = mon.name == mon_name;
                         }
+                        w.visible_by_monitor.insert(mon_name.to_string(), ws_id);
                     }
                     resync_clients(cmd_sock, state);
                     changed = true;
@@ -932,6 +969,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     if !new_mons.is_empty() {
                         let mut w = state.write().unwrap();
                         w.monitors = new_mons;
+                        w.visible_by_monitor = HyprlandService::parse_monitor_active_workspaces(&resp);
                     }
                 }
                 changed = true;
@@ -1307,6 +1345,35 @@ mod tests {
     }
 
     #[test]
+    fn test_visible_workspace_per_monitor() {
+        let json = r#"[{"name":"DP-1","activeWorkspace":{"id":2}},{"name":"HDMI-A-1","activeWorkspace":{"id":5}}]"#;
+        let map = HyprlandService::parse_monitor_active_workspaces(json);
+        assert_eq!((map.get("DP-1"), map.get("HDMI-A-1")), (Some(&2), Some(&5)));
+
+        let state = Arc::new(RwLock::new(HyprlandState {
+            is_hyprland: true,
+            active_workspace: 2,
+            workspaces: vec![
+                WorkspaceItem { id: 2, name: "2".into(), monitor: "DP-1".into(), active: true, urgent: false, windows: 1 },
+                WorkspaceItem { id: 5, name: "5".into(), monitor: "HDMI-A-1".into(), active: false, urgent: false, windows: 1 },
+                WorkspaceItem { id: 6, name: "6".into(), monitor: "HDMI-A-1".into(), active: false, urgent: false, windows: 0 },
+            ],
+            active_window: ActiveWindowSnapshot::default(),
+            clients: vec![],
+            monitors: vec![],
+            gaps_out: 0,
+            active_layout: String::new(),
+            socket_dir: None,
+            visible_by_monitor: map,
+        }));
+        // Foco vai para o HDMI no workspace 6: só o mapa do HDMI muda; DP-1 continua mostrando o 2
+        handle_event_line("focusedmon>>HDMI-A-1,6", std::path::Path::new("/nonexistent"), &state);
+        let r = state.read().unwrap();
+        assert_eq!((r.visible_by_monitor.get("DP-1"), r.visible_by_monitor.get("HDMI-A-1")), (Some(&2), Some(&6)));
+        assert_eq!(r.active_workspace, 6);
+    }
+
+    #[test]
     fn test_handle_event_line_parsing() {
         let state = Arc::new(RwLock::new(HyprlandState {
             is_hyprland: true,
@@ -1329,6 +1396,7 @@ mod tests {
                 focused: false,
             }],
             socket_dir: None,
+            visible_by_monitor: std::collections::HashMap::new(),
             gaps_out: 0,
             active_layout: "Portuguese (Brazil)".to_string(),
         }));

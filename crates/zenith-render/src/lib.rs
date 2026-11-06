@@ -95,6 +95,10 @@ mod tests {
             on_scroll_down: None,
             tooltip: None,
             tooltip_active: false,
+            hover_background: None,
+            hover_border_color: None,
+            hovered: false,
+            corner_radii: None,
             font_family: None,
             font_weight: None,
         };
@@ -132,6 +136,10 @@ mod tests {
             on_scroll_down: None,
             tooltip: None,
             tooltip_active: false,
+            hover_background: None,
+            hover_border_color: None,
+            hovered: false,
+            corner_radii: None,
             font_family: None,
             font_weight: None,
         };

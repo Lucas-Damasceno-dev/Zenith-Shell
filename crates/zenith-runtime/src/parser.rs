@@ -171,6 +171,15 @@ impl LuauRuntime {
                 }
             }
 
+            // Senha: só a exibição é mascarada (o editor do runtime guarda o texto real para on_submit);
+            // cursor/seleção são índices de byte, então são remapeados para o texto de •
+            let secret: bool = tbl.get("secret").unwrap_or(false);
+            if secret {
+                cursor_pos = zenith_layout::secret_to_display(&text, cursor_pos);
+                selection_range = selection_range.map(|(a, b)| (zenith_layout::secret_to_display(&text, a), zenith_layout::secret_to_display(&text, b)));
+                text = zenith_layout::secret_mask(&text);
+            }
+
             let on_change: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_change") {
                 static CB_CHANGE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_CHANGE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -202,6 +211,7 @@ impl LuauRuntime {
                 cursor_pos,
                 selection_range,
                 accent_color,
+                secret,
                 style,
                 on_change: on_change.map(Into::into),
                 on_submit: on_submit.map(Into::into),
@@ -583,7 +593,10 @@ impl LuauRuntime {
     }
 
     fn parse_style(tbl: &LuaTable) -> Result<NodeStyle, LuaError> {
-        let mut style = NodeStyle::default();
+        let mut style = NodeStyle {
+            truncate: tbl.get::<bool>("truncate").unwrap_or(false),
+            ..Default::default()
+        };
 
         if let Ok(of) = tbl.get::<String>("overflow") {
             match of.to_lowercase().as_str() {
@@ -607,6 +620,10 @@ impl LuauRuntime {
 
         if let Ok(mw_val) = tbl.get::<LuaValue>("max_width") {
             style.max_width = Self::parse_dimension(&mw_val);
+        }
+
+        if let Ok(mw_val) = tbl.get::<LuaValue>("min_width") {
+            style.min_width = Self::parse_dimension(&mw_val);
         }
 
         if let Ok(fb_val) = tbl.get::<LuaValue>("flex_basis") {
@@ -727,6 +744,18 @@ impl LuauRuntime {
 
         if let Ok(radius) = tbl.get::<f32>("border_radius") {
             style.border_radius = radius;
+        } else if let Ok(rt) = tbl.get::<LuaTable>("border_radius") {
+            // Raio por canto: chaves explícitas vencem os atalhos de lado (top/bottom/left/right)
+            let side = |k: &str| rt.get::<f32>(k).ok();
+            let corner = |k: &str, a: &str, b: &str| side(k).or_else(|| side(a)).or_else(|| side(b)).unwrap_or(0.0);
+            let radii = [
+                corner("top_left", "top", "left"),
+                corner("top_right", "top", "right"),
+                corner("bottom_right", "bottom", "right"),
+                corner("bottom_left", "bottom", "left"),
+            ];
+            style.border_radius = radii.iter().cloned().fold(0.0, f32::max);
+            style.corner_radii = Some(radii);
         }
 
         if let Ok(bg_val) = tbl.get::<LuaValue>("background").or_else(|_| tbl.get::<LuaValue>("bg")) {
@@ -734,6 +763,10 @@ impl LuauRuntime {
                 style.background_color = c;
             }
         }
+
+        // Estados de hover (aplicados pelo engine sob o cursor, sem re-render do Luau)
+        style.hover_background = tbl.get::<LuaValue>("hover_background").ok().and_then(|v| Self::parse_color_value(&v));
+        style.hover_border_color = tbl.get::<LuaValue>("hover_border_color").ok().and_then(|v| Self::parse_color_value(&v));
 
         if let Ok(border_val) = tbl.get::<LuaValue>("border_color") {
             if let Some(c) = Self::parse_color_value(&border_val) {

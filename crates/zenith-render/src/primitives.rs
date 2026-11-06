@@ -15,6 +15,7 @@ layout(location = 5) in vec4 i_border_color;
 layout(location = 6) in vec4 i_shadow_color;
 layout(location = 7) in vec4 i_shadow_geom;
 layout(location = 8) in vec4 i_clip_rect;
+layout(location = 9) in vec4 i_corner_radii;
 
 uniform vec2 u_resolution;
 
@@ -30,6 +31,7 @@ out vec4 v_shadow_color;
 out vec2 v_shadow_offset;
 out float v_shadow_blur;
 out float v_alpha_factor;
+out vec4 v_corner_radii;
 
 void main() {
     vec2 screen_pos = i_rect.xy + (a_unit_pos * 0.5 + 0.5) * i_rect.zw;
@@ -50,6 +52,7 @@ void main() {
     v_shadow_color = i_shadow_color;
     v_shadow_offset = i_shadow_geom.xy;
     v_shadow_blur = i_shadow_geom.z;
+    v_corner_radii = i_corner_radii;
 }
 "#;
 
@@ -68,12 +71,19 @@ in vec4 v_shadow_color;
 in vec2 v_shadow_offset;
 in float v_shadow_blur;
 in float v_alpha_factor;
+in vec4 v_corner_radii;
 
 out vec4 frag_color;
 
 float sd_round_box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+// Raio do canto do quadrante de p (y cresce para baixo): radii = (tl, tr, br, bl)
+float corner_radius(vec2 p, vec4 radii, vec2 half_size) {
+    float r = (p.x < 0.0) ? ((p.y < 0.0) ? radii.x : radii.w) : ((p.y < 0.0) ? radii.y : radii.z);
+    return clamp(r, 0.0, min(half_size.x, half_size.y));
 }
 
 void main() {
@@ -84,7 +94,7 @@ void main() {
         }
     }
 
-    float r = min(v_border_radius, min(v_box_half_size.x, v_box_half_size.y));
+    float r = corner_radius(v_local_pos, v_corner_radii, v_box_half_size);
     float d = sd_round_box(v_local_pos, v_box_half_size, r);
 
     // Box fill anti-aliasing (smoothstep 1 pixel width) with premultiplied alpha
@@ -133,7 +143,7 @@ void main() {
     // Analytical drop shadow behind the box with premultiplied alpha
     if (v_shadow_blur > 0.0 && v_shadow_color.a > 0.0) {
         vec2 shadow_p = v_local_pos - v_shadow_offset;
-        float d_shadow = sd_round_box(shadow_p, v_box_half_size, r);
+        float d_shadow = sd_round_box(shadow_p, v_box_half_size, corner_radius(shadow_p, v_corner_radii, v_box_half_size));
         float sigma = max(v_shadow_blur * 0.5, 0.5);
         float shadow_factor = exp(-max(0.0, d_shadow) / sigma);
         if (d_shadow <= 0.0) {
@@ -163,6 +173,8 @@ pub struct SdfInstance {
     pub shadow_color: [f32; 4],
     pub shadow_geom: [f32; 4],
     pub clip_rect: [f32; 4],
+    /// Raio por canto (tl, tr, br, bl); `new` replica o raio uniforme nos quatro
+    pub corner_radii: [f32; 4],
 }
 
 pub type BoxShadow = ((f32, f32, f32, f32), (f32, f32), f32);
@@ -198,7 +210,16 @@ impl SdfInstance {
             shadow_color: s_col,
             shadow_geom: s_geom,
             clip_rect: clip_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]),
+            corner_radii: [border_radius; 4],
         }
+    }
+
+    /// Raios por canto (tl, tr, br, bl), já na escala física; None mantém o raio uniforme
+    pub fn with_corners(mut self, corners: Option<[f32; 4]>) -> Self {
+        if let Some(c) = corners {
+            self.corner_radii = c;
+        }
+        self
     }
 }
 
@@ -256,6 +277,7 @@ impl SdfRectShader {
             (6, 20),
             (7, 24),
             (8, 28),
+            (9, 32),
         ] {
             gl.enable_vertex_attrib_array(loc);
             gl.vertex_attrib_pointer_f32(loc, 4, glow::FLOAT, false, stride, offset_floats * 4);
@@ -358,6 +380,7 @@ impl SdfRectShader {
             shadow_color: s_col,
             shadow_geom: s_geom,
             clip_rect: [0.0; 4],
+            corner_radii: [border_radius; 4],
         };
 
         self.draw_batch(resolution, &[inst]);

@@ -261,9 +261,7 @@ impl KeyboardHandler for WaylandApp {
                                 for pb in popup.computed_boxes.iter_mut() {
                                     if let Some(ref mut pb_inp) = pb.text_input {
                                         if pb_inp.id.as_deref() == Some(input_id) {
-                                            pb_inp.text = cur_txt.clone();
-                                            pb_inp.cursor_pos = cursor_pos;
-                                            pb_inp.selection_range = selection_range;
+                                            pb_inp.sync_editor(&cur_txt, cursor_pos, selection_range);
                                         }
                                     }
                                 }
@@ -308,6 +306,10 @@ impl KeyboardHandler for WaylandApp {
                     // Ctrl+A: Select All
                     Keysym::a | Keysym::A if is_ctrl => {
                         self.runtime.editor_select_all(input_id);
+                    }
+                    // Campo de senha: copiar/recortar não levam o texto ao clipboard (nem ao cliphist)
+                    Keysym::c | Keysym::C | Keysym::x | Keysym::X if is_ctrl && inp.secret => {
+                        return;
                     }
                     // Ctrl+C: Copy (Zero-Fork Native Wayland Clipboard + RAM Buffer)
                     Keysym::c | Keysym::C if is_ctrl => {
@@ -388,9 +390,7 @@ impl KeyboardHandler for WaylandApp {
                     for pb in popup.computed_boxes.iter_mut() {
                         if let Some(ref mut pb_inp) = pb.text_input {
                             if pb_inp.id.as_deref() == Some(input_id) {
-                                pb_inp.text = cur_txt.clone();
-                                pb_inp.cursor_pos = cursor_pos;
-                                pb_inp.selection_range = selection_range;
+                                pb_inp.sync_editor(&cur_txt, cursor_pos, selection_range);
                             }
                         }
                     }

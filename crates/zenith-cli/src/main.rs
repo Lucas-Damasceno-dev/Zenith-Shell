@@ -149,7 +149,7 @@ fn print_help() {
     println!("COMMANDS:");
     println!("    daemon [path] [--inspect] Run shell daemon (default: config/zenith/bar.luau)");
     println!("    reload                    Trigger sub-10ms hot-reload of active Luau configuration");
-    println!("    toggle <popup_id>         Toggle an overlay popup (Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD)");
+    println!("    toggle <popup_id>         Toggle an overlay popup (Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD, Network, Bluetooth, Toast)");
     println!("    open <popup_id>           Open specified overlay popup");
     println!("    close                     Close currently open overlay popup");
     println!("    action <ação>             Run an engine action (audio:volume_step:5, brightness:step:-5, screenshot:area)");
@@ -308,8 +308,12 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     let status_fp = zenith_services::SystemService::bar_status_fingerprint();
                     if status_fp != last_status_fp {
                         last_status_fp = status_fp;
-                        let script = app.bar_script.clone();
-                        let _ = app.reload_script(&script);
+                        // Estado mudou (volume/bateria/rede): reavalia barra e overlay aberto com os módulos
+                        // em cache. Antes era reload_script → clear_module_cache + barra avaliada 2×.
+                        let _ = app.reload_bar();
+                        if let Some(id) = app.popup.as_ref().filter(|p| !p.closing).map(|p| p.id.clone()) {
+                            let _ = app.reload_popup(&id);
+                        }
                         needs_redraw_cb.store(true, Ordering::Release);
                     }
                     app.sync_autohide_settings();
@@ -329,10 +333,21 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                 }
                 AppEvent::StateChanged => {
                     state_dirty_cb.store(true, Ordering::Release);
+                    // Notificação nova: toast só se nada estiver aberto (ou o próprio toast, que renova
+                    // o prazo); nunca rouba o lugar de Configurações/Launcher. notifications.toasts = false desliga.
+                    if zenith_services::NotificationService::take_pending_toast().is_some() {
+                        let toasts_on = app.runtime.storage.get("notifications.toasts").and_then(|v| v.as_bool()).unwrap_or(true);
+                        let free = app.popup.as_ref().is_none_or(|p| p.closing || p.id.eq_ignore_ascii_case("Toast"));
+                        if toasts_on && free {
+                            let _ = app.open_popup("Toast");
+                        }
+                    }
                 }
                 AppEvent::DismissPopup => {
+                    // Overlays transitórios (auto_close_ms: OSD, Toast) não fecham por troca de foco
                     if let Some(ref popup) = app.popup {
-                        if !popup.id.eq_ignore_ascii_case("lock") && !popup.id.eq_ignore_ascii_case("lockscreen") {
+                        let transient = app.popup_deadline.is_some();
+                        if !transient && !popup.id.eq_ignore_ascii_case("lock") && !popup.id.eq_ignore_ascii_case("lockscreen") {
                             app.close_popup();
                         }
                     }

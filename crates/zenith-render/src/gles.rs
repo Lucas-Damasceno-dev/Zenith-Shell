@@ -433,11 +433,14 @@ impl GlesRenderer {
                     box_h + oy.abs() + pad * 2.0,
                 );
 
+                // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
+                let bg_color = b.effective_background();
+                let border_color = b.effective_border();
                 let bg = (
-                    b.background_color.r as f32 / 255.0,
-                    b.background_color.g as f32 / 255.0,
-                    b.background_color.b as f32 / 255.0,
-                    b.background_color.a as f32 / 255.0,
+                    bg_color.r as f32 / 255.0,
+                    bg_color.g as f32 / 255.0,
+                    bg_color.b as f32 / 255.0,
+                    bg_color.a as f32 / 255.0,
                 );
 
                 let (border, border_width) = if self.inspect_mode {
@@ -445,32 +448,35 @@ impl GlesRenderer {
                 } else {
                     (
                         (
-                            b.border_color.r as f32 / 255.0,
-                            b.border_color.g as f32 / 255.0,
-                            b.border_color.b as f32 / 255.0,
-                            b.border_color.a as f32 / 255.0,
+                            border_color.r as f32 / 255.0,
+                            border_color.g as f32 / 255.0,
+                            border_color.b as f32 / 255.0,
+                            border_color.a as f32 / 255.0,
                         ),
                         border_width_orig,
                     )
                 };
 
-                let has_visible_geometry = b.background_color.a > 0
+                let has_visible_geometry = bg_color.a > 0
                     || (border.3 > 0.0 && border_width > 0.0)
                     || shadow_spec.is_some()
                     || self.inspect_mode;
 
                 if has_visible_geometry {
-                    self.sdf_instances.push(SdfInstance::new(
-                        quad_rect,
-                        (box_x, box_y, box_w, box_h),
-                        border_radius,
-                        bg,
-                        border,
-                        border_width,
-                        shadow_spec,
-                        alpha_factor,
-                        clip_rect,
-                    ));
+                    self.sdf_instances.push(
+                        SdfInstance::new(
+                            quad_rect,
+                            (box_x, box_y, box_w, box_h),
+                            border_radius,
+                            bg,
+                            border,
+                            border_width,
+                            shadow_spec,
+                            alpha_factor,
+                            clip_rect,
+                        )
+                        .with_corners(b.corner_radii.map(|c| c.map(|r| r * scale_factor))),
+                    );
                 }
 
                 // Focus outline for active TextInput

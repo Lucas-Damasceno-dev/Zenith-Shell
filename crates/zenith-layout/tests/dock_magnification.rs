@@ -28,6 +28,10 @@ fn make_box(x: f32, y: f32, size: f32) -> ComputedBox {
         on_scroll_down: None,
         tooltip: None,
         tooltip_active: false,
+        hover_background: None,
+        hover_border_color: None,
+        hovered: false,
+        corner_radii: None,
         font_family: None,
         font_weight: None,
     }
@@ -79,4 +83,22 @@ fn test_dock_magnification_none_leaves_unchanged() {
     apply_dock_magnification(&mut items, &model, None, true);
 
     assert_eq!(items, orig);
+}
+
+#[test]
+fn test_magnification_descends_into_single_capsule() {
+    // Raiz (superfície) → cápsula → 3 ícones: amplia o ícone sob o cursor, não a cápsula
+    let mut boxes = vec![
+        make_box(0.0, 0.0, 400.0),
+        ComputedBox { width: 200.0, height: 60.0, ..make_box(100.0, 0.0, 60.0) },
+        make_box(110.0, 6.0, 48.0),
+        make_box(168.0, 6.0, 48.0),
+        make_box(226.0, 6.0, 48.0),
+    ];
+    boxes[0].height = 60.0;
+    let config = MagnificationConfig { max_scale: 1.5, influence_radius: 80.0, curve: MagnificationCurve::Cosine, anchor_bottom: true };
+    let model = MagnificationModel::new(config);
+    apply_dock_magnification(&mut boxes, &model, Some(192.0), true);
+    assert!((boxes[1].width - 200.0).abs() < 1e-3, "cápsula mantém o tamanho");
+    assert!((boxes[3].width - 72.0).abs() < 1e-3, "ícone sob o cursor amplia: {}", boxes[3].width);
 }

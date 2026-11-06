@@ -186,6 +186,70 @@ impl NetworkService {
         Ok(())
     }
 
+    /// Argumentos do `nmcli` para conectar (perfil salvo é reaproveitado; senha só se informada).
+    /// Vetor de argumentos, nunca string de shell: SSID é controlado por quem transmite a rede.
+    pub fn nmcli_connect_args(ssid: &str, password: Option<&str>) -> Vec<String> {
+        let mut args = vec!["device".to_string(), "wifi".to_string(), "connect".to_string(), ssid.to_string()];
+        if let Some(pwd) = password.filter(|p| !p.is_empty()) {
+            args.push("password".to_string());
+            args.push(pwd.to_string());
+        }
+        args
+    }
+
+    /// Conecta em segundo plano (associação leva segundos; não bloqueia o event loop) e avisa o
+    /// resultado por notificação (`notify-send`, também sem shell).
+    pub fn connect_wifi_async(ssid: &str, password: Option<&str>) {
+        let args = Self::nmcli_connect_args(ssid, password);
+        let ssid = ssid.to_string();
+        let _ = std::thread::Builder::new().name("zenith-wifi-connect".into()).spawn(move || {
+            let (title, body) = match std::process::Command::new("nmcli").args(&args).output() {
+                Ok(out) if out.status.success() => ("Wi-Fi conectado".to_string(), ssid.clone()),
+                Ok(out) => {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    let hint = if err.contains("Secrets were required") || err.contains("password") {
+                        "senha necessária ou incorreta".to_string()
+                    } else if err.is_empty() {
+                        "falha ao conectar".to_string()
+                    } else {
+                        err
+                    };
+                    (format!("Wi-Fi: {}", ssid), hint)
+                }
+                Err(_) => {
+                    // Sem nmcli: caminho D-Bus (rede aberta/salva)
+                    let _ = Self::connect_wifi(&ssid, None);
+                    ("Wi-Fi".to_string(), format!("Conectando a {}", ssid))
+                }
+            };
+            let _ = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn();
+        });
+    }
+
+    /// Rádio Wi-Fi ligado? NetworkManager (`WirelessEnabled`) e, sem NM, rfkill `soft` do wlan.
+    /// None quando não há rádio Wi-Fi detectável (desktop só cabeado).
+    pub fn wifi_enabled() -> Option<bool> {
+        if let Ok(conn) = crate::dbus::get_shared_system_connection() {
+            if let Ok(proxy) = zbus::blocking::Proxy::new(
+                &conn,
+                "org.freedesktop.NetworkManager",
+                "/org/freedesktop/NetworkManager",
+                "org.freedesktop.NetworkManager",
+            ) {
+                if let Ok(on) = proxy.get_property::<bool>("WirelessEnabled") {
+                    return Some(on);
+                }
+            }
+        }
+        let entries = std::fs::read_dir("/sys/class/rfkill").ok()?;
+        for entry in entries.flatten() {
+            if std::fs::read_to_string(entry.path().join("type")).is_ok_and(|t| t.trim() == "wlan") {
+                return std::fs::read_to_string(entry.path().join("soft")).ok().map(|s| s.trim() == "0");
+            }
+        }
+        None
+    }
+
     /// Enable or disable Wi-Fi radio via D-Bus NetworkManager or kernel sysfs rfkill.
     pub fn set_wifi_enabled(enabled: bool) -> Result<(), String> {
         if let Ok(conn) = crate::dbus::get_shared_system_connection() {
@@ -494,6 +558,17 @@ mod tests {
         assert_eq!(d.connection_type, "none");
         assert!(d.ssid.is_none() && d.ip_address.is_none());
         assert_eq!(d.signal_percent, 0);
+    }
+
+    #[test]
+    fn test_nmcli_connect_args_never_go_through_a_shell() {
+        // SSID hostil vira um único argumento literal; senha vazia não é enviada
+        let hostile = "x\"; rm -rf ~ #$(id)";
+        assert_eq!(NetworkService::nmcli_connect_args(hostile, Some("")), vec!["device", "wifi", "connect", hostile]);
+        assert_eq!(
+            NetworkService::nmcli_connect_args("Casa", Some("s3nh a")),
+            vec!["device", "wifi", "connect", "Casa", "password", "s3nh a"]
+        );
     }
 
     #[test]

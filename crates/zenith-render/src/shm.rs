@@ -206,11 +206,10 @@ impl ShmFallbackRenderer {
                     }
                 }
 
-                // If the box is anchored at the top of the layer (box_y <= 1.0) and border_radius > 0,
-                // check if it is a notch top element (top corners flush with roof, bottom corners rounded)
-                let is_roof_notch = box_y <= 1.0 && border_radius > 0.0 && (box_h < root_max_y * 0.95 || box_w < width as f32 * 0.85);
-                let path = if is_roof_notch {
-                    match Self::build_rect_path_radii(box_x, box_y, box_w, box_h, 0.0, 0.0, border_radius, border_radius) {
+                // Raio por canto declarado (border_radius em tabela); senão, uniforme
+                let path = if let Some([tl, tr, br, bl]) = b.corner_radii {
+                    let s = scale_factor;
+                    match Self::build_rect_path_radii(box_x, box_y, box_w, box_h, tl * s, tr * s, br * s, bl * s) {
                         Some(p) => p,
                         None => continue,
                     }
@@ -221,32 +220,36 @@ impl ShmFallbackRenderer {
                     }
                 };
 
+                // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
+                let bg_color = b.effective_background();
+                let border_color = b.effective_border();
+
                 // Fill background
-                if b.background_color.a > 0 {
+                if bg_color.a > 0 {
                     let mut fill_paint = tiny_skia::Paint {
                         anti_alias: true,
                         ..Default::default()
                     };
                     fill_paint.set_color_rgba8(
-                        b.background_color.r,
-                        b.background_color.g,
-                        b.background_color.b,
-                        (b.background_color.a as f32 * alpha_factor) as u8,
+                        bg_color.r,
+                        bg_color.g,
+                        bg_color.b,
+                        (bg_color.a as f32 * alpha_factor) as u8,
                     );
                     pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
                 // Stroke border
-                if border_width > 0.0 && b.border_color.a > 0 {
+                if border_width > 0.0 && border_color.a > 0 {
                     let mut stroke_paint = tiny_skia::Paint {
                         anti_alias: true,
                         ..Default::default()
                     };
                     stroke_paint.set_color_rgba8(
-                        b.border_color.r,
-                        b.border_color.g,
-                        b.border_color.b,
-                        (b.border_color.a as f32 * alpha_factor) as u8,
+                        border_color.r,
+                        border_color.g,
+                        border_color.b,
+                        (border_color.a as f32 * alpha_factor) as u8,
                     );
                     let stroke = tiny_skia::Stroke {
                         width: border_width,

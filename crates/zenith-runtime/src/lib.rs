@@ -813,6 +813,9 @@ impl LuauRuntime {
             let ws_tbl = lua.create_table()?;
             for (i, ws) in snap.workspaces.into_iter().enumerate() {
                 let item = lua.create_table()?;
+                // visível no próprio monitor (sem mapa: cai no focado global)
+                let visible = snap.visible_by_monitor.get(&ws.monitor).map_or(ws.active, |id| *id == ws.id);
+                item.set("visible", visible)?;
                 item.set("id", ws.id)?;
                 item.set("name", ws.name)?;
                 item.set("monitor", ws.monitor)?;
@@ -1185,6 +1188,19 @@ impl LuauRuntime {
         })?;
         services_table.set("WifiScan", wifi_scan_fn.clone())?;
         services_table.set("wifi_scan", wifi_scan_fn)?;
+
+        // Services.ConnectWifi(ssid, senha?): nmcli por argumentos em segundo plano; resultado via notificação
+        let connect_wifi_fn = lua.create_function(|_, (ssid, password): (String, Option<String>)| {
+            zenith_services::NetworkService::connect_wifi_async(&ssid, password.as_deref());
+            Ok(())
+        })?;
+        services_table.set("ConnectWifi", connect_wifi_fn.clone())?;
+        services_table.set("connect_wifi", connect_wifi_fn)?;
+
+        // Rádio Wi-Fi ligado (nil sem rádio detectável)
+        let wifi_enabled_fn = lua.create_function(|_, ()| Ok(zenith_services::NetworkService::wifi_enabled()))?;
+        services_table.set("WifiEnabled", wifi_enabled_fn.clone())?;
+        services_table.set("wifi_enabled", wifi_enabled_fn)?;
 
         // Bluetooth service
         let bt_status_fn = lua.create_function(|lua, ()| {
@@ -2166,13 +2182,15 @@ impl LuauRuntime {
         } else if action == "notification:clear_history" {
             zenith_services::NotificationService::clear_history();
         } else if let Some(ssid) = action.strip_prefix("wifi:connect:") {
-            let _ = zenith_services::NetworkService::connect_wifi(ssid, None);
+            zenith_services::NetworkService::connect_wifi_async(ssid, None);
         } else if let Some(enabled_str) = action.strip_prefix("wifi:set_enabled:") {
             let enabled = enabled_str == "true" || enabled_str == "1";
             let _ = zenith_services::NetworkService::set_wifi_enabled(enabled);
         } else if action == "wifi:toggle" {
-            let cur = zenith_services::NetworkService::status();
-            let _ = zenith_services::NetworkService::set_wifi_enabled(!cur.connected);
+            // Inverte o rádio (antes: decidia por "conectado", o que desligava o Wi-Fi errado no cabo)
+            let on = zenith_services::NetworkService::wifi_enabled()
+                .unwrap_or_else(|| zenith_services::NetworkService::status().connection_type == "wifi");
+            let _ = zenith_services::NetworkService::set_wifi_enabled(!on);
         } else if let Some(prof) = action.strip_prefix("power:profile:") {
             zenith_services::PowerProfileService::set_profile(prof);
         } else if action == "system:suspend" || action == "power:suspend" {

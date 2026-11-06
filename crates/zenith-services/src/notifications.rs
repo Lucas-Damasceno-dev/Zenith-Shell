@@ -67,6 +67,9 @@ static STATE: OnceLock<Arc<RwLock<NotificationState>>> = OnceLock::new();
 static SERVER_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CHANGE_LISTENER: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
 static DND_ENABLED: AtomicBool = AtomicBool::new(false);
+/// Id da última notificação que deve aparecer na tela (toast); 0 = nada pendente.
+/// Silenciadas pelo Não Perturbe não entram (vão só para o histórico).
+static PENDING_TOAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Service provider for desktop notifications.
 pub struct NotificationService;
@@ -196,8 +199,7 @@ impl NotificationService {
             expire_timeout_ms,
         };
 
-        let is_dnd = Self::is_dnd();
-        if is_dnd && urgency < 2 {
+        if !Self::should_toast(Self::is_dnd(), urgency) {
             // Under DND, silence non-critical notifications into history only
             w.history.insert(0, item);
             if w.history.len() > 50 {
@@ -227,9 +229,23 @@ impl NotificationService {
         }
 
         drop(w);
+        PENDING_TOAST.store(id, Ordering::SeqCst);
         Self::notify_change();
 
         Ok(id)
+    }
+
+    /// Não Perturbe silencia tudo, exceto urgência crítica (2), que ainda aparece na tela.
+    pub fn should_toast(dnd: bool, urgency: u8) -> bool {
+        !dnd || urgency >= 2
+    }
+
+    /// Consome a notificação pendente de exibição (toast), se houver.
+    pub fn take_pending_toast() -> Option<u32> {
+        match PENDING_TOAST.swap(0, Ordering::SeqCst) {
+            0 => None,
+            id => Some(id),
+        }
     }
 
     /// Create or insert a notification programmatically.
@@ -640,6 +656,19 @@ mod tests {
         NotificationService::close(id1);
         let items_after = NotificationService::list_active();
         assert!(!items_after.iter().any(|n| n.id == id1));
+    }
+
+    #[test]
+    fn test_pending_toast_is_consumed_once_and_respects_dnd() {
+        assert!(NotificationService::should_toast(false, 1));
+        assert!(!NotificationService::should_toast(true, 1), "não perturbe silencia o normal");
+        assert!(NotificationService::should_toast(true, 2), "crítica fura o não perturbe");
+
+        let id = NotificationService::notify("ToastApp".into(), 0, "".into(), "Oi".into(), "".into(), vec![], 1, 3000);
+        assert!(id > 0);
+        // Outros testes podem notificar em paralelo: só garante que há algo pendente e que foi consumido
+        assert!(NotificationService::take_pending_toast().is_some());
+        NotificationService::close(id);
     }
 
     #[test]

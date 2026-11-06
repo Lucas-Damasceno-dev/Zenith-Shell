@@ -1234,6 +1234,82 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_dock_groups_running_apps_and_toggles_pins() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Dock.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            Zenith.Services.Clients = function() return {{
+                {{ address = "0xa", title = "Terminal", class = "foot", workspace = 1, focused = true }},
+                {{ address = "0xb", title = "Doc", class = "org.gnome.Papers", workspace = 1, focused = false }},
+                {{ address = "0xc", title = "Doc 2", class = "org.gnome.Papers", workspace = 2, focused = false }},
+            }} end
+            Store.set("dock.pinned", {{}})
+            local dock = (function() {} end)()
+            local foot = find_id(dock, "dock_pinned_1")
+            local papers = find_id(dock, "dock_running_org.gnome.papers")
+            local summary = table.concat({{ foot.on_click, foot.background == "transparent" and "idle" or "focused", papers.tooltip }}, "|")
+            -- Clique direito fixa o app aberto; de novo desafixa
+            papers.on_right_click()
+            local pinned_after = #Store.get("dock.pinned", {{}})
+            return summary .. "|" .. tostring(pinned_after)"#, WIDGET_MOCKS, TREE_PROBE, src)).eval().unwrap();
+        assert_eq!(out, "window:toggle_minimize:0xa|focused|Doc • 2 janelas|3");
+    }
+
+    #[test]
+    fn test_widgets_rerender_only_when_their_inputs_change() {
+        // Reatividade fina: mesmo nó enquanto serviço/Store/saída não mudam; volume novo = nó novo
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            local Registry = Zenith.import("bar/widgets")
+            for _, def in ipairs(Registry.list) do Store.set("bar." .. def.id .. ".enabled", false) end
+            Store.set("bar.volume.enabled", true) Store.set("bar.volume.position", "right") Store.set("bar.volume.slot", 2)
+            Store.set("bar.disk.enabled", true) Store.set("bar.disk.position", "right") Store.set("bar.disk.slot", 1)
+            local a = Registry.render_at("right", 2, {{}})[1]
+            local b = Registry.render_at("right", 2, {{}})[1]
+            Zenith.Services.Audio = function() return {{ volume = 70, muted = false }} end
+            local c = Registry.render_at("right", 2, {{}})[1]
+            Store.set("bar.volume.show_percent", false)
+            local d = Registry.render_at("right", 2, {{}})[1]
+            local disk1 = Registry.render_at("right", 1, {{}})[1]
+            local disk2 = Registry.render_at("right", 1, {{}})[1]
+            return table.concat({{ tostring(rawequal(a, b)), tostring(rawequal(b, c)), tostring(rawequal(c, d)), tostring(rawequal(disk1, disk2)) }}, ",")"#,
+            WIDGET_MOCKS)).eval().unwrap();
+        // igual reaproveita; serviço mudou, Store mudou: novo; sem deps (disk): sempre novo
+        assert_eq!(out, "true,false,false,false");
+    }
+
+    #[test]
+    fn test_widget_workspaces_per_monitor() {
+        // Duas saídas: cada barra mostra os seus e destaca o visível nela (não o focado global)
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            Zenith.Services.Workspaces = function() return {{ active = 5, workspaces = {{
+                {{ id = 1, name = "1", monitor = "DP-1", windows = 1, urgent = false, visible = true }},
+                {{ id = 2, name = "2", monitor = "DP-1", windows = 1, urgent = false, visible = false }},
+                {{ id = 5, name = "5", monitor = "HDMI-A-1", windows = 1, urgent = false, visible = true }},
+            }} }} end
+            Store.set("bar.workspaces.enabled", true) Store.set("bar.workspaces.style", "numbers")
+            Store.set("bar.workspaces.count_mode", "dynamic")
+            local function render(output)
+                Zenith.set_current_output(output)
+                local w = Zenith.import("bar/workspaces")({{}})
+                local names, bold = {{}}, ""
+                for _, btn in ipairs(w.children) do
+                    local t = btn.children[1]
+                    table.insert(names, t.text)
+                    if t.font_weight == "bold" then bold = t.text end
+                end
+                return table.concat(names, "") .. ":" .. bold
+            end
+            local dp = render("DP-1")
+            local hdmi = render("HDMI-A-1")
+            Store.set("bar.workspaces.per_monitor", false)
+            local all = render("DP-1")
+            return dp .. "|" .. hdmi .. "|" .. all"#, WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!(out, "12:1|5:5|125:5");
+    }
+
+    #[test]
     fn test_widget_window_truncates_and_hides_when_empty() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let node = eval_widget(&runtime, r#"Store.set("bar.window.enabled", true) Store.set("bar.window.max_chars", 20) Store.set("bar.window.show_class", true)"#, "bar/window");
@@ -1405,7 +1481,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings"] {
+        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth"] {
             let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
             let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
             let node = runtime
@@ -1419,6 +1495,13 @@ fn test_all_concave_bar_presets_eval() {
         let osd = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/OSD.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let node = runtime.eval_ui(&format!("{}\n{}", WIDGET_MOCKS, osd)).unwrap();
         assert_eq!(node.window_meta().unwrap().auto_close_ms, Some(1500));
+        // Toast: transitório, sem teclado; crítica fica mais tempo
+        let toast = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Toast.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let normal = runtime.eval_ui(&format!("{}\nZenith.Services.Notifications = function() return {{ {{ id = 1, app_name = \"App\", summary = \"Oi\", body = \"\", urgency = 1 }} }} end\n{}", WIDGET_MOCKS, toast)).unwrap();
+        let meta = normal.window_meta().unwrap();
+        assert_eq!((meta.auto_close_ms, meta.keyboard_mode.as_deref()), (Some(6000), Some("none")));
+        let critical = runtime.eval_ui(&format!("{}\nZenith.Services.Notifications = function() return {{ {{ id = 2, app_name = \"App\", summary = \"!\", body = \"\", urgency = 2 }} }} end\n{}", WIDGET_MOCKS, toast)).unwrap();
+        assert_eq!(critical.window_meta().unwrap().auto_close_ms, Some(10000));
         let launcher = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Launcher.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let node = runtime.eval_ui(&launcher).unwrap();
         let meta = node.window_meta().unwrap();
@@ -1546,9 +1629,11 @@ fn test_all_concave_bar_presets_eval() {
                     local strip = find_id(bar, "zenith_bar_strip")
                     local holder = capsule or strip
                     local margin_top = if holder and holder.margin then holder.margin.top else 0
-                    table.insert(lines, string.format("%s|%s|capsule=%s|span=%s|images=%d|mtop=%s|center_w=%s",
+                    local r = holder and holder.border_radius
+                    local radius = if type(r) == "table" then string.format("%s/%s", tostring(r.top), tostring(r.bottom)) else tostring(r)
+                    table.insert(lines, string.format("%s|%s|capsule=%s|span=%s|images=%d|mtop=%s|radius=%s|center_w=%s",
                         def.id, def.shape, tostring(capsule ~= nil), tostring(span ~= nil), count_images(bar),
-                        tostring(margin_top or 0), tostring(center and center.width)))
+                        tostring(margin_top or 0), radius, tostring(center and center.width)))
                 end
                 return table.concat(lines, "\n")"#,
                 WIDGET_MOCKS, TREE_PROBE
@@ -1566,10 +1651,10 @@ fn test_all_concave_bar_presets_eval() {
         // Cápsulas centrais
         assert!(line("island").contains("capsule=true") && line("island").contains("mtop=0"), "{}", line("island"));
         assert!(line("autohide_dock").contains("capsule=true"), "{}", line("autohide_dock"));
-        // Notch: cápsula colada à tela, cantos do lado da tela recortados (margem negativa = raio)
-        assert!(line("notch_hugger").contains("capsule=true") && line("notch_hugger").contains("mtop=-16"), "{}", line("notch_hugger"));
+        // Notch: cápsula colada à tela via raio por canto (topo reto, base 16); sem margem negativa
+        assert!(line("notch_hugger").contains("capsule=true") && line("notch_hugger").contains("mtop=0|radius=0/16"), "{}", line("notch_hugger"));
         // Flush (caelestia): faixa inteira colada à tela
-        assert!(line("caelestia").contains("mtop=-16"), "{}", line("caelestia"));
+        assert!(line("caelestia").contains("mtop=0|radius=0/16"), "{}", line("caelestia"));
         // Split notches: duas orelhas côncavas por cluster (3 clusters)
         assert!(line("split_notches").contains("images=6"), "{}", line("split_notches"));
         // Bezel côncava/rails: faixa central + 2 cantos SVG
@@ -1598,6 +1683,11 @@ fn test_all_concave_bar_presets_eval() {
             ("volume", "settings/pages/volume"),
             ("network", "settings/pages/network"),
             ("battery", "settings/pages/battery"),
+            ("dock", "settings/pages/dock"),
+            ("appearance", "settings/pages/appearance"),
+            ("clock", "settings/pages/clock"),
+            ("telemetry", "settings/pages/telemetry"),
+            ("launcher", "settings/pages/launcher"),
         ] {
             runtime
                 .eval_ui(&format!("{}\nreturn Zenith.import(\"{}\")()", WIDGET_MOCKS, page))
@@ -1679,6 +1769,77 @@ fn test_all_concave_bar_presets_eval() {
             ids,
             "nav_item_appearance,page_appearance_settings,appearance_swatches,chip_accent_auto,chip_accent_teal,chip_appearance_mode_true,chip_appearance_palette_catppuccin|teal"
         );
+    }
+
+    #[test]
+    fn test_concave_svgs_split_alpha_and_flush_corners() {
+        // resvg não lê "#rrggbbaa": o alfa da superfície vira fill-opacity; formas coladas à tela usam
+        // raio por canto (sem margem negativa)
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r##"{}{}
+            Zenith.Theme = function() return {{ background = "#13121cF2", surface = "#13121cCC", on_surface = "#e4e0ef", primary = "#c4c0ff" }} end
+            Zenith.import("bar/formats").apply(Store, "split_notches")
+            local bar = Zenith.import("bar/init")()
+            local svgs, bad = 0, 0
+            walk(bar, function(n)
+                if type(n.src) == "string" and string.find(n.src, "<svg", 1, true) then
+                    svgs += 1
+                    if string.find(n.src, "#%x%x%x%x%x%x%x%x'") or not string.find(n.src, "fill%-opacity") then bad += 1 end
+                end
+            end)
+            local negative = 0
+            walk(bar, function(n) if type(n.margin) == "table" and ((n.margin.top or 0) < 0 or (n.margin.bottom or 0) < 0) then negative += 1 end end)
+            Zenith.import("bar/formats").apply(Store, "notch_hugger")
+            local capsule = find_id(Zenith.import("bar/init")(), "zenith_bar_inner_capsule")
+            return string.format("%d,%d,%d,%s", svgs, bad, negative, tostring(capsule.border_radius.top))"##,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        let parts: Vec<&str> = out.split(',').collect();
+        assert!(parts[0].parse::<i64>().unwrap() > 0, "split_notches desenha orelhas SVG");
+        assert_eq!(&parts[1..], &["0", "0", "0"], "SVG sem hex de 8 dígitos; sem margem negativa; topo reto");
+    }
+
+    #[test]
+    fn test_network_overlay_dedupes_and_asks_password_inline() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Network.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local connected_to = nil
+            Zenith.Services.WifiEnabled = function() return true end
+            Zenith.Services.ConnectWifi = function(ssid, pw) connected_to = ssid .. "|" .. tostring(pw) end
+            Zenith.Services.WifiScan = function() return {{
+                {{ ssid = "Casa", signal = 40, security = "WPA2", in_use = false }},
+                {{ ssid = "Casa", signal = 80, security = "WPA2", in_use = true }},
+                {{ ssid = "Cafe", signal = 60, security = "", in_use = false }},
+                {{ ssid = "Vizinho", signal = 30, security = "WPA2", in_use = false }},
+                {{ ssid = "", signal = 90, security = "", in_use = false }},
+            }} end
+            Store.set("ui.network.password_for", "")
+            local win = (function() {} end)()
+            local rows = 0
+            walk(win, function(n) if type(n.id) == "string" and string.find(n.id, "network_item_", 1, true) then rows += 1 end end)
+            -- Rede aberta conecta direto; protegida abre a senha na linha
+            find_id(win, "network_item_2").on_click()
+            local open_net = connected_to
+            find_id(win, "network_item_3").on_click()
+            local pending = Store.get("ui.network.password_for", "")
+            local win2 = (function() {} end)()
+            local input = find_id(win2, "network_password_input")
+            input.on_submit("s3nha")
+            return table.concat({{ tostring(rows), open_net, pending, tostring(input.secret), connected_to, tostring(win2.focus) }}, ",")"#,
+            WIDGET_MOCKS, TREE_PROBE, src, src)).eval().unwrap();
+        // 3 SSIDs (duplicado e vazio fora), conectada primeiro; senha mascarada; Enter conecta e foca o campo
+        assert_eq!(out, "3,Cafe|nil,Vizinho,true,Vizinho|s3nha,network_password_input");
+    }
+
+    #[test]
+    fn test_network_and_bluetooth_widgets_open_their_menus() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            Store.set("bar.network.enabled", true) Store.set("bar.bluetooth.enabled", true)
+            local net = Zenith.import("bar/network")({{}})
+            local bt = Zenith.import("bar/bluetooth")({{}})
+            return table.concat({{ net.on_click, net.on_middle_click, bt.on_click, bt.on_middle_click }}, ",")"#, WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!(out, "popup:toggle:Network,wifi:toggle,popup:toggle:Bluetooth,bluetooth:toggle");
     }
 
     #[test]
