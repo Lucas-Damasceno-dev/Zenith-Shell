@@ -40,7 +40,7 @@ local function LauncherPage()
                             text = tostring(qv),
                             font_size = 9,
                             font_weight = if is_selected then "bold" else "medium",
-                            color = if is_selected then "#ffffff" else Theme.text_muted,
+                            color = if is_selected then Theme.on_primary else Theme.text_muted,
                         }),
                     },
                 }))
@@ -202,7 +202,7 @@ local function LauncherPage()
                             text = if is_active then "ATIVADO" else "DESATIVADO",
                             font_size = 9,
                             font_weight = "bold",
-                            color = "#ffffff",
+                            color = Theme.on_primary,
                         }),
                     },
                 }),
@@ -233,7 +233,7 @@ local function LauncherPage()
                         text = opt.label,
                         font_size = 9,
                         font_weight = if is_selected then "bold" else "medium",
-                        color = if is_selected then "#ffffff" else Theme.text_muted,
+                        color = if is_selected then Theme.on_primary else Theme.text_muted,
                     }),
                 },
             }))

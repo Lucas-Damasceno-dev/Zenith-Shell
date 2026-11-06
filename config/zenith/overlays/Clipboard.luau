@@ -20,28 +20,17 @@ local function ClipboardOverlay()
             break
         end
         local text = if item.is_image then "[imagem]" else string.gsub(tostring(item.text or ""), "%s+", " ")
-        table.insert(rows, Zenith.Box({
-            id = "clipboard_item_" .. tostring(i),
-            direction = "row",
-            align_items = "center",
-            width = "100%",
-            height = 32,
-            padding = { horizontal = 10, vertical = 4 },
-            background = Theme.surface_variant,
-            border_width = 1,
-            border_color = Theme.border,
-            border_radius = 8,
-            cursor = "pointer",
-            on_click = "clipboard:copy:" .. tostring(item.id),
-            children = {
-                Zenith.Text({ text = Strings.truncate(text, 52), font_size = 11, color = if item.is_image then Theme.text_muted else Theme.text }),
-            },
-        }))
+        table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), {
+            Zenith.Box({ direction = "row", align_items = "center", gap = 8, width = "100%", children = {
+                Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = 13, color = Theme.text_muted }),
+                Zenith.Text({ text = Strings.truncate(text, 48), font_size = Theme.font.label, color = if item.is_image then Theme.text_muted else Theme.text }),
+            } }),
+        }, { height = 32, on_click = "clipboard:copy:" .. tostring(item.id) }))
     end
     if #items == 0 then
-        table.insert(rows, Zenith.Text({ text = "Histórico vazio (serviço zenith-cliphist ativo?)", font_size = 11, color = Theme.text_muted }))
+        table.insert(rows, Overlay.empty("󰅌", "Histórico vazio (serviço zenith-cliphist ativo?)"))
     end
-    return Overlay.window({ side = "right", width = 400, height = 80 + math.max(1, math.min(#items, MAX_ITEMS)) * 38 }, rows)
+    return Overlay.window({ side = "right", width = 400, height = 70 + math.max(1, math.min(#items, MAX_ITEMS)) * 42 }, rows)
 end
 
 return ClipboardOverlay()

@@ -56,37 +56,110 @@ function Overlay.window(opts: WindowOpts, children: { any })
                 background = Theme.background,
                 border_width = 1,
                 border_color = Theme.border,
-                border_radius = 14,
+                border_radius = Theme.radius.xl,
                 children = children,
             }),
         },
     } :: any)
 end
 
+-- Ícone em selo tonal (mesma identidade do cabeçalho das Configurações)
+function Overlay.badge(icon: string, size: number?)
+    local s = size or 30
+    return Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        width = s,
+        height = s,
+        flex_shrink = 0,
+        background = Theme.primary_container,
+        border_radius = Theme.radius.md,
+        children = {
+            Zenith.Text({ text = icon, font_size = math.floor(s * 0.5 + 0.5), color = Theme.primary }),
+        },
+    })
+end
+
 function Overlay.title(icon: string, text: string, subtitle: string?)
-    local children: { any } = {
-        Zenith.Box({
-            direction = "row",
-            align_items = "center",
-            gap = 8,
-            children = {
-                Zenith.Text({ text = icon, font_size = 16, color = Theme.primary }),
-                Zenith.Text({ text = text, font_size = 14, font_weight = "bold", color = Theme.text }),
-            },
-        }),
+    local lines: { any } = {
+        Zenith.Text({ text = text, font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
     }
     if subtitle then
-        table.insert(children, Zenith.Text({ text = subtitle, font_size = 10, color = Theme.text_muted }))
+        table.insert(lines, Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
     end
-    return Zenith.Box({ direction = "column", gap = 2, width = "100%", children = children })
+    return Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        gap = 10,
+        width = "100%",
+        children = {
+            Overlay.badge(icon),
+            Zenith.Box({ direction = "column", gap = 1, flex_grow = 1, children = lines }),
+        },
+    })
+end
+
+-- Rótulo de grupo dentro do overlay ("Dispositivo de saída", "Perfil de energia")
+function Overlay.label(text: string)
+    return Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted })
+end
+
+-- Item de lista em cartão (notificações, clipboard); `highlight` pinta a borda (urgência)
+export type ItemOpts = { on_click: any?, highlight: string?, height: number? }
+
+function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
+    local o: ItemOpts = opts or ({} :: any)
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        justify_content = "center",
+        gap = 2,
+        width = "100%",
+        height = o.height,
+        padding = { horizontal = 12, vertical = 6 },
+        background = Theme.surface_variant,
+        border_width = 1,
+        border_color = o.highlight or Theme.border,
+        border_radius = Theme.radius.md,
+        cursor = if o.on_click then "pointer" else nil,
+        on_click = o.on_click,
+        children = children,
+    })
+end
+
+-- Estado vazio: ícone grande esmaecido + uma linha de explicação
+function Overlay.empty(icon: string, text: string)
+    return Zenith.Box({
+        direction = "column",
+        align_items = "center",
+        justify_content = "center",
+        gap = 4,
+        width = "100%",
+        flex_grow = 1,
+        children = {
+            Zenith.Text({ text = icon, font_size = 22, color = Theme.border }),
+            Zenith.Text({ text = text, font_size = Theme.font.label, color = Theme.text_muted }),
+        },
+    })
 end
 
 -- Botão de ação (string do engine ou callback Luau)
+-- accent: selecionado/ativo (tonal) • danger: destrutivo (só o ícone em vermelho, para não gritar)
+-- • danger + accent: armado para confirmar (preenchido em vermelho)
 export type ButtonOpts = { accent: boolean?, danger: boolean?, grow: boolean? }
 
 function Overlay.button(id: string, icon: string, label: string, on_click: any, opts: ButtonOpts?)
     local o: ButtonOpts = opts or ({} :: any)
-    local fg = if o.danger then Theme.error elseif o.accent then Theme.primary else Theme.text
+    local armed = o.danger == true and o.accent == true
+    local fg = if armed then Theme.background elseif o.accent then Theme.primary else Theme.text
+    local icon_fg = if armed then fg elseif o.danger then Theme.error elseif o.accent then Theme.primary else Theme.text_muted
+    local bg = if armed then Theme.error elseif o.accent then Theme.primary_container else Theme.surface_variant
+    local border = if armed then Theme.error elseif o.accent then Theme.primary else Theme.border
+    local content: { any } = { Zenith.Text({ text = icon, font_size = 14, color = icon_fg }) }
+    if label ~= "" then
+        table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = fg }))
+    end
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -96,16 +169,13 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         flex_grow = if o.grow then 1 else nil,
         height = 34,
         padding = { horizontal = 10, vertical = 4 },
-        background = if o.accent then Theme.primary_container else Theme.surface_variant,
+        background = bg,
         border_width = 1,
-        border_color = if o.accent then Theme.primary elseif o.danger then Theme.error else Theme.border,
-        border_radius = 8,
+        border_color = border,
+        border_radius = Theme.radius.md,
         cursor = "pointer",
         on_click = on_click,
-        children = {
-            Zenith.Text({ text = icon, font_size = 13, color = fg }),
-            Zenith.Text({ text = label, font_size = 11, font_weight = "bold", color = fg }),
-        },
+        children = content,
     })
 end
 
@@ -116,10 +186,10 @@ function Overlay.meter(percent: number, width: number, color: string?)
         direction = "row",
         width = width,
         height = 8,
-        background = Theme.surface_variant,
-        border_radius = 4,
+        background = Theme.surface_container_high,
+        border_radius = Theme.radius.xs,
         children = {
-            Zenith.Box({ width = math.max(0, math.floor(width * p / 100)), height = 8, background = color or Theme.primary, border_radius = 4 }),
+            Zenith.Box({ width = math.max(0, math.floor(width * p / 100)), height = 8, background = color or Theme.primary, border_radius = Theme.radius.xs }),
         },
     })
 end

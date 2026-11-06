@@ -3,6 +3,9 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Strings = Zenith.import("core/strings")
+local Formats = Zenith.import("bar/formats")
+local AppearancePage = Zenith.import("settings/pages/appearance")
 local BarPage = Zenith.import("settings/pages/bar")
 local ClockPage = Zenith.import("settings/pages/clock")
 local TelemetryPage = Zenith.import("settings/pages/telemetry")
@@ -47,7 +50,7 @@ local WIDGET_CATEGORIES = {
 }
 
 -- Altura da lista rolável de widgets na barra lateral (17 categorias não cabem em 660px)
-local WIDGET_NAV_HEIGHT = 300
+local WIDGET_NAV_HEIGHT = 280
 
 local function Settings()
     local active_category = Store.get("ui.settings.category", "bar")
@@ -71,12 +74,10 @@ local function Settings()
             align_items = "center",
             justify_content = "space_between",
             width = "100%",
-            height = 34,
-            padding = { horizontal = 12, vertical = 4 },
+            height = 32,
+            padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
-            border_width = 1,
-            border_color = if is_active then Theme.primary else "transparent",
-            border_radius = 8,
+            border_radius = Theme.radius.md,
             cursor = "pointer",
             on_click = function()
                 Store.set("ui.settings.category", cat.id)
@@ -85,13 +86,54 @@ local function Settings()
                 Zenith.Box({
                     direction = "row",
                     align_items = "center",
-                    gap = 8,
+                    gap = 10,
                     children = {
-                        Zenith.Text({ text = cat.icon, font_size = 15, color = if is_active then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = cat.label, font_size = 13, font_weight = if is_active then "semibold" else "regular", color = Theme.text }),
+                        Zenith.Text({ text = cat.icon, font_size = 14, color = if is_active then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = cat.label, font_size = 12, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text }),
                     },
                 }),
                 Zenith.Box({ width = 6, height = 6, border_radius = 3, background = if enabled then Theme.primary else Theme.border }),
+            },
+        })
+    end
+
+    -- Item primário da sidebar: ícone + rótulo + selo de estado (mesma geometria para todos)
+    local function primary_nav(item: { id: string, category: string, icon: string, label: string, badge: string, badge_on: boolean })
+        local is_active = active_category == item.category
+        return Zenith.Box({
+            id = item.id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            height = 36,
+            padding = { horizontal = 10, vertical = 4 },
+            background = if is_active then Theme.primary_container else "transparent",
+            border_radius = Theme.radius.md,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ui.settings.category", item.category)
+            end,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 10,
+                    children = {
+                        Zenith.Text({ text = item.icon, font_size = 15, color = if is_active then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = item.label, font_size = 13, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    padding = { horizontal = 6, vertical = 1 },
+                    background = if item.badge_on then Theme.primary_container else Theme.surface_variant,
+                    border_radius = Theme.radius.full,
+                    children = {
+                        Zenith.Text({ text = item.badge, font_size = Theme.font.caption, font_weight = "medium", color = if item.badge_on then Theme.primary else Theme.text_muted }),
+                    },
+                }),
             },
         })
     end
@@ -109,7 +151,7 @@ local function Settings()
         background = Theme.background,
         border_width = 1,
         border_color = Theme.border,
-        border_radius = 16,
+        border_radius = Theme.radius.xl,
         padding = 0,
         children = {
             -- Left Column: Navigation Sidebar (Strict single category: Barra)
@@ -147,9 +189,7 @@ local function Settings()
                                                 width = 26,
                                                 height = 26,
                                                 background = Theme.primary_container,
-                                                border_radius = 8,
-                                                border_width = 1,
-                                                border_color = Theme.primary,
+                                                border_radius = Theme.radius.md,
                                                 children = {
                                                     Zenith.Text({
                                                         text = "󰘵",
@@ -167,7 +207,7 @@ local function Settings()
                                         },
                                     }),
                                     Zenith.Text({
-                                        text = "Configurações Globais • Clean Slate",
+                                        text = "Configurações",
                                         font_size = 10,
                                         color = Theme.text_muted,
                                     }),
@@ -181,247 +221,29 @@ local function Settings()
                                 background = Theme.border,
                             }),
 
-                            -- Navigation List: only "Barra"
+                            -- Navegação: Aparência, Barra, Hora e Data, Telemetria, widgets (rolável), Launcher
                             Zenith.Box({
                                 direction = "column",
-                                gap = 6,
+                                gap = 4,
                                 width = "100%",
                                 children = {
-                                    -- "Barra" Tab
-                                    Zenith.Box({
-                                        id = "nav_item_bar",
-                                        direction = "row",
-                                        align_items = "center",
-                                        justify_content = "space_between",
-                                        width = "100%",
-                                        height = 40,
-                                        padding = { horizontal = 12, vertical = 6 },
-                                        background = if active_category == "bar" then Theme.primary_container else "transparent",
-                                        border_width = 1,
-                                        border_color = if active_category == "bar" then Theme.primary else "transparent",
-                                        border_radius = 8,
-                                        cursor = "pointer",
-                                        on_click = function()
-                                            Store.set("ui.settings.category", "bar")
-                                        end,
-                                        children = {
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                gap = 8,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = "󰘵",
-                                                        font_size = 15,
-                                                        color = if active_category == "bar" then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                    Zenith.Text({
-                                                        text = "Barra",
-                                                        font_size = 13,
-                                                        font_weight = if active_category == "bar" then "semibold" else "regular",
-                                                        color = Theme.text,
-                                                    }),
-                                                },
-                                            }),
-                                            -- Preset pill indicator
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                padding = { horizontal = 6, vertical = 2 },
-                                                background = Theme.surface,
-                                                border_width = 1,
-                                                border_color = Theme.border,
-                                                border_radius = 4,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = active_preset,
-                                                        font_size = 9,
-                                                        font_weight = "medium",
-                                                        color = Theme.text_muted,
-                                                    }),
-                                                },
-                                            }),
-                                        },
-                                    }),
-
-                                    -- "Hora e Data" Tab (Dedicated Primary Category)
-                                    Zenith.Box({
-                                        id = "nav_item_clock",
-                                        direction = "row",
-                                        align_items = "center",
-                                        justify_content = "space_between",
-                                        width = "100%",
-                                        height = 40,
-                                        padding = { horizontal = 12, vertical = 6 },
-                                        background = if active_category == "clock" then Theme.primary_container else "transparent",
-                                        border_width = 1,
-                                        border_color = if active_category == "clock" then Theme.primary else "transparent",
-                                        border_radius = 8,
-                                        cursor = "pointer",
-                                        on_click = function()
-                                            Store.set("ui.settings.category", "clock")
-                                        end,
-                                        children = {
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                gap = 8,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = "󰅐",
-                                                        font_size = 15,
-                                                        color = if active_category == "clock" then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                    Zenith.Text({
-                                                        text = "Hora e Data",
-                                                        font_size = 13,
-                                                        font_weight = if active_category == "clock" then "semibold" else "regular",
-                                                        color = Theme.text,
-                                                    }),
-                                                },
-                                            }),
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                padding = { horizontal = 6, vertical = 2 },
-                                                background = Theme.surface,
-                                                border_width = 1,
-                                                border_color = Theme.border,
-                                                border_radius = 4,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = if clock_enabled then "Ativo" else "Oculto",
-                                                        font_size = 9,
-                                                        font_weight = "medium",
-                                                        color = if clock_enabled then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                },
-                                            }),
-                                        },
-                                    }),
-
-                                    -- "Telemetria" Tab (Dedicated Primary Category)
-                                    Zenith.Box({
-                                        id = "nav_item_telemetry",
-                                        direction = "row",
-                                        align_items = "center",
-                                        justify_content = "space_between",
-                                        width = "100%",
-                                        height = 40,
-                                        padding = { horizontal = 12, vertical = 6 },
-                                        background = if active_category == "telemetry" then Theme.primary_container else "transparent",
-                                        border_width = 1,
-                                        border_color = if active_category == "telemetry" then Theme.primary else "transparent",
-                                        border_radius = 8,
-                                        cursor = "pointer",
-                                        on_click = function()
-                                            Store.set("ui.settings.category", "telemetry")
-                                        end,
-                                        children = {
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                gap = 8,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = "󰍛",
-                                                        font_size = 15,
-                                                        color = if active_category == "telemetry" then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                    Zenith.Text({
-                                                        text = "Telemetria",
-                                                        font_size = 13,
-                                                        font_weight = if active_category == "telemetry" then "semibold" else "regular",
-                                                        color = Theme.text,
-                                                    }),
-                                                },
-                                            }),
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                padding = { horizontal = 6, vertical = 2 },
-                                                background = Theme.surface,
-                                                border_width = 1,
-                                                border_color = Theme.border,
-                                                border_radius = 4,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = if telemetry_enabled then "Ativo" else "Oculto",
-                                                        font_size = 9,
-                                                        font_weight = "medium",
-                                                        color = if telemetry_enabled then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                },
-                                            }),
-                                        },
-                                    }),
+                                    primary_nav({ id = "nav_item_appearance", category = "appearance", icon = "󰏘", label = "Aparência", badge = if Theme.is_dark then "Escuro" else "Claro", badge_on = true }),
+                                    primary_nav({ id = "nav_item_bar", category = "bar", icon = "󰘵", label = "Barra", badge = Strings.truncate(Formats.get(active_preset).name, 11), badge_on = true }),
+                                    primary_nav({ id = "nav_item_clock", category = "clock", icon = "󰅐", label = "Hora e Data", badge = if clock_enabled then "Ativo" else "Oculto", badge_on = clock_enabled }),
+                                    primary_nav({ id = "nav_item_telemetry", category = "telemetry", icon = "󰍛", label = "Telemetria", badge = if telemetry_enabled then "Ativo" else "Oculto", badge_on = telemetry_enabled }),
 
                                     -- Widgets da barra com página dedicada (lista rolável)
                                     Zenith.Box({
                                         id = "settings_widget_nav",
                                         direction = "column",
-                                        gap = 4,
+                                        gap = 2,
                                         width = "100%",
                                         height = WIDGET_NAV_HEIGHT,
                                         overflow = "scroll",
                                         children = widget_nav_items,
                                     }),
 
-                                    -- "Launcher" Tab (Below Barra in the column)
-                                    Zenith.Box({
-                                        id = "nav_item_launcher",
-                                        direction = "row",
-                                        align_items = "center",
-                                        justify_content = "space_between",
-                                        width = "100%",
-                                        height = 40,
-                                        padding = { horizontal = 12, vertical = 6 },
-                                        background = if active_category == "launcher" then Theme.primary_container else "transparent",
-                                        border_width = 1,
-                                        border_color = if active_category == "launcher" then Theme.primary else "transparent",
-                                        border_radius = 8,
-                                        cursor = "pointer",
-                                        on_click = function()
-                                            Store.set("ui.settings.category", "launcher")
-                                        end,
-                                        children = {
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                gap = 8,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = "󰍉",
-                                                        font_size = 15,
-                                                        color = if active_category == "launcher" then Theme.primary else Theme.text_muted,
-                                                    }),
-                                                    Zenith.Text({
-                                                        text = "Launcher",
-                                                        font_size = 13,
-                                                        font_weight = if active_category == "launcher" then "semibold" else "regular",
-                                                        color = Theme.text,
-                                                    }),
-                                                },
-                                            }),
-                                            Zenith.Box({
-                                                direction = "row",
-                                                align_items = "center",
-                                                padding = { horizontal = 6, vertical = 2 },
-                                                background = Theme.surface,
-                                                border_width = 1,
-                                                border_color = Theme.border,
-                                                border_radius = 4,
-                                                children = {
-                                                    Zenith.Text({
-                                                        text = "Lista",
-                                                        font_size = 9,
-                                                        font_weight = "medium",
-                                                        color = Theme.text_muted,
-                                                    }),
-                                                },
-                                            }),
-                                        },
-                                    }),
+                                    primary_nav({ id = "nav_item_launcher", category = "launcher", icon = "󰍉", label = "Launcher", badge = "Lista", badge_on = false }),
                                 },
                             }),
                         },
@@ -431,20 +253,19 @@ local function Settings()
                     Zenith.Box({
                         direction = "column",
                         gap = 4,
-                        padding = { horizontal = 8, vertical = 6 },
+                        width = "100%",
+                        padding = { horizontal = 10, vertical = 8 },
                         background = Theme.surface_variant,
-                        border_width = 1,
-                        border_color = Theme.border,
-                        border_radius = 8,
+                        border_radius = Theme.radius.md,
                         children = {
                             Zenith.Box({
                                 direction = "row",
                                 align_items = "center",
                                 gap = 6,
                                 children = {
-                                    Zenith.Box({ width = 6, height = 6, background = "#50fa7b", border_radius = 3 }),
+                                    Zenith.Box({ width = 6, height = 6, background = Theme.success, border_radius = 3 }),
                                     Zenith.Text({
-                                        text = "Live Zero-Delay Ativo",
+                                        text = "Mudanças aplicadas ao vivo",
                                         font_size = 10,
                                         font_weight = "semibold",
                                         color = Theme.text,
@@ -452,8 +273,8 @@ local function Settings()
                                 },
                             }),
                             Zenith.Text({
-                                text = "Clique direito na barra para abrir.",
-                                font_size = 9,
+                                text = "Clique direito na barra: menu",
+                                font_size = Theme.font.caption,
                                 color = Theme.text_muted,
                             }),
                         },
@@ -491,11 +312,12 @@ local function Settings()
                                 gap = 6,
                                 children = {
                                     Zenith.Text({ text = "Zenith", font_size = 12, color = Theme.text_muted }),
-                                    Zenith.Text({ text = "›", font_size = 12, color = Theme.border }),
+                                    Zenith.Text({ text = "›", font_size = 12, color = Theme.outline }),
                                     Zenith.Text({ text = "Configurações", font_size = 12, color = Theme.text_muted }),
-                                    Zenith.Text({ text = "›", font_size = 12, color = Theme.border }),
+                                    Zenith.Text({ text = "›", font_size = 12, color = Theme.outline }),
                                     Zenith.Text({
-                                        text = if active_category == "launcher" then "Launcher de Aplicativos"
+                                        text = if active_category == "appearance" then "Aparência"
+                                            elseif active_category == "launcher" then "Launcher de Aplicativos"
                                             elseif active_category == "clock" then "Hora e Data"
                                             elseif active_category == "telemetry" then "Telemetria & Recursos"
                                             elseif active_widget_category then active_widget_category.breadcrumb
@@ -514,9 +336,7 @@ local function Settings()
                                 width = 30,
                                 height = 30,
                                 background = Theme.surface_variant,
-                                border_width = 1,
-                                border_color = Theme.border,
-                                border_radius = 8,
+                                border_radius = Theme.radius.md,
                                 cursor = "pointer",
                                 on_click = "popup:close",
                                 children = {
@@ -531,7 +351,8 @@ local function Settings()
                     }),
 
                     -- Active Page View: Dynamic selection
-                    if active_category == "launcher" then LauncherPage()
+                    if active_category == "appearance" then AppearancePage()
+                    elseif active_category == "launcher" then LauncherPage()
                     elseif active_category == "clock" then ClockPage()
                     elseif active_category == "telemetry" then TelemetryPage()
                     elseif active_widget_category then active_widget_category.page()

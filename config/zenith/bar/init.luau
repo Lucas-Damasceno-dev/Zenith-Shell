@@ -53,6 +53,16 @@ local function Bar(props: { preset_id: string? }?)
     local show_right = Store.get("bar.cluster_right_visible", true)
     local cluster_slots = math.max(1, math.min(6, Store.get("bar.cluster_slots", 3)))
 
+    -- Guias de vaga (•—•) só na barra sem nenhum widget habilitado (clean slate): numa barra
+    -- configurada, vaga vazia não desenha nada (os guias viravam ruído visual entre os widgets)
+    local show_slot_guides = true
+    for _, def in ipairs(Widgets.list) do
+        if (Widgets.placement(def)) then
+            show_slot_guides = false
+            break
+        end
+    end
+
     -- Opacity & Border Color styling
     local opacity = math.max(0.0, math.min(1.0, Store.get("bar.opacity", 1.0)))
     local border_color_choice = Store.get("bar.border_color_type", "subtle")
@@ -127,13 +137,19 @@ local function Bar(props: { preset_id: string? }?)
         local widget_props = { compact = is_compact, widget_bg = widget_bg, height = height }
 
         local slot_items = {}
+        local visible = 0
         for s = 1, cluster_slots do
             local mounted = Widgets.render_at(section_id, s, widget_props)
             if #mounted > 0 then
                 for _, node in ipairs(mounted) do
                     table.insert(slot_items, node)
+                    -- Common.hidden (0×0) não conta: widget ocioso (mídia parada, sem bateria...)
+                    if not (type(node) == "table" and node.width == 0 and node.height == 0) then
+                        visible += 1
+                    end
                 end
-            else
+            elseif show_slot_guides then
+                visible += 1
                 table.insert(slot_items, Zenith.Box({
                     direction = "row",
                     align_items = "center",
@@ -151,6 +167,17 @@ local function Bar(props: { preset_id: string? }?)
                     },
                 }))
             end
+        end
+
+        -- Seção sem nada visível não desenha ilha/fundo vazio
+        if visible == 0 then
+            return Zenith.Box({
+                id = id .. "_container",
+                direction = "row",
+                width = 0,
+                height = 0,
+                children = { Zenith.Box({ id = id, direction = "row", width = 0, height = 0, children = slot_items }) },
+            })
         end
 
         if is_notch_preset and has_bg then
@@ -228,6 +255,23 @@ local function Bar(props: { preset_id: string? }?)
     else
         Zenith.Box({ id = "bar_cluster_right", direction = "row", width = 0, height = 0, children = {} })
 
+    -- Laterais com o mesmo crescimento (flex_basis 0): o centro fica no centro da tela, e não no meio
+    -- do espaço que sobra entre esquerda e direita (space_between deslocava o relógio). Sem `width = 0`:
+    -- o mínimo continua sendo o conteúdo, então lateral larga empurra em vez de sobrepor.
+    local function side(node: any, align: any)
+        return Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = align,
+            flex_grow = 1,
+            flex_basis = 0,
+            height = "100%",
+            children = { node },
+        })
+    end
+    local left_side = side(left_cluster, "flex_start")
+    local right_side = side(right_cluster, "flex_end")
+
     -- Root styling
     local root_base_color = if effective_root_bg then Theme.surface else "transparent"
     local root_background_color = if effective_root_bg and opacity < 1.0 then Theme.alpha(root_base_color, opacity) else root_base_color
@@ -285,9 +329,9 @@ local function Bar(props: { preset_id: string? }?)
                         bottom = capsule_pad_v + (ext_pad.bottom or 0),
                     },
                     children = {
-                        left_cluster,
+                        left_side,
                         center_cluster,
-                        right_cluster,
+                        right_side,
                     },
                 }),
             },
@@ -384,9 +428,9 @@ local function Bar(props: { preset_id: string? }?)
                         vertical = pad_v,
                     },
                     children = {
-                        left_cluster,
+                        left_side,
                         center_cluster,
-                        right_cluster,
+                        right_side,
                     },
                 }),
                 make_bezel_corner(false),
@@ -435,9 +479,9 @@ local function Bar(props: { preset_id: string? }?)
                     bottom = pad_v + (ext_pad.bottom or 0),
                 },
                 children = {
-                    left_cluster,
+                    left_side,
                     center_cluster,
-                    right_cluster,
+                    right_side,
                 },
             }),
         },

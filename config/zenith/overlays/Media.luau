@@ -19,7 +19,7 @@ local function MediaOverlay()
         table.insert(body, Zenith.Box({ direction = "column", gap = 4, width = "100%", children = {
             Zenith.Text({ id = "media_overlay_title", text = Strings.truncate(snap.title, 40), font_size = 15, font_weight = "bold", color = Theme.text }),
             Zenith.Text({ text = Strings.truncate(tostring(snap.artist or ""), 44), font_size = 12, color = Theme.primary }),
-            Zenith.Text({ text = Strings.truncate(tostring(snap.album or ""), 48), font_size = 10, color = Theme.text_muted }),
+            Zenith.Text({ text = Strings.truncate(tostring(snap.album or ""), 48), font_size = Theme.font.caption, color = Theme.text_muted }),
         } }))
         table.insert(body, Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
             Overlay.button("media_prev", "󰒮", "Anterior", "media:previous", { grow = true }),
@@ -27,7 +27,7 @@ local function MediaOverlay()
             Overlay.button("media_next", "󰒭", "Próxima", "media:next", { grow = true }),
         } }))
     end
-    return Overlay.window({ width = 360, height = if available then 200 else 90 }, body)
+    return Overlay.window({ width = 360, height = if available then 168 else 76 }, body)
 end
 
 return MediaOverlay()

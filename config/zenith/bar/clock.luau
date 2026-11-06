@@ -90,8 +90,7 @@ local function Clock(props: ClockWidgetProps?)
         })
     end
 
-    local is_compact = if props and props.compact ~= nil then props.compact else Store.get("bar.styling_scope.compact_mode", false)
-    local has_widget_bg = if props and props.widget_bg ~= nil then props.widget_bg else Store.get("bar.styling_scope.widget_background", false)
+    local is_compact = Common.style(props)
 
     local format_24h = Store.get("bar.clock.format_24h", true)
     local show_seconds = Store.get("bar.clock.show_seconds", Store.get("secondPrecision", false))
@@ -127,14 +126,6 @@ local function Clock(props: ClockWidgetProps?)
         date_text = format_date_str(date_format)
     end
 
-    -- Container Styling
-    local bg_color = if has_widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent"
-    local b_width = if has_widget_bg then 1 else 0
-    local b_color = if has_widget_bg then Theme.border else "transparent"
-    local b_radius = if has_widget_bg then 8 else 6
-    local pad_h = if has_widget_bg then (if is_compact then 8 else 12) else (if is_compact then 4 else 6)
-    local pad_v = if is_compact then 2 else 4
-
     local children: { any } = {}
 
     -- 1. Clock Glyph Icon
@@ -158,13 +149,7 @@ local function Clock(props: ClockWidgetProps?)
 
     -- 3. Visual Separator & Date Text
     if show_date then
-        table.insert(children, Zenith.Box({
-            id = "clock_date_separator",
-            width = 1,
-            height = if is_compact then 10 else 12,
-            background = Theme.border,
-            children = {},
-        }))
+        table.insert(children, Common.separator("clock_date_separator", is_compact))
 
         table.insert(children, Zenith.Text({
             id = "zenith_clock_date",
@@ -182,21 +167,9 @@ local function Clock(props: ClockWidgetProps?)
         if click_action == "popup:toggle:Calendar" then "Abrir Calendário" else "Abrir Configurações"
     )
 
-    return Zenith.Box({
-        id = "zenith_clock_widget",
-        direction = "row",
-        align_items = "center",
-        justify_content = "center",
-        gap = if is_compact then 4 else 6,
-        padding = { horizontal = pad_h, vertical = pad_v },
-        background = bg_color,
-        border_width = b_width,
-        border_color = b_color,
-        border_radius = b_radius,
-        cursor = "pointer",
+    return Common.frame("zenith_clock_widget", props, {
         tooltip = tooltip_str,
         on_click = click_action,
-        on_right_click = "popup:toggle:Settings",
         children = children,
     })
 end

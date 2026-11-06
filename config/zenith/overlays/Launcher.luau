@@ -189,7 +189,7 @@ local function Launcher()
                             background = Theme.primary,
                             border_radius = 8,
                             children = {
-                                Zenith.Text({ text = "󰞷", font_size = 18, color = "#ffffff" }),
+                                Zenith.Text({ text = "󰞷", font_size = 18, color = Theme.on_primary }),
                             },
                         }),
                         Zenith.Box({
@@ -218,7 +218,7 @@ local function Launcher()
                     background = Theme.primary,
                     border_radius = 4,
                     children = {
-                        Zenith.Text({ text = "↵ EXECUTAR", font_size = 8, font_weight = "bold", color = "#ffffff" }),
+                        Zenith.Text({ text = "↵ EXECUTAR", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
                     },
                 }),
             },
@@ -328,9 +328,9 @@ local function Launcher()
                                 children = {
                                     Zenith.Text({
                                         text = "↵ ENTER",
-                                        font_size = 8,
+                                        font_size = Theme.font.caption,
                                         font_weight = "bold",
-                                        color = "#ffffff",
+                                        color = Theme.on_primary,
                                     }),
                                 },
                             })
@@ -346,7 +346,7 @@ local function Launcher()
                                 children = {
                                     Zenith.Text({
                                         text = (app.categories and app.categories[1]) or "App",
-                                        font_size = 8,
+                                        font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                     }),
                                 },
@@ -383,13 +383,13 @@ local function Launcher()
                 Zenith.Text({
                     text = cat.icon,
                     font_size = 12,
-                    color = if is_active then "#ffffff" else Theme.text_muted,
+                    color = if is_active then Theme.on_primary else Theme.text_muted,
                 }),
                 Zenith.Text({
                     text = cat.label,
                     font_size = 10,
                     font_weight = if is_active then "bold" else "medium",
-                    color = if is_active then "#ffffff" else Theme.text,
+                    color = if is_active then Theme.on_primary else Theme.text,
                 }),
             },
         }))
@@ -441,6 +441,8 @@ local function Launcher()
                                 font_size = 13,
                                 color = Theme.text,
                                 placeholder_color = Theme.text_muted,
+                                -- A moldura do campo já fica no destaque: sem anel duplo, seleção no tom do tema
+                                accent_color = Theme.alpha(Theme.primary, 0),
                                 flex_grow = 1,
                                 height = 32,
                                 active = true,

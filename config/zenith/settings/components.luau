@@ -19,8 +19,8 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
             direction = "column",
             gap = 2,
             children = {
-                Zenith.Text({ text = title, font_size = 16, font_weight = "bold", color = Theme.text }),
-                Zenith.Text({ text = subtitle, font_size = 11, color = Theme.text_muted }),
+                Zenith.Text({ text = title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
+                Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted }),
             },
         }),
     }
@@ -65,9 +65,9 @@ function C.preview(id: string, widget_id: string)
         background = Theme.surface_container_low,
         border_width = 1,
         border_color = Theme.border,
-        border_radius = 12,
+        border_radius = Theme.radius.lg,
         children = {
-            Zenith.Text({ text = "AMOSTRA DO WIDGET EM TEMPO REAL", font_size = 8, font_weight = "bold", color = Theme.text_muted }),
+            Zenith.Text({ text = "Amostra ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             if enabled and node then node else Zenith.Text({
                 text = "Widget desativado ou indisponível neste sistema",
                 font_size = 11,
@@ -80,8 +80,8 @@ end
 -- Cartão de seção com título e descrição
 function C.section(title: string, desc: string, children: { any })
     local content: { any } = {
-        Zenith.Text({ text = title, font_size = 12, font_weight = "bold", color = Theme.text }),
-        Zenith.Text({ text = desc, font_size = 10, color = Theme.text_muted }),
+        Zenith.Text({ text = title, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+        Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted }),
     }
     for _, child in ipairs(children) do
         table.insert(content, child)
@@ -94,7 +94,7 @@ function C.section(title: string, desc: string, children: { any })
         background = Theme.surface_variant,
         border_width = 1,
         border_color = Theme.border,
-        border_radius = 10,
+        border_radius = Theme.radius.lg,
         children = content,
     })
 end
@@ -126,7 +126,7 @@ function C.enable_card(widget_id: string, desc: string)
                 background = if enabled then Theme.primary_container else Theme.surface,
                 border_width = 1,
                 border_color = if enabled then Theme.primary else Theme.border,
-                border_radius = 6,
+                border_radius = Theme.radius.md,
                 cursor = "pointer",
                 on_click = function()
                     Store.set(key, not enabled)
@@ -151,7 +151,7 @@ function C.enable_card(widget_id: string, desc: string)
                 background = Theme.surface,
                 border_width = 1,
                 border_color = Theme.border,
-                border_radius = 6,
+                border_radius = Theme.radius.md,
                 cursor = "pointer",
                 on_click = function()
                     Store.set("ui.settings.bar_tab", "clusters")
@@ -159,7 +159,7 @@ function C.enable_card(widget_id: string, desc: string)
                 end,
                 children = {
                     Zenith.Text({ text = placement_text, font_size = 10, color = Theme.text }),
-                    Zenith.Text({ text = "Alterar em Barra › Clusters 󰅂", font_size = 9, font_weight = "bold", color = Theme.primary }),
+                    Zenith.Text({ text = "Alterar em Barra › Clusters 󰅂", font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
                 },
             }),
         }),
@@ -181,7 +181,7 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
         background = if on then Theme.primary_container else Theme.surface,
         border_width = 1,
         border_color = if on then Theme.primary else Theme.border,
-        border_radius = 6,
+        border_radius = Theme.radius.md,
         cursor = "pointer",
         on_click = function()
             Store.set(key, not on)
@@ -213,7 +213,7 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             Zenith.Text({ text = opt.label, font_size = 10, font_weight = "bold", color = if selected then Theme.primary else Theme.text }),
         }
         if opt.hint then
-            table.insert(labels, Zenith.Text({ text = opt.hint, font_size = 9, color = if selected then Theme.primary else Theme.text_muted }))
+            table.insert(labels, Zenith.Text({ text = opt.hint, font_size = Theme.font.caption, color = if selected then Theme.primary else Theme.text_muted }))
         end
         table.insert(items, Zenith.Box({
             id = id_prefix .. tostring(opt.value),
@@ -227,7 +227,7 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             background = if selected then Theme.primary_container else Theme.surface,
             border_width = 1,
             border_color = if selected then Theme.primary else Theme.border,
-            border_radius = 8,
+            border_radius = Theme.radius.md,
             cursor = "pointer",
             on_click = function()
                 Store.set(key, value)
@@ -259,7 +259,7 @@ function C.placement_card(widget_id: string)
             background = if selected then Theme.primary_container else Theme.surface,
             border_width = 1,
             border_color = if selected then Theme.primary else Theme.border,
-            border_radius = 6,
+            border_radius = Theme.radius.md,
             cursor = "pointer",
             on_click = on_pick,
             children = {
@@ -292,7 +292,7 @@ function C.placement_card(widget_id: string)
         background = Theme.surface_variant,
         border_width = 1,
         border_color = if enabled then Theme.primary else Theme.border,
-        border_radius = 10,
+        border_radius = Theme.radius.lg,
         children = {
             Zenith.Box({
                 direction = "row",
@@ -313,7 +313,7 @@ function C.placement_card(widget_id: string)
                                     Zenith.Text({ text = "Posicionamento do Widget " .. def.label, font_size = 12, font_weight = "bold", color = Theme.text }),
                                     Zenith.Text({
                                         text = string.format("Alocado em: Seção %s • Vaga %d • %s", SECTION_NAMES[position] or position, slot, if enabled then "Ativo" else "Desativado"),
-                                        font_size = 9,
+                                        font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                     }),
                                 },
@@ -328,13 +328,13 @@ function C.placement_card(widget_id: string)
                         background = Theme.surface,
                         border_width = 1,
                         border_color = Theme.border,
-                        border_radius = 6,
+                        border_radius = Theme.radius.md,
                         cursor = "pointer",
                         on_click = function()
                             Store.set("ui.settings.category", widget_id)
                         end,
                         children = {
-                            Zenith.Text({ text = "Configurar no Menu " .. def.label .. " 󰅂", font_size = 9, font_weight = "bold", color = Theme.primary }),
+                            Zenith.Text({ text = "Configurar no Menu " .. def.label .. " 󰅂", font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
                         },
                     }),
                 },

@@ -36,20 +36,23 @@ local function AudioOverlay()
                 max = 150,
                 value = volume,
                 width = 220,
+                track_color = Theme.surface_container_high,
+                active_track_color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
+                thumb_color = Theme.text,
                 on_change = function(v: any)
                     Common.service("SetVolume", math.floor(tonumber(v) or volume))
                 end,
             }),
         } }),
-        Zenith.Text({ text = "Dispositivo de saída", font_size = 10, font_weight = "bold", color = Theme.text_muted }),
+        Overlay.label("Dispositivo de saída"),
     }
     if #sink_rows == 0 then
-        table.insert(body, Zenith.Text({ text = "Nenhum sink detectado (wpctl status)", font_size = 11, color = Theme.text_muted }))
+        table.insert(body, Overlay.empty("󰓄", "Nenhuma saída detectada (wpctl status)"))
     end
     for _, row in ipairs(sink_rows) do
         table.insert(body, row)
     end
-    return Overlay.window({ side = "right", width = 360, height = 150 + math.max(1, #sink_rows) * 40 }, body)
+    return Overlay.window({ side = "right", width = 360, height = 118 + math.max(1, #sink_rows) * 44 }, body)
 end
 
 return AudioOverlay()

@@ -32,9 +32,10 @@ local function Calendar()
 
     local cell = 38
     local header: { any } = {}
-    for _, w in ipairs(WEEKDAYS) do
+    for i, w in ipairs(WEEKDAYS) do
+        local weekend = i == 1 or i == 7
         table.insert(header, Zenith.Box({ width = cell, height = 20, align_items = "center", justify_content = "center", children = {
-            Zenith.Text({ text = w, font_size = 10, font_weight = "bold", color = Theme.text_muted }),
+            Zenith.Text({ text = w, font_size = Theme.font.caption, font_weight = "bold", color = if weekend then Theme.outline else Theme.text_muted }),
         } }))
     end
 
@@ -47,9 +48,10 @@ local function Calendar()
             break
         end
         local cells: { any } = {}
-        for _ = 1, 7 do
+        for col = 1, 7 do
             local valid = day >= 1 and day <= total
             local is_today = valid and year == ty and month == tm and day == td
+            local weekend = col == 1 or col == 7
             table.insert(cells, Zenith.Box({
                 id = if valid then "calendar_day_" .. tostring(day) else nil,
                 width = cell,
@@ -57,9 +59,14 @@ local function Calendar()
                 align_items = "center",
                 justify_content = "center",
                 background = if is_today then Theme.primary else "transparent",
-                border_radius = 8,
+                border_radius = Theme.radius.md,
                 children = if valid then {
-                    Zenith.Text({ text = tostring(day), font_size = 12, font_weight = if is_today then "bold" else "medium", color = if is_today then Theme.background else Theme.text }),
+                    Zenith.Text({
+                        text = tostring(day),
+                        font_size = Theme.font.body,
+                        font_weight = if is_today then "bold" else "medium",
+                        color = if is_today then Theme.on_primary elseif weekend then Theme.text_muted else Theme.text,
+                    }),
                 } else {},
             }))
             day += 1
@@ -76,8 +83,8 @@ local function Calendar()
             children = {
                 Overlay.button("calendar_prev", "󰅁", "", function() Store.set("ui.calendar.offset", offset - 1) end),
                 Zenith.Box({ direction = "column", align_items = "center", children = {
-                    Zenith.Text({ id = "calendar_title", text = MONTHS[month] .. " " .. tostring(year), font_size = 14, font_weight = "bold", color = Theme.text }),
-                    Zenith.Text({ text = if offset == 0 then "Hoje: " .. tostring(td) else "Clique em Hoje para voltar", font_size = 9, color = Theme.text_muted }),
+                    Zenith.Text({ id = "calendar_title", text = MONTHS[month] .. " " .. tostring(year), font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
+                    Zenith.Text({ text = if offset == 0 then "Hoje: " .. tostring(td) else "Clique em Hoje para voltar", font_size = Theme.font.caption, color = Theme.text_muted }),
                 } }),
                 Overlay.button("calendar_next", "󰅂", "", function() Store.set("ui.calendar.offset", offset + 1) end),
             },

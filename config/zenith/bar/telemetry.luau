@@ -24,8 +24,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
         })
     end
 
-    local is_compact = if props and props.compact ~= nil then props.compact else Store.get("bar.styling_scope.compact_mode", false)
-    local has_widget_bg = if props and props.widget_bg ~= nil then props.widget_bg else Store.get("bar.styling_scope.widget_background", false)
+    local is_compact = Common.style(props)
 
     local show_cpu = Store.get("bar.telemetry.show_cpu", true)
     local show_memory = Store.get("bar.telemetry.show_memory", true)
@@ -81,14 +80,6 @@ local function Telemetry(props: TelemetryWidgetProps?)
     local cpu_icon_color = if raw_cpu_pct >= alert_threshold then Theme.error else Theme.primary
     local mem_icon_color = if raw_mem_pct >= alert_threshold then Theme.error else Theme.primary
 
-    -- Container styling
-    local bg_color = if has_widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent"
-    local b_width = if has_widget_bg then 1 else 0
-    local b_color = if has_widget_bg then Theme.border else "transparent"
-    local b_radius = if has_widget_bg then 8 else 6
-    local pad_h = if has_widget_bg then (if is_compact then 8 else 10) else (if is_compact then 4 else 6)
-    local pad_v = if is_compact then 2 else 4
-
     local children: { any } = {}
 
     -- 1. CPU Metric Item
@@ -120,13 +111,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
 
     -- 2. Visual Separator
     if show_cpu and show_memory then
-        table.insert(children, Zenith.Box({
-            id = "telemetry_separator",
-            width = 1,
-            height = if is_compact then 10 else 12,
-            background = Theme.border,
-            children = {},
-        }))
+        table.insert(children, Common.separator("telemetry_separator", is_compact))
     end
 
     -- 3. Memory Metric Item
@@ -165,24 +150,13 @@ local function Telemetry(props: TelemetryWidgetProps?)
         alert_threshold
     )
 
-    return Zenith.Box({
-        id = "zenith_telemetry_widget",
-        direction = "row",
-        align_items = "center",
-        justify_content = "center",
+    return Common.frame("zenith_telemetry_widget", props, {
         gap = if is_compact then 6 else 8,
-        padding = { horizontal = pad_h, vertical = pad_v },
-        background = bg_color,
-        border_width = b_width,
-        border_color = b_color,
-        border_radius = b_radius,
-        cursor = "pointer",
         tooltip = tooltip_str,
         -- "app:system-monitor" abre o monitor configurado (services.systemMonitor); demais são actions do engine
         on_click = if click_action == "app:system-monitor"
             then "cmd:" .. tostring(Store.get("services.systemMonitor", "foot -e btop"))
             else click_action,
-        on_right_click = "popup:toggle:Settings",
         children = children,
     })
 end

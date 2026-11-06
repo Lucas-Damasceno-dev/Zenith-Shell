@@ -164,7 +164,7 @@ local function TelemetryPage()
                 }),
                 Zenith.Text({
                     text = if thresh_val >= 90 then "Crítico" elseif thresh_val >= 80 then "Padrão" else "Sensível",
-                    font_size = 8,
+                    font_size = Theme.font.caption,
                     color = if is_selected then Theme.primary else Theme.text_muted,
                 }),
             },
@@ -203,8 +203,8 @@ local function TelemetryPage()
                 border_radius = 12,
                 children = {
                     Zenith.Text({
-                        text = "AMOSTRA DO WIDGET EM TEMPO REAL",
-                        font_size = 8,
+                        text = "Amostra ao vivo",
+                        font_size = Theme.font.caption,
                         font_weight = "bold",
                         color = Theme.text_muted,
                     }),

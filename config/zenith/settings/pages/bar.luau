@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Formats = Zenith.import("bar/formats")
+local Strings = Zenith.import("core/strings")
 local WidgetSettings = Zenith.import("settings/components")
 
 local function clamp(val: number, min_v: number, max_v: number): number
@@ -78,7 +79,7 @@ local function BarPage()
                 justify_content = align_y or "center",
                 width = "100%",
                 height = 24,
-                background = "#0c0d16",
+                background = Theme.surface_container_high,
                 border_width = 1,
                 border_color = if is_active then Theme.primary else Theme.border,
                 border_radius = 4,
@@ -396,7 +397,7 @@ local function BarPage()
                                         text = "󰄬 ATIVO",
                                         font_size = 9,
                                         font_weight = "bold",
-                                        color = "#ffffff",
+                                        color = Theme.on_primary,
                                     }),
                                 },
                             })
@@ -406,7 +407,7 @@ local function BarPage()
                                 align_items = "center",
                                 gap = 3,
                                 padding = { horizontal = 6, vertical = 2 },
-                                background = "#e6a23c",
+                                background = Theme.warning,
                                 border_radius = 4,
                                 children = {
                                     Zenith.Text({
@@ -446,7 +447,7 @@ local function BarPage()
                     overflow = "hidden",
                     children = {
                         Zenith.Text({
-                            text = p.description,
+                            text = Strings.truncate(p.description, 54),
                             font_size = 10,
                             line_height = 13,
                             color = Theme.text_muted,
@@ -555,7 +556,7 @@ local function BarPage()
                             text = tostring(qv),
                             font_size = 9,
                             font_weight = if is_selected then "bold" else "medium",
-                            color = if is_selected then "#ffffff" else Theme.text_muted,
+                            color = if is_selected then Theme.on_primary else Theme.text_muted,
                         }),
                     },
                 }))
@@ -794,7 +795,7 @@ local function BarPage()
                                     align_items = "center",
                                     gap = 2,
                                     children = {
-                                        Zenith.Box({ width = 8, height = 8, background = Theme.primary, border_radius = 4, direction = "row", align_items = "center", justify_content = "center", children = { Zenith.Text({ text = "1", font_size = 5, color = "#ffffff" }) } }),
+                                        Zenith.Box({ width = 8, height = 8, background = Theme.primary, border_radius = 4, direction = "row", align_items = "center", justify_content = "center", children = { Zenith.Text({ text = "1", font_size = 5, color = Theme.on_primary }) } }),
                                         Zenith.Box({ width = 8, height = 8, background = Theme.surface_variant, border_radius = 4, direction = "row", align_items = "center", justify_content = "center", children = { Zenith.Text({ text = "2", font_size = 5, color = Theme.text_muted }) } }),
                                         Zenith.Box({ width = 8, height = 8, background = Theme.surface_variant, border_radius = 4, direction = "row", align_items = "center", justify_content = "center", children = { Zenith.Text({ text = "3", font_size = 5, color = Theme.text_muted }) } }),
                                     },
@@ -929,7 +930,7 @@ local function BarPage()
                     justify_content = if position == "bottom" then "flex_end" else "flex_start",
                     width = "100%",
                     height = 54,
-                    background = "#0a0b12",
+                    background = Theme.surface_container_high,
                     border_width = 1,
                     border_color = Theme.border,
                     border_radius = 8,
@@ -1086,7 +1087,7 @@ local function BarPage()
                                                 Zenith.Text({ text = "(" .. active_def.subtitle .. ")", font_size = 10, color = Theme.primary }),
                                             },
                                         }),
-                                        Zenith.Text({ text = active_def.description, font_size = 10, color = Theme.text_muted }),
+                                        Zenith.Text({ text = Strings.truncate(active_def.description, 78), font_size = 10, color = Theme.text_muted }),
                                     },
                                 }),
                             },
@@ -1104,7 +1105,7 @@ local function BarPage()
                                     background = Theme.primary,
                                     border_radius = 4,
                                     children = {
-                                        Zenith.Text({ text = "󰄬 PRESET ATIVO", font_size = 9, font_weight = "bold", color = "#ffffff" }),
+                                        Zenith.Text({ text = "󰄬 PRESET ATIVO", font_size = 9, font_weight = "bold", color = Theme.on_primary }),
                                     },
                                 }),
                                 Zenith.Text({ text = "id: " .. active_preset_id, font_size = 10, color = Theme.text_muted }),
@@ -1146,15 +1147,15 @@ local function BarPage()
                             align_items = "center",
                             gap = 6,
                             children = {
-                                Zenith.Text({ text = "󰦨", font_size = 14, color = "#e6a23c" }),
+                                Zenith.Text({ text = "󰦨", font_size = 14, color = Theme.warning }),
                                 Zenith.Text({ text = "Em Construção (Notchs Independentes & Molduras de Bezel)", font_size = 13, font_weight = "bold", color = Theme.text }),
                                 Zenith.Box({
                                     direction = "row",
                                     padding = { horizontal = 6, vertical = 2 },
-                                    background = "#e6a23c",
+                                    background = Theme.warning,
                                     border_radius = 4,
                                     children = {
-                                        Zenith.Text({ text = "EXPERIMENTAL", font_size = 8, font_weight = "bold", color = "#181825" }),
+                                        Zenith.Text({ text = "EXPERIMENTAL", font_size = Theme.font.caption, font_weight = "bold", color = "#181825" }),
                                     },
                                 }),
                             },
@@ -1229,8 +1230,8 @@ local function BarPage()
                                         Store.set("bar.position", "top")
                                     end,
                                     children = {
-                                        Zenith.Text({ text = "󰁞", font_size = 13, color = if position == "top" then "#ffffff" else Theme.text_muted }),
-                                        Zenith.Text({ text = "Topo", font_size = 11, font_weight = "bold", color = if position == "top" then "#ffffff" else Theme.text }),
+                                        Zenith.Text({ text = "󰁞", font_size = 13, color = if position == "top" then Theme.on_primary else Theme.text_muted }),
+                                        Zenith.Text({ text = "Topo", font_size = 11, font_weight = "bold", color = if position == "top" then Theme.on_primary else Theme.text }),
                                     },
                                 }),
                                 Zenith.Box({
@@ -1248,8 +1249,8 @@ local function BarPage()
                                         Store.set("bar.position", "bottom")
                                     end,
                                     children = {
-                                        Zenith.Text({ text = "󰁆", font_size = 13, color = if position == "bottom" then "#ffffff" else Theme.text_muted }),
-                                        Zenith.Text({ text = "Base", font_size = 11, font_weight = "bold", color = if position == "bottom" then "#ffffff" else Theme.text }),
+                                        Zenith.Text({ text = "󰁆", font_size = 13, color = if position == "bottom" then Theme.on_primary else Theme.text_muted }),
+                                        Zenith.Text({ text = "Base", font_size = 11, font_weight = "bold", color = if position == "bottom" then Theme.on_primary else Theme.text }),
                                     },
                                 }),
                             },
@@ -1927,7 +1928,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.autohide_mode", "smart") end,
-                                            children = { Zenith.Text({ text = "Inteligente (Colisão)", font_size = 9, font_weight = "bold", color = if autohide_mode ~= "always" then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "Inteligente (Colisão)", font_size = 9, font_weight = "bold", color = if autohide_mode ~= "always" then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_mode_always",
@@ -1938,7 +1939,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.autohide_mode", "always") end,
-                                            children = { Zenith.Text({ text = "Estrito (Sempre)", font_size = 9, font_weight = "bold", color = if autohide_mode == "always" then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "Estrito (Sempre)", font_size = 9, font_weight = "bold", color = if autohide_mode == "always" then Theme.on_primary else Theme.text }) },
                                         }),
                                     },
                                 }),
@@ -1979,7 +1980,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.trigger_height", 3) end,
-                                            children = { Zenith.Text({ text = "3px", font_size = 9, font_weight = "bold", color = if trigger_h == 3 then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "3px", font_size = 9, font_weight = "bold", color = if trigger_h == 3 then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_trigger_6",
@@ -1990,7 +1991,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.trigger_height", 6) end,
-                                            children = { Zenith.Text({ text = "6px", font_size = 9, font_weight = "bold", color = if trigger_h == 6 then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "6px", font_size = 9, font_weight = "bold", color = if trigger_h == 6 then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_trigger_10",
@@ -2001,7 +2002,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.trigger_height", 10) end,
-                                            children = { Zenith.Text({ text = "10px", font_size = 9, font_weight = "bold", color = if trigger_h == 10 then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "10px", font_size = 9, font_weight = "bold", color = if trigger_h == 10 then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_toggle_fs_guard",
@@ -2012,7 +2013,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.autohide_block_fullscreen", not block_fullscreen) end,
-                                            children = { Zenith.Text({ text = if block_fullscreen then "󰍹 Fullscreen OFF" else "󰍹 FS Livre", font_size = 8, font_weight = "bold", color = if block_fullscreen then Theme.primary else Theme.text_muted }) },
+                                            children = { Zenith.Text({ text = if block_fullscreen then "󰍹 Fullscreen OFF" else "󰍹 FS Livre", font_size = Theme.font.caption, font_weight = "bold", color = if block_fullscreen then Theme.primary else Theme.text_muted }) },
                                         }),
                                     },
                                 }),
@@ -2065,7 +2066,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.layer", "top") end,
-                                            children = { Zenith.Text({ text = "Top", font_size = 9, font_weight = "bold", color = if layer == "top" then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "Top", font_size = 9, font_weight = "bold", color = if layer == "top" then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_layer_bottom",
@@ -2076,7 +2077,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.layer", "bottom") end,
-                                            children = { Zenith.Text({ text = "Bottom", font_size = 9, font_weight = "bold", color = if layer == "bottom" then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "Bottom", font_size = 9, font_weight = "bold", color = if layer == "bottom" then Theme.on_primary else Theme.text }) },
                                         }),
                                         Zenith.Box({
                                             id = "btn_layer_overlay",
@@ -2087,7 +2088,7 @@ local function BarPage()
                                             border_radius = 4,
                                             cursor = "pointer",
                                             on_click = function() Store.set("bar.layer", "overlay") end,
-                                            children = { Zenith.Text({ text = "Overlay", font_size = 9, font_weight = "bold", color = if layer == "overlay" then "#ffffff" else Theme.text }) },
+                                            children = { Zenith.Text({ text = "Overlay", font_size = 9, font_weight = "bold", color = if layer == "overlay" then Theme.on_primary else Theme.text }) },
                                         }),
                                     },
                                 }),
@@ -2138,7 +2139,7 @@ local function BarPage()
                                     border_radius = 5,
                                     cursor = "pointer",
                                     on_click = function() Store.set("bar.monitor_mode", "all") end,
-                                    children = { Zenith.Text({ text = "Todos Monitores", font_size = 10, font_weight = "bold", color = if monitor_mode == "all" then "#ffffff" else Theme.text }) },
+                                    children = { Zenith.Text({ text = "Todos Monitores", font_size = 10, font_weight = "bold", color = if monitor_mode == "all" then Theme.on_primary else Theme.text }) },
                                 }),
                                 Zenith.Box({
                                     id = "btn_mon_primary",
@@ -2149,7 +2150,7 @@ local function BarPage()
                                     border_radius = 5,
                                     cursor = "pointer",
                                     on_click = function() Store.set("bar.monitor_mode", "primary") end,
-                                    children = { Zenith.Text({ text = "Principal Apenas", font_size = 10, font_weight = "bold", color = if monitor_mode == "primary" then "#ffffff" else Theme.text }) },
+                                    children = { Zenith.Text({ text = "Principal Apenas", font_size = 10, font_weight = "bold", color = if monitor_mode == "primary" then Theme.on_primary else Theme.text }) },
                                 }),
                             },
                         }),

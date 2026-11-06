@@ -46,7 +46,7 @@ local function Volume(props: any?)
             id = "volume_widget_icon",
             text = volume_icon(volume, muted),
             font_size = Common.icon_size(compact),
-            color = if muted then Theme.text_muted elseif volume > 100 then Theme.error else Theme.primary,
+            color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
         }),
     }
     if show_percent then

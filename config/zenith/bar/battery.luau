@@ -49,14 +49,14 @@ local function Battery(props: any?)
     end
 
     local is_low = not charging and percent <= low_threshold
-    local accent = if is_low then Theme.error elseif charging then Theme.primary else Theme.text
+    local accent = if is_low then Theme.error elseif charging then Theme.success else Theme.text
 
     local children: { any } = {
         Zenith.Text({
             id = "battery_widget_icon",
             text = battery_icon(percent, charging),
             font_size = Common.icon_size(compact),
-            color = if is_low then Theme.error else Theme.primary,
+            color = if is_low then Theme.error elseif charging then Theme.success else Theme.primary,
         }),
     }
     if show_percent then

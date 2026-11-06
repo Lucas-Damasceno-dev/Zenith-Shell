@@ -105,6 +105,8 @@ type BoxProps = {
     margin: PaddingSpec?,
     flex_grow: number?,
     flex_shrink: number?,
+    -- 0 + flex_grow: colunas de mesma largura que não encolhem abaixo do conteúdo
+    flex_basis: (number | string)?,
     flex_wrap: ("nowrap" | "wrap")?,
     max_width: (number | string)?,
     background: string?,
@@ -174,6 +176,9 @@ type TextInputProps = {
     color: string?,
     font_size: number?,
     active: boolean?,
+    -- Cor do anel de foco e da seleção (use Theme.primary); alfa 0 esconde só o anel, quando o
+    -- container já sinaliza o foco. Padrão: violeta do engine
+    accent_color: string?,
     on_change: ((newText: string) -> ())?,
     on_submit: ((submittedText: string) -> ())?,
 }
@@ -338,7 +343,8 @@ type ZenithStatic = {
     Window: (props: WindowProps) -> any,
     CanvasWidget: (props: CanvasWidget) -> any,
     
-    Theme: () -> ThemeTokens,
+    -- "dark" | "light" escolhe a variante do Matugen (colors.json traz as duas); sem argumento = `default`
+    Theme: (variant: ("dark" | "light")?) -> ThemeTokens,
     Spring: (from: number, to: number, stiffness: number?, damping: number?) -> any,
     hex: (color: string, alpha: number?) -> any,
     import: (modulePath: string) -> any,

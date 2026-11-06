@@ -63,6 +63,18 @@ function Common.service(name: string, ...: any): any
     return nil
 end
 
+-- Divisória vertical entre grupos de um widget (hora | data, CPU | RAM)
+function Common.separator(id: string, compact: boolean)
+    return Zenith.Box({
+        id = id,
+        width = 1,
+        height = if compact then 10 else 12,
+        background = Theme.border,
+        children = {},
+    })
+end
+
+-- Moldura única de todo widget da barra: padding, raio e fundo (bento) iguais para todos
 function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
     local compact, widget_bg = Common.style(props)
     return Zenith.Box({
@@ -78,7 +90,7 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
         background = if widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent",
         border_width = if widget_bg then 1 else 0,
         border_color = if widget_bg then Theme.border else "transparent",
-        border_radius = if widget_bg then 8 else 6,
+        border_radius = if widget_bg then Theme.radius.md else Theme.radius.sm,
         cursor = "pointer",
         tooltip = opts.tooltip,
         on_click = opts.on_click,

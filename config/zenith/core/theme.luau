@@ -1,132 +1,245 @@
 --!strict
--- Zenith Desktop Shell — Theme System & Token Resolver
+-- Zenith Desktop Shell — Tema: papéis de cor, escalas de design e utilidades
+--
+-- Fonte da paleta (appearance.palette):
+--   "matugen"    (padrão) cores do wallpaper via Matugen, na variante de appearance.darkMode;
+--   "catppuccin" Mocha/Latte embutidos (mesma família do Stylix do sistema).
+-- Se o engine não entregar a variante pedida (colors.json só de um modo, engine antigo), a paleta
+-- embutida do modo pedido assume: nunca misturar texto de uma paleta com fundo de outra.
+--
+-- Papéis (todo widget/overlay/página usa SÓ estes nomes):
+--   background                 fundo de janelas (overlays, Configurações)
+--   surface                    fundo da barra / ilhas / controles inativos
+--   surface_container_low      painéis laterais e áreas de amostra
+--   surface_variant            cartões (seções, itens de lista, botões de overlay)
+--   surface_container_high     elevação extra (trilhos de medidor, chips em cartões)
+--   primary / on_primary       destaque e texto sobre destaque
+--   primary_container          seleção: destaque translúcido (mesmo tom em qualquer paleta)
+--   text / text_muted          texto principal / secundário
+--   border / outline           divisórias sutis / contornos fortes
+--   error / warning / success  estados
+--
+-- Os campos são recalculados no MESMO objeto quando appearance.* muda: quem importou o módulo
+-- enxerga a paleta nova no próximo render, sem hot-reload.
 
 local Store = Zenith.import("core/store")
 
--- Paleta clara embutida (Catppuccin Latte) para appearance.darkMode = false
-local LIGHT_TOKENS = {
-    background = "#eff1f5",
-    surface = "#e6e9ef",
-    surface_variant = "#dce0e8",
-    surface_container_low = "#e9ecf2",
-    primary = "#7287fd",
-    primary_container = "#7287fd33",
-    text = "#4c4f69",
-    text_muted = "#6c6f85",
-    border = "#bcc0cc",
-    outline = "#9ca0b0",
-    error = "#d20f39",
-}
+type Palette = { [string]: string }
 
-local function resolve_tokens(): any
-    if Store.get("appearance.darkMode", true) == false then
-        return LIGHT_TOKENS
-    end
-    local ok, tokens = pcall(function(): any
-        if type(Zenith.Theme) == "function" then
-            return Zenith.Theme()
-        end
-        return nil
-    end)
-
-    if ok and tokens and type(tokens) == "table" then
-        return tokens
-    end
-
-    -- Fallback theme tokens (Catppuccin Mocha / Tokyo Night inspired)
-    return {
-        background = "#11111b",
+-- Catppuccin Mocha (escuro) e Latte (claro) já mapeados nos papéis acima
+local BUILTIN: { [string]: Palette } = {
+    dark = {
+        background = "#181825",
         surface = "#181825",
-        surface_variant = "#1e1e2e",
-        surface_container_low = "#14141e",
-        primary = "#7c4dff",
-        primary_container = "#7c4dff33",
+        surface_container_low = "#1e1e2e",
+        surface_variant = "#262637",
+        surface_container_high = "#313244",
+        primary = "#cba6f7",
+        on_primary = "#11111b",
+        secondary = "#b4befe",
+        tertiary = "#f5c2e7",
         text = "#cdd6f4",
         text_muted = "#a6adc8",
-        border = "#313244",
-        outline = "#45475a",
+        border = "#45475a",
+        outline = "#6c7086",
         error = "#f38ba8",
+        warning = "#f9e2af",
+        success = "#a6e3a1",
+    },
+    light = {
+        background = "#eff1f5",
+        surface = "#eff1f5",
+        surface_container_low = "#e6e9ef",
+        surface_variant = "#e1e4eb",
+        surface_container_high = "#dce0e8",
+        primary = "#8839ef",
+        on_primary = "#eff1f5",
+        secondary = "#7287fd",
+        tertiary = "#ea76cb",
+        text = "#4c4f69",
+        text_muted = "#6c6f85",
+        border = "#bcc0cc",
+        outline = "#9ca0b0",
+        error = "#d20f39",
+        warning = "#df8e1d",
+        success = "#40a02b",
+    },
+}
+
+-- Destaques nomeados (appearance.accentColor = nome): tom Mocha no escuro, Latte no claro, então o
+-- destaque continua harmônico ao trocar de modo
+local ACCENTS: { { name: string, label: string, dark: string, light: string } } = {
+    { name = "mauve", label = "Malva", dark = "#cba6f7", light = "#8839ef" },
+    { name = "lavender", label = "Lavanda", dark = "#b4befe", light = "#7287fd" },
+    { name = "blue", label = "Azul", dark = "#89b4fa", light = "#1e66f5" },
+    { name = "sapphire", label = "Safira", dark = "#74c7ec", light = "#209fb5" },
+    { name = "teal", label = "Turquesa", dark = "#94e2d5", light = "#179299" },
+    { name = "green", label = "Verde", dark = "#a6e3a1", light = "#40a02b" },
+    { name = "yellow", label = "Amarelo", dark = "#f9e2af", light = "#df8e1d" },
+    { name = "peach", label = "Pêssego", dark = "#fab387", light = "#fe640b" },
+    { name = "red", label = "Vermelho", dark = "#f38ba8", light = "#d20f39" },
+    { name = "pink", label = "Rosa", dark = "#f5c2e7", light = "#ea76cb" },
+}
+
+-- Escalas: raio e tipografia únicos para barra, overlays e Configurações
+local RADIUS = { xs = 4, sm = 6, md = 8, lg = 12, xl = 16, full = 999 }
+local FONT = { caption = 10, label = 11, body = 12, title = 14, headline = 16, display = 20 }
+
+local function channels(color: string): (number?, number?, number?)
+    if type(color) ~= "string" or string.sub(color, 1, 1) ~= "#" or #color < 7 then
+        return nil
+    end
+    local r = tonumber(string.sub(color, 2, 3), 16)
+    local g = tonumber(string.sub(color, 4, 5), 16)
+    local b = tonumber(string.sub(color, 6, 7), 16)
+    if not r or not g or not b then
+        return nil
+    end
+    return r, g, b
+end
+
+-- Luminância relativa (WCAG) de "#rrggbb[aa]"; -1 quando não é hex
+local function luminance(color: string): number
+    local r, g, b = channels(color)
+    if not r or not g or not b then
+        return -1
+    end
+    local function lin(c: number): number
+        local s = c / 255
+        return if s <= 0.03928 then s / 12.92 else ((s + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+
+local function alpha(color: string, alpha_val: number): string
+    local r, g, b = channels(color)
+    if not r or not g or not b then
+        return color
+    end
+    local a = if alpha_val <= 1.0 then math.floor(alpha_val * 255 + 0.5) else math.floor(alpha_val)
+    return string.format("#%02x%02x%02x%02x", r, g, b, math.max(0, math.min(255, a)))
+end
+
+local function is_hex(v: any): boolean
+    return type(v) == "string" and channels(v) ~= nil
+end
+
+-- Paleta do Matugen nos papéis da shell; nil se o engine não entregou a variante do modo pedido
+local function from_engine(dark: boolean): Palette?
+    local ok, t = pcall(function(): any
+        local fn = (Zenith :: any).Theme
+        return if type(fn) == "function" then fn(if dark then "dark" else "light") else nil
+    end)
+    if not ok or type(t) ~= "table" or not is_hex(t.background) or not is_hex(t.on_surface) then
+        return nil
+    end
+    -- Variante errada (engine antigo ignora o argumento): fundo claro com modo escuro e vice-versa
+    if (luminance(t.background) < 0.4) ~= dark then
+        return nil
+    end
+    local base = BUILTIN[if dark then "dark" else "light"]
+    local function role(key: string, fallback: string): string
+        local v = t[key]
+        return if is_hex(v) then v else fallback
+    end
+    return {
+        background = role("background", base.background),
+        surface = role("surface", base.surface),
+        surface_container_low = role("surface_container_low", base.surface_container_low),
+        surface_variant = role("surface_container", base.surface_variant),
+        surface_container_high = role("surface_container_high", base.surface_container_high),
+        primary = role("primary", base.primary),
+        on_primary = role("on_primary", base.on_primary),
+        secondary = role("secondary", base.secondary),
+        tertiary = role("tertiary", base.tertiary),
+        text = role("on_surface", base.text),
+        text_muted = role("on_surface_variant", base.text_muted),
+        border = role("outline_variant", base.border),
+        outline = role("outline", base.outline),
+        error = role("error", base.error),
+        -- base16 do Matugen não tem semântica de estado estável: verde/amarelo vêm da paleta embutida
+        warning = base.warning,
+        success = base.success,
     }
 end
 
-local tokens = resolve_tokens()
-
--- appearance.accentColor: "auto" (padrão) segue a paleta (Matugen/Stylix); um hex sobrescreve primary
-local accent_setting = Store.get("appearance.accentColor", "auto")
-local accent = if type(accent_setting) == "string" and string.sub(accent_setting, 1, 1) == "#" then accent_setting else nil
-
-local Theme = {
-    background = tokens.background or "#11111b",
-    surface = tokens.surface or "#181825",
-    surface_variant = tokens.surface_variant or "#1e1e2e",
-    surface_container_low = tokens.surface_container_low or "#14141e",
-    primary = accent or tokens.primary or "#7c4dff",
-    primary_container = tokens.primary_container or "#7c4dff33",
-    text = tokens.text or "#cdd6f4",
-    text_muted = tokens.text_muted or "#a6adc8",
-    border = tokens.border or "#313244",
-    error = tokens.error or "#f38ba8",
+local Theme: any = {
+    radius = RADIUS,
+    font = FONT,
+    is_dark = true,
 }
 
+local ROLE_KEYS = {
+    "background", "surface", "surface_container_low", "surface_variant", "surface_container_high",
+    "primary", "on_primary", "primary_container", "secondary", "tertiary",
+    "text", "text_muted", "border", "outline", "error", "warning", "success",
+}
+
+-- Resolve a paleta conforme appearance.* e grava os papéis neste mesmo objeto
+function Theme.refresh()
+    local dark = Store.get("appearance.darkMode", true) ~= false
+    local source = Store.get("appearance.palette", "matugen")
+    local engine_palette = if source ~= "catppuccin" then from_engine(dark) else nil
+    local palette: Palette = engine_palette or BUILTIN[if dark then "dark" else "light"]
+    -- "matugen" | "catppuccin": a paleta efetivamente em uso (Matugen sem a variante pedida cai no embutido)
+    Theme.source = if engine_palette then "matugen" else "catppuccin"
+
+    for _, key in ipairs(ROLE_KEYS) do
+        Theme[key] = palette[key]
+    end
+    Theme.is_dark = dark
+
+    -- appearance.accentColor: "auto" segue a paleta; nome (ACCENTS) ou hex sobrescreve o destaque
+    -- (texto sobre ele escolhido por contraste)
+    local accent = Store.get("appearance.accentColor", "auto")
+    for _, a in ipairs(ACCENTS) do
+        if a.name == accent then
+            accent = if dark then a.dark else a.light
+        end
+    end
+    if is_hex(accent) then
+        Theme.primary = accent
+        Theme.on_primary = if luminance(accent) > 0.35 then BUILTIN.dark.on_primary else "#ffffff"
+    end
+    Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
+end
+
 function Theme.get(name: string, fallback: string?): string
-    local val = (Theme :: any)[name]
-    if val ~= nil and type(val) == "string" then
+    local val = Theme[name]
+    if type(val) == "string" then
         return val
     end
-    return fallback or "#cdd6f4"
+    return fallback or Theme.text
 end
 
 function Theme.alpha(color: string, alpha_val: number): string
-    if string.sub(color, 1, 1) ~= "#" then
-        return color
-    end
-    local hex = string.sub(color, 2)
-    local r, g, b = "00", "00", "00"
-    if #hex >= 6 then
-        r = string.sub(hex, 1, 2)
-        g = string.sub(hex, 3, 4)
-        b = string.sub(hex, 5, 6)
-    elseif #hex == 3 then
-        local c1 = string.sub(hex, 1, 1)
-        local c2 = string.sub(hex, 2, 2)
-        local c3 = string.sub(hex, 3, 3)
-        r = c1 .. c1
-        g = c2 .. c2
-        b = c3 .. c3
-    else
-        return color
-    end
-    local a_num = alpha_val
-    if a_num <= 1.0 then
-        a_num = math.floor(a_num * 255 + 0.5)
-    end
-    a_num = math.max(0, math.min(255, math.floor(a_num)))
-    local a_hex = string.format("%02x", a_num)
-    return "#" .. r .. g .. b .. a_hex
+    return alpha(color, alpha_val)
 end
 
-if accent then
-    Theme.primary_container = Theme.alpha(accent, 0.2)
+function Theme.luminance(color: string): number
+    return luminance(color)
 end
 
 function Theme.glass(opacity: number?): string
-    local op = opacity or 0.75
-    return Theme.alpha(Theme.surface, op)
+    return alpha(Theme.surface, opacity or 0.75)
 end
 
+-- Cópia plana dos papéis (amostras na página Aparência, depuração)
 function Theme.tokens(): { [string]: string }
-    return {
-        background = Theme.background,
-        surface = Theme.surface,
-        surface_variant = Theme.surface_variant,
-        surface_container_low = Theme.surface_container_low,
-        primary = Theme.primary,
-        primary_container = Theme.primary_container,
-        text = Theme.text,
-        text_muted = Theme.text_muted,
-        border = Theme.border,
-        error = Theme.error,
-    }
+    local out: { [string]: string } = {}
+    for _, key in ipairs(ROLE_KEYS) do
+        out[key] = Theme[key]
+    end
+    return out
 end
+
+-- Paletas embutidas e destaques nomeados (página Aparência)
+Theme.builtin = BUILTIN
+Theme.accents = ACCENTS
+
+Theme.refresh()
+Store.subscribe("appearance", function()
+    Theme.refresh()
+end)
 
 return Theme

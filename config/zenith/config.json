@@ -3,7 +3,8 @@
     "accentColor": "auto",
     "darkMode": true,
     "fontSizeScale": 1.0,
-    "fontUI": "JetBrainsMono Nerd Font"
+    "fontUI": "JetBrainsMono Nerd Font",
+    "palette": "matugen"
   },
   "bar": {
     "autoHide": false,
