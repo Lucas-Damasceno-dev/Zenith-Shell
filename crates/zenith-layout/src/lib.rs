@@ -83,6 +83,8 @@ pub struct ComputedTextInput {
     pub selection_range: Option<(usize, usize)>,
     pub cursor_offset_x: f32,
     pub selection_rect: Option<(f32, f32, f32, f32)>,
+    /// Cor do anel de foco e da seleção (tema); None = violeta padrão do engine
+    pub accent_color: Option<Color>,
     pub on_change: Option<Arc<str>>,
     pub on_submit: Option<Arc<str>>,
 }
@@ -147,6 +149,9 @@ pub struct NodeStyle {
     pub border_radius: f32,
     pub flex_grow: f32,
     pub flex_shrink: f32,
+    /// Base flexível (`flex_basis = 0` + `flex_grow` = colunas iguais que ainda respeitam o conteúdo,
+    /// ao contrário de `width = 0`, que zera o mínimo e deixa o conteúdo sobrepor)
+    pub flex_basis: Option<Dimension>,
     pub max_width: Option<Dimension>,
     pub shadow: Option<ShadowStyle>,
     pub custom_shader: Option<CustomShaderStyle>,
@@ -175,6 +180,7 @@ impl Default for NodeStyle {
             border_radius: 0.0,
             flex_grow: 0.0,
             flex_shrink: 1.0,
+            flex_basis: None,
             max_width: None,
             shadow: None,
             custom_shader: None,
@@ -217,6 +223,7 @@ pub enum UiNode {
         active: bool,
         cursor_pos: usize,
         selection_range: Option<(usize, usize)>,
+        accent_color: Option<Color>,
         style: NodeStyle,
         on_change: Option<Arc<str>>,
         on_submit: Option<Arc<str>>,
@@ -1019,6 +1026,7 @@ impl LayoutEngine {
             align_items: style.align_items,
             flex_grow: style.flex_grow,
             flex_shrink: style.flex_shrink,
+            flex_basis: style.flex_basis.unwrap_or_else(auto),
             gap: Size {
                 width: length(style.gap),
                 height: length(style.gap),
@@ -1212,6 +1220,7 @@ impl LayoutEngine {
                 active,
                 cursor_pos,
                 selection_range,
+                accent_color,
                 on_change,
                 on_submit,
             } => {
@@ -1275,6 +1284,7 @@ impl LayoutEngine {
                         selection_range: *selection_range,
                         cursor_offset_x,
                         selection_rect,
+                        accent_color: *accent_color,
                         on_change: on_change.clone(),
                         on_submit: on_submit.clone(),
                     }),
@@ -1620,6 +1630,7 @@ mod tests {
                     active: true,
                     cursor_pos: 5,
                     selection_range: None,
+                    accent_color: None,
                     style: NodeStyle {
                         width: Some(length(300.0)),
                         height: Some(length(36.0)),

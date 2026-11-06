@@ -476,7 +476,11 @@ impl GlesRenderer {
                 // Focus outline for active TextInput
                 if let Some(ref input) = b.text_input {
                     if input.active {
-                        let focus_col = (124.0 / 255.0, 77.0 / 255.0, 1.0, 0.86);
+                        // Destaque do tema (accent_color) ou o violeta histórico do engine
+                        let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
+                        let (ar, ag, ab) = (accent.r as f32 / 255.0, accent.g as f32 / 255.0, accent.b as f32 / 255.0);
+                        // Alfa do destaque controla só o anel (0 = container já sinaliza o foco)
+                        let focus_col = (ar, ag, ab, 0.86 * accent.a as f32 / 255.0);
                         let pad2 = 2.0 * scale_factor;
                         self.sdf_instances.push(SdfInstance::new(
                             (box_x - pad2, box_y - pad2, box_w + pad2 * 2.0, box_h + pad2 * 2.0),
@@ -498,7 +502,7 @@ impl GlesRenderer {
                                 sel_rw * scale_factor,
                                 sel_rh * scale_factor,
                             );
-                            let sel_bg = (124.0 / 255.0, 77.0 / 255.0, 1.0, 0.40 * alpha_factor);
+                            let sel_bg = (ar, ag, ab, 0.40 * alpha_factor);
                             self.sdf_instances.push(SdfInstance::new(
                                 sel_quad,
                                 sel_quad,

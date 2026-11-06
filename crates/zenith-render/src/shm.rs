@@ -3,6 +3,9 @@
 use cosmic_text::{Buffer, FontSystem, Metrics, Shaping, SwashCache};
 use zenith_layout::ComputedBox;
 
+/// (retângulo em bits f32, largura, altura, máscara) do último clip usado
+type CachedClipMask = ([u32; 4], u32, u32, tiny_skia::Mask);
+
 thread_local! {
     static SHM_TEXT_BUFFER: std::cell::RefCell<Buffer> = std::cell::RefCell::new(Buffer::new_empty(Metrics::new(14.0, 18.0)));
     static SHM_IMAGE_CACHE: std::cell::RefCell<std::collections::HashMap<(String, u32, u32), Option<tiny_skia::Pixmap>>> = std::cell::RefCell::new(std::collections::HashMap::new());
@@ -61,6 +64,27 @@ impl ShmFallbackRenderer {
 
     pub fn build_rounded_rect_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<tiny_skia::Path> {
         Self::build_rect_path_radii(x, y, w, h, radius, radius, radius, radius)
+    }
+
+    /// Máscara retangular do clip de um container rolável (reaproveitada entre caixas do mesmo clip).
+    fn clip_mask(rect: [f32; 4], width: u32, height: u32) -> Option<tiny_skia::Mask> {
+        thread_local! {
+            static LAST: std::cell::RefCell<Option<CachedClipMask>> = const { std::cell::RefCell::new(None) };
+        }
+        let key = rect.map(f32::to_bits);
+        LAST.with(|cell| {
+            let mut last = cell.borrow_mut();
+            if let Some((k, w, h, mask)) = last.as_ref() {
+                if *k == key && *w == width && *h == height {
+                    return Some(mask.clone());
+                }
+            }
+            let mut mask = tiny_skia::Mask::new(width, height)?;
+            let r = tiny_skia::Rect::from_xywh(rect[0], rect[1], rect[2].max(0.0), rect[3].max(0.0))?;
+            mask.fill_path(&tiny_skia::PathBuilder::from_rect(r), tiny_skia::FillRule::Winding, false, tiny_skia::Transform::identity());
+            *last = Some((key, width, height, mask.clone()));
+            Some(mask)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -136,6 +160,18 @@ impl ShmFallbackRenderer {
                     continue;
                 }
 
+                // Containers com overflow scroll/hidden (clip_rect): fora do retângulo não pinta nada;
+                // na interseção, fundo/borda/sombra passam por uma máscara (paridade com o shader GLES)
+                let clip = b.clip_rect.map(|[cx, cy, cw, ch]| [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]);
+                if let Some([cx, cy, cw, ch]) = clip {
+                    if box_x >= cx + cw || box_x + box_w <= cx || box_y >= cy + ch || box_y + box_h <= cy {
+                        continue;
+                    }
+                }
+                let clip_mask = clip
+                    .filter(|[cx, cy, cw, ch]| box_x < *cx || box_y < *cy || box_x + box_w > cx + cw || box_y + box_h > cy + ch)
+                    .and_then(|rect| Self::clip_mask(rect, width, height));
+
                 // Multi-pass drop shadow
                 if let Some(ref shadow) = b.shadow {
                     if shadow.color.a > 0 && shadow.blur > 0.0 {
@@ -163,7 +199,7 @@ impl ShmFallbackRenderer {
                                     &spaint,
                                     tiny_skia::FillRule::Winding,
                                     tiny_skia::Transform::identity(),
-                                    None,
+                                    clip_mask.as_ref(),
                                 );
                             }
                         }
@@ -197,7 +233,7 @@ impl ShmFallbackRenderer {
                         b.background_color.b,
                         (b.background_color.a as f32 * alpha_factor) as u8,
                     );
-                    pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                    pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
                 // Stroke border
@@ -216,7 +252,7 @@ impl ShmFallbackRenderer {
                         width: border_width,
                         ..Default::default()
                     };
-                    pixmap.stroke_path(&path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), None);
+                    pixmap.stroke_path(&path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
                 // Images
@@ -258,7 +294,9 @@ impl ShmFallbackRenderer {
                             anti_alias: true,
                             ..Default::default()
                         };
-                        focus_paint.set_color_rgba8(124, 77, 255, (220.0 * alpha_factor) as u8);
+                        let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
+                        // Alfa do destaque controla só o anel (0 = container já sinaliza o foco)
+                        focus_paint.set_color_rgba8(accent.r, accent.g, accent.b, (accent.a as f32 * 0.86 * alpha_factor) as u8);
                         let focus_stroke = tiny_skia::Stroke {
                             width: 2.0,
                             ..Default::default()

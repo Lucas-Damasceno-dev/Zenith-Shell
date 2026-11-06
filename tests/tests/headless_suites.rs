@@ -130,6 +130,52 @@ fn test_offscreen_canvas_rendering_and_memory() {
     }
 }
 
+#[test]
+fn test_shm_clips_box_fills_to_scroll_container() {
+    // O fallback SHM recortava só texto: fundos de itens fora de uma lista rolável vazavam do painel
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r##"
+        return Zenith.Box({ width = 100, height = 120, background = "#000000", direction = "column", children = {
+            Zenith.Box({ width = 100, height = 50, overflow = "scroll", direction = "column", children = {
+                Zenith.Box({ width = 100, height = 40, flex_shrink = 0, background = "#ff0000" }),
+                Zenith.Box({ width = 100, height = 40, flex_shrink = 0, background = "#00ff00" }),
+            } }),
+        } })
+    "##;
+    let buf = engine.render_to_buffer(script, 100, 120).expect("render");
+    let px = |x, y| HeadlessEngine::pixel_at(&buf, 100, x, y).unwrap();
+    let (r, g, _, _) = px(50, 20);
+    assert!(r > 200 && g < 60, "item visível pintado: {:?}", px(50, 20));
+    let (_, g, _, _) = px(50, 46);
+    assert!(g > 200, "item cortado pinta só a parte dentro do clip: {:?}", px(50, 46));
+    let (r, g, b, _) = px(50, 70);
+    assert!(r < 30 && g < 30 && b < 30, "nada pinta fora do container rolável: {:?}", px(50, 70));
+}
+
+#[test]
+fn test_flex_basis_zero_centers_middle_without_overlap() {
+    // Laterais `flex_grow = 1, flex_basis = 0`: centro no meio exato; lateral maior que a metade empurra
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let row = |left: u32| {
+        format!(
+            r#"return Zenith.Box({{ width = 300, height = 20, direction = "row", children = {{
+                Zenith.Box({{ flex_grow = 1, flex_basis = 0, height = 20, children = {{ Zenith.Box({{ width = {left}, height = 10 }}) }} }}),
+                Zenith.Box({{ width = 50, height = 10 }}),
+                Zenith.Box({{ flex_grow = 1, flex_basis = 0, height = 20, children = {{ Zenith.Box({{ width = 20, height = 10 }}) }} }}),
+            }} }})"#
+        )
+    };
+    // Pré-ordem: raiz, lateral esq., conteúdo esq., centro, lateral dir., conteúdo dir.
+    let boxes = engine.compute_layout(&row(100), 300, 20).expect("layout");
+    assert_eq!(boxes[3].x + boxes[3].width / 2.0, 150.0, "centro no meio da linha: {:?}", boxes[3].x);
+    let boxes = engine.compute_layout(&row(200), 300, 20).expect("layout");
+    assert!(boxes[3].x >= boxes[2].x + boxes[2].width, "centro não pode sobrepor a lateral larga");
+}
+
 /// Desce wrappers de filho único (superfície → faixa) e a faixa central da bezel (5 filhos)
 /// até o nó com os clusters esquerda/centro/direita.
 fn bar_cluster_count(node: &zenith_layout::UiNode) -> usize {

@@ -153,6 +153,7 @@ impl LuauRuntime {
             let font_size: f32 = tbl.get("font_size").unwrap_or(14.0);
             let color = tbl.get::<LuaValue>("color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
             let placeholder_color = tbl.get::<LuaValue>("placeholder_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgba(255, 255, 255, 120));
+            let accent_color = tbl.get::<LuaValue>("accent_color").ok().and_then(|v| Self::parse_color_value(&v));
             let mut active: bool = tbl.get("active").unwrap_or(false);
             let mut cursor_pos: usize = tbl.get("cursor_pos").unwrap_or(text.len());
             let mut selection_range: Option<(usize, usize)> = None;
@@ -200,6 +201,7 @@ impl LuauRuntime {
                 active,
                 cursor_pos,
                 selection_range,
+                accent_color,
                 style,
                 on_change: on_change.map(Into::into),
                 on_submit: on_submit.map(Into::into),
@@ -605,6 +607,10 @@ impl LuauRuntime {
 
         if let Ok(mw_val) = tbl.get::<LuaValue>("max_width") {
             style.max_width = Self::parse_dimension(&mw_val);
+        }
+
+        if let Ok(fb_val) = tbl.get::<LuaValue>("flex_basis") {
+            style.flex_basis = Self::parse_dimension(&fb_val);
         }
 
         if let Ok(op) = tbl.get::<f32>("opacity") {

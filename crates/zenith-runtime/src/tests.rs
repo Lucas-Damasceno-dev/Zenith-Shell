@@ -362,6 +362,7 @@ use super::*;
                                 placeholder = "Type here",
                                 font_size = 13,
                                 active = true,
+                                accent_color = "\x23c4c0ff00", -- \x23 = '#' (raw string Rust)
                                 on_change = function(t) end,
                                 on_submit = function(t) end,
                             }),
@@ -392,10 +393,13 @@ use super::*;
                         assert_eq!(inner.len(), 2);
 
                         match &inner[0] {
-                            UiNode::TextInput { id, text, active, .. } => {
+                            UiNode::TextInput { id, text, active, accent_color, .. } => {
                                 assert_eq!(id.as_deref(), Some("main_input"));
                                 assert_eq!(text, "Search...");
                                 assert!(active);
+                                // Destaque do tema com alfa 0: anel oculto, seleção no tom #c4c0ff
+                                let accent = accent_color.expect("accent_color lido do Luau");
+                                assert_eq!((accent.r, accent.g, accent.b, accent.a), (0xc4, 0xc0, 0xff, 0));
                             }
                             _ => panic!("Expected TextInput node"),
                         }
@@ -844,6 +848,31 @@ use super::*;
 
         let after: LuaValue = runtime.lua.globals().get("__zenith_cached_theme").unwrap();
         assert!(matches!(after, LuaValue::Nil));
+    }
+
+    #[test]
+    fn test_theme_variant_cache_is_per_variant() {
+        let runtime = LuauRuntime::new_isolated().expect("Failed to create runtime");
+        let same: bool = runtime
+            .lua
+            .load(r#"local a = Zenith.Theme("dark") local b = Zenith.Theme("dark") return rawequal(a, b) and type(a.background) == "string""#)
+            .eval()
+            .unwrap();
+        assert!(same, "mesma variante reaproveita a tabela em cache");
+        let _: LuaValue = runtime.lua.load(r#"return Zenith.Theme("light")"#).eval().unwrap();
+        let dark: LuaValue = runtime.lua.globals().get("__zenith_cached_theme_dark").unwrap();
+        let light: LuaValue = runtime.lua.globals().get("__zenith_cached_theme_light").unwrap();
+        assert!(matches!(dark, LuaValue::Table(_)) && matches!(light, LuaValue::Table(_)));
+        // Variante inválida = sem argumento (cache histórico)
+        let _: LuaValue = runtime.lua.load(r#"return Zenith.Theme("sepia")"#).eval().unwrap();
+        let historic: LuaValue = runtime.lua.globals().get("__zenith_cached_theme").unwrap();
+        assert!(matches!(historic, LuaValue::Table(_)));
+
+        runtime.clear_module_cache();
+        for key in ["__zenith_cached_theme", "__zenith_cached_theme_dark", "__zenith_cached_theme_light"] {
+            let v: LuaValue = runtime.lua.globals().get(key).unwrap();
+            assert!(matches!(v, LuaValue::Nil), "{} deve ser limpo no hot-reload", key);
+        }
     }
 
     #[test]
@@ -1580,4 +1609,105 @@ fn test_all_concave_bar_presets_eval() {
         runtime
             .eval_ui(&format!("{}\nStore.set(\"ui.settings.bar_tab\", \"clusters\")\nreturn Zenith.import(\"settings/pages/bar\")()", WIDGET_MOCKS))
             .expect("aba Clusters com cards de alocação");
+    }
+
+    // Paleta Matugen escura nos papéis M3 (o que o engine entrega com Zenith.Theme("dark"))
+    const MATUGEN_DARK: &str = r##"
+        Zenith.Theme = function(variant)
+            if variant == "light" then
+                return { background = "#fcf8ffF2", surface = "#fcf8ffCC", on_surface = "#1b1a25", primary = "#4e34ff" }
+            end
+            return { background = "#13121cF2", surface = "#13121cCC", surface_container_low = "#1b1a25",
+                surface_container = "#1f1e29", surface_container_high = "#2a2934", primary = "#c4c0ff",
+                on_primary = "#2300a3", on_surface = "#e4e0ef", on_surface_variant = "#c8c4d3",
+                outline = "#928f9c", outline_variant = "#474551", error = "#ffb4ab" }
+        end
+    "##;
+
+    #[test]
+    fn test_theme_maps_matugen_roles_and_never_mixes_palettes() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        // Variante escura disponível: papéis M3 → papéis da shell (texto/borda vêm da MESMA paleta do fundo)
+        let roles: String = runtime.lua.load(format!(r#"{}
+            Zenith.Storage.set("appearance.darkMode", true)
+            Zenith.Storage.set("appearance.palette", "matugen")
+            local T = Zenith.import("core/theme")
+            T.refresh()
+            return table.concat({{ T.source, T.text, T.text_muted, T.border, T.surface_variant, T.primary }}, ",")"#, MATUGEN_DARK)).eval().unwrap();
+        assert_eq!(roles, "matugen,#e4e0ef,#c8c4d3,#474551,#1f1e29,#c4c0ff");
+
+        // Engine antigo / colors.json de um modo só: fundo claro pedido como escuro → Catppuccin Mocha inteiro
+        let fallback: String = runtime.lua.load(r##"
+            Zenith.Theme = function() return { background = "#fcf8ffF2", on_surface = "#1b1a25", primary = "#4e34ff" } end
+            local T = Zenith.import("core/theme")
+            T.refresh()
+            return table.concat({ T.source, T.background, T.text, T.primary }, ",")"##).eval().unwrap();
+        assert_eq!(fallback, "catppuccin,#181825,#cdd6f4,#cba6f7");
+    }
+
+    #[test]
+    fn test_theme_refreshes_in_place_and_resolves_named_accents() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            local Store = Zenith.import("core/store")
+            local T = Zenith.import("core/theme")
+            Store.set("appearance.palette", "catppuccin")
+            Store.set("appearance.darkMode", true)
+            local dark_bg = T.background
+            Store.set("appearance.accentColor", "teal")
+            local dark_teal = T.primary
+            -- Mesmo objeto importado reflete o modo claro sem hot-reload (Store.subscribe em core/theme)
+            Store.set("appearance.darkMode", false)
+            return table.concat({{ dark_bg, dark_teal, T.background, T.primary, T.primary_container, tostring(T.is_dark) }}, ",")"#, MATUGEN_DARK)).eval().unwrap();
+        assert_eq!(out, "#181825,#94e2d5,#eff1f5,#179299,#17929924,false");
+    }
+
+    #[test]
+    fn test_appearance_page_and_sidebar_entry() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let ids: String = runtime.lua.load(format!(r#"{}{}
+            Store.set("ui.settings.category", "appearance")
+            local root = Zenith.import("settings/init")()
+            local found = {{}}
+            for _, id in ipairs({{ "nav_item_appearance", "page_appearance_settings", "appearance_swatches", "chip_accent_auto", "chip_accent_teal", "chip_appearance_mode_true", "chip_appearance_palette_catppuccin" }}) do
+                if find_id(root, id) then table.insert(found, id) end
+            end
+            -- Clique no destaque grava o nome (resolvido por modo em core/theme)
+            find_id(root, "chip_accent_teal").on_click()
+            return table.concat(found, ",") .. "|" .. tostring(Store.get("appearance.accentColor", ""))"#, WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(
+            ids,
+            "nav_item_appearance,page_appearance_settings,appearance_swatches,chip_accent_auto,chip_accent_teal,chip_appearance_mode_true,chip_appearance_palette_catppuccin|teal"
+        );
+    }
+
+    #[test]
+    fn test_bar_hides_slot_guides_and_empty_islands_when_configured() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let (guides_configured, center_children, guides_empty): (i64, i64, i64) = runtime.lua.load(format!(r#"{}{}
+            local Registry = Zenith.import("bar/widgets")
+            local function count_guides(root)
+                -- Guia de vaga: 3 caixinhas sem id (ponto, traço, ponto) com opacidade
+                local c = 0
+                walk(root, function(n)
+                    if type(n.children) == "table" and #n.children == 3 and n.id == nil then
+                        local a = n.children[1]
+                        if type(a) == "table" and a.width == 4 and a.height == 4 then c += 1 end
+                    end
+                end)
+                return c
+            end
+            for _, def in ipairs(Registry.list) do Store.set("bar." .. def.id .. ".enabled", false) end
+            Store.set("bar.clock.enabled", true) Store.set("bar.clock.position", "left")
+            local bar = Zenith.import("bar/init")()
+            local configured = count_guides(bar)
+            -- Centro sem widget visível: contêiner 0×0 (sem ilha vazia)
+            local center = find_id(bar, "bar_cluster_center_container")
+            local center_w = if center and center.width == 0 then 0 else 1
+            Store.set("bar.clock.enabled", false)
+            local empty = count_guides(Zenith.import("bar/init")())
+            return configured, center_w, empty"#, WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(guides_configured, 0, "barra configurada não desenha guias de vaga");
+        assert_eq!(center_children, 0, "seção vazia não desenha ilha");
+        assert!(guides_empty > 0, "barra sem nenhum widget mostra os guias (clean slate)");
     }

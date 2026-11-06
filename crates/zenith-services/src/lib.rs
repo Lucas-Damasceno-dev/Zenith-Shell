@@ -9,7 +9,8 @@ use serde_json::Value;
 static AUDIO_CACHE: OnceLock<RwLock<(AudioSnapshot, Instant)>> = OnceLock::new();
 static MEM_CACHE: OnceLock<RwLock<(MemorySnapshot, Instant)>> = OnceLock::new();
 static CPU_PREV: OnceLock<Mutex<(u64, u64, u8, Instant)>> = OnceLock::new();
-static THEME_CACHE: OnceLock<RwLock<(ThemePalette, Instant)>> = OnceLock::new();
+/// JSON bruto do Matugen (None = sem arquivo): cada variante (dark/light) é extraída sob demanda.
+static THEME_CACHE: OnceLock<RwLock<(Option<Value>, Instant)>> = OnceLock::new();
 static CPU_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
 static MEM_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
 /// (rx_kbps, tx_kbps, última amostra, rx_bytes, tx_bytes)
@@ -822,9 +823,20 @@ impl SystemService {
 
     /// Loads active Material You theme colors from Matugen/Stylix cache with 1500ms in-memory cache.
     pub fn load_theme() -> ThemePalette {
-        let cache_lock = THEME_CACHE.get_or_init(|| {
-            RwLock::new((ThemePalette::default(), Instant::now() - Duration::from_secs(100)))
-        });
+        Self::load_theme_variant(None)
+    }
+
+    /// Paleta Matugen numa variante: `Some("dark" | "light")` prefere essa chave do colors.json
+    /// (que traz as duas); `None` mantém a ordem histórica `default` → `dark`. Sem arquivo: padrão embutido.
+    pub fn load_theme_variant(variant: Option<&str>) -> ThemePalette {
+        match Self::theme_source() {
+            Some(val) => Self::parse_matugen_json(&val, variant),
+            None => ThemePalette::default(),
+        }
+    }
+
+    fn theme_source() -> Option<Value> {
+        let cache_lock = THEME_CACHE.get_or_init(|| RwLock::new((None, Instant::now() - Duration::from_secs(100))));
 
         if let Ok(guard) = cache_lock.read() {
             if guard.1.elapsed() < Duration::from_millis(15000) {
@@ -843,12 +855,12 @@ impl SystemService {
             dirs_home_path(".config/quickshell/colors.json"),
         ];
 
-        let mut loaded = ThemePalette::default();
+        let mut loaded = None;
         for path in candidates.into_iter().flatten() {
             if path.exists() {
                 if let Ok(content) = fs::read_to_string(&path) {
                     if let Ok(val) = serde_json::from_str::<Value>(&content) {
-                        loaded = Self::parse_matugen_json(&val);
+                        loaded = Some(val);
                         break;
                     }
                 }
@@ -862,24 +874,21 @@ impl SystemService {
         loaded
     }
 
-    fn parse_matugen_json(val: &Value) -> ThemePalette {
+    fn parse_matugen_json(val: &Value, variant: Option<&str>) -> ThemePalette {
         let colors = &val["colors"];
         let base16 = &val["base16"];
         let mut palette = ThemePalette::default();
 
-        let extract_color = |key: &str| -> Option<String> {
-            colors[key]["default"]["color"]
-                .as_str()
-                .or_else(|| colors[key]["dark"]["color"].as_str())
-                .map(|s| s.to_string())
+        // Variante pedida primeiro; `default` e `dark` como fallback (ordem histórica)
+        let order: Vec<&str> = match variant {
+            Some(v) => vec![v, "default", "dark"],
+            None => vec!["default", "dark"],
         };
-
-        let extract_base16 = |key: &str| -> Option<String> {
-            base16[key]["default"]["color"]
-                .as_str()
-                .or_else(|| base16[key]["dark"]["color"].as_str())
-                .map(|s| s.to_string())
+        let pick = |group: &Value, key: &str| -> Option<String> {
+            order.iter().find_map(|v| group[key][*v]["color"].as_str()).map(|s| s.to_string())
         };
+        let extract_color = |key: &str| pick(colors, key);
+        let extract_base16 = |key: &str| pick(base16, key);
 
         if let Some(c) = extract_color("background") { palette.background = format!("{}F2", c); }
         if let Some(c) = extract_color("primary") { palette.primary = c; }
@@ -967,5 +976,31 @@ mod tests {
 
         let buf2 = SystemService::render_svg(svg, 48, 48).expect("Failed to render SVG from cache");
         assert_eq!(buf1, buf2);
+    }
+
+    #[test]
+    fn test_matugen_variant_selection() {
+        // colors.json gerado em modo claro: `default` = claro, mas traz `dark` e `light`
+        let json: Value = serde_json::json!({
+            "colors": {
+                "background": { "default": { "color": "#fcf8ff" }, "dark": { "color": "#13121c" }, "light": { "color": "#fcf8ff" } },
+                "on_surface": { "default": { "color": "#1b1a25" }, "dark": { "color": "#e4e0ef" }, "light": { "color": "#1b1a25" } },
+                "primary": { "default": { "color": "#4e34ff" }, "dark": { "color": "#c4c0ff" } }
+            },
+            "base16": { "base0b": { "default": { "color": "#2e7d32" }, "dark": { "color": "#a6e3a1" } } }
+        });
+        let historic = SystemService::parse_matugen_json(&json, None);
+        assert_eq!(historic.background, "#fcf8ffF2");
+        assert_eq!(historic.primary, "#4e34ff");
+
+        let dark = SystemService::parse_matugen_json(&json, Some("dark"));
+        assert_eq!(dark.background, "#13121cF2");
+        assert_eq!(dark.on_surface, "#e4e0ef");
+        assert_eq!(dark.green, "#a6e3a1");
+
+        // Variante ausente numa chave: cai para `default`
+        let light = SystemService::parse_matugen_json(&json, Some("light"));
+        assert_eq!(light.background, "#fcf8ffF2");
+        assert_eq!(light.primary, "#4e34ff");
     }
 }

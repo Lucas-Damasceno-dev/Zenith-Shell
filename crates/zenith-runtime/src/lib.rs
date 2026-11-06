@@ -717,11 +717,18 @@ impl LuauRuntime {
 
 
         // Theme palette query with VM-level table memoization
-        let theme_fn = lua.create_function(|lua, ()| {
-            if let Ok(cached) = lua.globals().get::<LuaTable>("__zenith_cached_theme") {
+        // Zenith.Theme(variant?): "dark" | "light" escolhe a variante do colors.json do Matugen;
+        // sem argumento mantém a ordem histórica. Cache por variante, zerado em clear_module_cache.
+        let theme_fn = lua.create_function(|lua, variant: Option<String>| {
+            let variant = variant.filter(|v| v == "dark" || v == "light");
+            let cache_key = match variant.as_deref() {
+                Some(v) => format!("__zenith_cached_theme_{}", v),
+                None => "__zenith_cached_theme".to_string(),
+            };
+            if let Ok(cached) = lua.globals().get::<LuaTable>(cache_key.as_str()) {
                 return Ok(cached);
             }
-            let palette = zenith_services::SystemService::load_theme();
+            let palette = zenith_services::SystemService::load_theme_variant(variant.as_deref());
             let tbl = lua.create_table()?;
             tbl.set("background", palette.background)?;
             tbl.set("primary", palette.primary.clone())?;
@@ -768,7 +775,7 @@ impl LuauRuntime {
             tbl.set("blue", palette.blue)?;
             tbl.set("mauve", palette.mauve)?;
             tbl.set("lavender", palette.lavender)?;
-            let _ = lua.globals().set("__zenith_cached_theme", tbl.clone());
+            let _ = lua.globals().set(cache_key.as_str(), tbl.clone());
             Ok(tbl)
         })?;
         services_table.set("theme", theme_fn.clone())?;
@@ -1782,7 +1789,9 @@ impl LuauRuntime {
         if let Ok(tbl) = self.lua.globals().get::<LuaTable>("__zenith_callbacks") {
             let _ = tbl.clear();
         }
-        let _ = self.lua.globals().set("__zenith_cached_theme", LuaValue::Nil);
+        for key in ["__zenith_cached_theme", "__zenith_cached_theme_dark", "__zenith_cached_theme_light"] {
+            let _ = self.lua.globals().set(key, LuaValue::Nil);
+        }
         self.script_cache.write().unwrap().clear();
         self.lua.expire_registry_values();
     }
