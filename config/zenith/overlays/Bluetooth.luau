@@ -7,7 +7,6 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
-local Strings = Zenith.import("core/strings")
 
 local MAX_DEVICES = 6
 local ROW_H = 36
@@ -58,10 +57,10 @@ local function BluetoothOverlay()
             local on = d.connected == true
             local battery = tonumber(d.battery) or 0
             table.insert(body, Overlay.item("bluetooth_item_" .. tostring(i), {
-                Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
-                    Zenith.Box({ direction = "row", align_items = "center", gap = 8, children = {
+                Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
+                    Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = if on then "󰂱" else "󰂯", font_size = 14, color = if on then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = Strings.truncate(tostring(d.name or d.mac), 24), font_size = Theme.font.label, font_weight = if on then "bold" else "medium", color = Theme.text }),
+                        Zenith.Text({ text = tostring(d.name or d.mac), font_size = Theme.font.label, font_weight = if on then "bold" else "medium", color = Theme.text, truncate = true }),
                     } }),
                     Zenith.Text({
                         text = if on then (if battery > 0 then string.format("󰥉 %d%% • Desconectar", battery) else "Desconectar") else "Conectar",
@@ -88,4 +87,5 @@ local function BluetoothOverlay()
     }, body)
 end
 
+Overlay.register("Bluetooth", BluetoothOverlay)
 return BluetoothOverlay()

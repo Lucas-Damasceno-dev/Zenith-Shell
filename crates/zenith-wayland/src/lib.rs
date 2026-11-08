@@ -79,6 +79,16 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_surface_v1::{self, ExtSessionLockSurfaceV1},
 };
 
+/// Busca inicial de um overlay ao abrir: zerada, exceto o Launcher com
+/// `launcher.clear_on_close = false`, que retoma a última busca.
+pub fn reopen_search_query(overlay: &str, clear_on_close: Option<bool>, last: &str) -> String {
+    if overlay.eq_ignore_ascii_case("launcher") && clear_on_close == Some(false) {
+        last.to_string()
+    } else {
+        String::new()
+    }
+}
+
 pub struct SessionLockSurface {
     pub output: wl_output::WlOutput,
     pub lock_surface: ExtSessionLockSurfaceV1,
@@ -301,6 +311,27 @@ pub struct PopupWindow {
     pub frame_callback_pending: bool,
     pub layout_engine: LayoutEngine,
     pub last_frame_instant: Option<std::time::Instant>,
+    /// Escala de toda a interface do overlay (`Zenith.Window{ ui_scale }`); superfície já ampliada
+    pub ui_scale: f32,
+    /// Caixa com foco de teclado (índice em `computed_boxes`); None = navegação pelo mouse
+    pub focus_box: Option<usize>,
+    /// Transições de entrada: ordem do container → (hash da chave, início)
+    pub transitions: std::collections::HashMap<u32, (u64, std::time::Instant)>,
+    /// Primeiro layout já registrou as chaves (abrir o overlay não anima a página de novo)
+    pub transitions_primed: bool,
+    /// Arraste em curso (botão pressionado sobre caixa com `drag_id`)
+    pub drag: Option<DragState>,
+}
+
+/// Arraste iniciado sobre uma caixa com `drag_id`; vira soltura após mover > 5 px
+#[derive(Debug, Clone)]
+pub struct DragState {
+    pub id: std::sync::Arc<str>,
+    pub source: usize,
+    pub origin: (f64, f64),
+    pub active: bool,
+    /// Clique da caixa de origem: executado no release se não houve arraste
+    pub click: Option<std::sync::Arc<str>>,
 }
 
 impl Drop for PopupWindow {
@@ -415,6 +446,8 @@ pub struct WaylandApp {
     pub needs_redraw_dock: bool,
     pub dock_magnification: zenith_core::MagnificationModel,
     pub dock_spring_tracker: zenith_core::MagnificationSpringTracker,
+    /// Última busca do Launcher ao fechar (reaberta com `launcher.clear_on_close = false`).
+    pub launcher_last_query: String,
 }
 
 impl WaylandApp {
@@ -567,6 +600,7 @@ impl WaylandApp {
             needs_redraw_dock: false,
             dock_magnification: zenith_core::MagnificationModel::new(zenith_core::MagnificationConfig::default()),
             dock_spring_tracker: zenith_core::MagnificationSpringTracker::new(16),
+            launcher_last_query: String::new(),
         };
 
         app.height = app.get_bar_height();
@@ -1211,6 +1245,150 @@ impl WaylandApp {
     }
 
     /// Reloads Luau active component trees after file modifications.
+    /// Depois de um callback Luau (atalho, soltura): recarrega barra e overlay com o Store novo
+    pub fn refresh_after_luau(&mut self) {
+        if self.runtime.check_close_requested() {
+            self.close_popup();
+        }
+        self.sync_autohide_settings();
+        let _ = self.reload_bar();
+        let _ = self.update_bar_visibility();
+        let _ = self.update_dock_visibility();
+        if let Some(ref p) = self.popup {
+            let id = p.id.clone();
+            let _ = self.reload_popup(&id);
+        }
+        self.runtime.mark_tree_dirty("bar");
+        let _ = self.draw();
+        let _ = self.request_redraw();
+    }
+
+    /// Foca o `TextInput` `input_id` do overlay (desliga o foco de controle)
+    pub fn focus_text_input(&mut self, input_id: &str) {
+        self.runtime.set_focused_input(Some(input_id.to_string()));
+        if let Some(ref mut popup) = self.popup {
+            popup.focus_box = None;
+            for pb in popup.computed_boxes.iter_mut() {
+                if let Some(ref mut inp) = pb.text_input {
+                    inp.active = inp.id.as_deref() == Some(input_id);
+                }
+            }
+        }
+        let _ = self.draw_popup();
+        let _ = self.request_redraw();
+    }
+
+    /// Tab/Shift+Tab/setas: percorre controles e campos de texto na ordem do documento.
+    /// `dir` = +1/−1. Campo de texto recebe o foco de edição; controle recebe o anel.
+    pub fn move_keyboard_focus(&mut self, dir: i32) {
+        let Some(popup) = self.popup.as_ref() else { return };
+        let order: Vec<usize> = popup
+            .computed_boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| zenith_layout::is_focusable(b) || b.text_input.as_ref().is_some_and(|i| i.id.is_some()))
+            .map(|(i, _)| i)
+            .collect();
+        if order.is_empty() {
+            return;
+        }
+        let focused_input = self.runtime.get_focused_input();
+        let current = popup
+            .computed_boxes
+            .iter()
+            .position(|b| b.text_input.as_ref().is_some_and(|i| i.active && i.id.is_some() && i.id == focused_input))
+            .or(popup.focus_box);
+        let pos = current.and_then(|c| order.iter().position(|&i| i == c));
+        let next = match pos {
+            Some(p) => order[(p as i32 + dir).rem_euclid(order.len() as i32) as usize],
+            None => if dir >= 0 { order[0] } else { order[order.len() - 1] },
+        };
+        let input_id = popup.computed_boxes[next].text_input.as_ref().and_then(|i| i.id.clone());
+        if let Some(id) = input_id {
+            self.focus_text_input(&id);
+        } else {
+            self.runtime.set_focused_input(None);
+            if let Some(ref mut popup) = self.popup {
+                for pb in popup.computed_boxes.iter_mut() {
+                    if let Some(ref mut inp) = pb.text_input {
+                        inp.active = false;
+                    }
+                }
+                popup.focus_box = Some(next);
+            }
+        }
+        self.scroll_focus_into_view(next);
+        let _ = self.draw_popup();
+        let _ = self.request_redraw();
+    }
+
+    /// Rola o container que contém a caixa `index` até ela ficar visível (margem de 8 px)
+    fn scroll_focus_into_view(&mut self, index: usize) {
+        let Some(popup) = self.popup.as_mut() else { return };
+        let Some(b) = popup.computed_boxes.get(index).cloned() else { return };
+        let s = popup.ui_scale.max(0.1);
+        // Container rolável ancestral mais próximo: o último antes da caixa que a contém na horizontal
+        // e cuja faixa de conteúdo (visível + rolável) cobre a posição dela
+        let container = (0..index).rev().find(|&j| {
+            let c = &popup.computed_boxes[j];
+            c.overflow == zenith_layout::Overflow::Scroll
+                && b.x >= c.x - 0.5
+                && b.x + b.width <= c.x + c.width + 0.5
+                && b.y + c.scroll_offset_y >= c.y - 0.5
+                && b.y + c.scroll_offset_y <= c.y + c.height + c.scroll_max + 0.5
+        });
+        let Some(j) = container else { return };
+        let c = popup.computed_boxes[j].clone();
+        let delta = if b.y < c.y + 8.0 {
+            b.y - c.y - 8.0
+        } else if b.y + b.height > c.y + c.height - 8.0 {
+            (b.y + b.height) - (c.y + c.height) + 8.0
+        } else {
+            return;
+        };
+        if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, j) {
+            zenith_layout::scroll_nth_in_tree(&mut popup.root_ui, nth, delta / s, c.scroll_max / s);
+            popup.computed_boxes.clear();
+        }
+    }
+
+    /// Enter/Espaço no controle focado: mesmo efeito do clique
+    pub fn activate_keyboard_focus(&mut self) -> bool {
+        let Some(popup) = self.popup.as_mut() else { return false };
+        let Some(idx) = popup.focus_box else { return false };
+        let Some(b) = popup.computed_boxes.get_mut(idx) else { return false };
+        if let Some(ref mut sw) = b.switch {
+            sw.checked = !sw.checked;
+            let (checked, cb) = (sw.checked, sw.on_toggle.clone());
+            if let Some(cb) = cb {
+                let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
+            }
+            self.refresh_after_luau();
+            return true;
+        }
+        if let Some(action) = b.on_click.clone() {
+            self.execute_action(&action);
+            let _ = self.request_redraw();
+            return true;
+        }
+        false
+    }
+
+    /// ←/→ no slider focado: ±5% da faixa
+    pub fn step_focused_slider(&mut self, dir: f32) -> bool {
+        let Some(popup) = self.popup.as_mut() else { return false };
+        let Some(idx) = popup.focus_box else { return false };
+        let Some(sl) = popup.computed_boxes.get_mut(idx).and_then(|b| b.slider.as_mut()) else { return false };
+        let step = (sl.max - sl.min) / 20.0;
+        sl.value = (sl.value + dir * step).clamp(sl.min, sl.max);
+        let (val, cb) = (sl.value, sl.on_change.clone());
+        if let Some(cb) = cb {
+            let _ = self.runtime.trigger_callback_with_arg(&cb, &val.to_string());
+        }
+        self.refresh_after_luau();
+        true
+    }
+
     pub fn reload_active_trees(&mut self) {
         self.runtime.clear_module_cache();
         let _ = self.reload_bar();
@@ -1296,7 +1474,9 @@ impl WaylandApp {
         let content = self.resolve_overlay_script(id, script_name)?;
         let tree_id = format!("popup_{}", id);
 
-        self.runtime.set_search_query("");
+        let clear_on_close = self.runtime.storage.get("launcher.clear_on_close").and_then(|v| v.as_bool());
+        let query = reopen_search_query(script_name, clear_on_close, &self.launcher_last_query);
+        self.runtime.set_search_query(&query);
         self.runtime.set_selected_index(1);
         let mut root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
 
@@ -1308,6 +1488,7 @@ impl WaylandApp {
         let mut exclusive = 0;
         let mut focus_input = None;
         let mut auto_close_ms = None;
+        let mut ui_scale = 1.0f32;
 
         if let Some(meta) = root_ui.window_meta().cloned() {
             let mut dynamic_anchor = Anchor::empty();
@@ -1349,6 +1530,7 @@ impl WaylandApp {
             }
             focus_input = meta.focus;
             auto_close_ms = meta.auto_close_ms;
+            ui_scale = meta.ui_scale.unwrap_or(1.0);
         }
         self.popup_deadline = auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
 
@@ -1389,6 +1571,13 @@ impl WaylandApp {
 
         if is_lock {
             self.runtime.set_search_query("");
+        }
+        // Escala de UI: a superfície cresce; o layout continua em px lógicos (caixas escaladas no draw)
+        if is_fullscreen {
+            ui_scale = 1.0;
+        } else if (ui_scale - 1.0).abs() > f32::EPSILON {
+            width = (width as f32 * ui_scale).ceil() as u32;
+            height = (height as f32 * ui_scale).ceil() as u32;
         }
 
         let wl_surface = self.compositor_state.create_surface(&self.qh);
@@ -1443,60 +1632,65 @@ impl WaylandApp {
             frame_callback_pending: false,
             layout_engine: LayoutEngine::new(),
             last_frame_instant: None,
+            ui_scale,
+            focus_box: None,
+            transitions: std::collections::HashMap::new(),
+            transitions_primed: false,
+            drag: None,
         });
 
         Ok(())
     }
 
-    /// Re-evaluates open popup Luau script with current reactive state and redraws.
-    fn find_scroll_offset_rec(node: &zenith_layout::UiNode) -> Option<f32> {
-        match node {
-            zenith_layout::UiNode::Box { style, children, .. } | zenith_layout::UiNode::Window { style, children, .. } => {
-                if style.overflow == zenith_layout::Overflow::Scroll {
-                    return Some(style.scroll_offset_y);
-                }
-                for child in children {
-                    if let Some(off) = Self::find_scroll_offset_rec(child) {
-                        return Some(off);
-                    }
-                }
-            }
-            _ => {}
-        }
-        None
+    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`), na ordem de
+    /// `selected_index` (Enter, setas e rolagem até a seleção usam a mesma contagem)
+    pub(crate) fn actionable_indices(boxes: &[zenith_layout::ComputedBox]) -> Vec<usize> {
+        boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| a.starts_with("launch:") || a.starts_with("cmd:")))
+            .map(|(i, _)| i)
+            .collect()
     }
 
+    /// Re-evaluates open popup Luau script with current reactive state and redraws.
     pub fn reload_popup(&mut self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
         let script = match self.popup.as_ref() {
             Some(p) => p.script.clone(),
             None => return Ok(()),
         };
 
-        let mut scroll_y = self.popup.as_ref().and_then(|p| Self::find_scroll_offset_rec(&p.root_ui)).unwrap_or(0.0);
+        // Launcher: linha selecionada no layout anterior (a seleção não muda a geometria), revelada
+        // depois de trocar a árvore — sem replicar no Rust as medidas do Launcher.luau
+        let reveal = if id.eq_ignore_ascii_case("launcher") {
+            let selected = self.runtime.get_selected_index().max(1);
+            self.popup.as_ref().and_then(|p| Self::actionable_indices(&p.computed_boxes).get(selected - 1).copied())
+        } else {
+            None
+        };
 
-        if id.eq_ignore_ascii_case("launcher") {
-            let selected_idx = self.runtime.get_selected_index();
-            let item_h = self.runtime.storage.get("launcher.item_height").and_then(|v| v.as_f64()).unwrap_or(52.0) as f32;
-            let item_stride = item_h + 6.0;
-            let item_top = (selected_idx.saturating_sub(1) as f32) * item_stride;
-            let item_bottom = item_top + item_h;
-            let launcher_h = self.runtime.storage.get("launcher.height").and_then(|v| v.as_f64()).unwrap_or(580.0) as f32;
-            let show_cats = self.runtime.storage.get("launcher.show_categories").and_then(|v| v.as_bool()).unwrap_or(true);
-            let overhead = 46.0 + (if show_cats { 38.0 } else { 0.0 }) + 24.0 + 48.0;
-            let container_h = (launcher_h - overhead).max(200.0);
-
-            if item_top < scroll_y {
-                scroll_y = item_top;
-            } else if item_bottom > scroll_y + container_h {
-                scroll_y = item_bottom - container_h;
-            }
-        }
-
+        let saved_offsets = self.popup.as_ref().map(|p| zenith_layout::scroll_offsets(&p.root_ui)).unwrap_or_default();
         let mut root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &script)?;
-        zenith_layout::set_scroll_offset_in_tree(&mut root_ui, scroll_y);
+        // Cada container rolável mantém o próprio deslocamento (por scroll_id ou pela ordem)
+        zenith_layout::restore_scroll_offsets(&mut root_ui, &saved_offsets);
+        let new_scale = root_ui.window_meta().and_then(|m| m.ui_scale).unwrap_or(1.0);
+        let new_size = root_ui.window_meta().and_then(|m| Some((m.width?, m.height?)));
 
         if let Some(ref mut popup) = self.popup {
+            // Escala de UI mudou com o overlay aberto: a superfície acompanha (configure atualiza o tamanho)
+            if (new_scale - popup.ui_scale).abs() > f32::EPSILON {
+                popup.ui_scale = new_scale;
+                if let Some((w, h)) = new_size {
+                    popup.surface.set_size((w as f32 * new_scale).ceil() as u32, (h as f32 * new_scale).ceil() as u32);
+                    popup.surface.commit();
+                }
+            }
             popup.root_ui = root_ui;
+        }
+        if let Some(index) = reveal {
+            self.scroll_focus_into_view(index);
+        }
+        if let Some(ref mut popup) = self.popup {
             popup.computed_boxes.clear();
             let _ = self.draw_popup();
         }
@@ -1506,6 +1700,7 @@ impl WaylandApp {
 
     /// Immediately destroys the active popup window without animation.
     pub fn destroy_popup_immediately(&mut self) {
+        self.remember_launcher_query();
         self.popup_deadline = None;
         if let Some(popup) = self.popup.take() {
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
@@ -1515,8 +1710,16 @@ impl WaylandApp {
         }
     }
 
+    /// Guarda a busca do Launcher aberto (antes de outro overlay zerá-la).
+    fn remember_launcher_query(&mut self) {
+        if self.popup.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case("launcher") && !p.closing) {
+            self.launcher_last_query = self.runtime.get_search_query();
+        }
+    }
+
     /// Closes the currently active popup window with smooth spring exit physics.
     pub fn close_popup(&mut self) {
+        self.remember_launcher_query();
         self.popup_deadline = None;
         if let Some(ref mut popup) = self.popup {
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
@@ -2011,6 +2214,11 @@ impl WaylandApp {
             frame_callback_pending: false,
             layout_engine: LayoutEngine::new(),
             last_frame_instant: None,
+            ui_scale: 1.0,
+            focus_box: None,
+            transitions: std::collections::HashMap::new(),
+            transitions_primed: false,
+            drag: None,
         });
 
         let _ = self.update_dock_visibility();
@@ -2380,7 +2588,7 @@ impl WaylandApp {
             &mut dock.scratch_boxes,
             Some(&mut self.font_system),
         );
-        let mag_enabled = self.runtime.storage.get("dockMagnification").and_then(|v| v.as_bool()).unwrap_or(true);
+        let mag_enabled = self.runtime.storage.get("dock.magnification").and_then(|v| v.as_bool()).unwrap_or(true);
         let pointer_x = if self.dock_hovered && mag_enabled {
             Some(self.pointer_pos.0 as f32)
         } else {
@@ -2581,6 +2789,7 @@ impl WaylandApp {
                 && !action.starts_with("cmd:wpctl")
                 && !action.starts_with("media:")
                 && !action.starts_with("notification:")
+                && !action.starts_with("clipboard:delete:")
                 && !action.starts_with("audio:")
                 && !action.starts_with("settings:")
                 && !action.starts_with("storage:")
@@ -2802,19 +3011,63 @@ impl WaylandApp {
             return Ok(());
         }
 
+        let mut transition_animating = false;
         let damage = if is_spring_animating && !is_scroll_animating && !popup.computed_boxes.is_empty() {
             Some((0, 0, width as i32, height as i32))
         } else {
+            let s = popup.ui_scale.max(0.1);
             popup.layout_engine.compute_into(
                 &popup.root_ui,
-                width as f32,
-                height as f32,
+                width as f32 / s,
+                height as f32 / s,
                 &mut popup.scratch_boxes,
                 Some(&mut self.font_system),
             );
+            zenith_layout::scale_boxes(&mut popup.scratch_boxes, s);
+
+            // Transições: chave nova num container → mola de entrada; o 1º layout só registra
+            let now = std::time::Instant::now();
+            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
+            for b in popup.scratch_boxes.iter() {
+                if let Some((ord, key, _)) = b.transition {
+                    match popup.transitions.get(&ord) {
+                        Some((k, _)) if *k == key => {}
+                        _ => {
+                            popup.transitions.insert(ord, (key, if popup.transitions_primed { now } else { settled }));
+                        }
+                    }
+                }
+            }
+            popup.transitions_primed = true;
+            let transitions = &popup.transitions;
+            zenith_layout::apply_transitions(&mut popup.scratch_boxes, |ord, key| match transitions.get(&ord) {
+                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
+                _ => 1.0,
+            });
+            transition_animating = popup.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
+
+            // Foco de teclado (anel na cor de destaque publicada pelo tema) e origem do arraste esmaecida
+            let focus = popup.focus_box.filter(|i| popup.scratch_boxes.get(*i).is_some_and(zenith_layout::is_focusable));
+            popup.focus_box = focus;
+            let ring = self
+                .runtime
+                .storage
+                .get("ephemeral:theme.focus")
+                .and_then(|v| v.as_str().map(LuauRuntime::parse_color_str))
+                .unwrap_or(zenith_layout::Color::rgb(137, 180, 250));
+            zenith_layout::apply_focus(&mut popup.scratch_boxes, focus, ring);
+            if let Some(ref d) = popup.drag {
+                if d.active {
+                    if let Some(b) = popup.scratch_boxes.get_mut(d.source) {
+                        b.opacity *= 0.45;
+                    }
+                }
+            }
+
             let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
                 .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
             zenith_layout::apply_hover(&mut popup.scratch_boxes, pointer);
+            let is_animating = is_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))
             } else {
@@ -2833,6 +3086,7 @@ impl WaylandApp {
             tracker.apply_destination(width as i32, height as i32);
         }
 
+        let is_animating = is_animating || transition_animating;
         let wl_surf = popup.surface.wl_surface().clone();
         let egl_surf = &mut popup.egl_surface;
         let damage_ring = &mut popup.damage_ring;

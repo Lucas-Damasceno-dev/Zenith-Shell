@@ -58,7 +58,6 @@ local function build(props: { preset_id: string?, scale: number? }?)
     -- Cluster visibility overrides
     local show_left = Store.get("bar.cluster_left_visible", true)
     local show_right = Store.get("bar.cluster_right_visible", true)
-    local cluster_slots = math.max(1, math.min(6, Store.get("bar.cluster_slots", 3)))
 
     -- Guias de vaga (•—•) só na barra sem nenhum widget habilitado (clean slate): numa barra
     -- configurada, vaga vazia não desenha nada (os guias viravam ruído visual entre os widgets)
@@ -75,6 +74,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
     local border_color_choice = Store.get("bar.border_color_type", "subtle")
     local custom_border_color = if border_color_choice == "accent" then Theme.primary
         elseif border_color_choice == "none" then "transparent"
+        elseif border_color_choice == "custom" then Theme.resolve(Store.get("bar.border_color_custom", "mauve"), Theme.primary)
         else Theme.border
 
     -- Strict hierarchy: if section_background or widget_background is true, root_bg is disabled to prevent double bars
@@ -157,7 +157,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
 
         local slot_items = {}
         local visible = 0
-        for s = 1, cluster_slots do
+        for s = 1, 3 do
             local mounted = Widgets.render_at(section_id, s, widget_props)
             if #mounted > 0 then
                 for _, node in ipairs(mounted) do

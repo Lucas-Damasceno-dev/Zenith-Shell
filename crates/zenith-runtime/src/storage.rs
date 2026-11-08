@@ -55,6 +55,22 @@ fn split_path(key: &str) -> Vec<&str> {
     key.split('.').filter(|p| !p.is_empty()).collect()
 }
 
+/// Valor no caminho (None se algum trecho não existir ou não for objeto)
+fn tree_get<'a>(map: &'a JsonTree, parts: &[&str]) -> Option<&'a JsonValue> {
+    let (last, init) = parts.split_last()?;
+    let mut cur = map;
+    for p in init {
+        cur = cur.get(*p)?.as_object()?;
+    }
+    cur.get(*last)
+}
+
+/// Nome de perfil seguro para arquivo: letras/dígitos (unicode), espaço, `-` e `_`, até 40 caracteres
+pub fn valid_profile_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty() && n.chars().count() <= 40 && n.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == ' ')
+}
+
 /// Insere `val` no caminho; objeto sobre objeto faz merge profundo (mesma semântica do cache).
 fn tree_set(map: &mut JsonTree, parts: &[&str], val: JsonValue) {
     match parts {
@@ -106,6 +122,28 @@ fn deep_merge(dst: &mut JsonTree, src: &JsonTree) {
             }
         }
     }
+}
+
+/// Remove dos overrides tudo que já é igual ao `config.json` no mesmo caminho (objetos que ficam
+/// vazios somem). Override redundante contava como "alteração pendente" sem mudar nada — ex.: aplicar
+/// um formato grava o objeto `bar.geometry` inteiro. Retorna se algo foi podado.
+fn prune_matching(ovr: &mut JsonTree, cfg: &JsonTree) -> bool {
+    let mut changed = false;
+    ovr.retain(|k, v| {
+        let Some(c) = cfg.get(k) else {
+            return true;
+        };
+        let keep = match (&mut *v, c) {
+            (JsonValue::Object(o), JsonValue::Object(co)) => {
+                changed |= prune_matching(o, co);
+                !o.is_empty()
+            }
+            (v, c) => *v != *c,
+        };
+        changed |= !keep;
+        keep
+    });
+    changed
 }
 
 /// Achata a árvore: cada objeto e cada folha ganham sua chave pontuada.
@@ -192,6 +230,8 @@ impl StorageEngine {
             "dockEnabled" => "dock.enabled",
             "dockHeight" => "dock.height",
             "dockAutoHide" => "dock.autoHide",
+            "dockMagnification" => "dock.magnification",
+            "secondPrecision" => "bar.clock.show_seconds",
             "accentColor" => "appearance.accentColor",
             "darkMode" => "appearance.darkMode",
             "weatherUnits" => "services.weatherUnits",
@@ -246,7 +286,9 @@ impl StorageEngine {
             cleanup_stale_temp_files(dir);
         }
         let config_root = config_path.as_deref().and_then(read_json_object).unwrap_or_default();
-        let overrides = Self::load_overrides(&file_path);
+        let mut overrides = Self::load_overrides(&file_path);
+        // Overrides gravados antes da canonicalização / da poda: normaliza uma vez no boot
+        let normalized = Self::migrate_legacy_keys(&mut overrides) | prune_matching(&mut overrides, &config_root);
 
         let overrides = Arc::new(RwLock::new(overrides));
         let (tx, worker) = Self::start_worker(overrides.clone(), file_path.clone());
@@ -261,7 +303,40 @@ impl StorageEngine {
             worker: Some(worker),
         };
         engine.rebuild_all();
+        if normalized {
+            let _ = engine.tx.send(StorageMsg::Dirty);
+        }
         engine
+    }
+
+    /// Move folhas gravadas sob nomes legados (`dockMagnification` na raiz) para o caminho canônico;
+    /// se o canônico já existir, ele vence. Retorna se algo mudou.
+    fn migrate_legacy_keys(ovr: &mut JsonTree) -> bool {
+        let mut flat = HashMap::new();
+        flatten_into("", &JsonValue::Object(ovr.clone()), &mut flat);
+        let mut changed = false;
+        for (path, val) in flat {
+            let canon = Self::canonical_key(&path);
+            if canon == path {
+                continue;
+            }
+            tree_remove(ovr, &split_path(&path));
+            let parts = split_path(canon);
+            if tree_get(ovr, &parts).is_none() {
+                tree_set(ovr, &parts, val);
+            }
+            changed = true;
+        }
+        changed
+    }
+
+    /// Poda overrides iguais ao config.json; persiste se algo saiu.
+    fn prune_redundant(&self) {
+        let pruned = prune_matching(&mut self.overrides.write().unwrap(), &self.config_root.read().unwrap());
+        if pruned {
+            self.rebuild_all();
+            let _ = self.tx.send(StorageMsg::Dirty);
+        }
     }
 
     /// Lê os overrides v2; um `storage.json` v1 ou corrompido é preservado como backup e ignorado.
@@ -403,7 +478,27 @@ impl StorageEngine {
         if self.cache.read().unwrap().get(key) == Some(&val) {
             return Ok(());
         }
+        // Voltar ao valor do config.json desfaz o override (página deixa de contar como modificada)
+        if !val.is_object() && tree_get(&self.config_root.read().unwrap(), &parts) == Some(&val) {
+            tree_remove(&mut self.overrides.write().unwrap(), &parts);
+            self.rebuild_section(section);
+            let _ = self.tx.send(StorageMsg::Dirty);
+            return Ok(());
+        }
+        let is_object = val.is_object();
         tree_set(&mut self.overrides.write().unwrap(), &parts, val);
+        // Objeto (formato aplicado, restaurar geometria): só as folhas que diferem do config ficam
+        if is_object {
+            let mut ovr = self.overrides.write().unwrap();
+            if let (Some(JsonValue::Object(o)), Some(JsonValue::Object(c))) =
+                (ovr.get_mut(section), self.config_root.read().unwrap().get(section))
+            {
+                prune_matching(o, c);
+                if o.is_empty() {
+                    ovr.remove(section);
+                }
+            }
+        }
         self.rebuild_section(section);
         let _ = self.tx.send(StorageMsg::Dirty);
         Ok(())
@@ -423,6 +518,8 @@ impl StorageEngine {
             }
         }
         self.rebuild_all();
+        // Override que a edição manual tornou igual ao config.json deixa de contar como alteração
+        self.prune_redundant();
         Ok(())
     }
 
@@ -494,6 +591,77 @@ impl StorageEngine {
     /// Overrides atuais (o que difere do `config.json`), como árvore.
     pub fn overrides(&self) -> JsonValue {
         JsonValue::Object(self.overrides.read().unwrap().clone())
+    }
+
+    /// Pasta dos perfis: ao lado do `storage.json` ($XDG_STATE_HOME/zenith/profiles)
+    pub fn profiles_dir(&self) -> PathBuf {
+        self.file_path.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(".")).join("profiles")
+    }
+
+    fn profile_path(&self, name: &str) -> Result<PathBuf, std::io::Error> {
+        if !valid_profile_name(name) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("nome de perfil inválido: '{}'", name)));
+        }
+        Ok(self.profiles_dir().join(format!("{}.json", name.trim())))
+    }
+
+    /// Salva os overrides atuais (sem `ui`) como perfil nomeado
+    pub fn save_profile(&self, name: &str) -> Result<(), std::io::Error> {
+        let path = self.profile_path(name)?;
+        fs::create_dir_all(self.profiles_dir())?;
+        let mut tree = self.overrides.read().unwrap().clone();
+        tree.remove(STATE_ONLY_SECTION);
+        atomic_write_json(&path, &serde_json::json!({ "version": 1, "overrides": JsonValue::Object(tree) }))
+    }
+
+    /// Troca os overrides pelos do perfil (o estado `ui` atual é mantido)
+    pub fn load_profile(&self, name: &str) -> Result<(), std::io::Error> {
+        let path = self.profile_path(name)?;
+        let root = read_json_object(&path)
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("perfil '{}' não encontrado", name)))?;
+        let mut tree = match root.get("overrides") {
+            Some(JsonValue::Object(o)) => o.clone(),
+            _ => JsonTree::new(),
+        };
+        tree.remove(STATE_ONLY_SECTION);
+        {
+            let mut ovr = self.overrides.write().unwrap();
+            if let Some(ui) = ovr.get(STATE_ONLY_SECTION).cloned() {
+                tree.insert(STATE_ONLY_SECTION.to_string(), ui);
+            }
+            Self::migrate_legacy_keys(&mut tree);
+            prune_matching(&mut tree, &self.config_root.read().unwrap());
+            *ovr = tree;
+        }
+        self.rebuild_all();
+        self.flush()
+    }
+
+    /// Perfis salvos, em ordem alfabética
+    pub fn list_profiles(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.profiles_dir())
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let p = e.path();
+                        (p.extension().and_then(|x| x.to_str()) == Some("json"))
+                            .then(|| p.file_stem().and_then(|s| s.to_str()).map(String::from))
+                            .flatten()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<bool, std::io::Error> {
+        let path = self.profile_path(name)?;
+        match fs::remove_file(path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     /// Explicitly flushes the overrides to disk synchronously.
@@ -666,6 +834,33 @@ pub fn setup_storage_bindings(
     })?;
     storage_table.set("all", all_fn)?;
 
+    // Zenith.Storage.overrides(): árvore do que difere do config.json (sem a seção `ui`)
+    let eng_ovr = Arc::clone(&engine);
+    let overrides_fn = lua.create_function(move |lua, ()| {
+        let mut tree = eng_ovr.overrides();
+        if let JsonValue::Object(ref mut map) = tree {
+            map.remove(STATE_ONLY_SECTION);
+        }
+        json_to_lua(lua, &tree)
+    })?;
+    storage_table.set("overrides", overrides_fn)?;
+
+    // Zenith.Storage.save_profile/load_profile/delete_profile(nome) → (ok, erro?) e list_profiles()
+    let eng_ps = Arc::clone(&engine);
+    storage_table.set("save_profile", lua.create_function(move |_, name: String| {
+        Ok(match eng_ps.save_profile(&name) { Ok(()) => (true, None), Err(e) => (false, Some(e.to_string())) })
+    })?)?;
+    let eng_pl = Arc::clone(&engine);
+    storage_table.set("load_profile", lua.create_function(move |_, name: String| {
+        Ok(match eng_pl.load_profile(&name) { Ok(()) => (true, None), Err(e) => (false, Some(e.to_string())) })
+    })?)?;
+    let eng_pd = Arc::clone(&engine);
+    storage_table.set("delete_profile", lua.create_function(move |_, name: String| {
+        Ok(match eng_pd.delete_profile(&name) { Ok(found) => (found, None), Err(e) => (false, Some(e.to_string())) })
+    })?)?;
+    let eng_pls = Arc::clone(&engine);
+    storage_table.set("list_profiles", lua.create_function(move |_, ()| Ok(eng_pls.list_profiles()))?)?;
+
     // Zenith.Storage.sync_to_config()
     let eng_sync = Arc::clone(&engine);
     let sync_fn = lua.create_function(move |_, ()| {
@@ -769,6 +964,64 @@ mod tests {
     }
 
     #[test]
+    fn test_storage_overrides_binding_hides_ui_and_remove_restores_config() -> Result<(), LuaError> {
+        let cfg = serde_json::json!({ "bar": { "battery": { "low_threshold": 20, "show_percent": true } } });
+        let (engine, _config_file, dir) = isolated_with_config("overrides_binding", cfg);
+        let lua = Lua::new();
+        let zenith_tbl = lua.create_table()?;
+        setup_storage_bindings(&lua, &zenith_tbl, Arc::new(engine))?;
+        lua.globals().set("Zenith", zenith_tbl)?;
+
+        let out: String = lua
+            .load(
+                r#"
+            local S = Zenith.Storage
+            S.set("bar.battery.low_threshold", 30)
+            S.set("ui.settings.category", "battery")
+            local o = S.overrides()
+            local before = tostring(o.bar and o.bar.battery and o.bar.battery.low_threshold) .. "," .. tostring(o.ui)
+            S.remove("bar.battery")
+            local after = S.overrides()
+            return before .. "|" .. tostring(S.get("bar.battery.low_threshold")) .. "," .. tostring(after.bar)
+        "#,
+            )
+            .eval()?;
+        // ui nunca aparece; remover o prefixo devolve o valor do config.json
+        assert_eq!(out, "30,nil|20,nil");
+        let _ = fs::remove_dir_all(dir);
+        Ok(())
+    }
+
+    #[test]
+    fn test_set_back_to_config_value_drops_override_and_profiles_roundtrip() {
+        let cfg = serde_json::json!({ "bar": { "geometry": { "height": 36 } }, "appearance": { "darkMode": true } });
+        let (engine, _config_file, dir) = isolated_with_config("profiles", cfg);
+        engine.set("bar.geometry.height", JsonValue::from(40)).unwrap();
+        engine.set("bar.geometry.height", JsonValue::from(36)).unwrap();
+        assert_eq!(engine.overrides(), serde_json::json!({}), "valor igual ao config.json não vira override");
+
+        engine.set("bar.geometry.height", JsonValue::from(44)).unwrap();
+        engine.set("ui.settings.category", JsonValue::from("bar")).unwrap();
+        engine.save_profile("Trabalho").unwrap();
+        engine.set("bar.geometry.height", JsonValue::from(28)).unwrap();
+        engine.set("appearance.darkMode", JsonValue::from(false)).unwrap();
+        engine.save_profile("jogo_2").unwrap();
+        assert_eq!(engine.list_profiles(), vec!["Trabalho".to_string(), "jogo_2".to_string()]);
+
+        engine.set("ui.settings.category", JsonValue::from("system")).unwrap();
+        engine.load_profile("Trabalho").unwrap();
+        assert_eq!(engine.get("bar.geometry.height"), Some(JsonValue::from(44)));
+        assert_eq!(engine.get("appearance.darkMode"), Some(JsonValue::from(true)), "perfil sem a chave volta ao config");
+        assert_eq!(engine.get("ui.settings.category"), Some(JsonValue::from("system")), "estado de UI é mantido");
+
+        assert!(engine.save_profile("../fora").is_err(), "nome com caminho é recusado");
+        assert!(engine.delete_profile("jogo_2").unwrap());
+        assert!(!engine.delete_profile("jogo_2").unwrap());
+        assert!(engine.load_profile("inexistente").is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn test_runtime_set_never_writes_config_json_until_sync() {
         let cfg = serde_json::json!({ "bar": { "geometry": { "height": 36 }, "clock": { "slot": 2 } } });
         let (engine, config_file, dir) = isolated_with_config("no_implicit_write", cfg.clone());
@@ -853,6 +1106,48 @@ mod tests {
         assert_eq!(engine.get("bar").unwrap()["geometry"]["height"], 44);
         assert!(!engine.has("geometry"), "nenhum alias plano pode existir no cache");
         assert!(!engine.has("clock"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn test_object_set_and_boot_prune_overrides_equal_to_config() {
+        let cfg = serde_json::json!({
+            "bar": { "geometry": { "height": 36, "margin_top": 8 }, "format_preset": "split_islands" },
+            "dock": { "magnification": true }
+        });
+        let (engine, config_file, dir) = isolated_with_config("prune_overrides", cfg);
+
+        // Aplicar um formato grava o objeto inteiro: só a folha diferente vira override
+        engine.set("bar.geometry", serde_json::json!({ "height": 40, "margin_top": 8 })).unwrap();
+        assert_eq!(engine.overrides(), serde_json::json!({ "bar": { "geometry": { "height": 40 } } }));
+        assert_eq!(engine.get("bar.geometry.margin_top").unwrap(), 8);
+        engine.set("bar.geometry", serde_json::json!({ "height": 36, "margin_top": 8 })).unwrap();
+        assert_eq!(engine.overrides(), serde_json::json!({}));
+
+        // storage.json antigo: redundantes somem no boot e a chave legada vai para o caminho canônico
+        engine.flush().unwrap();
+        drop(engine);
+        let storage = dir.join("storage.json");
+        fs::write(&storage, serde_json::to_string(&serde_json::json!({
+            "version": 2,
+            "overrides": {
+                "bar": { "format_preset": "split_islands", "geometry": { "height": 36, "margin_top": 4 } },
+                "dockMagnification": false,
+                "ui": { "settings": { "category": "dock" } }
+            }
+        })).unwrap()).unwrap();
+        let engine = StorageEngine::with_paths(storage.clone(), Some(config_file));
+        assert_eq!(engine.overrides(), serde_json::json!({
+            "bar": { "geometry": { "margin_top": 4 } },
+            "dock": { "magnification": false },
+            "ui": { "settings": { "category": "dock" } }
+        }));
+        assert_eq!(engine.get("dockMagnification").unwrap(), false);
+        assert!(engine.remove("dockMagnification").unwrap(), "reset pela chave legada remove o override canônico");
+        assert_eq!(engine.get("dock.magnification").unwrap(), true);
+        engine.flush().unwrap();
+        assert!(read_json(&storage)["overrides"].get("dockMagnification").is_none());
 
         let _ = fs::remove_dir_all(dir);
     }

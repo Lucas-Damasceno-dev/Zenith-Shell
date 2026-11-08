@@ -1,13 +1,15 @@
 --!strict
 -- Zenith Desktop Shell — OSD de Volume e Brilho
--- Aberto pelos atalhos de mídia (`zenith action ... && zenith open OSD`); fecha sozinho em 1,5s e
--- cada nova tecla só atualiza o conteúdo e renova o prazo (auto_close_ms).
+-- Aberto pelos atalhos de mídia (`zenith action ... && zenith open OSD`); fecha sozinho após
+-- overlays.osd.timeout_ms e cada nova tecla só atualiza o conteúdo e renova o prazo (auto_close_ms).
+-- overlays.osd.side (center|left|right) e overlays.osd.show_brightness vêm de Configurações › Overlays.
 
+local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 
-local function row(id: string, icon: string, percent: number, color: string?)
+local function row(id: string, icon: string, percent: number, color: string?, label: string?)
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -17,7 +19,7 @@ local function row(id: string, icon: string, percent: number, color: string?)
         children = {
             Zenith.Text({ text = icon, font_size = 16, color = color or Theme.primary }),
             Overlay.meter(percent, 170, color),
-            Zenith.Text({ text = string.format("%d%%", math.floor(percent)), font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+            Zenith.Text({ text = label or string.format("%d%%", math.floor(percent)), font_size = Theme.font.body, font_weight = "bold", color = color or Theme.text }),
         },
     })
 end
@@ -27,14 +29,26 @@ local function OSD()
     local volume = tonumber(audio.volume) or 0
     local muted = audio.muted == true or audio.is_muted == true
     local rows: { any } = {
-        row("osd_volume", if muted then "󰝟" else "󰕾", if muted then 0 else volume, if muted then Theme.text_muted else nil),
+        row("osd_volume", if muted or volume <= 0 then "󰝟" elseif volume < 34 then "󰕿" elseif volume < 67 then "󰖀" else "󰕾",
+            if muted then 0 else volume,
+            if muted then Theme.text_muted elseif volume > 100 then Theme.warning else nil,
+            if muted then "Mudo" else nil),
     }
     local bright = Common.service("Brightness") or {}
-    if (tonumber(bright.max) or 0) > 0 then
+    if Store.get("overlays.osd.show_brightness", true) ~= false and (tonumber(bright.max) or 0) > 0 then
         table.insert(rows, row("osd_brightness", "󰃠", tonumber(bright.percent) or 0))
     end
-    local win = Overlay.window({ width = 280, height = 34 + #rows * 30, keyboard = "none", auto_close_ms = 1500 }, rows)
+    local side = Store.get("overlays.osd.side", "center")
+    local timeout = math.max(500, tonumber(Store.get("overlays.osd.timeout_ms", 1500)) or 1500)
+    local win = Overlay.window({
+        side = if side == "left" or side == "right" then side else nil,
+        width = 280,
+        height = 34 + #rows * 30,
+        keyboard = "none",
+        auto_close_ms = timeout,
+    }, rows)
     return win
 end
 
+Overlay.register("OSD", OSD)
 return OSD()

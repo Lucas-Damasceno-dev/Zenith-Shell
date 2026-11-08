@@ -36,30 +36,36 @@ config/zenith/
 │   └── weather / clipboard / recorder / caffeine / disk.luau
 │
 ├── core/
-│   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe
+│   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe, reset/overrides/sync
+│   ├── actions.luau        # Catálogo de ações de clique configuráveis por widget
+│   ├── keys.luau           # Atalhos de teclado por overlay (gancho __zenith_on_key)
 │   ├── theme.luau          # Design system: papéis de cor, escalas (radius/font), paleta e destaque ao vivo
 │   ├── overlay.luau        # Janela, título, botão, rótulo, item, estado vazio e medidor dos overlays
 │   └── strings.luau        # Truncamento UTF-8
 │
 ├── overlays/               # Cada overlay declara a própria Zenith.Window (âncora, tamanho, teclado)
-│   ├── Launcher.luau       # Apps XDG com busca fuzzy (teclado exclusivo, foco no campo de busca)
+│   ├── Launcher.luau       # Apps XDG com busca fuzzy (teclado exclusivo, foco no campo de busca); sem busca
+│   │                       # ordena por uso (ui.launcher.counts, contado pelo engine) sobre o índice inteiro
 │   ├── Settings.luau       # Menu de configurações
 │   ├── Calendar.luau       # Calendário mensal (navegação entre meses)
-│   ├── Media.luau          # Controles MPRIS (anterior/play-pause/próxima)
-│   ├── Audio.luau          # Mixer: volume, mudo e troca de saída
+│   ├── Media.luau          # Controles MPRIS (anterior/play-pause/próxima), player e duração
+│   ├── Audio.luau          # Mixer: volume (slider/rolagem, teto da página Volume), mudo e saída
 │   ├── Power.luau          # Bloquear/suspender/reiniciar/desligar (confirmação em 2 cliques) + perfil
-│   ├── Notifications.luau  # Central: histórico, não perturbe, limpar
+│   ├── Notifications.luau  # Central: histórico rolável (recente no topo), dispensar item, não perturbe, limpar
 │   ├── OSD.luau            # Volume/brilho; fecha sozinho (auto_close_ms)
-│   ├── Clipboard.luau      # Histórico do cliphist (clique copia)
+│   ├── Clipboard.luau      # Histórico do cliphist: busca sem acento, clique copia, 󰅖 exclui
 │   ├── Network.luau        # Rádio Wi-Fi, redes próximas e senha inline (mascarada); nmcli sem shell
 │   ├── Bluetooth.luau      # Liga/desliga e conecta/desconecta pareados
 │   ├── Toast.luau          # Notificação na tela ao chegar (notifications.toasts; respeita não perturbe)
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
-    ├── init.luau           # Sidebar: Aparência, Barra, Hora e Data, Telemetria, 17 widgets (lista rolável), Launcher
-    ├── components.luau     # page, preview, section, toggle, chips, placement_card
-    └── pages/              # appearance, bar, clock, telemetry, launcher + uma página por widget
+    ├── registry.luau       # Fonte única da navegação (gerais + 1 categoria por widget de bar/widgets)
+    ├── init.luau           # Hub derivado do registro: busca, selo de modificado, restaurar página
+    ├── components.luau     # page, section, toggle, chips, stepper, slider, text_field, color_picker,
+    │                       # confirm_button, placement_card, drag_board, overlay_preview,
+    │                       # widget_options (estilo/ações), auto_page, error_page
+    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, system, custom + 1 por widget
 ```
 
 ---
@@ -102,10 +108,20 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
     "<widget>": { "enabled": true, "position": "right", "slot": 1 }
   },
   "dock": { "enabled": false },
-  "notifications": { "daemon": false },
+  "notifications": { "daemon": false, "toasts": true, "toast_timeout_ms": 6000, "toast_urgent_timeout_ms": 10000,
+                     "toast_side": "right", "toast_show_body": true },
+  "overlays": {
+    "osd": { "timeout_ms": 1500, "side": "center", "show_brightness": true },
+    "calendar": { "week_start": "sunday", "dim_weekends": true },
+    "power": { "confirm": true, "lock_command": "loginctl lock-session", "show_profiles": true }
+  },
   "services": { "systemMonitor": "foot -e btop", "weatherUnits": "metric" }
 }
 ```
+- **Opções comuns a todo widget** (sem default no `config.json`; valem `auto`/`default`):
+  `bar.<id>.style.background` (`auto` segue o formato, `on`/`off` força), `bar.<id>.style.tooltip`,
+  `bar.<id>.actions.{click,right_click,middle_click}` (`default`, `none`, ação de `core/actions` ou `custom` +
+  `bar.<id>.actions.<gatilho>_command`) e `bar.<id>.order` (ordem entre widgets da mesma vaga).
 - `appearance.palette`: `"matugen"` (cores do wallpaper, na variante de `darkMode`) ou `"catppuccin"` (Mocha/Latte, a família do Stylix). Se o `colors.json` não trouxer a variante pedida, a paleta embutida assume inteira (nunca texto de uma paleta sobre fundo de outra).
 - `appearance.accentColor`: `"auto"` segue a paleta; um nome (`mauve`, `lavender`, `blue`, `sapphire`, `teal`, `green`, `yellow`, `peach`, `red`, `pink`) usa o tom Catppuccin do modo atual; um hex sobrescreve a cor primária.
 - Tudo de `appearance.*` é editável em **Configurações › Aparência** e aplica na hora (o tema se recalcula sem hot-reload).
@@ -130,7 +146,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Módulo Reativo de Relógio (`bar/clock.luau`):**
   - Integração nativa com `Zenith.Signals.Time` e `Zenith.Signals.Date` para atualização zero-CPU sem reavaliação de scripts na VM.
   - Fallback determinístico com `Zenith.Services.time()` e `Zenith.Services.date()` com lookup tables em português/universal.
-  - Suporte completo a formato 24h / 12h (AM/PM), precisão de segundos (`secondPrecision`), estilo de data (Padrão `Ter, 03 Nov`, Compacto `03/11`, Extenso `Terça-feira, 03 Nov`, ISO `2026-11-03`) e ícone indicador.
+  - Suporte completo a formato 24h / 12h (AM/PM), precisão de segundos (`bar.clock.show_seconds`; `secondPrecision` é alias legado), estilo de data (Padrão `Ter, 03 Nov`, Compacto `03/11`, Extenso `Terça-feira, 03 Nov`, ISO `2026-11-03`) e ícone indicador.
 - **Categoria Dedicada no Menu de Configurações (`settings/pages/clock.luau`):**
   - Item primário de primeiro nível na sidebar (`nav_item_clock`: "Hora e Data").
   - Live Preview interativo com banner superior destacando as opções selecionadas em tempo real.
@@ -182,7 +198,28 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   | `network` | `Services.Network()` | `label_mode` (name/ip/none), `max_chars` |
   | `battery` | `Services.Battery()` | `show_percent`, `low_threshold`, `hide_when_absent`, `hide_when_full` |
 - **Atualização:** workspaces/janela re-renderizam nos eventos do Hyprland (inclusive `windowtitlev2`); rajadas de eventos são coalescidas em um único re-render por iteração do loop. Volume/bateria/rede via `SystemService::bar_status_fingerprint()` no tick; atalhos de volume/brilho passam por `zenith action ...` e atualizam na hora.
-- **Configurações:** páginas em `settings/pages/<id>.luau` montadas com `settings/components.luau` (a amostra renderiza o próprio widget); alocação em `settings/pages/bar.luau` › Clusters via `WidgetSettings.placement_card(id)`.
+- **Configurações:** páginas em `settings/pages/<id>.luau` montadas com `settings/components.luau` (a amostra renderiza o próprio widget); sem página própria o widget usa `C.auto_page`. A sidebar e a aba Clusters (agrupada por seção × vaga, com setas de ordem e ponto liga/desliga) saem do registro.
+
+### 3.8. Configurações Modulares (`settings/registry.luau`)
+- **Registro único de categorias:** `Registry.general` (Aparência, Barra, Hora e Data, Telemetria, Dock, Launcher, Overlays, Sistema) + `Registry.widgets()` derivado de `bar/widgets`. Cada categoria declara `module`, `prefixes` e `keywords`.
+- **Busca** na sidebar (sem acento/caixa, rótulo + palavras-chave; Enter abre o 1º resultado). Estado em `ephemeral:settings.search` (não persiste).
+- **Modificado / Restaurar página:** ponto de aviso no item cuja página difere do `config.json`; "Restaurar página (N)" (2 cliques) desfaz os overrides dos `prefixes`.
+- **Cartão comum de widget** (`C.widget_options`, anexado automaticamente): fundo próprio, tooltip e ações de clique / clique direito / clique do meio.
+- **Overlays:** prazo/lado do OSD e do Toast, corpo do Toast, início da semana do Calendário, confirmação/perfis/comando de bloqueio do menu de Energia.
+- **Sistema:** lista dos overrides com reset por chave, atalhos para as páginas modificadas, salvar no `config.json` e descartar tudo; comandos externos (`services.*`) e cidade do clima.
+- **Isolamento:** cada página é importada sob demanda com `pcall`; erro vira `C.error_page` sem derrubar o menu.
+
+### 3.9. Interação (Milestone 18)
+- **Sliders** (`C.slider`) para valores contínuos: opacidade da barra, escalas de texto/interface, prazos do OSD/Toast, intervalo/caracteres do widget personalizado.
+- **Seletor de cor** (`C.color_picker`): tons da paleta + hex livre (`#rgb`/`#rrggbb`); destaque em hex na Aparência e cor própria da borda da barra (`bar.border_color_type = "custom"`, `bar.border_color_custom` = nome ou hex).
+- **Perfis:** salvar/aplicar/excluir conjuntos nomeados de alterações (Sistema ou `zenith settings profile ...`); aplicar é desfazível.
+- **Arrastar e soltar** na aba Clusters: fichas entre vagas, sobre outra ficha (ordem) ou em Ocultos.
+- **Teclado:** Tab/Shift+Tab/setas/Enter/Esc em todos os overlays; nas Configurações Ctrl+Z/Ctrl+Shift+Z (desfazer/refazer), Ctrl+F (busca), Ctrl+↑/↓ e PageUp/PageDown (página anterior/próxima).
+- **Prévias ao vivo** de OSD, Toast, Calendário e Energia na página Overlays (botões inertes).
+- **Desfazer** no cabeçalho ("Desfazer: <página › opção>") e refazer.
+- **Widget personalizado** (`bar/custom`): saída de qualquer comando na barra; várias instâncias; página própria.
+- **Animações:** páginas entram deslizando, toggles com fade (mola no engine).
+- **Polimento:** descrições quebram linha; páginas e listas da sidebar ocupam o espaço disponível (sem 584/170/466 fixos); rolagem por container; `appearance.uiScale` escala overlays e este menu.
 
 ---
 

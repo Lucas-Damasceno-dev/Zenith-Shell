@@ -49,7 +49,7 @@ Formats["continuous"] = {
     id = "continuous",
     shape = "bar",
     name = "Contínua",
-    subtitle = "Edge-to-Edge",
+    subtitle = "Borda a borda",
     description = "Barra única preenchendo 100% da largura da tela, colada às bordas com reserva vertical total.",
     icon = "󰘵",
     geometry = {
@@ -77,7 +77,7 @@ Formats["floating"] = {
     id = "floating",
     shape = "bar",
     name = "Flutuante",
-    subtitle = "Docked Pill",
+    subtitle = "Faixa destacada",
     description = "Barra única quase total, destacada das bordas com cantos arredondados e margens simétricas.",
     icon = "󰖰",
     geometry = {
@@ -105,7 +105,7 @@ Formats["island"] = {
     id = "island",
     shape = "capsule",
     name = "Ilha Dinâmica",
-    subtitle = "Dynamic Island",
+    subtitle = "Cápsula central",
     description = "Uma única cápsula centralizada com bordas em pílula completa (999px) que se ajusta ao conteúdo.",
     icon = "󰺕",
     geometry = {
@@ -133,7 +133,7 @@ Formats["compact"] = {
     id = "compact",
     shape = "bar",
     name = "Compacta",
-    subtitle = "Minimal Pill",
+    subtitle = "Perfil reduzido",
     description = "Versão de altura reduzida e densidade máxima com ocultação automática de rótulos secundários.",
     icon = "󰍹",
     geometry = {
@@ -161,7 +161,7 @@ Formats["split_islands"] = {
     id = "split_islands",
     shape = "bar",
     name = "Módulos Separados",
-    subtitle = "Multi-Island",
+    subtitle = "Três ilhas",
     description = "Sem fundo contínuo. Divide a barra em 3 ilhas independentes para Esquerda, Centro e Direita.",
     icon = "󰟀",
     geometry = {
@@ -190,7 +190,7 @@ Formats["segmented"] = {
     id = "segmented",
     shape = "bar",
     name = "Segmentada",
-    subtitle = "Bento / Chips",
+    subtitle = "Bento por widget",
     description = "Cada widget ou micro-grupo é renderizado em seu próprio card independente com gap dedicado.",
     icon = "󰕰",
     geometry = {
@@ -218,7 +218,7 @@ Formats["corner_hud"] = {
     id = "corner_hud",
     shape = "bar",
     name = "HUD de Cantos",
-    subtitle = "Corner Anchors",
+    subtitle = "Âncoras nos cantos",
     description = "Sem bloco central. Apenas duas âncoras nas extremidades, deixando o meio do monitor livre.",
     icon = "󰓡",
     geometry = {
@@ -247,7 +247,7 @@ Formats["notch_hugger"] = {
     id = "notch_hugger",
     shape = "notch",
     name = "Acoplada",
-    subtitle = "Notch / Bezel",
+    subtitle = "Entalhe colado à tela",
     description = "Topo reto encostado na moldura superior e cantos inferiores arredondados em formato U invertido.",
     icon = "󰹑",
     geometry = {
@@ -275,7 +275,7 @@ Formats["asymmetric"] = {
     id = "asymmetric",
     shape = "bar",
     name = "Assimétrica",
-    subtitle = "Split-Weight",
+    subtitle = "Peso assimétrico",
     description = "Lado esquerdo em bloco sólido agrupado e lado direito em formato leve de ícones flutuantes.",
     icon = "󰘵",
     geometry = {
@@ -304,7 +304,7 @@ Formats["autohide_dock"] = {
     id = "autohide_dock",
     shape = "capsule",
     name = "Gaveta Oculta",
-    subtitle = "Trigger Dock",
+    subtitle = "Revela ao apontar",
     description = "Permanece recolhida com zero reserva de espaço e expande automaticamente sob aproximação do cursor.",
     icon = "󱂬",
     geometry = {
@@ -334,7 +334,7 @@ Formats["caelestia"] = {
     shape = "flush",
     status = "construction",
     name = "Bezel Extension (Caelestia)",
-    subtitle = "Unibody Shell Frame",
+    subtitle = "Moldura unibody",
     description = "Extensão orgânica da borda da tela. Zero margem superior, cantos superiores fundidos ao bezel e base com curva contínua elegante.",
     icon = "󰟀",
     geometry = {
@@ -363,7 +363,7 @@ Formats["split_notches"] = {
     shape = "split_notches",
     status = "construction",
     name = "Notchs Independentes (Caelestia)",
-    subtitle = "Zero-Bar Screen Bezel Notches",
+    subtitle = "Orelhas sem barra",
     description = "Sem barra conectora entre eles! Cada cluster (esquerda, centro, direita) é um notch independente fundido diretamente na moldura da tela, com espaço 100% livre e transparente entre eles.",
     icon = "󰟀",
     geometry = {
@@ -392,7 +392,7 @@ Formats["bezel_concave"] = {
     shape = "bezel_concave",
     status = "construction",
     name = "Bezel Contínua (Cantos Côncavos)",
-    subtitle = "Inverted Screen Edge Fillets",
+    subtitle = "Cantos côncavos invertidos",
     description = "Barra contínua no teto onde as quinas inferiores esquerda e direita abrem curvas suaves para fora, encontrando a borda vertical da tela de forma orgânica.",
     icon = "󰟀",
     geometry = {
@@ -421,7 +421,7 @@ Formats["bezel_rails"] = {
     shape = "bezel_rails",
     status = "construction",
     name = "Bezel Contínua + Moldura de Tela Completa",
-    subtitle = "Frame with Screen Side Rails",
+    subtitle = "Moldura com trilhos laterais",
     description = "Barra contínua com cantos côncavos no teto que se estendem em moldura completa ao redor de toda a tela acompanhando as bordas (trilhos laterais, fundo e 4 cantos orgânicos).",
     icon = "󰍹",
     geometry = {
@@ -466,10 +466,21 @@ local function get(id: string): BarFormatDefinition
     return Formats[id] or Formats["split_islands"]
 end
 
+local apply_raw: (store: any, p: BarFormatDefinition) -> ()
+
 -- Aplica o preset em lote: geometria e styling_scope completos (chaves ausentes viram false).
 -- styling_scope.autohide é só o padrão do preset; a preferência fica em bar.autoHide.
 local function apply(store: any, id: string)
     local p = get(id)
+    -- Um único passo de desfazer quando o Store suporta lotes
+    if type(store.batch) == "function" then
+        store.batch("Formato " .. p.name, function() apply_raw(store, p) end)
+        return
+    end
+    apply_raw(store, p)
+end
+
+apply_raw = function(store: any, p: BarFormatDefinition)
     local sc = p.styling_scope
     store.set("bar.format_preset", p.id)
     store.set("bar.geometry", table.clone(p.geometry))

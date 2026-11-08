@@ -4,21 +4,27 @@
 -- Não pega teclado nem fecha por troca de foco; some sozinho (auto_close_ms). Nova notificação
 -- reabre o mesmo toast: conteúdo atualizado e prazo renovado.
 -- Clique: central de notificações • clique direito: dispensar.
+-- Prazo, lado da tela e corpo da mensagem: notifications.toast_* (Configurações › Overlays).
 
+local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
-local Strings = Zenith.import("core/strings")
+
+-- Prévia nas Configurações: notificação de amostra (o histórico real pode estar vazio)
+local SAMPLE = {
+    { id = 0, app_name = "Zenith", summary = "Prévia da notificação", body = "Assim as notificações aparecem na tela.", urgency = 1 },
+}
 
 local function Toast()
-    local active = Common.service("Notifications")
+    local active = if Overlay.is_preview() then SAMPLE else Common.service("Notifications")
     local n = if type(active) == "table" then active[1] else nil
     local urgent = n ~= nil and (tonumber(n.urgency) or 1) >= 2
     local extra = if type(active) == "table" and #active > 1 then string.format(" • +%d", #active - 1) else ""
 
     local body: { any } = {}
     if n then
-        local text = tostring(n.body or "")
+        local text = if Store.get("notifications.toast_show_body", true) ~= false then tostring(n.body or "") else ""
         table.insert(body, Zenith.Box({
             id = "toast_card",
             direction = "row",
@@ -27,8 +33,8 @@ local function Toast()
             width = "100%",
             flex_grow = 1,
             cursor = "pointer",
-            on_click = "popup:toggle:Notifications",
-            on_right_click = "popup:close",
+            on_click = if Overlay.is_preview() then nil else "popup:toggle:Notifications",
+            on_right_click = if Overlay.is_preview() then nil else "popup:close",
             children = {
                 Zenith.Box({
                     direction = "row",
@@ -47,15 +53,18 @@ local function Toast()
                     direction = "column",
                     gap = 2,
                     flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
                     children = {
                         Zenith.Text({
-                            text = Strings.truncate(tostring(n.app_name or "App"), 30) .. extra,
+                            text = tostring(n.app_name or "App") .. extra,
                             font_size = Theme.font.caption,
                             font_weight = "bold",
                             color = if urgent then Theme.error else Theme.primary,
+                            truncate = true,
                         }),
-                        Zenith.Text({ id = "toast_summary", text = Strings.truncate(tostring(n.summary or ""), 38), font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
-                        if text ~= "" then Zenith.Text({ text = Strings.truncate((string.gsub(text, "%s+", " ")), 48), font_size = Theme.font.caption, color = Theme.text_muted })
+                        Zenith.Text({ id = "toast_summary", text = tostring(n.summary or ""), font_size = Theme.font.body, font_weight = "bold", color = Theme.text, truncate = true }),
+                        if text ~= "" then Zenith.Text({ text = (string.gsub(text, "%s+", " ")), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
                         else Zenith.Box({ width = 0, height = 0 }),
                     },
                 }),
@@ -65,13 +74,17 @@ local function Toast()
         table.insert(body, Overlay.empty("󰂜", "Nenhuma notificação ativa"))
     end
 
+    local side = Store.get("notifications.toast_side", "right")
+    local normal_ms = math.max(1000, tonumber(Store.get("notifications.toast_timeout_ms", 6000)) or 6000)
+    local urgent_ms = math.max(normal_ms, tonumber(Store.get("notifications.toast_urgent_timeout_ms", 10000)) or 10000)
     return Overlay.window({
-        side = "right",
+        side = if side == "left" or side == "right" then side else nil,
         width = 360,
         height = 82,
         keyboard = "none",
-        auto_close_ms = if urgent then 10000 else 6000,
+        auto_close_ms = if urgent then urgent_ms else normal_ms,
     }, body)
 end
 
+Overlay.register("Toast", Toast)
 return Toast()

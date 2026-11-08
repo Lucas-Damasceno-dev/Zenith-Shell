@@ -5,9 +5,12 @@
 local C = Zenith.import("settings/components")
 
 local function WeatherPage()
-    return C.page("settings_page_weather", "Clima", "Consulta wttr.in a cada 10 min (requer rede; a cidade é enviada ao serviço). Cidade vazia = localização por IP. Defina services.weatherCity com `zenith settings set services.weatherCity Recife`.", {
+    return C.page("settings_page_weather", "Clima", "Consulta wttr.in a cada 10 min (requer rede; a cidade é enviada ao serviço). Cidade vazia = localização por IP.", {
         C.preview("weather_showcase_banner", "weather"),
         C.enable_card("weather", "Habilita ou oculta o widget de clima."),
+        C.section("Local", "Cidade consultada (também em Sistema › Comandos & Serviços).", {
+            C.row({ C.text_field("input_weather_city", "services.weatherCity", "", "󰖐", "Cidade", "Recife (vazio = por IP)") }),
+        }),
         C.section("Unidades", "Sistema de medida da temperatura.", {
             C.chips("chip_weather_units_", "services.weatherUnits", "metric", {
                 { value = "metric", label = "°C", hint = "métrico" },

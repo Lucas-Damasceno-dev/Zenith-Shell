@@ -56,18 +56,38 @@ local function get_category_icon(categories: { string }?, name: string?, exec: s
     return "󰀻"
 end
 
-local function matches_category(app: any, cat_id: string): boolean
-    if cat_id == "all" then
-        return true
+-- Categorias principais do freedesktop.org exibidas em português no selo da linha
+local XDG_LABELS: { [string]: string } = {
+    AudioVideo = "Mídia", Audio = "Áudio", Video = "Vídeo", Development = "Dev", Education = "Educação",
+    Game = "Jogos", Graphics = "Gráficos", Network = "Rede", Office = "Escritório", Science = "Ciência",
+    Settings = "Ajustes", System = "Sistema", Utility = "Utilitário",
+}
+
+local function category_label(app: any): string
+    local first = app.categories and app.categories[1]
+    if type(first) ~= "string" or first == "" then
+        return "App"
     end
-    local selected_cat = nil
+    return XDG_LABELS[first] or first
+end
+
+-- Chave da contagem de uso (o engine incrementa ui.launcher.counts.<chave> a cada launch:<exec>;
+-- mesma regra de launch_count_key no Rust)
+local function count_key(exec: string): string
+    return (string.gsub(string.sub(exec, 1, 64), "[^%w_%-]", "_"))
+end
+
+local function category_pattern(cat_id: string): string?
     for _, c in ipairs(CATEGORIES) do
         if c.id == cat_id then
-            selected_cat = c
-            break
+            return c.pattern
         end
     end
-    if not selected_cat or not selected_cat.pattern then
+    return nil
+end
+
+local function matches_category(app: any, pattern: string?): boolean
+    if not pattern then
         return true
     end
 
@@ -78,7 +98,7 @@ local function matches_category(app: any, cat_id: string): boolean
         end
     end
 
-    for p in string.gmatch(selected_cat.pattern, "[^|]+") do
+    for p in string.gmatch(pattern, "[^|]+") do
         if string.find(haystack, p) then
             return true
         end
@@ -93,10 +113,9 @@ local function Launcher()
     local selected_idx = if type((Zenith :: any).get_selected_index) == "function"
         then (Zenith :: any).get_selected_index()
         else Store.get("selected_index", 1)
-    local max_apps = Store.get("launcher.max_results", 30)
+    local max_apps = math.max(1, tonumber(Store.get("launcher.max_results", 30)) or 30)
     local active_cat = Store.get("ui.launcher.category", "all")
     local launcher_w = Store.get("launcher.width", 640)
-    local launcher_h = Store.get("launcher.height", 580)
     local item_h = Store.get("launcher.item_height", 52)
     local view_mode = Store.get("launcher.view_mode", "list")
     local sort_mode = Store.get("launcher.sort_mode", "frequent")
@@ -108,13 +127,17 @@ local function Launcher()
     local raw_cmd = if is_cmd_mode then string.sub(query, 2) else ""
     local cmd_trimmed = string.gsub(raw_cmd, "^%s+", "")
 
-    -- Obter lista de aplicativos filtrados via serviço nativo do Zenith
+    -- Obter lista de aplicativos via serviço nativo do Zenith. Sem busca (ordem por uso) ou com
+    -- categoria, pede o índice inteiro e só corta em max_apps depois de filtrar/ordenar — senão os
+    -- apps frequentes ou da categoria além dos primeiros N (alfabéticos) nunca apareciam.
     local apps = {}
     local search_term = if is_cmd_mode then "" else query
+    local pattern = if active_cat == "all" then nil else category_pattern(active_cat)
+    local whole_index = search_term == "" or pattern ~= nil
     local ok, res = pcall(function()
         local get_apps = (Zenith :: any).Services.Launcher
         if type(get_apps) == "function" then
-            return get_apps(search_term, max_apps)
+            return get_apps(search_term, if whole_index then 2000 else max_apps)
         end
         return {}
     end)
@@ -122,36 +145,36 @@ local function Launcher()
         apps = res
     end
 
-    -- Frequência de uso
-    local launch_counts = Store.get("launcher.launch_counts", {})
-    if type(launch_counts) ~= "table" then
-        launch_counts = {}
-    end
-
     -- Filtrar por categoria
     local filtered_apps = {}
     for _, app in ipairs(apps) do
-        if matches_category(app, active_cat) then
+        if matches_category(app, pattern) then
             table.insert(filtered_apps, app)
         end
     end
 
-    -- Ordenação da lista
-    if #query == 0 and active_cat == "all" then
-        if sort_mode == "frequent" then
+    -- Ordenação da lista (com busca, vale a relevância do serviço)
+    if #search_term == 0 then
+        local counts = Store.get("ui.launcher.counts", {})
+        if sort_mode == "frequent" and type(counts) == "table" then
+            local uses: { [any]: number } = {}
+            for _, app in ipairs(filtered_apps) do
+                uses[app] = tonumber(counts[count_key(tostring(app.exec or ""))]) or 0
+            end
             table.sort(filtered_apps, function(a: any, b: any)
-                local count_a = (a.id and launch_counts[a.id]) or 0
-                local count_b = (b.id and launch_counts[b.id]) or 0
-                if count_a ~= count_b then
-                    return count_a > count_b
+                if uses[a] ~= uses[b] then
+                    return uses[a] > uses[b]
                 end
-                return (a.name or "") < (b.name or "")
+                return string.lower(a.name or "") < string.lower(b.name or "")
             end)
         else
             table.sort(filtered_apps, function(a: any, b: any)
-                return (a.name or "") < (b.name or "")
+                return string.lower(a.name or "") < string.lower(b.name or "")
             end)
         end
+    end
+    while #filtered_apps > max_apps do
+        table.remove(filtered_apps)
     end
 
     -- Construtor de Linhas
@@ -171,7 +194,7 @@ local function Launcher()
             background = if is_selected then Theme.primary_container else Theme.surface_variant,
             border_width = 1,
             border_color = if is_selected then Theme.primary else Theme.border,
-            border_radius = 10,
+            border_radius = Theme.radius.md,
             hover_border_color = if is_selected then nil else Theme.outline,
             cursor = "pointer",
             on_click = "cmd:" .. cmd_trimmed,
@@ -180,6 +203,9 @@ local function Launcher()
                     direction = "row",
                     align_items = "center",
                     gap = 12,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
                     children = {
                         Zenith.Box({
                             direction = "row",
@@ -187,8 +213,9 @@ local function Launcher()
                             justify_content = "center",
                             width = 36,
                             height = 36,
+                            flex_shrink = 0,
                             background = Theme.primary,
-                            border_radius = 8,
+                            border_radius = Theme.radius.md,
                             children = {
                                 Zenith.Text({ text = "󰞷", font_size = 18, color = Theme.on_primary }),
                             },
@@ -196,16 +223,20 @@ local function Launcher()
                         Zenith.Box({
                             direction = "column",
                             gap = 2,
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
                             children = {
                                 Zenith.Text({
                                     text = "Executar: " .. cmd_trimmed,
                                     font_size = 13,
                                     font_weight = "bold",
                                     color = Theme.text,
+                                    truncate = true,
                                 }),
                                 Zenith.Text({
-                                    text = "Executa comando diretamente no terminal",
-                                    font_size = 10,
+                                    text = "Roda o comando em segundo plano (sh -c)",
+                                    font_size = Theme.font.caption,
                                     color = Theme.text_muted,
                                 }),
                             },
@@ -216,8 +247,9 @@ local function Launcher()
                     direction = "row",
                     align_items = "center",
                     padding = { horizontal = 6, vertical = 2 },
+                    flex_shrink = 0,
                     background = Theme.primary,
-                    border_radius = 4,
+                    border_radius = Theme.radius.xs,
                     children = {
                         Zenith.Text({ text = "↵ EXECUTAR", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
                     },
@@ -250,7 +282,9 @@ local function Launcher()
             background = bg_color,
             border_width = 1,
             border_color = border_color,
-            border_radius = 10,
+            border_radius = Theme.radius.md,
+            flex_shrink = 0,
+            gap = 8,
             hover_background = if is_selected then nil else Theme.hover,
             cursor = "pointer",
             on_click = "launch:" .. (app.exec or ""),
@@ -260,7 +294,9 @@ local function Launcher()
                     direction = "row",
                     align_items = "center",
                     gap = if is_compact then 10 else 12,
-                    max_width = launcher_w - 120,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
                     children = {
                         -- Container de Ícone Nativo / SVG / Fallback
                         Zenith.Box({
@@ -269,10 +305,11 @@ local function Launcher()
                             justify_content = "center",
                             width = icon_box_size,
                             height = icon_box_size,
+                            flex_shrink = 0,
                             background = if is_selected then Theme.surface else Theme.surface_variant,
                             border_width = 1,
                             border_color = Theme.border,
-                            border_radius = 8,
+                            border_radius = Theme.radius.md,
                             children = {
                                 if app.icon and #app.icon > 0 then
                                     Zenith.Image({
@@ -292,21 +329,23 @@ local function Launcher()
                         Zenith.Box({
                             direction = "column",
                             gap = 1,
-                            max_width = launcher_w - 180,
-                            overflow = "hidden",
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
                             children = {
                                 Zenith.Text({
                                     text = app.name or "App",
                                     font_size = if is_compact then 12 else 13,
                                     font_weight = if is_selected then "bold" else "semibold",
                                     color = Theme.text,
+                                    truncate = true,
                                 }),
                                 if not is_compact then
                                     Zenith.Text({
                                         text = if app.comment and #app.comment > 0 then app.comment else (app.exec or ""),
-                                        font_size = 10,
+                                        font_size = Theme.font.caption,
                                         color = Theme.text_muted,
-                                        max_width = launcher_w - 200,
+                                        truncate = true,
                                     })
                                 else nil,
                             },
@@ -319,6 +358,7 @@ local function Launcher()
                     direction = "row",
                     align_items = "center",
                     gap = 6,
+                    flex_shrink = 0,
                     children = {
                         if is_selected then
                             Zenith.Box({
@@ -326,7 +366,7 @@ local function Launcher()
                                 align_items = "center",
                                 padding = { horizontal = 6, vertical = 2 },
                                 background = Theme.primary,
-                                border_radius = 4,
+                                border_radius = Theme.radius.xs,
                                 children = {
                                     Zenith.Text({
                                         text = "↵ ENTER",
@@ -342,12 +382,12 @@ local function Launcher()
                                 align_items = "center",
                                 padding = { horizontal = 6, vertical = 2 },
                                 background = Theme.surface,
-                                border_radius = 4,
+                                border_radius = Theme.radius.xs,
                                 border_width = 1,
                                 border_color = Theme.border,
                                 children = {
                                     Zenith.Text({
-                                        text = (app.categories and app.categories[1]) or "App",
+                                        text = category_label(app),
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                     }),
@@ -372,7 +412,7 @@ local function Launcher()
             background = if is_active then Theme.primary else Theme.surface_variant,
             border_width = 1,
             border_color = if is_active then Theme.primary else Theme.border,
-            border_radius = 14,
+            border_radius = Theme.radius.full,
             hover_border_color = if is_active then nil else Theme.outline,
             cursor = "pointer",
             on_click = function()
@@ -390,7 +430,7 @@ local function Launcher()
                 }),
                 Zenith.Text({
                     text = cat.label,
-                    font_size = 10,
+                    font_size = Theme.font.caption,
                     font_weight = if is_active then "bold" else "medium",
                     color = if is_active then Theme.on_primary else Theme.text,
                 }),
@@ -398,18 +438,15 @@ local function Launcher()
         }))
     end
 
-    local overhead_h = 46 + (if show_categories then 38 else 0) + 24 + 48
-    local scroll_h = math.max(200, launcher_h - overhead_h)
-
     return Zenith.Box({
         id = "zenith_launcher_window",
         direction = "column",
         width = launcher_w,
-        height = launcher_h,
+        height = "100%",
         background = Theme.background,
         border_width = 1,
         border_color = Theme.border,
-        border_radius = 18,
+        border_radius = Theme.radius.xl,
         padding = { horizontal = 16, top = 16, bottom = 12 },
         gap = 10,
         children = {
@@ -420,11 +457,12 @@ local function Launcher()
                 justify_content = "space_between",
                 width = "100%",
                 height = 46,
+                flex_shrink = 0,
                 padding = { horizontal = 14, vertical = 6 },
                 background = Theme.surface_variant,
                 border_width = 1,
                 border_color = Theme.primary,
-                border_radius = 12,
+                border_radius = Theme.radius.lg,
                 children = {
                     Zenith.Box({
                         direction = "row",
@@ -470,14 +508,14 @@ local function Launcher()
                             width = 24,
                             height = 24,
                             background = Theme.surface,
-                            border_radius = 6,
+                            border_radius = Theme.radius.sm,
                             border_width = 1,
                             border_color = Theme.border,
                             hover_background = Theme.surface_container_high,
                             cursor = "pointer",
                             on_click = "search:clear",
                             children = {
-                                Zenith.Text({ text = "󰅖", font_size = 11, color = Theme.text_muted }),
+                                Zenith.Text({ text = "󰅖", font_size = Theme.font.label, color = Theme.text_muted }),
                             },
                         })
                     else
@@ -486,14 +524,14 @@ local function Launcher()
                             align_items = "center",
                             padding = { horizontal = 6, vertical = 2 },
                             background = Theme.surface,
-                            border_radius = 4,
+                            border_radius = Theme.radius.xs,
                             border_width = 1,
                             border_color = Theme.border,
                             hover_background = Theme.surface_container_high,
                             cursor = "pointer",
                             on_click = "popup:close",
                             children = {
-                                Zenith.Text({ text = "ESC", font_size = 9, font_weight = "bold", color = Theme.text_muted }),
+                                Zenith.Text({ text = "ESC", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
                             },
                         }),
                 },
@@ -507,34 +545,29 @@ local function Launcher()
                     gap = 6,
                     width = "100%",
                     height = 28,
+                    flex_shrink = 0,
                     children = category_pills,
                 })
             else nil,
 
             -- Lista de Aplicativos (Scroll Bounded)
-            Zenith.Box({
-                id = "launcher_apps_scroll",
-                direction = "column",
-                width = "100%",
-                height = scroll_h,
-                overflow = "scroll",
-                gap = 6,
-                padding = { horizontal = 0, top = 2, bottom = 12 },
-                children = if #app_items > 0 then app_items else {
-                    Zenith.Box({
-                        direction = "column",
-                        align_items = "center",
-                        justify_content = "center",
-                        width = "100%",
-                        height = 300,
-                        gap = 8,
-                        children = {
-                            Zenith.Text({ text = "󰅙", font_size = 32, color = Theme.text_muted }),
-                            Zenith.Text({ text = "Nenhum aplicativo encontrado para \"" .. query .. "\"", font_size = 12, color = Theme.text_muted }),
-                        },
-                    }),
-                },
-            }),
+            -- Ocupa o espaço que sobra (launcher.height manda); o engine rola até a linha selecionada
+            if #app_items > 0 then
+                Zenith.Box({
+                    id = "launcher_apps_scroll",
+                    direction = "column",
+                    width = "100%",
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_height = 0,
+                    overflow = "scroll",
+                    scroll_id = "launcher_apps_scroll",
+                    gap = 6,
+                    padding = { horizontal = 0, top = 2, bottom = 2 },
+                    children = app_items,
+                })
+            else
+                Overlay.empty("󰅙", if #query > 0 then "Nenhum aplicativo para \"" .. query .. "\"" else "Nenhum aplicativo nesta categoria"),
 
             -- Footer de Navegação e Atalhos
             Zenith.Box({
@@ -543,12 +576,13 @@ local function Launcher()
                 justify_content = "space_between",
                 width = "100%",
                 height = 24,
+                flex_shrink = 0,
                 border_width = 0,
                 padding = { horizontal = 4 },
                 children = {
                     Zenith.Text({
                         text = string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • : para comando" else ""),
-                        font_size = 10,
+                        font_size = Theme.font.caption,
                         color = Theme.text_muted,
                     }),
                     Zenith.Box({
@@ -556,9 +590,9 @@ local function Launcher()
                         align_items = "center",
                         gap = 12,
                         children = {
-                            Zenith.Text({ text = "↑↓ navegar", font_size = 10, color = Theme.text_muted }),
-                            Zenith.Text({ text = "↵ abrir", font_size = 10, color = Theme.text_muted }),
-                            Zenith.Text({ text = "esc fechar", font_size = 10, color = Theme.text_muted }),
+                            Zenith.Text({ text = "↑↓ navegar", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = "↵ abrir", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = "esc fechar", font_size = Theme.font.caption, color = Theme.text_muted }),
                         },
                     }),
                 },
@@ -577,5 +611,6 @@ return Zenith.Window({
     layer = "overlay",
     keyboard = "exclusive",
     focus = "launcher_search_input",
+    ui_scale = Overlay.ui_scale(),
     children = { Launcher() },
 } :: any)

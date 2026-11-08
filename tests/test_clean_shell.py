@@ -84,14 +84,20 @@ def test_empty_bar():
 
 
 def test_settings_menu():
-    print("[4/7] Testing Settings menu single-category (Barra) constraint...")
+    print("[4/7] Testing Settings menu (navegação derivada de settings/registry)...")
     settings_path = os.path.join(CONFIG_DIR, "settings", "init.luau")
     with open(settings_path, "r", encoding="utf-8") as f:
-        content = f.read()
+        hub = f.read()
+    with open(os.path.join(CONFIG_DIR, "settings", "registry.luau"), "r", encoding="utf-8") as f:
+        registry = f.read()
+    content = hub + registry
 
-    assert "nav_item_bar" in content, "Settings sidebar missing nav_item_bar"
-    assert "Barra" in content, "Settings sidebar missing 'Barra' label"
-    assert "settings_page_bar" not in content or "BarPage()" in content, "Settings content area must invoke BarPage"
+    # Ids de navegação = "nav_item_" .. categoria do registro (nada hardcoded no hub)
+    assert '"nav_item_" .. cat.id' in hub, "settings/init deve derivar ids de nav do registro"
+    assert 'Zenith.import("settings/registry")' in hub, "settings/init deve usar settings/registry"
+    assert "pcall(Zenith.import, cat.module)" in hub, "páginas devem ser importadas sob demanda e isoladas"
+    assert 'id = "bar"' in registry and 'label = "Barra"' in registry, "Registro sem a categoria Barra"
+    assert 'module = "settings/pages/bar"' in registry, "Categoria Barra deve apontar para settings/pages/bar"
 
     # Strictly verify that other old categories were NOT left in the navigation
     forbidden_nav_items = [
@@ -103,11 +109,11 @@ def test_settings_menu():
         "nav_item_extra",
     ]
     # nav_item_dock voltou: Dock reescrito sobre o design system (overlays/Dock.luau + pages/dock)
-    assert "nav_item_dock" in content and "DockPage()" in content, "Dock deve ter página dedicada"
+    assert 'id = "dock"' in registry and 'module = "settings/pages/dock"' in registry, "Dock deve ter página dedicada"
     for fn in forbidden_nav_items:
         assert fn not in content, f"Forbidden legacy nav item found: {fn}"
 
-    print("  ✓ Settings menu strictly contains ONLY 'Barra' category in sidebar.\n")
+    print("  ✓ Navegação derivada do registro, sem categorias legadas.\n")
 
 
 EXPECTED_PRESETS = [
@@ -245,8 +251,10 @@ def test_clock_widget_integration():
     settings_hub_path = os.path.join(CONFIG_DIR, "settings", "init.luau")
     with open(settings_hub_path, "r", encoding="utf-8") as f:
         hub_content = f.read()
-    assert "nav_item_clock" in hub_content, "Settings hub missing nav_item_clock"
-    assert "Hora e Data" in hub_content, "Settings hub missing 'Hora e Data' label"
+    with open(os.path.join(CONFIG_DIR, "settings", "registry.luau"), "r", encoding="utf-8") as f:
+        registry_content = f.read()
+    assert '"nav_item_" .. cat.id' in hub_content, "Settings hub deve derivar nav_item_<id>"
+    assert 'id = "clock"' in registry_content and "Hora e Data" in registry_content, "Registro sem 'Hora e Data'"
 
     # Bar page has strictly 3 sections & 3 vagas allocation
     page_bar_path = os.path.join(CONFIG_DIR, "settings", "pages", "bar.luau")
@@ -254,7 +262,7 @@ def test_clock_widget_integration():
         page_content = f.read()
     # Alocação via card compartilhado (settings/components.placement_card); ids renderizados são
     # verificados no engine em test_clusters_tab_renders_placement_cards (crates/zenith-runtime).
-    assert 'placement_card("clock")' in page_content, "Missing clock placement card in bar settings"
+    assert "Widgets.slot_members(" in page_content and "placement_card(def.id)" in page_content, "Clusters deve derivar os cards do registro"
     assert "toggle_clock_format_24h" not in page_content, "Bar page must NOT contain clock sub-options"
     print("  ✓ Clock widget, dedicated settings page, and bar 3-vaga allocation fully validated.\n")
 

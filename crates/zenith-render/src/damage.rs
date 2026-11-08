@@ -495,6 +495,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let old = vec![b1.clone()];
@@ -537,6 +545,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let mut b2 = b1.clone();
@@ -587,6 +603,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let rect_outside = DamageRect::new(200, 200, 50, 50);
@@ -690,6 +714,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let mut b2 = b1.clone();
@@ -734,6 +766,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let mut b2 = b1.clone();

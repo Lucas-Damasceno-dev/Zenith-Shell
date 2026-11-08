@@ -93,7 +93,7 @@ local function Clock(props: ClockWidgetProps?)
     local is_compact = Common.style(props)
 
     local format_24h = Store.get("bar.clock.format_24h", true)
-    local show_seconds = Store.get("bar.clock.show_seconds", Store.get("secondPrecision", false))
+    local show_seconds = Store.get("bar.clock.show_seconds", false)
     local show_date = Store.get("bar.clock.show_date", true)
     local date_format = Store.get("bar.clock.date_format", "standard")
     local show_icon = Store.get("bar.clock.show_icon", true)

@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Actions = Zenith.import("core/actions")
 
 export type BarWidgetProps = {
     compact: boolean?,
@@ -86,9 +87,33 @@ function Common.separator(id: string, compact: boolean)
     })
 end
 
--- Moldura única de todo widget da barra: padding, raio e fundo (bento) iguais para todos
+-- Ação efetiva de um gatilho: override do usuário (core/actions) > padrão do widget
+local function pick_action(widget_id: string?, trigger: string, fallback: any): any
+    if not widget_id then
+        return fallback
+    end
+    local override = Actions.resolve(widget_id, trigger)
+    if override == false then
+        return nil
+    end
+    return if override ~= nil then override else fallback
+end
+
+-- Moldura única de todo widget da barra: padding, raio e fundo (bento) iguais para todos.
+-- Overrides por widget (id raiz "zenith_<id>_widget"): bar.<id>.style.background = auto|on|off,
+-- bar.<id>.style.tooltip (bool) e bar.<id>.actions.* (core/actions)
 function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
     local compact, widget_bg = Common.style(props)
+    local widget_id = string.match(id, "^zenith_(.+)_widget$")
+    if widget_id then
+        local bg_mode = Store.get("bar." .. widget_id .. ".style.background", "auto")
+        if bg_mode == "on" then
+            widget_bg = true
+        elseif bg_mode == "off" then
+            widget_bg = false
+        end
+    end
+    local show_tooltip = widget_id == nil or Store.get("bar." .. widget_id .. ".style.tooltip", true) ~= false
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -105,10 +130,10 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
         border_color = if widget_bg then Theme.border else "transparent",
         border_radius = if widget_bg then Theme.radius.md else Theme.radius.sm,
         cursor = "pointer",
-        tooltip = opts.tooltip,
-        on_click = opts.on_click,
-        on_right_click = opts.on_right_click or "popup:toggle:Settings",
-        on_middle_click = opts.on_middle_click,
+        tooltip = if show_tooltip then opts.tooltip else nil,
+        on_click = pick_action(widget_id, "click", opts.on_click),
+        on_right_click = pick_action(widget_id, "right_click", opts.on_right_click or "popup:toggle:Settings"),
+        on_middle_click = pick_action(widget_id, "middle_click", opts.on_middle_click),
         on_scroll_up = opts.on_scroll_up,
         on_scroll_down = opts.on_scroll_down,
         children = opts.children,

@@ -1,6 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Calendário
 -- Mês corrente com destaque do dia de hoje; setas navegam entre meses (ui.calendar.offset).
+-- overlays.calendar.week_start (sunday|monday) e overlays.calendar.dim_weekends (Configurações › Overlays).
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -31,9 +32,18 @@ local function Calendar()
     local month = (month0 % 12) + 1
 
     local cell = 38
+    -- Semana a partir de segunda: colunas deslocadas em 1 (coluna 1 = segunda, 7 = domingo)
+    local monday = Store.get("overlays.calendar.week_start", "sunday") == "monday"
+    local dim_weekends = Store.get("overlays.calendar.dim_weekends", true) ~= false
+    local shift = if monday then 1 else 0
+    local function is_weekend(col: number): boolean
+        local wday = ((col - 1 + shift) % 7) + 1 -- 1 = domingo, 7 = sábado
+        return dim_weekends and (wday == 1 or wday == 7)
+    end
     local header: { any } = {}
-    for i, w in ipairs(WEEKDAYS) do
-        local weekend = i == 1 or i == 7
+    for i = 1, 7 do
+        local w = WEEKDAYS[((i - 1 + shift) % 7) + 1]
+        local weekend = is_weekend(i)
         table.insert(header, Zenith.Box({ width = cell, height = 20, align_items = "center", justify_content = "center", children = {
             Zenith.Text({ text = w, font_size = Theme.font.caption, font_weight = "bold", color = if weekend then Theme.outline else Theme.text_muted }),
         } }))
@@ -42,7 +52,7 @@ local function Calendar()
     local rows: { any } = { Zenith.Box({ direction = "row", children = header }) }
     local first = first_weekday(year, month)
     local total = days_in_month(year, month)
-    local day = 1 - (first - 1)
+    local day = 1 - ((first - 1 - shift) % 7)
     for _ = 1, 6 do
         if day > total then
             break
@@ -51,7 +61,7 @@ local function Calendar()
         for col = 1, 7 do
             local valid = day >= 1 and day <= total
             local is_today = valid and year == ty and month == tm and day == td
-            local weekend = col == 1 or col == 7
+            local weekend = is_weekend(col)
             table.insert(cells, Zenith.Box({
                 id = if valid then "calendar_day_" .. tostring(day) else nil,
                 width = cell,
@@ -94,4 +104,5 @@ local function Calendar()
     })
 end
 
+Overlay.register("Calendar", Calendar)
 return Calendar()

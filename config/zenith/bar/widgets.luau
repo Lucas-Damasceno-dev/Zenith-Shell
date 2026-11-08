@@ -2,7 +2,11 @@
 -- Zenith Desktop Shell — Registro de Widgets da Barra
 -- Fonte única de verdade: id, rótulo, ícone, alocação padrão (seção × vaga) e módulo de cada widget.
 -- Consumido por bar/init (montagem nos clusters) e settings/pages/bar (cards de alocação).
--- Contrato de chaves no Store: bar.<id>.enabled | bar.<id>.position | bar.<id>.slot
+-- Contrato de chaves no Store: bar.<id>.enabled | bar.<id>.position | bar.<id>.slot | bar.<id>.order
+-- (ordem dentro da vaga; empate = ordem do registro). Página de opções: `page` ou settings/pages/<id>;
+-- widget sem página própria ganha a página genérica (settings/components C.auto_page).
+-- Widgets personalizados (comando externo) são instâncias dinâmicas: bar.custom_widgets = { "custom_1", ... }
+-- e cada uma usa bar/custom com as chaves bar.custom_<n>.{label,icon,command,interval_s,...}.
 
 local Store = Zenith.import("core/store")
 
@@ -16,6 +20,12 @@ export type WidgetDef = {
     -- Serviços de que o render depende: com deps, o widget só é reavaliado quando o resultado
     -- deles, o Store (versão) ou a saída mudam. Sem deps (disk): sempre reavaliado.
     deps: { string }?,
+    -- Módulo da página de opções (padrão: settings/pages/<id>; inexistente = página genérica)
+    page: string?,
+    -- Palavras extras para a busca das Configurações
+    keywords: string?,
+    -- Instância de widget personalizado (criada pelo menu; pode ser removida)
+    custom: boolean?,
 }
 
 local Registry = {}
@@ -45,8 +55,107 @@ Registry.list = {
 
 local components: { [string]: any } = {}
 
+local CUSTOM_MODULE = "bar/custom"
+
+-- Ids das instâncias personalizadas (só ids válidos "custom_<n>")
+function Registry.custom_ids(): { string }
+    local raw = Store.get("bar.custom_widgets", nil)
+    local out = {}
+    if type(raw) == "table" then
+        for _, id in ipairs(raw) do
+            if type(id) == "string" and string.match(id, "^custom_%d+$") then
+                table.insert(out, id)
+            end
+        end
+    end
+    return out
+end
+
+-- Registro completo: fixos + personalizados (rótulo/ícone vêm do Store)
+function Registry.all(): { WidgetDef }
+    local ids = Registry.custom_ids()
+    if #ids == 0 then
+        return Registry.list
+    end
+    local out = table.clone(Registry.list)
+    for _, id in ipairs(ids) do
+        table.insert(out, {
+            id = id,
+            label = tostring(Store.get("bar." .. id .. ".label", "Personalizado")),
+            icon = tostring(Store.get("bar." .. id .. ".icon", "󰘦")),
+            default_position = "right",
+            default_slot = 1,
+            module = CUSTOM_MODULE,
+            page = "settings/pages/custom",
+            keywords = "personalizado comando script " .. tostring(Store.get("bar." .. id .. ".command", "")),
+            custom = true,
+        } :: WidgetDef)
+    end
+    return out
+end
+
+-- Cria uma instância personalizada habilitada (vaga direita 1) e devolve o id
+function Registry.add_custom(): string
+    local ids = Registry.custom_ids()
+    local n = 0
+    for _, id in ipairs(ids) do
+        n = math.max(n, tonumber(string.match(id, "%d+")) or 0)
+    end
+    local id = "custom_" .. tostring(n + 1)
+    local list = table.clone(ids)
+    table.insert(list, id)
+    Store.batch("Novo widget personalizado", function()
+        Store.set("bar." .. id, {
+            enabled = true,
+            position = "right",
+            slot = 1,
+            label = "Personalizado " .. tostring(n + 1),
+            icon = "󰘦",
+            command = "date +%H:%M",
+            interval_s = 30,
+            max_chars = 24,
+            show_label = false,
+        })
+        Store.set("bar.custom_widgets", list)
+    end)
+    return id
+end
+
+-- Remove a instância (e as opções dela)
+function Registry.remove_custom(id: string)
+    local list = {}
+    for _, other in ipairs(Registry.custom_ids()) do
+        if other ~= id then
+            table.insert(list, other)
+        end
+    end
+    Store.batch("Remover widget personalizado", function()
+        Store.set("bar.custom_widgets", list)
+        Store.reset("bar." .. id)
+    end)
+end
+
+-- Registro ordenado por bar.<id>.order (padrão 0) e, no empate, pela ordem de declaração.
+-- Memoizado pela versão do Store: a barra chama render_at 9× por avaliação
+local ordered_cache: { version: number, list: { WidgetDef } }? = nil
+
+function Registry.ordered(): { WidgetDef }
+    local v = Store.version()
+    if ordered_cache and ordered_cache.version == v then
+        return ordered_cache.list
+    end
+    local list = table.clone(Registry.all())
+    local keys: { [string]: number } = {}
+    for i, def in ipairs(list) do
+        keys[def.id] = (tonumber(Store.get("bar." .. def.id .. ".order", 0)) or 0) * 1000 + i
+    end
+    table.sort(list, function(a, b) return keys[a.id] < keys[b.id] end)
+    ordered_cache = { version = v, list = list }
+    return list
+end
+
 function Registry.get(id: string): WidgetDef?
-    for _, def in ipairs(Registry.list) do
+    for _, def in ipairs(Registry.all()) do
         if def.id == id then
             return def
         end
@@ -66,12 +175,81 @@ function Registry.placement(def: WidgetDef): (boolean, string, number)
     return enabled, position, math.max(1, math.min(3, math.floor(slot)))
 end
 
-local function component(def: WidgetDef): any
-    if components[def.id] == nil then
-        local ok, mod = pcall(Zenith.import, def.module)
-        components[def.id] = if ok and type(mod) == "function" then mod else false
+-- Widgets alocados em (seção, vaga), na ordem de montagem (habilitados ou não)
+function Registry.slot_members(position: string, slot: number): { WidgetDef }
+    local out = {}
+    for _, def in ipairs(Registry.ordered()) do
+        local _, pos, s = Registry.placement(def)
+        if pos == position and s == slot then
+            table.insert(out, def)
+        end
     end
-    return components[def.id]
+    return out
+end
+
+-- Move o widget `delta` posições dentro da vaga dele e renumera a vaga (1..n) para não acumular deriva
+function Registry.move(id: string, delta: number)
+    local def = Registry.get(id)
+    if not def then
+        return
+    end
+    local _, pos, slot = Registry.placement(def)
+    local members = Registry.slot_members(pos, slot)
+    local from = 0
+    for i, m in ipairs(members) do
+        if m.id == id then
+            from = i
+        end
+    end
+    local to = math.max(1, math.min(#members, from + delta))
+    if from == 0 or to == from then
+        return
+    end
+    local moved = table.remove(members, from) :: WidgetDef
+    table.insert(members, to, moved)
+    Store.batch("Reordenar widgets", function()
+        for i, m in ipairs(members) do
+            Store.set("bar." .. m.id .. ".order", i)
+        end
+    end)
+end
+
+-- Soltura no quadro da aba Clusters: leva `id` para (seção, vaga), antes de `before` (ou no fim),
+-- habilitando-o; renumera a vaga de destino. Um único passo de desfazer.
+function Registry.place(id: string, position: string, slot: number, before: string?)
+    if not Registry.get(id) or (position ~= "left" and position ~= "center" and position ~= "right") then
+        return
+    end
+    slot = math.max(1, math.min(3, math.floor(slot)))
+    Store.batch("Mover widget", function()
+        Store.set("bar." .. id .. ".enabled", true)
+        Store.set("bar." .. id .. ".position", position)
+        Store.set("bar." .. id .. ".slot", slot)
+        local members = {}
+        for _, m in ipairs(Registry.slot_members(position, slot)) do
+            if m.id ~= id then
+                table.insert(members, m.id)
+            end
+        end
+        local at = #members + 1
+        for i, m in ipairs(members) do
+            if m == before then
+                at = i
+            end
+        end
+        table.insert(members, at, id)
+        for i, m in ipairs(members) do
+            Store.set("bar." .. m .. ".order", i)
+        end
+    end)
+end
+
+local function component(def: WidgetDef): any
+    if components[def.module] == nil then
+        local ok, mod = pcall(Zenith.import, def.module)
+        components[def.module] = if ok and type(mod) == "function" then mod else false
+    end
+    return components[def.module]
 end
 
 -- Serialização estável (chaves ordenadas) de resultados de serviço, para comparar entre renders
@@ -126,7 +304,7 @@ local rendered: { [string]: { sig: string, node: any }? } = {}
 -- mudaram devolve o mesmo nó (sem reconstruir a árvore Luau dele)
 function Registry.render_at(position: string, slot: number, props: any?): { any }
     local out = {}
-    for _, def in ipairs(Registry.list) do
+    for _, def in ipairs(Registry.ordered()) do
         local enabled, pos, s = Registry.placement(def)
         if enabled and pos == position and s == slot then
             local render = component(def)
@@ -137,7 +315,8 @@ function Registry.render_at(position: string, slot: number, props: any?): { any 
                     table.insert(out, cached.node)
                 else
                     -- Um widget com erro some sozinho; nunca derruba a barra inteira
-                    local ok, node = pcall(render, props)
+                    -- 2º argumento: id da instância (bar/custom serve várias)
+                    local ok, node = pcall(render, props, def.id)
                     if ok and node ~= nil then
                         table.insert(out, node)
                         rendered[def.id] = if sig then { sig = sig, node = node } else nil

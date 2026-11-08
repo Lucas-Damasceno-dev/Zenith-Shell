@@ -224,6 +224,29 @@ impl PointerHandler for WaylandApp {
                         let _ = self.request_redraw();
                     }
 
+                    // Arraste: passa de 5 px → ativo (cursor de agarrar, origem esmaecida)
+                    if self.pointer_pressed && is_popup {
+                        let (px, py) = self.pointer_pos;
+                        let mut activated = false;
+                        if let Some(ref mut popup) = self.popup {
+                            if let Some(ref mut d) = popup.drag {
+                                if !d.active && ((px - d.origin.0).powi(2) + (py - d.origin.1).powi(2)).sqrt() > 5.0 {
+                                    d.active = true;
+                                    activated = true;
+                                }
+                                if d.active {
+                                    popup.computed_boxes.clear();
+                                }
+                            }
+                        }
+                        if self.popup.as_ref().is_some_and(|p| p.drag.as_ref().is_some_and(|d| d.active)) {
+                            self.set_cursor_shape(Shape::Grabbing);
+                            if activated || self.popup.as_ref().is_some_and(|p| !p.frame_callback_pending) {
+                                let _ = self.draw_popup();
+                            }
+                        }
+                    }
+
                     // Drag selection in active focused TextInput
                     if self.pointer_pressed {
                         if let Some(ref input_id) = self.runtime.get_focused_input() {
@@ -319,6 +342,37 @@ impl PointerHandler for WaylandApp {
                 }
                 PointerEventKind::Release { .. } => {
                     self.pointer_pressed = false;
+                    let drag = self.popup.as_mut().and_then(|p| p.drag.take());
+                    if let Some(drag) = drag {
+                        let (px, py) = self.pointer_pos;
+                        if drag.active {
+                            // Alvo = caixa mais ao topo sob o cursor com on_drop
+                            let target = self.popup.as_ref().and_then(|p| {
+                                p.computed_boxes.iter().rev().find(|b| {
+                                    b.on_drop.is_some()
+                                        && px >= b.x as f64 && px <= (b.x + b.width) as f64
+                                        && py >= b.y as f64 && py <= (b.y + b.height) as f64
+                                }).and_then(|b| b.on_drop.clone())
+                            });
+                            if let Some(cb) = target {
+                                let _ = self.runtime.trigger_callback_with_arg(&cb, &drag.id);
+                                let _ = self.reload_bar();
+                                let _ = self.update_bar_visibility();
+                            }
+                            if let Some(ref p) = self.popup {
+                                let id = p.id.clone();
+                                let _ = self.reload_popup(&id);
+                            }
+                            let _ = self.draw();
+                            let _ = self.request_redraw();
+                        } else if let Some(action) = drag.click {
+                            self.execute_action(&action);
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.request_redraw();
+                        }
+                        continue;
+                    }
                     if self.active_dragging_slider.is_some() {
                         self.active_dragging_slider = None;
                         let _ = self.reload_bar();
@@ -455,7 +509,12 @@ impl PointerHandler for WaylandApp {
                     // Check if click was on popup window
                     let is_popup_surface = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
                     if is_popup_surface {
+                        // Clique devolve a navegação ao mouse (some o anel de foco)
+                        if let Some(ref mut popup) = self.popup {
+                            popup.focus_box = None;
+                        }
                         let mut _clicked_box = false;
+                        let mut drag_candidate: Option<crate::DragState> = None;
                         let mut focused_new_input: Option<FocusedInputState> = None;
                         let mut toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
                         let mut clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
@@ -494,6 +553,20 @@ impl PointerHandler for WaylandApp {
                                         break;
                                     }
 
+                                    // Caixa arrastável: o clique fica para o release (vira soltura se mover)
+                                    if !is_right && !is_middle {
+                                        if let Some(ref drag_id) = b.drag_id {
+                                            drag_candidate = Some(crate::DragState {
+                                                id: drag_id.clone(),
+                                                source: 0,
+                                                origin: (px, py),
+                                                active: false,
+                                                click: b.on_click.clone(),
+                                            });
+                                            break;
+                                        }
+                                    }
+
                                     let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
                                     if let Some(action) = action_opt {
                                         target_action = Some(action.clone());
@@ -501,6 +574,18 @@ impl PointerHandler for WaylandApp {
                                     }
                                 }
                             }
+                        }
+
+                        if let Some(mut drag) = drag_candidate {
+                            if let Some(ref mut popup) = self.popup {
+                                drag.source = popup.computed_boxes.iter().rposition(|b| {
+                                    b.drag_id.as_ref() == Some(&drag.id)
+                                        && px >= b.x as f64 && px <= (b.x + b.width) as f64
+                                        && py >= b.y as f64 && py <= (b.y + b.height) as f64
+                                }).unwrap_or(0);
+                                popup.drag = Some(drag);
+                            }
+                            return;
                         }
 
                         if let Some((checked, cb_opt)) = toggled_switch {
@@ -669,15 +754,21 @@ impl PointerHandler for WaylandApp {
                     // Check popup window first
                     if let Some(ref mut popup) = self.popup {
                         if event.surface == *popup.surface.wl_surface() {
-                            for b in popup.computed_boxes.iter_mut().rev() {
+                            let s = popup.ui_scale.max(0.1);
+                            let delta = if is_up { -48.0 } else { 48.0 };
+                            for idx in (0..popup.computed_boxes.len()).rev() {
+                                let b = &popup.computed_boxes[idx];
                                 if px >= b.x as f64
                                     && px <= (b.x + b.width) as f64
                                     && py >= b.y as f64
                                     && py <= (b.y + b.height) as f64
                                 {
-                                    if b.overflow == zenith_layout::Overflow::Scroll {
-                                        let delta = if is_up { -48.0 } else { 48.0 };
-                                        zenith_layout::update_scroll_offset_in_tree(&mut popup.root_ui, delta);
+                                    // Rola o container sob o cursor (não o 1º da árvore), até o conteúdo real
+                                    if b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0 {
+                                        if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, idx) {
+                                            let max = b.scroll_max / s;
+                                            zenith_layout::scroll_nth_in_tree(&mut popup.root_ui, nth, delta, max);
+                                        }
                                         handled_scroll = true;
                                         break;
                                     }
@@ -694,11 +785,13 @@ impl PointerHandler for WaylandApp {
                                 }
                             }
 
-                            // Fallback: if not hit directly on a specific scroll box, attempt to scroll any scrollable container in the popup
+                            // Fora de qualquer container: rola o primeiro que tenha conteúdo excedente
                             if !handled_scroll && target_action.is_none() {
-                                let delta = if is_up { -48.0 } else { 48.0 };
-                                if zenith_layout::update_scroll_offset_in_tree(&mut popup.root_ui, delta) {
-                                    handled_scroll = true;
+                                if let Some(idx) = popup.computed_boxes.iter().position(|b| b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0) {
+                                    if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, idx) {
+                                        let max = popup.computed_boxes[idx].scroll_max / s;
+                                        handled_scroll = zenith_layout::scroll_nth_in_tree(&mut popup.root_ui, nth, delta, max);
+                                    }
                                 }
                             }
 

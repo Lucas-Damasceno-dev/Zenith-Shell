@@ -24,7 +24,7 @@ local function ScreenFrame()
     local bar_h = Store.get("bar.geometry.height", 36)
     local rail_w = 3
     local r = 18
-    local custom_border_color = Store.get("bar.border_color_custom", Theme.primary)
+    local custom_border_color = Theme.resolve(Store.get("bar.border_color_custom", nil), Theme.primary)
     local fill_color = Theme.surface
 
     -- Smooth analytical concave corner fillets

@@ -128,6 +128,15 @@ pub struct LuauRuntime {
     pub system_signals: SystemSignals,
 }
 
+/// Chave de contagem de uso de um `exec` do Launcher: bytes fora de `[A-Za-z0-9_-]` viram `_`
+/// (mesma regra do Luau: `string.gsub(exec, "[^%w_%-]", "_")`), no máximo 64 bytes.
+pub fn launch_count_key(exec: &str) -> String {
+    exec.bytes()
+        .take(64)
+        .map(|b| if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' { b as char } else { '_' })
+        .collect()
+}
+
 impl LuauRuntime {
     /// Initialize the Luau virtual machine with Zenith standard library bindings.
     pub fn new() -> Result<Self, LuaError> {
@@ -1671,7 +1680,7 @@ impl LuauRuntime {
     pub fn update_system_signals(&self) {
         let _budget = self.exec_budget.arm();
         let (mut t, d) = zenith_services::SystemService::current_time();
-        let second_precision = self.storage.get("secondPrecision")
+        let second_precision = self.storage.get("bar.clock.show_seconds")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         if !second_precision && t.len() >= 5 {
@@ -2146,6 +2155,28 @@ impl LuauRuntime {
         self.eval_ui_for_tree("default", script)
     }
 
+    /// Atalho de teclado para a shell Luau: chama `__zenith_on_key(popup, tecla, mods)` se definido.
+    /// Retorno Luau: true → "handled"; string ("focus:<input>", "close", ...) → repassada; nil/false → None
+    /// (o engine segue com o comportamento padrão).
+    pub fn dispatch_key(&self, popup: &str, key: &str, ctrl: bool, shift: bool, alt: bool, input_focused: bool) -> Option<String> {
+        let _budget = self.exec_budget.arm();
+        let handler: LuaFunction = self.lua.globals().get("__zenith_on_key").ok()?;
+        let mods = self.lua.create_table().ok()?;
+        let _ = mods.set("ctrl", ctrl);
+        let _ = mods.set("shift", shift);
+        let _ = mods.set("alt", alt);
+        let _ = mods.set("input", input_focused);
+        match handler.call::<LuaValue>((popup, key, mods)) {
+            Ok(LuaValue::Boolean(true)) => Some("handled".to_string()),
+            Ok(LuaValue::String(s)) => s.to_str().ok().map(|s| s.to_string()),
+            Ok(_) => None,
+            Err(e) => {
+                tracing::warn!("__zenith_on_key falhou: {}", e);
+                None
+            }
+        }
+    }
+
     /// Trigger a registered click action by command or function key.
     pub fn trigger_click(&self, action: &str) -> Result<(), LuaError> {
         let _budget = self.exec_budget.arm();
@@ -2162,11 +2193,19 @@ impl LuauRuntime {
             let _ = spawner::spawn_detached(cmd);
         } else if let Some(cmd) = action.strip_prefix("launch:") {
             let _ = zenith_services::LauncherService::launch(cmd);
+            // Frequência de uso (ordenação "frequentes" do Launcher): estado de UI, nunca vai ao config.json
+            let key = format!("ui.launcher.counts.{}", launch_count_key(cmd));
+            let n = self.storage.get(&key).and_then(|v| v.as_u64()).unwrap_or(0);
+            let _ = self.storage.set(&key, serde_json::Value::from(n + 1));
         } else if let Some(cmd) = action.strip_prefix("media:") {
             let _ = zenith_services::MprisService::control(cmd);
         } else if let Some(id_str) = action.strip_prefix("notification:close:").or_else(|| action.strip_prefix("notification:dismiss:")) {
             if let Ok(id) = id_str.parse::<u32>() {
                 zenith_services::NotificationService::close(id);
+            }
+        } else if let Some(id_str) = action.strip_prefix("notification:forget:") {
+            if let Ok(id) = id_str.parse::<u32>() {
+                zenith_services::NotificationService::forget(id);
             }
         } else if action == "notification:clear" {
             zenith_services::NotificationService::clear_all();

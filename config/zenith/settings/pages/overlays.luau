@@ -1,0 +1,64 @@
+--!strict
+-- Zenith Desktop Shell — Configurações: Overlays & Notificações
+-- Comportamento dos overlays transitórios e menus: OSD, Toast, Calendário e Energia.
+-- Chaves: overlays.osd.*, notifications.toast_*, overlays.calendar.*, overlays.power.*
+
+local C = Zenith.import("settings/components")
+
+local function secs(ms: number): string
+    local v = ms / 1000
+    return if v == math.floor(v) then string.format("%d s", v) else string.format("%.1f s", v)
+end
+
+local SIDES = {
+    { value = "left", label = "Esquerda" },
+    { value = "center", label = "Centro" },
+    { value = "right", label = "Direita" },
+}
+
+local function OverlaysPage()
+    return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário e menu de energia. Abrem do lado da barra (Barra › Posição).", {
+        C.section("OSD de Volume e Brilho", "Aparece nas teclas de mídia e some sozinho; cada tecla renova o prazo.", {
+            C.overlay_preview("preview_overlay_osd", "OSD"),
+            C.row({ C.slider("slider_osd_timeout", "overlays.osd.timeout_ms", 1500, 500, 5000, 250, "󱎫", "Some após", secs) }),
+            C.chips("chip_osd_side_", "overlays.osd.side", "center", SIDES),
+            C.row({
+                C.toggle("toggle_osd_brightness", "overlays.osd.show_brightness", true, "󰃠", "Mostrar brilho", "Linha de brilho quando houver backlight"),
+            }),
+        }),
+        C.section("Notificações na Tela (Toast)", "Requer o daemon de notificações (Notificações › Daemon). Não perturbe silencia os toasts.", {
+            C.row({
+                C.toggle("toggle_toasts_enabled", "notifications.toasts", true, "󰂚", "Mostrar toasts", "Ao chegar uma notificação"),
+                C.toggle("toggle_toast_body", "notifications.toast_show_body", true, "󰦨", "Corpo da mensagem", "Além do título"),
+            }),
+            C.overlay_preview("preview_overlay_toast", "Toast"),
+            C.row({
+                C.slider("slider_toast_timeout", "notifications.toast_timeout_ms", 6000, 2000, 30000, 500, "󱎫", "Normal some após", secs),
+                C.slider("slider_toast_urgent_timeout", "notifications.toast_urgent_timeout_ms", 10000, 5000, 60000, 1000, "󰀦", "Urgente some após", secs),
+            }),
+            C.chips("chip_toast_side_", "notifications.toast_side", "right", SIDES),
+        }),
+        C.section("Calendário", "Overlay aberto pelo relógio (Hora e Data › Clique).", {
+            C.overlay_preview("preview_overlay_calendar", "Calendar"),
+            C.chips("chip_calendar_week_", "overlays.calendar.week_start", "sunday", {
+                { value = "sunday", label = "Domingo", hint = "semana começa" },
+                { value = "monday", label = "Segunda", hint = "ISO 8601" },
+            }),
+            C.row({
+                C.toggle("toggle_calendar_weekends", "overlays.calendar.dim_weekends", true, "󰃶", "Esmaecer fins de semana"),
+            }),
+        }),
+        C.section("Menu de Energia", "Bloquear, suspender, reiniciar e desligar.", {
+            C.overlay_preview("preview_overlay_power", "Power"),
+            C.row({
+                C.toggle("toggle_power_confirm", "overlays.power.confirm", true, "󰀦", "Confirmar ações", "Suspender/reiniciar/desligar pedem 2º clique"),
+                C.toggle("toggle_power_profiles", "overlays.power.show_profiles", true, "󰾅", "Perfis de energia", "power-profiles-daemon"),
+            }),
+            C.row({
+                C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
+            }),
+        }),
+    })
+end
+
+return OverlaysPage

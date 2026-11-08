@@ -1522,6 +1522,101 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_notifications_and_clipboard_overlays_list_filter_and_dismiss() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let dir = format!("{}/../../config/zenith/overlays", env!("CARGO_MANIFEST_DIR"));
+        let notif = std::fs::read_to_string(format!("{}/Notifications.luau", dir)).unwrap();
+        // Histórico do serviço: mais recente primeiro, hora a partir de `timestamp` (segundos)
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Store.set("notifications.daemon", true)
+                local now = os.time()
+                Zenith.Services.NotificationHistory = function() return {{
+                    {{ id = 7, app_name = "Nova", summary = "Recente", body = "", urgency = 1, timestamp = now }},
+                    {{ id = 3, app_name = "Velha", summary = "Antiga", body = "corpo", urgency = 1, timestamp = now - 60 }} }} end
+                local win = (function() {} end)()
+                local first = find_id(win, "notification_item_1")
+                local texts = {{}}
+                walk(first, function(n) if n.text then table.insert(texts, n.text) end end)
+                return table.concat({{ texts[1], texts[2], find_id(win, "notification_forget_1").on_click,
+                    tostring(find_id(win, "notifications_list") ~= nil) }}, "|")"#,
+                WIDGET_MOCKS, TREE_PROBE, notif
+            ))
+            .eval()
+            .expect("notificações");
+        let parts: Vec<&str> = summary.split('|').collect();
+        assert_eq!(parts[0], "Nova", "mais recente no topo: {}", summary);
+        assert!(parts[1].len() == 5 && parts[1].contains(':'), "HH:MM do timestamp: {}", summary);
+        assert_eq!(parts[2], "notification:forget:7");
+        assert_eq!(parts[3], "true", "lista rolável");
+
+        let clip = std::fs::read_to_string(format!("{}/Clipboard.luau", dir)).unwrap();
+        let filtered: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Zenith.Services.ClipboardHistory = function() return {{
+                    {{ id = "1", text = "cargo test", is_image = false }},
+                    {{ id = "2", text = "Configuração", is_image = false }},
+                    {{ id = "3", text = "", is_image = true }} }} end
+                Store.set("ephemeral:clipboard.query", "CONFIGURACAO")
+                local win = (function() {} end)()
+                local kept = {{}}
+                for i = 1, 3 do
+                    local item = find_id(win, "clipboard_item_" .. i)
+                    if item then table.insert(kept, item.on_click) end
+                end
+                return table.concat(kept, ",") .. "|" .. tostring(find_id(win, "clipboard_delete_2").on_click)"#,
+                WIDGET_MOCKS, TREE_PROBE, clip
+            ))
+            .eval()
+            .expect("clipboard");
+        assert_eq!(filtered, "clipboard:copy:2|clipboard:delete:2", "busca sem acento/caixa filtra e mantém excluir");
+    }
+
+    #[test]
+    fn test_launcher_orders_by_usage_over_whole_index() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Launcher.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        // "Zed" é o último na ordem alfabética: só aparece no topo se o índice inteiro for pedido
+        let key = crate::launch_count_key("zed --new %U");
+        assert_eq!(key, "zed_--new__U");
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                local asked = 0
+                Zenith.Services.Launcher = function(q, limit)
+                    asked = limit
+                    local all = {{
+                        {{ name = "Alpha", exec = "alpha", categories = {{ "Utility" }} }},
+                        {{ name = "Beta", exec = "beta", categories = {{ "Network" }} }},
+                        {{ name = "Zed", exec = "zed --new %U", categories = {{ "Development" }} }},
+                    }}
+                    local out = {{}}
+                    for i = 1, math.min(limit, #all) do out[i] = all[i] end
+                    return out
+                end
+                Store.set("launcher.max_results", 2)
+                Store.set("launcher.sort_mode", "frequent")
+                Store.set("ui.launcher.counts.{}", 3)
+                local win = (function() {} end)()
+                local first = find_id(win, "launcher_item_1")
+                local second = find_id(win, "launcher_item_2")
+                local tags = {{}}
+                walk(second, function(n) if n.text then table.insert(tags, n.text) end end)
+                return table.concat({{ first.on_click, second.on_click, tostring(find_id(win, "launcher_item_3") == nil),
+                    tostring(asked > 2), tags[#tags] }}, "|")"#,
+                WIDGET_MOCKS, TREE_PROBE, key, src
+            ))
+            .eval()
+            .expect("launcher");
+        assert_eq!(summary, "launch:zed --new %U|launch:alpha|true|true|Utilitário", "{}", summary);
+    }
+
+    #[test]
     fn test_power_overlay_requires_confirmation() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Power.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -1871,4 +1966,463 @@ fn test_all_concave_bar_presets_eval() {
         assert_eq!(guides_configured, 0, "barra configurada não desenha guias de vaga");
         assert_eq!(center_children, 0, "seção vazia não desenha ilha");
         assert!(guides_empty > 0, "barra sem nenhum widget mostra os guias (clean slate)");
+    }
+
+    #[test]
+    fn test_settings_registry_navigation_search_and_fallback_pages() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Registry = Zenith.import("settings/registry")
+            local Widgets = Zenith.import("bar/widgets")
+            local Settings = Zenith.import("settings/init")
+            -- Todo item do registro (gerais + um por widget) aparece na sidebar
+            local root = Settings()
+            local missing = {{}}
+            for _, c in ipairs(Registry.all()) do
+                if not find_id(root, "nav_item_" .. c.id) then table.insert(missing, c.id) end
+            end
+            -- Busca sem acento: "bateria" acha Bateria e não Volume; termo inexistente mostra o vazio
+            Store.set("ephemeral:settings.search", "BATERIA")
+            local found = Settings()
+            local search = tostring(find_id(found, "nav_item_battery") ~= nil) .. tostring(find_id(found, "nav_item_volume") ~= nil)
+            Store.set("ephemeral:settings.search", "xyzzy")
+            local empty = find_id(Settings(), "settings_search_empty") ~= nil
+            Store.set("ephemeral:settings.search", "")
+            -- Widget novo sem página dedicada: página genérica + cartão comum de estilo/ações
+            table.insert(Widgets.list, {{ id = "custom_probe", label = "Sonda", icon = "x", default_position = "right", default_slot = 1, module = "bar/disk" }})
+            Store.set("ui.settings.category", "custom_probe")
+            local auto = Settings()
+            local auto_ok = find_id(auto, "settings_page_custom_probe") ~= nil and find_id(auto, "card_custom_probe_widget_options") ~= nil
+            table.remove(Widgets.list)
+            -- Página quebrada vira cartão de erro; o menu continua de pé
+            table.insert(Registry.general, {{ id = "broken_probe", icon = "x", label = "Quebrada", breadcrumb = "Quebrada", module = "settings/pages/__inexistente__", prefixes = {{}} }})
+            Store.set("ui.settings.category", "broken_probe")
+            local broken = Settings()
+            local broken_ok = find_id(broken, "settings_page_error_broken_probe") ~= nil and find_id(broken, "nav_item_bar") ~= nil
+            table.remove(Registry.general)
+            return table.concat(missing, ",") .. "|" .. search .. "|" .. tostring(empty) .. "|" .. tostring(auto_ok) .. "|" .. tostring(broken_ok)"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "|truefalse|true|true|true");
+    }
+
+    #[test]
+    fn test_widget_style_and_action_overrides_apply_via_frame() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Volume = Zenith.import("bar/volume")
+            local function root() return find_id(Volume({{ widget_bg = false }}), "zenith_volume_widget") end
+            local base = root()
+            local default_right = tostring(base.on_right_click)
+            Store.set("bar.volume.actions.right_click", "popup:toggle:Audio")
+            Store.set("bar.volume.actions.middle_click", "none")
+            Store.set("bar.volume.actions.click", "custom")
+            Store.set("bar.volume.actions.click_command", "pavucontrol")
+            Store.set("bar.volume.style.background", "on")
+            Store.set("bar.volume.style.tooltip", false)
+            local o = root()
+            return table.concat({{ default_right, tostring(o.on_right_click), tostring(o.on_middle_click), tostring(o.on_click),
+                tostring(o.background ~= "transparent"), tostring(o.tooltip) }}, ",")"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "popup:toggle:Settings,popup:toggle:Audio,nil,cmd:pavucontrol,true,nil");
+    }
+
+    #[test]
+    fn test_widget_reorder_within_slot_changes_mount_order() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Widgets = Zenith.import("bar/widgets")
+            local function order()
+                local ids = {{}}
+                for _, d in ipairs(Widgets.slot_members("right", 3)) do table.insert(ids, d.id) end
+                return table.concat(ids, " ")
+            end
+            local before = order()
+            Widgets.move("battery", -1)
+            local after = order()
+            -- Renumerada 1..n: o mesmo movimento repetido no topo não deriva
+            Widgets.move("battery", -1)
+            local stable = order()
+            -- Cartão de alocação mostra as setas (a primeira posição não sobe)
+            Store.set("ui.settings.bar_tab", "clusters")
+            local page = Zenith.import("settings/pages/bar")()
+            local up = find_id(page, "btn_battery_order_up")
+            return before .. "|" .. after .. "|" .. stable .. "|" .. tostring(up ~= nil and up.on_click == nil)"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        let parts: Vec<&str> = out.split('|').collect();
+        let pos = |s: &str, id: &str| s.split(' ').position(|x| x == id).unwrap();
+        assert!(pos(parts[0], "network") < pos(parts[0], "battery"), "{}", out);
+        assert!(pos(parts[1], "battery") < pos(parts[1], "network"), "{}", out);
+        assert_eq!(pos(parts[2], "battery"), 0, "{}", out);
+        assert_eq!(parts[3], "true", "primeiro da vaga não tem 'subir'");
+    }
+
+    #[test]
+    fn test_settings_reset_page_system_page_and_sync() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Settings = Zenith.import("settings/init")
+            local base = Store.get("bar.battery.low_threshold", 0)
+            Store.set("bar.battery.low_threshold", 30)
+            Store.set("ui.settings.category", "battery")
+            local root = Settings()
+            local marked = find_id(root, "nav_modified_battery") ~= nil
+            -- Restaurar página: 1º clique arma, 2º (re-render) executa
+            find_id(root, "settings_reset_page_btn").on_click()
+            find_id(Settings(), "settings_reset_page_btn").on_click()
+            local restored = Store.get("bar.battery.low_threshold", 0) == base
+            local gone = find_id(Settings(), "settings_reset_page_btn") == nil
+            -- Sistema lista a chave alterada e salvar promove para o config.json (isolado)
+            Store.set("overlays.osd.timeout_ms", 4000)
+            Store.set("ui.settings.category", "system")
+            local sys = Settings()
+            local listed = find_id(sys, "system_override_row_1") ~= nil and find_id(sys, "btn_system_sync") ~= nil
+            find_id(sys, "btn_system_sync").on_click()
+            local o = Store.overrides()
+            local synced = next(o) == nil and Store.get("overlays.osd.timeout_ms", 0) == 4000
+            return table.concat({{ tostring(marked), tostring(restored), tostring(gone), tostring(listed), tostring(synced) }}, ",")"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "true,true,true,true,true");
+    }
+
+    #[test]
+    fn test_every_settings_control_runs_without_breaking_the_menu() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Registry = Zenith.import("settings/registry")
+            local Settings = Zenith.import("settings/init")
+            local failures, fired = {{}}, 0
+            local function error_page(root)
+                local bad = nil
+                walk(root, function(n) if type(n.id) == "string" and string.find(n.id, "^settings_page_error_") then bad = n.id end end)
+                return bad
+            end
+            -- Prévias renderizam widgets/overlays reais: ações deles podem rodar comandos de verdade
+            local function skip(n)
+                local id = tostring(n.id or "")
+                return id == "bar_live_preview_container" or string.find(id, "_showcase_banner$") ~= nil or string.find(id, "^preview_overlay_") ~= nil
+            end
+            local function handlers(root)
+                local out = {{}}
+                local function visit(n)
+                    if type(n) ~= "table" or skip(n) then return end
+                    for _, f in ipairs({{ "on_click", "on_right_click", "on_middle_click", "on_change", "on_submit", "on_drop" }}) do
+                        if type(n[f]) == "function" then table.insert(out, {{ id = tostring(n.id), f = f, fn = n[f] }}) end
+                    end
+                    if type(n.children) == "table" then for _, c in ipairs(n.children) do visit(c) end end
+                end
+                visit(root)
+                return out
+            end
+            local ARG = {{ on_change = "1", on_submit = "teste", on_drop = "volume" }}
+            local seen, i = {{}}, 1
+            while true do
+                local all = Registry.all()
+                local cat = all[i]
+                if not cat then break end
+                i += 1
+                if not seen[cat.id] then
+                    seen[cat.id] = true
+                    for _, tab in ipairs(if cat.id == "bar" then {{ "formats", "geometry", "clusters", "behavior" }} else {{ "" }}) do
+                        local function go()
+                            Store.set("ephemeral:settings.search", "")
+                            Store.set("ui.settings.category", cat.id)
+                            if tab ~= "" then Store.set("ui.settings.bar_tab", tab) end
+                        end
+                        go()
+                        local root = Settings()
+                        local e = error_page(root)
+                        if e then table.insert(failures, cat.id .. ": " .. e) end
+                        for _, h in ipairs(handlers(root)) do
+                            local ok, err = pcall(h.fn, ARG[h.f])
+                            fired += 1
+                            if not ok then table.insert(failures, cat.id .. "/" .. h.id .. "." .. h.f .. ": " .. tostring(err)) end
+                            local ok2, after = pcall(Settings)
+                            if not ok2 then
+                                table.insert(failures, "render após " .. cat.id .. "/" .. h.id .. ": " .. tostring(after))
+                            elseif error_page(after) then
+                                table.insert(failures, "após " .. cat.id .. "/" .. h.id .. ": " .. tostring(error_page(after)))
+                            end
+                            go()
+                        end
+                    end
+                end
+            end
+            return tostring(#failures) .. "|" .. tostring(fired) .. "|" .. table.concat(failures, "\n")"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        let parts: Vec<&str> = out.splitn(3, '|').collect();
+        eprintln!("varredura: {} controles acionados", parts[1]);
+        assert_eq!(parts[0], "0", "controles com erro:\n{}", parts[2]);
+        assert!(parts[1].parse::<usize>().unwrap() > 300, "varredura acionou poucos controles: {}", parts[1]);
+    }
+
+    #[test]
+    fn test_settings_fixes_single_undo_steps_and_canonical_keys() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r##"{}{}
+            local Settings = Zenith.import("settings/init")
+            local C = Zenith.import("settings/components")
+            local r = {{}}
+            -- Segundos: uma chave, um passo; "Restaurar página" de Hora e Data zera também o sinal do engine
+            Store.set("ui.settings.category", "clock")
+            find_id(Settings(), "toggle_clock_seconds").on_click()
+            table.insert(r, tostring(Store.get("bar.clock.show_seconds") == true and Store.get("secondPrecision") == true))
+            Store.undo()
+            table.insert(r, tostring(Store.get("bar.clock.show_seconds") == false))
+            -- Ampliação do dock vive sob dock.* (conta na página e restaura com ela)
+            Store.set("ui.settings.category", "dock")
+            Store.set("dock.enabled", true)
+            find_id(Settings(), "toggle_dock_magnification").on_click()
+            table.insert(r, tostring(Store.get("dock.magnification") == false and Store.overrides()["dock.magnification"] == false))
+            -- Arredondamento: topo e base num passo; pílula − passo volta a raio real
+            Store.set("ui.settings.category", "bar")
+            Store.set("ui.settings.bar_tab", "geometry")
+            find_id(Settings(), "stepper_bar_radius_quick_999").on_click()
+            find_id(Settings(), "stepper_bar_radius_dec").on_click()
+            table.insert(r, tostring(Store.get("bar.geometry.radius_top") == 32 and Store.get("bar.geometry.radius_bottom") == 32))
+            Store.undo()
+            table.insert(r, tostring(Store.get("bar.geometry.radius_top") == 999 and Store.get("bar.geometry.radius_bottom") == 999))
+            -- Cor própria da borda conta como alteração da Barra
+            Store.set("bar.border_color_custom", "#ff0000")
+            table.insert(r, tostring(Store.modified_count(Zenith.import("settings/registry").get("bar").prefixes) > 0))
+            -- Sistema lista TODAS as chaves alteradas (sem teto)
+            for n = 1, 20 do Store.set("bar.custom_probe_" .. n, n) end
+            Store.set("ui.settings.category", "system")
+            local count = 0
+            walk(Settings(), function(n) if type(n.id) == "string" and string.find(n.id, "^system_override_row_") then count += 1 end end)
+            table.insert(r, tostring(count >= 20))
+            -- Confirmação vencida não executa (render antigo armado)
+            local ran = false
+            Store.set("ephemeral:settings.confirm", "probe_btn")
+            Store.set("ephemeral:settings.confirm_at", os.time())
+            local armed = C.confirm_button("probe_btn", "x", "Teste", function() ran = true end)
+            Store.set("ephemeral:settings.confirm_at", os.time() - 60)
+            armed.on_click()
+            table.insert(r, tostring(not ran))
+            -- Página de widget com módulo inválido mostra erro (não cai calada na página genérica)
+            local Widgets = Zenith.import("bar/widgets")
+            table.insert(Widgets.list, {{ id = "broken_page_probe", label = "Sonda", icon = "x", default_position = "right", default_slot = 1, module = "bar/disk", page = "core/theme" }})
+            Store.set("ui.settings.category", "broken_page_probe")
+            table.insert(r, tostring(find_id(Settings(), "settings_page_error_broken_page_probe") ~= nil))
+            table.remove(Widgets.list)
+            return table.concat(r, ",")"##,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "true,true,true,true,true,true,true,true,true");
+    }
+
+    #[test]
+    fn test_overlays_read_settings_options() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let read = |name: &str| std::fs::read_to_string(format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), name)).unwrap();
+        // OSD: prazo e lado configuráveis
+        let osd = runtime
+            .eval_ui(&format!("{}\nStore.set(\"overlays.osd.timeout_ms\", 4000)\nStore.set(\"overlays.osd.side\", \"left\")\n{}", WIDGET_MOCKS, read("OSD")))
+            .unwrap();
+        let meta = osd.window_meta().unwrap();
+        assert_eq!(meta.auto_close_ms, Some(4000));
+        assert!(meta.anchor_left && !meta.anchor_right, "OSD à esquerda");
+        // Toast: prazo normal configurável
+        let toast = runtime
+            .eval_ui(&format!("{}\nStore.set(\"notifications.toast_timeout_ms\", 15000)\nZenith.Services.Notifications = function() return {{ {{ id = 1, app_name = \"App\", summary = \"Oi\", body = \"\", urgency = 1 }} }} end\n{}", WIDGET_MOCKS, read("Toast")))
+            .unwrap();
+        assert_eq!(toast.window_meta().unwrap().auto_close_ms, Some(15000));
+        // Calendário: semana a partir de segunda (última coluna = domingo)
+        let cal: String = runtime.lua.load(format!(r#"{}{}
+            local function header(start)
+                Store.set("overlays.calendar.week_start", start)
+                local win = (function() {} end)()
+                local letters = {{}}
+                walk(win, function(n) if n.text and #tostring(n.text) == 1 and string.find(tostring(n.text), "^[DSTQ]$") then table.insert(letters, n.text) end end)
+                return table.concat(letters, "", 1, 7)
+            end
+            return header("sunday") .. "|" .. header("monday")"#, WIDGET_MOCKS, TREE_PROBE, read("Calendar"))).eval().unwrap();
+        assert_eq!(cal, "DSTQQSS|STQQSSD");
+        // Energia: sem confirmação a ação é direta; comando de bloqueio e perfis configuráveis
+        let power: String = runtime.lua.load(format!(r#"{}{}
+            Store.set("overlays.power.confirm", false)
+            Store.set("overlays.power.lock_command", "swaylock -f")
+            Store.set("overlays.power.show_profiles", false)
+            local win = (function() {} end)()
+            return table.concat({{ tostring(find_id(win, "power_reboot").on_click), tostring(find_id(win, "power_lock").on_click),
+                tostring(find_id(win, "power_profile_balanced") ~= nil) }}, ",")"#, WIDGET_MOCKS, TREE_PROBE, read("Power"))).eval().unwrap();
+        assert_eq!(power, "power:reboot,cmd:swaylock -f,false");
+    }
+
+    #[test]
+    fn test_new_settings_pages_evaluate() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        for category in ["overlays", "system", "weather", "clock"] {
+            runtime
+                .eval_ui(&format!("{}\nStore.set(\"ui.settings.category\", \"{}\")\nreturn Zenith.import(\"settings/init\")()", WIDGET_MOCKS, category))
+                .unwrap_or_else(|e| panic!("settings com categoria {} falhou: {:?}", category, e));
+        }
+    }
+
+    #[test]
+    fn test_store_undo_redo_coalesces_batches_and_restores_resets() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            local Formats = Zenith.import("bar/formats")
+            local base_h = Store.get("bar.geometry.height", 0)
+            local base_v = Store.get("bar.volume.scroll_step", 0)
+            -- Arraste de slider: vários sets da mesma chave em ≤ 1 s = um passo só
+            Store.set("bar.volume.scroll_step", 6)
+            Store.set("bar.volume.scroll_step", 7)
+            Store.set("bar.volume.scroll_step", 8)
+            Store.set("ui.settings.category", "volume") -- estado de UI não entra no histórico
+            Store.undo()
+            local coalesced = Store.get("bar.volume.scroll_step", 0) == base_v
+            Store.redo()
+            local redone = Store.get("bar.volume.scroll_step", 0) == 8
+            -- Aplicar formato é um lote rotulado
+            Formats.apply(Store, "compact")
+            local label = Store.last_change().label
+            Store.undo()
+            local preset_back = Store.get("bar.geometry.height", 0) == base_h and Store.get("bar.format_preset", "") ~= "compact"
+            -- Restaurar página (reset de prefixo) também é desfazível
+            Store.reset("bar.volume")
+            local reset_ok = Store.get("bar.volume.scroll_step", 0) == base_v
+            Store.undo()
+            local reset_undone = Store.get("bar.volume.scroll_step", 0) == 8
+            -- Voltar ao valor do config.json não deixa override (página deixa de contar como modificada)
+            Store.set("bar.volume.scroll_step", base_v)
+            local pruned = Store.overrides()["bar.volume.scroll_step"] == nil
+            return table.concat({{ tostring(coalesced), tostring(redone), tostring(label), tostring(preset_back), tostring(reset_ok), tostring(reset_undone), tostring(pruned) }}, ",")"#,
+            WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!(out, "true,true,Formato Compacta,true,true,true,true");
+    }
+
+    #[test]
+    fn test_profiles_save_load_and_undo_via_store() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}
+            Store.set("bar.geometry.height", 44)
+            local saved = Store.save_profile("trabalho")
+            Store.set("bar.geometry.height", 28)
+            Store.set("appearance.darkMode", false)
+            local list = table.concat(Store.profiles(), ",")
+            local loaded = Store.load_profile("trabalho")
+            local applied = Store.get("bar.geometry.height", 0) == 44 and Store.get("appearance.darkMode", false) == true
+            Store.undo() -- aplicar perfil é um passo desfazível
+            local undone = Store.get("bar.geometry.height", 0) == 28 and Store.get("appearance.darkMode", true) == false
+            local bad = Store.save_profile("../x")
+            return table.concat({{ tostring(saved), list, tostring(loaded), tostring(applied), tostring(undone), tostring(bad), tostring(Store.delete_profile("trabalho")) }}, ",")"#,
+            WIDGET_MOCKS)).eval().unwrap();
+        assert_eq!(out, "true,trabalho,true,true,true,false,true");
+    }
+
+    #[test]
+    fn test_custom_widget_instances_render_and_appear_in_settings() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local Widgets = Zenith.import("bar/widgets")
+            local Registry = Zenith.import("settings/registry")
+            local id = Widgets.add_custom()
+            Store.set("bar." .. id .. ".label", "Uptime")
+            Store.set("ephemeral:custom." .. id .. ".output", "up 3 hours")
+            Store.set("ephemeral:custom." .. id .. ".next_run", os.time() + 999) -- não dispara o comando no teste
+            local node = Zenith.import("bar/custom")({{}}, id)
+            local texts = {{}}
+            walk(node, function(n) if n.text then table.insert(texts, tostring(n.text)) end end)
+            local in_bar = false
+            for _, n in ipairs(Widgets.render_at("right", 1, {{}})) do
+                if n.id == "zenith_" .. id .. "_widget" then in_bar = true end
+            end
+            local cat = Registry.get(id)
+            Store.set("ui.settings.category", id)
+            local page = Zenith.import("settings/init")()
+            local page_ok = find_id(page, "settings_page_" .. id) ~= nil and find_id(page, "card_" .. id .. "_widget_options") ~= nil
+                and find_id(page, "nav_item_" .. id) ~= nil
+            Widgets.remove_custom(id)
+            local removed = Widgets.get(id) == nil and Store.get("bar." .. id .. ".command", nil) == nil
+            Store.undo()
+            local restored = Widgets.get(id) ~= nil and Store.get("bar." .. id .. ".label", "") == "Uptime"
+            return table.concat({{ id, table.concat(texts, "|"), tostring(in_bar), tostring(cat and cat.label), tostring(page_ok), tostring(removed), tostring(restored) }}, ",")"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "custom_1,󰘦|up 3 hours,true,Uptime,true,true,true");
+    }
+
+    #[test]
+    fn test_drag_board_place_and_hide_targets() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r#"{}{}
+            local C = Zenith.import("settings/components")
+            local Widgets = Zenith.import("bar/widgets")
+            local board = C.drag_board()
+            local chip = find_id(board, "board_chip_volume")
+            local slot = find_id(board, "board_slot_left_3")
+            local ok_ids = chip ~= nil and chip.drag_id == "volume" and type(slot.on_drop) == "function"
+            -- Soltar o volume na vaga esquerda 3
+            slot.on_drop("volume")
+            local _, pos, s = Widgets.placement(Widgets.get("volume"))
+            -- Soltar sobre a ficha da janela (esquerda 2) insere antes dela
+            find_id(C.drag_board(), "board_chip_window").on_drop("battery")
+            local order = {{}}
+            for _, d in ipairs(Widgets.slot_members("left", 2)) do table.insert(order, d.id) end
+            -- Ocultos desliga; arrastar de volta liga
+            find_id(C.drag_board(), "board_slot_hidden").on_drop("battery")
+            local hidden = Store.get("bar.battery.enabled", true) == false and find_id(C.drag_board(), "board_chip_battery") ~= nil
+            find_id(C.drag_board(), "board_slot_center_1").on_drop("battery")
+            local back = Store.get("bar.battery.enabled", false) == true
+            return table.concat({{ tostring(ok_ids), pos .. s, table.concat(order, " "), tostring(hidden), tostring(back) }}, ",")"#,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "true,left3,battery window,true,true");
+    }
+
+    #[test]
+    fn test_settings_keys_slider_color_picker_and_overlay_previews() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r##"{}{}
+            local Settings = Zenith.import("settings/init")
+            Store.set("ui.settings.category", "appearance")
+            local root = Settings()
+            -- Slider: valor chega como string do engine e é arredondado ao passo
+            find_id(root, "slider_appearance_ui_scale_slider").on_change("1.2371")
+            local scaled = Store.get("appearance.uiScale", 0)
+            -- Seletor de cor: hex curto normalizado; a cor vira o destaque
+            find_id(root, "appearance_accent_picker_hex").on_submit("#0F8")
+            local accent = Store.get("appearance.accentColor", "")
+            -- Atalhos: Ctrl+Z desfaz o hex; PageDown vai para a próxima categoria; Ctrl+F foca a busca
+            local undo = __zenith_on_key("Settings", "z", {{ ctrl = true }})
+            local after_undo = Store.get("appearance.accentColor", "")
+            __zenith_on_key("Settings", "PageDown", {{}})
+            local next_cat = Store.get("ui.settings.category", "")
+            local focus = __zenith_on_key("Settings", "f", {{ ctrl = true }})
+            local in_input = __zenith_on_key("Settings", "z", {{ ctrl = true, input = true }})
+            -- Cabeçalho mostra Desfazer depois de uma mudança
+            Store.set("bar.opacity", 0.8)
+            local undo_btn = find_id(Settings(), "settings_undo_btn") ~= nil
+            -- Prévias: cartão do overlay sem Zenith.Window; Energia inerte
+            Store.set("ui.settings.category", "overlays")
+            local page = Settings()
+            local osd = find_id(page, "preview_overlay_osd")
+            local power_btn = find_id(page, "power_reboot")
+            local Overlay = Zenith.import("core/overlay")
+            local window = Zenith.import("overlays/OSD")
+            return table.concat({{ tostring(scaled), accent, tostring(undo), tostring(after_undo), next_cat, tostring(focus), tostring(in_input),
+                tostring(undo_btn), tostring(osd ~= nil and osd.children[2].__type ~= "Window"), tostring(power_btn ~= nil and power_btn.on_click == nil),
+                tostring(window.ui_scale) }}, ",")"##,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        // Último campo: o OSD (overlay real) já segue appearance.uiScale definido pelo slider
+        assert_eq!(out, "1.25,#00ff88,true,auto,bar,focus:settings_search_input,nil,true,true,true,1.25");
+    }
+
+    #[test]
+    fn test_bar_border_custom_color_resolves_named_and_hex() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(format!(r##"{}{}
+            local Theme = Zenith.import("core/theme")
+            Store.set("appearance.palette", "catppuccin")
+            Store.set("appearance.darkMode", true)
+            local named = Theme.resolve("teal", "x")
+            local hex = Theme.resolve("#123456", "x")
+            local bad = Theme.resolve("nada", "fallback")
+            Store.set("bar.border_color_type", "custom")
+            Store.set("bar.border_color_custom", "#abcdef")
+            Store.set("ui.settings.bar_tab", "clusters")
+            local page = Zenith.import("settings/pages/bar")()
+            local picker = find_id(page, "bar_border_color_picker") ~= nil and find_id(page, "clusters_drag_board") ~= nil
+            local storage = Zenith.Storage.get("ephemeral:theme.focus", "")
+            return table.concat({{ named, hex, bad, tostring(picker), tostring(storage == Theme.primary) }}, ",")"##,
+            WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(out, "#94e2d5,#123456,fallback,true,true");
     }

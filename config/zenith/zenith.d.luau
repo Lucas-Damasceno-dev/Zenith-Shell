@@ -77,8 +77,13 @@ type WindowProps = {
     focus: string?,
     -- Fecha sozinho após N ms (OSD); reabrir o mesmo overlay renova o prazo
     auto_close_ms: number?,
+    -- Escala de toda a interface do overlay (0,5–2): superfície e caixas ampliadas após o layout
+    ui_scale: number?,
     children: { any }?,
 }
+
+-- Entrada animada (mola ~250 ms) quando `key` muda entre renders: "fade" | "slide" (sobe 10 px)
+type TransitionSpec = { key: any, kind: ("fade" | "slide")? }
 
 type SpringSpec = {
     stiffness: number,
@@ -121,6 +126,8 @@ type BoxProps = {
     flex_basis: (number | string)?,
     -- 0 em item flex: encolhe abaixo do conteúdo (use com flex_basis = 0 em grades de colunas iguais)
     min_width: (number | string)?,
+    -- 0 = pode encolher abaixo do conteúdo na coluna (lista rolável que ocupa o resto)
+    min_height: (number | string)?,
     flex_wrap: ("nowrap" | "wrap")?,
     max_width: (number | string)?,
     background: string?,
@@ -145,6 +152,13 @@ type BoxProps = {
     on_scroll_down: ((() -> ()) | string)?,
     tooltip: string?,
     overflow: ("visible" | "hidden" | "scroll")?,
+    -- Container rolável: deslocamento preservado entre recargas por esta chave
+    scroll_id: string?,
+    -- Arrastar e soltar: caixa arrastável (id entregue ao alvo) e alvo (função recebe o id arrastado)
+    drag_id: string?,
+    on_drop: (((draggedId: string) -> ()) | string)?,
+    transition: (TransitionSpec | "fade" | "slide")?,
+    transition_key: any?,
     on_pointer_enter: ((event: PointerEvent?) -> ())?,
     on_pointer_leave: ((event: PointerEvent?) -> ())?,
     on_pointer_move: ((event: PointerEvent) -> ())?,
@@ -162,6 +176,8 @@ type TextProps = {
     opacity: number?,
     max_width: number?,
     truncate: boolean?,
+    -- Quebra linhas na largura do pai (altura medida pelo engine)
+    wrap: boolean?,
 }
 
 type ImageProps = {
@@ -408,8 +424,17 @@ type ZenithStatic = {
         delete: (key: string) -> (),
         clear: () -> (),
         all: () -> { [string]: any },
+        -- Árvore do que difere do config.json (overrides de runtime), sem a seção `ui`
+        overrides: () -> { [string]: any },
+        sync_to_config: () -> (),
+        reload_from_config: () -> (),
+        -- Perfis nomeados em $XDG_STATE_HOME/zenith/profiles: (ok, erro?)
+        save_profile: (name: string) -> (boolean, string?),
+        load_profile: (name: string) -> (boolean, string?),
+        delete_profile: (name: string) -> (boolean, string?),
+        list_profiles: () -> { string },
     },
-    spawn: (command: string, args: { string }?) -> Promise<ProcessResult>,
+    spawn: (command: string, args: { string }?, timeout_ms: number?) -> Promise<ProcessResult>,
     delay: (ms: number) -> Promise<nil>,
     exec: (command: string, args: { string }?) -> Promise<ProcessResult>,
     dispatch: (dispatcher: string, argument: string | number) -> (),
@@ -515,8 +540,8 @@ type ZenithStatic = {
         set_audio_sink: (id: number) -> (),
         Spectrum: (bars: number?) -> { number },
         spectrum: (bars: number?) -> { number },
-        Media: () -> { playing: boolean, title: string, artist: string, album_art: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
-        media: () -> { playing: boolean, title: string, artist: string, album_art: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
+        Media: () -> { playing: boolean, title: string, artist: string, art_url: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
+        media: () -> { playing: boolean, title: string, artist: string, art_url: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
         MediaControl: (action: string) -> (),
         media_control: (action: string) -> (),
 

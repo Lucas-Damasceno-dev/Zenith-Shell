@@ -280,6 +280,66 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 17: Configurações Modulares & Customização Total ✅
+**Goal:** O menu de configurações deixa de ser montado à mão: tudo sai de registros, e todo widget/overlay ganha opções.
+
+- [x] **Registro de categorias (`settings/registry.luau`):** sidebar, breadcrumb, busca, selo "modificado" e restauração por página derivados; widgets entram sozinhos a partir de `bar/widgets` (página genérica `C.auto_page` quando não há página dedicada); páginas importadas sob demanda e isoladas por `pcall`.
+- [x] **Busca nas Configurações:** sem acento/caixa sobre rótulo e palavras-chave; Enter abre o 1º resultado (estado efêmero).
+- [x] **Opções comuns a todo widget:** fundo próprio (`auto|on|off`), tooltip e ações de clique/direito/meio (`core/actions` ou comando livre) aplicadas por `Common.frame`; ordem dentro da vaga (`bar.<id>.order`, setas na aba Clusters, agrupada por seção × vaga).
+- [x] **Página Overlays:** OSD (prazo, lado, brilho), Toast (prazo normal/urgente, lado, corpo), Calendário (início da semana, fins de semana) e Energia (confirmação, perfis, comando de bloqueio).
+- [x] **Página Sistema:** overrides de runtime listados (reset por chave), atalhos para páginas modificadas, salvar no `config.json`, descartar tudo; comandos `services.*` e cidade do clima editáveis (`C.text_field`).
+- [x] **Engine:** `Zenith.Storage.overrides()` (árvore sem `ui`); `Store.reset/overrides/modified_count/sync_to_config`.
+
+---
+
+### Milestone 18: Interação Rica nas Configurações ✅
+**Goal:** Controles diretos, teclado completo, desfazer e extensão por comando.
+
+- [x] **Controles:** `C.slider` (Slider do engine), `C.color_picker` (paleta + hex), destaque e borda da barra com cor livre.
+- [x] **Perfis:** `StorageEngine::save/load/list/delete_profile` (`$XDG_STATE_HOME/zenith/profiles`), página Sistema e `zenith settings profile`.
+- [x] **Arrastar e soltar:** `drag_id`/`on_drop` no engine (clique sem mover vira clique; origem esmaecida, cursor de agarrar); quadro na aba Clusters.
+- [x] **Teclado:** foco por Tab/setas com anel na cor do tema, Enter/Espaço ativam, ←/→ ajustam slider, rolagem até o foco; gancho Luau `__zenith_on_key` (`core/keys`) — Ctrl+Z/F, Ctrl+↑/↓.
+- [x] **Prévias** de OSD/Toast/Calendário/Energia (`Overlay.register` / `Overlay.preview`).
+- [x] **Desfazer/refazer:** histórico no `core/store` (fusão por chave, lotes rotulados); `set` igual ao `config.json` remove o override.
+- [x] **Widget personalizado** (`bar/custom`, instâncias `custom_<n>`, `Widgets.all/add_custom/remove_custom/place`).
+- [x] **Animações:** `transition = { key, kind }` (mola criticamente amortecida) e `opacity` por caixa renderizada (SHM e GLES).
+- [x] **Polimento:** `Text.wrap` (2º passe de layout), `min_height`, overflow do Taffy em containers roláveis (encolhem no flex), `scroll_max` do layout real, rolagem por container (`scroll_id`), `ui_scale` por overlay (`appearance.uiScale`).
+
+---
+
+### Milestone 19: Refinamento dos Overlays ✅
+**Goal:** Overlays do dia a dia completos e fiéis ao que o serviço entrega.
+
+- [x] **Engine:** `truncate` sem reticências falsas (largura medida arredondada para cima; o Taffy arredondava 57,6 → 57); `HeadlessEngine` mede texto com a fonte real (snapshots = layout do daemon).
+- [x] **Notificações:** histórico sem duplicatas (fechar/limpar/estouro reinseriam o item; substituição atualiza no lugar), `notification:forget:<id>`; central rolável com o mais recente no topo, hora a partir do `timestamp` e dispensar por item.
+- [x] **Clipboard:** busca sem acento/caixa (`Overlay.search`), lista rolável, excluir por entrada (`clipboard:delete:` não fecha o overlay).
+- [x] **Áudio/Mídia/OSD:** slider ocupa a linha com porcentagem e rolagem, teto e passo da página Volume; player legível e duração da faixa; OSD com ícone por nível e "Mudo".
+- [x] **Coesão:** Launcher respeita `appearance.uiScale`; subtítulos dos formatos em português; `art_url` no tipo de `Services.Media`.
+
+---
+
+### Milestone 20: Coesão do Launcher & Escala Única ✅
+**Goal:** O Launcher e os overlays restantes falam a mesma língua visual e o engine não replica layout do Luau.
+
+- [x] **Launcher funcional:** "Mais usados" deixou de ser inerte — o engine conta aberturas em `ui.launcher.counts` (estado de UI, fora do `config.json`); sem busca ou com categoria o índice inteiro é ordenado/filtrado antes do corte em `max_results` (antes só os 30 primeiros alfabéticos entravam); ordem sem diferenciar caixa.
+- [x] **Rolagem até a seleção genérica:** a n-ésima linha `launch:`/`cmd:` do layout anterior é revelada (`scroll_focus_into_view`); saem do Rust as constantes de altura do Launcher (46+38+24+48, passo `item_height + 6`) que quebravam no modo compacto. `actionable_indices` substitui 6 cópias do filtro em `keyboard.rs`.
+- [x] **Design system:** Launcher só com `Theme.radius`/`Theme.font` (fim do texto de 9 px), lista flexível (`launcher.height` manda), `truncate` pela largura real, estado vazio `Overlay.empty`, selos de categoria XDG em português.
+- [x] **Overlays:** Rede, Bluetooth e Toast truncam pela largura medida e registram prévia; snapshots incluem Rede/Bluetooth/Toast.
+- [x] **Configurações:** botão de exibição do widget em caixa normal ("Na barra"/"Oculto"); tamanhos de texto pelos tokens.
+
+
+### Milestone 21: Configurações sem Arestas ✅
+**Goal:** Todo controle do menu tem efeito real, conta como alteração só quando muda algo e desfaz em um passo.
+
+- [x] **Alterações pendentes reais:** set de objeto e boot podam overrides iguais ao `config.json` (aplicar um formato gravava `bar.geometry`/`styling_scope` inteiros e o rodapé acusava dezenas de "alterações"); `reload_from_config`/`load_profile` também podam.
+- [x] **Chaves canônicas:** `dockMagnification` → `dock.magnification` (conta e restaura com a página Dock); `secondPrecision` → `bar.clock.show_seconds` (o sinal de hora do engine e o widget leem a mesma chave — restaurar Hora e Data não deixa mais segundos presos). Overrides legados migram no boot.
+- [x] **Launcher:** `launcher.clear_on_close` deixou de ser inerte (desligado retoma a última busca).
+- [x] **Barra:** "Vagas por seção" saiu (vagas 4–6 nunca recebiam widget e 1–2 escondiam widgets calados; contrato fixo 3×3); arredondamento topo/base num passo de desfazer, e "pílula − passo" volta a um raio real; cor própria da borda entra em "Restaurar página".
+- [x] **Robustez:** página de widget com erro mostra o erro (antes caía calada na página genérica); confirmação em 2 cliques confere o prazo no clique; Sistema lista todas as chaves alteradas; Notificações/Clima restauram as chaves `notifications.daemon`/`services.weather*`.
+- [x] **Varredura:** teste aciona os ~2000 handlers de todas as páginas/abas (clique, slider, campo, soltura) e exige o menu de pé sem página de erro.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

@@ -118,8 +118,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "sync" => send_socket_command("settings:sync"),
                 "reload" => send_socket_command("settings:reload"),
                 "reset-defaults" | "reset_defaults" => send_socket_command("settings:reset_defaults"),
+                "profile" | "profiles" => {
+                    let op = args.get(3).map(|s| s.as_str()).unwrap_or("list");
+                    let name = args.iter().skip(4).cloned().collect::<Vec<_>>().join(" ");
+                    match op {
+                        "list" => send_socket_command("settings:profile list"),
+                        "save" | "load" | "delete" if !name.is_empty() => send_socket_command(&format!("settings:profile {} {}", op, name)),
+                        _ => {
+                            eprintln!("Usage: zenith settings profile <list|save|load|delete> [nome]");
+                            std::process::exit(1);
+                        }
+                    }
+                }
                 _ => {
-                    eprintln!("Unknown settings action: '{}'. Valid actions: get, set, list, sync, reload.", action);
+                    eprintln!("Unknown settings action: '{}'. Valid actions: get, set, list, sync, reload, reset-defaults, profile.", action);
                     std::process::exit(1);
                 }
             }
@@ -162,6 +174,8 @@ fn print_help() {
     println!("    settings sync             Promote runtime overrides (storage.json) into config.json");
     println!("    settings reload           Reload config.json from disk into live state");
     println!("    settings reset-defaults   Discard runtime overrides (back to config.json)");
+    println!("    settings profile list     List saved profiles ($XDG_STATE_HOME/zenith/profiles)");
+    println!("    settings profile save|load|delete <nome>  Save/apply/remove a named set of overrides");
     println!("    eval <code>               Evaluate arbitrary Luau expression via daemon");
     println!("    repl                      Start interactive live Luau shell session");
     println!("    help                      Show this help message");
@@ -490,6 +504,35 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     };
                     let _ = tx.send(resp);
                 }
+                ShellCommand::SettingsProfile(op, name, tx) => {
+                    let storage = &app.runtime.storage;
+                    let resp = match (op.as_str(), name.as_deref()) {
+                        ("list", _) => format!("OK: {}\n", storage.list_profiles().join("\n")),
+                        ("save", Some(n)) => match storage.save_profile(n) {
+                            Ok(()) => format!("OK: perfil '{}' salvo\n", n),
+                            Err(e) => format!("ERR: {}\n", e),
+                        },
+                        ("load", Some(n)) => match storage.load_profile(n) {
+                            Ok(()) => {
+                                app.sync_autohide_settings();
+                                let _ = app.update_bar_visibility();
+                                let _ = app.update_dock_visibility();
+                                app.reload_active_trees();
+                                cmd_needs_redraw.store(true, Ordering::Release);
+                                let _ = app.request_redraw();
+                                format!("OK: perfil '{}' aplicado\n", n)
+                            }
+                            Err(e) => format!("ERR: {}\n", e),
+                        },
+                        ("delete", Some(n)) => match storage.delete_profile(n) {
+                            Ok(true) => format!("OK: perfil '{}' removido\n", n),
+                            Ok(false) => format!("ERR: perfil '{}' não existe\n", n),
+                            Err(e) => format!("ERR: {}\n", e),
+                        },
+                        _ => "ERR: uso: settings:profile <list|save|load|delete> [nome]\n".to_string(),
+                    };
+                    let _ = tx.send(resp);
+                }
                 ShellCommand::Action(action) => {
                     info!("IPC command: action '{}'", action);
                     app.execute_action(&action);
@@ -794,6 +837,7 @@ fn run_repl() -> Result<(), Box<dyn std::error::Error>> {
                 ["list"] | ["all"] => "settings:list".to_string(),
                 ["sync"] => "settings:sync".to_string(),
                 ["reload"] => "settings:reload".to_string(),
+                ["profile", op, name @ ..] => format!("settings:profile {} {}", op, name.join(" ")),
                 _ => format!("eval {}", trimmed),
             }
         } else {

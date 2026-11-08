@@ -215,17 +215,20 @@ impl NotificationService {
             w.active[pos] = item.clone();
         } else {
             w.active.insert(0, item.clone());
-            // Keep active limit reasonable (up to 15 toasts)
+            // Keep active limit reasonable (up to 15 toasts); o histórico já tem o item desde a chegada
             if w.active.len() > 15 {
-                if let Some(dropped) = w.active.pop() {
-                    w.history.insert(0, dropped);
-                }
+                w.active.pop();
             }
         }
 
-        w.history.insert(0, item);
-        if w.history.len() > 50 {
-            w.history.truncate(50);
+        // Histórico (mais recente primeiro) recebe cada id uma vez: substituição atualiza no lugar
+        if let Some(pos) = w.history.iter().position(|n| n.id == id) {
+            w.history[pos] = item;
+        } else {
+            w.history.insert(0, item);
+            if w.history.len() > 50 {
+                w.history.truncate(50);
+            }
         }
 
         drop(w);
@@ -277,10 +280,8 @@ impl NotificationService {
     pub fn try_close(id: u32) -> Result<(), NotificationError> {
         let state = Self::get_state();
         let mut w = state.write().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
-        if let Some(pos) = w.active.iter().position(|n| n.id == id) {
-            let removed = w.active.remove(pos);
-            w.history.insert(0, removed);
-        }
+        // Só sai da fila ativa: o histórico já registrou o item na chegada (antes duplicava)
+        w.active.retain(|n| n.id != id);
         drop(w);
         Self::notify_change();
         Ok(())
@@ -295,8 +296,7 @@ impl NotificationService {
     pub fn try_clear_all() -> Result<(), NotificationError> {
         let state = Self::get_state();
         let mut w = state.write().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
-        let mut drained = w.active.drain(..).collect::<Vec<_>>();
-        w.history.append(&mut drained);
+        w.active.clear();
         drop(w);
         Self::notify_change();
         Ok(())
@@ -305,6 +305,16 @@ impl NotificationService {
     /// Dismiss/clear all active notifications.
     pub fn clear_all() {
         let _ = Self::try_clear_all();
+    }
+
+    /// Remove um item do histórico (dispensar na central), e da fila ativa se ainda estiver lá.
+    pub fn forget(id: u32) {
+        let state = Self::get_state();
+        if let Ok(mut w) = state.write() {
+            w.history.retain(|n| n.id != id);
+            w.active.retain(|n| n.id != id);
+        }
+        Self::notify_change();
     }
 
     /// Clear all historical notifications with explicit error handling.
@@ -656,6 +666,22 @@ mod tests {
         NotificationService::close(id1);
         let items_after = NotificationService::list_active();
         assert!(!items_after.iter().any(|n| n.id == id1));
+    }
+
+    #[test]
+    fn test_history_keeps_each_id_once_and_forget_removes() {
+        let count = |id: u32| NotificationService::list_history().iter().filter(|n| n.id == id).count();
+        let id = NotificationService::notify("HistApp".into(), 0, "".into(), "Uma vez".into(), "".into(), vec![], 1, 3000);
+        assert_eq!(count(id), 1, "registrado na chegada");
+        // Substituição (replaces_id) atualiza no lugar
+        let same = NotificationService::notify("HistApp".into(), id, "".into(), "Atualizada".into(), "".into(), vec![], 1, 3000);
+        assert_eq!(same, id);
+        assert_eq!(count(id), 1, "substituição não duplica");
+        assert!(NotificationService::list_history().iter().any(|n| n.id == id && n.summary == "Atualizada"));
+        NotificationService::close(id);
+        assert_eq!(count(id), 1, "fechar não duplica no histórico");
+        NotificationService::forget(id);
+        assert_eq!(count(id), 0, "forget remove do histórico");
     }
 
     #[test]

@@ -5,12 +5,21 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Widgets = Zenith.import("bar/widgets")
+local Actions = Zenith.import("core/actions")
 
 export type ChipOption = { value: any, label: string, hint: string?, id: string? }
 
 local C = {}
 
 local SECTION_NAMES = { left = "Esquerda", center = "Centro", right = "Direita" }
+
+-- Widget da página em renderização (settings/init define pela categoria do registro): C.page acrescenta
+-- o cartão comum de estilo e ações desse widget ao final, sem cada página precisar declará-lo
+local context_widget: string? = nil
+
+function C.set_widget_context(widget_id: string?)
+    context_widget = widget_id
+end
 
 -- Raiz rolável com cabeçalho (mesma geometria de settings/pages/clock.luau)
 function C.page(id: string, title: string, subtitle: string, children: { any })
@@ -20,19 +29,27 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
             gap = 2,
             children = {
                 Zenith.Text({ text = title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
-                Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted }),
+                Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted, wrap = true }),
             },
         }),
     }
     for _, child in ipairs(children) do
         table.insert(content, child)
     end
+    if context_widget then
+        table.insert(content, C.widget_options(context_widget))
+    end
+    -- Ocupa o espaço que sobra na área de conteúdo (sem altura fixa); rolagem própria por página
+    -- (scroll_id) e entrada com mola quando a página muda (transition)
     return Zenith.Box({
         id = id,
         direction = "column",
         width = "100%",
-        height = 584,
+        flex_grow = 1,
+        flex_basis = 0,
         overflow = "scroll",
+        scroll_id = id,
+        transition = { key = id, kind = "slide" },
         gap = 14,
         padding = { horizontal = 0, top = 2, bottom = 36 },
         children = content,
@@ -46,7 +63,7 @@ function C.preview(id: string, widget_id: string)
     if def then
         local ok, mod = pcall(Zenith.import, def.module)
         if ok and type(mod) == "function" then
-            local ok2, rendered = pcall(mod, { widget_bg = true })
+            local ok2, rendered = pcall(mod, { widget_bg = true }, widget_id)
             if ok2 then
                 node = rendered
             end
@@ -81,7 +98,7 @@ end
 function C.section(title: string, desc: string, children: { any })
     local content: { any } = {
         Zenith.Text({ text = title, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
-        Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted }),
+        Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
     }
     for _, child in ipairs(children) do
         table.insert(content, child)
@@ -103,7 +120,7 @@ function C.row(children: { any })
     return Zenith.Box({ direction = "row", gap = 10, width = "100%", children = children })
 end
 
--- Cabeçalho "Exibição do Widget na Barra" + botão HABILITADO/DESABILITADO + alocação atual
+-- Cabeçalho "Exibição do Widget na Barra" + botão Na barra/Oculto + alocação atual
 function C.enable_card(widget_id: string, desc: string)
     local key = "bar." .. widget_id .. ".enabled"
     local enabled = Store.get(key, true) ~= false
@@ -134,8 +151,8 @@ function C.enable_card(widget_id: string, desc: string)
                 end,
                 children = {
                     Zenith.Text({
-                        text = if enabled then "󰄲 HABILITADO" else "󰄱 DESABILITADO",
-                        font_size = 10,
+                        text = if enabled then "󰄲 Na barra" else "󰄱 Oculto",
+                        font_size = Theme.font.label,
                         font_weight = "bold",
                         color = if enabled then Theme.primary else Theme.text_muted,
                     }),
@@ -160,7 +177,7 @@ function C.enable_card(widget_id: string, desc: string)
                     Store.set("ui.settings.category", "bar")
                 end,
                 children = {
-                    Zenith.Text({ text = placement_text, font_size = 10, color = Theme.text }),
+                    Zenith.Text({ text = placement_text, font_size = Theme.font.caption, color = Theme.text }),
                     Zenith.Text({ text = "Alterar em Barra › Clusters 󰅂", font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
                 },
             }),
@@ -216,7 +233,10 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
                     Zenith.Box({ direction = "column", align_items = "flex_start", gap = 1, flex_grow = 1, flex_basis = 0, min_width = 0, children = text }),
                 },
             }),
-            Zenith.Text({ text = if on then "󰄲" else "󰄱", font_size = 13, color = if on then Theme.primary else Theme.text_muted }),
+            Zenith.Box({
+                transition = { key = tostring(on), kind = "fade" },
+                children = { Zenith.Text({ text = if on then "󰄲" else "󰄱", font_size = 13, color = if on then Theme.primary else Theme.text_muted }) },
+            }),
         },
     })
 end
@@ -354,7 +374,7 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
         local selected = current == opt.value
         local value = opt.value
         local labels: { any } = {
-            Zenith.Text({ text = opt.label, font_size = 10, font_weight = "bold", color = if selected then Theme.primary else Theme.text }),
+            Zenith.Text({ text = opt.label, font_size = Theme.font.caption, font_weight = "bold", color = if selected then Theme.primary else Theme.text }),
         }
         if opt.hint then
             table.insert(labels, Zenith.Text({ text = opt.hint, font_size = Theme.font.caption, color = if selected then Theme.primary else Theme.text_muted }))
@@ -444,6 +464,32 @@ function C.placement_card(widget_id: string)
         end))
     end
 
+    -- Ordem dentro da vaga (só com mais de um widget dividindo a vaga)
+    local members = Widgets.slot_members(position, slot)
+    local index = 0
+    for i, m in ipairs(members) do
+        if m.id == widget_id then
+            index = i
+        end
+    end
+    local function order_btn(suffix: string, glyph: string, delta: number, can: boolean)
+        return Zenith.Box({
+            id = "btn_" .. widget_id .. "_order_" .. suffix,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            flex_grow = 1,
+            flex_basis = 0,
+            height = 26,
+            border_radius = Theme.radius.sm,
+            hover_background = if can then Theme.hover else nil,
+            cursor = if can then "pointer" else nil,
+            tooltip = if can then (if delta < 0 then "Mover para antes na vaga" else "Mover para depois na vaga") else nil,
+            on_click = if can then function() Widgets.move(widget_id, delta) end else nil,
+            children = { Zenith.Text({ text = glyph, font_size = 12, color = if can then Theme.text else Theme.border }) },
+        })
+    end
+
     return Zenith.Box({
         id = "card_clusters_" .. widget_id .. "_widget",
         direction = "row",
@@ -457,13 +503,32 @@ function C.placement_card(widget_id: string)
         border_color = Theme.border,
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Box({ width = 6, height = 6, border_radius = 3, background = if enabled then Theme.success else Theme.border }),
+            Zenith.Box({
+                id = "btn_" .. widget_id .. "_visible",
+                direction = "row",
+                align_items = "center",
+                justify_content = "center",
+                width = 22,
+                height = 22,
+                border_radius = Theme.radius.sm,
+                hover_background = Theme.hover,
+                cursor = "pointer",
+                tooltip = if enabled then "Ocultar da barra" else "Mostrar na barra",
+                on_click = function()
+                    Store.set(prefix .. ".enabled", not enabled)
+                end,
+                children = { Zenith.Box({ width = 8, height = 8, border_radius = 4, background = if enabled then Theme.success else Theme.border }) },
+            }),
             Zenith.Text({ text = def.icon, font_size = 14, color = if enabled then Theme.primary else Theme.text_muted }),
             Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                 Zenith.Text({ text = def.label, font_size = Theme.font.label, font_weight = "medium", color = if enabled then Theme.text else Theme.text_muted, truncate = true }),
             } }),
             group(246, sections),
             group(96, slots),
+            group(60, {
+                order_btn("up", "󰁍", -1, index > 1),
+                order_btn("down", "󰁔", 1, index > 0 and index < #members),
+            }),
             Zenith.Box({
                 id = "btn_goto_" .. widget_id .. "_settings",
                 direction = "row",
@@ -481,6 +546,540 @@ function C.placement_card(widget_id: string)
                 children = { Zenith.Text({ text = "󰒓", font_size = 14, color = Theme.text_muted }) },
             }),
         },
+    })
+end
+
+-- Campo de texto que executa `on_submit(texto)` no Enter (sem chave no Store): nomes de perfil etc.
+function C.action_field(id: string, icon: string, label: string, placeholder: string, on_submit: (string) -> ())
+    return C.text_field(id, "", "", icon, label, placeholder, on_submit)
+end
+
+-- Campo de texto ligado a uma chave (Enter grava; vazio grava ""). Teclado sob demanda da janela.
+-- `on_submit` (opcional) substitui o Store.set (key = "" para campos sem chave)
+function C.text_field(id: string, key: string, default_val: string, icon: string, label: string, placeholder: string, on_submit: ((string) -> ())?)
+    local value = if key ~= "" then tostring(Store.get(key, default_val) or "") else ""
+    local submit = on_submit or function(text: string)
+        Store.set(key, text)
+    end
+    return Zenith.Box({
+        direction = "column",
+        gap = 4,
+        flex_grow = 1,
+        flex_basis = 0,
+        min_width = 0,
+        children = {
+            Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
+                Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
+                    Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+                    Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
+                } }),
+                Zenith.Text({ text = "Enter salva", font_size = Theme.font.caption, color = Theme.text_muted }),
+            } }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                width = "100%",
+                height = 34,
+                padding = { horizontal = 10, vertical = 4 },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.border,
+                border_radius = Theme.radius.md,
+                hover_border_color = Theme.outline,
+                children = {
+                    Zenith.TextInput({
+                        id = id,
+                        placeholder = placeholder,
+                        text = value,
+                        font_size = Theme.font.body,
+                        color = Theme.text,
+                        placeholder_color = Theme.text_muted,
+                        accent_color = Theme.alpha(Theme.primary, 0),
+                        flex_grow = 1,
+                        height = 26,
+                        on_submit = function(text: string)
+                            submit(text)
+                        end,
+                    } :: any),
+                },
+            }),
+        },
+    })
+end
+
+-- Botão destrutivo com confirmação em dois cliques (o 1º arma por 5s; estado só em memória)
+function C.confirm_button(id: string, icon: string, label: string, on_confirm: () -> ())
+    local pending = Store.get("ephemeral:settings.confirm", "")
+    local armed_at = tonumber(Store.get("ephemeral:settings.confirm_at", 0)) or 0
+    local armed = pending == id and os.time() - armed_at <= 5
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        gap = 6,
+        height = 34,
+        padding = { horizontal = 12, vertical = 4 },
+        background = if armed then Theme.error else Theme.surface,
+        border_width = 1,
+        border_color = if armed then Theme.error else Theme.border,
+        border_radius = Theme.radius.md,
+        hover_border_color = if armed then nil else Theme.error,
+        cursor = "pointer",
+        on_click = function()
+            local still_armed = Store.get("ephemeral:settings.confirm", "") == id
+                and os.time() - (tonumber(Store.get("ephemeral:settings.confirm_at", 0)) or 0) <= 5
+            if still_armed then
+                Store.set("ephemeral:settings.confirm", "")
+                on_confirm()
+            else
+                Store.set("ephemeral:settings.confirm", id)
+                Store.set("ephemeral:settings.confirm_at", os.time())
+            end
+        end,
+        children = {
+            Zenith.Text({ text = icon, font_size = 13, color = if armed then Theme.background else Theme.error }),
+            Zenith.Text({ text = if armed then "Confirmar: " .. label else label, font_size = Theme.font.label, font_weight = "bold", color = if armed then Theme.background else Theme.text }),
+        },
+    })
+end
+
+-- Cartão comum a TODO widget da barra: fundo próprio, dica ao passar o mouse e ações dos cliques
+-- (bar.<id>.style.* / bar.<id>.actions.*, aplicados por bar/common Common.frame)
+function C.widget_options(widget_id: string)
+    local prefix = "bar." .. widget_id
+    local trigger = Store.get("ui.settings.action_trigger", "click")
+    local trigger_def = Actions.TRIGGERS[1]
+    local trigger_tabs: { any } = {}
+    for _, t in ipairs(Actions.TRIGGERS) do
+        if t.id == trigger then
+            trigger_def = t
+        end
+        local selected = t.id == trigger
+        local current = Store.get(prefix .. ".actions." .. t.id, "default")
+        local cur_def = Actions.get(tostring(current))
+        table.insert(trigger_tabs, Zenith.Box({
+            id = "tab_" .. widget_id .. "_trigger_" .. t.id,
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            gap = 1,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = 40,
+            background = if selected then Theme.primary_container else Theme.surface,
+            border_width = 1,
+            border_color = if selected then Theme.primary else Theme.border,
+            border_radius = Theme.radius.md,
+            hover_border_color = if selected then nil else Theme.outline,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ui.settings.action_trigger", t.id)
+            end,
+            children = {
+                Zenith.Text({ text = t.icon .. "  " .. t.label, font_size = Theme.font.label, font_weight = "bold", color = if selected then Theme.primary else Theme.text }),
+                Zenith.Text({ text = if cur_def then cur_def.label else tostring(current), font_size = Theme.font.caption, color = if selected then Theme.primary else Theme.text_muted, truncate = true }),
+            },
+        }))
+    end
+
+    local action_key = prefix .. ".actions." .. trigger_def.id
+    local current = Store.get(action_key, "default")
+    local chips: { any } = {}
+    for _, a in ipairs(Actions.list) do
+        local selected = current == a.value
+        local value = a.value
+        table.insert(chips, Zenith.Box({
+            id = "chip_" .. widget_id .. "_action_" .. (string.gsub(a.value, "[^%w]", "_")),
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 4,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = 30,
+            padding = { horizontal = 6, vertical = 2 },
+            background = if selected then Theme.primary_container else Theme.surface,
+            border_width = 1,
+            border_color = if selected then Theme.primary else Theme.border,
+            border_radius = Theme.radius.sm,
+            hover_border_color = if selected then nil else Theme.outline,
+            cursor = "pointer",
+            on_click = function()
+                Store.set(action_key, value)
+            end,
+            children = {
+                Zenith.Text({ text = a.icon, font_size = 12, color = if selected then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = a.label, font_size = Theme.font.caption, font_weight = if selected then "bold" else "medium", color = if selected then Theme.primary else Theme.text, truncate = true }),
+            },
+        }))
+    end
+
+    local action_rows: { any } = {
+        C.row(trigger_tabs),
+        C.grid(chips, 6),
+    }
+    if current == "custom" then
+        table.insert(action_rows, C.text_field("input_" .. widget_id .. "_" .. trigger_def.id .. "_command", action_key .. "_command", "",
+            "󰆍", "Comando (" .. trigger_def.label .. ")", "ex.: foot -e htop"))
+    end
+
+    return Zenith.Box({
+        id = "card_" .. widget_id .. "_widget_options",
+        direction = "column",
+        gap = 14,
+        children = {
+            C.section("Estilo do Widget", "Sobrepõe o escopo de estilo do formato só para este widget.", {
+                C.chips("chip_" .. widget_id .. "_bg_", prefix .. ".style.background", "auto", {
+                    { value = "auto", label = "Fundo: Formato", hint = "segue a barra" },
+                    { value = "on", label = "Fundo: Sempre", hint = "cartão próprio" },
+                    { value = "off", label = "Fundo: Nunca", hint = "transparente" },
+                }),
+                C.row({
+                    C.toggle("toggle_" .. widget_id .. "_tooltip", prefix .. ".style.tooltip", true, "󰋽", "Dica ao passar o mouse", "Tooltip com detalhes do widget"),
+                }),
+            }),
+            C.section("Ações do Mouse", "Escolha o gatilho e a ação. Padrão = comportamento próprio do widget.", action_rows),
+        },
+    })
+end
+
+-- Slider contínuo ligado a uma chave: arrastar grava ao vivo (o histórico funde o arraste num passo).
+-- `fmt(valor)` formata o número exibido; `step` arredonda o valor gravado.
+function C.slider(id: string, key: string, default_val: number, min_v: number, max_v: number, step: number, icon: string, label: string, fmt: ((number) -> string)?)
+    local raw = tonumber(Store.get(key, default_val)) or default_val
+    local v = math.max(min_v, math.min(max_v, raw))
+    local shown = if fmt then fmt(v) else tostring(v)
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        gap = 6,
+        flex_grow = 1,
+        flex_basis = 0,
+        min_width = 0,
+        padding = { horizontal = 10, vertical = 8 },
+        background = Theme.surface,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.md,
+        children = {
+            Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
+                Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
+                    Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+                    Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
+                } }),
+                Zenith.Text({ id = id .. "_value", text = shown, font_size = Theme.font.body, font_weight = "bold", color = Theme.primary }),
+            } }),
+            Zenith.Slider({
+                id = id .. "_slider",
+                min = min_v,
+                max = max_v,
+                value = v,
+                width = "100%",
+                height = 20,
+                track_height = 6,
+                thumb_radius = 8,
+                track_color = Theme.surface_container_high,
+                active_track_color = Theme.primary,
+                thumb_color = Theme.primary,
+                on_change = function(new_value: any)
+                    local n = tonumber(new_value) or v
+                    local snapped = math.floor((n - min_v) / step + 0.5) * step + min_v
+                    snapped = math.max(min_v, math.min(max_v, snapped))
+                    -- Evita lixo binário (0.30000000000000004) em valores fracionários
+                    snapped = math.floor(snapped * 1000 + 0.5) / 1000
+                    if snapped ~= tonumber(Store.get(key, default_val)) then
+                        Store.set(key, snapped)
+                    end
+                end,
+            } :: any),
+        },
+    })
+end
+
+local function is_hex(s: any): boolean
+    return type(s) == "string" and (string.match(s, "^#%x%x%x%x%x%x$") ~= nil or string.match(s, "^#%x%x%x%x%x%x%x%x$") ~= nil)
+end
+
+-- Seletor de cor: amostra atual, tons da paleta (Catppuccin por modo) e hex livre (#rrggbb).
+-- opts.extra = opções nomeadas antes das cores (ex.: { value = "auto", label = "Auto" });
+-- opts.swatches = false esconde os tons da paleta (só amostra + hex).
+function C.color_picker(id: string, key: string, default_val: string, opts: { extra: { any }?, swatches: boolean? }?)
+    local extra = if opts then opts.extra else nil
+    local show_swatches = not (opts and opts.swatches == false)
+    local current = Store.get(key, default_val)
+    local resolved: string = if is_hex(current) then current else Theme.primary
+    for _, a in ipairs(Theme.accents) do
+        if a.name == current then
+            resolved = if Theme.is_dark then a.dark else a.light
+        end
+    end
+    local options: { any } = {}
+    for _, e in ipairs(extra or {}) do
+        local selected = current == e.value
+        local value = e.value
+        table.insert(options, Zenith.Box({
+            id = id .. "_opt_" .. tostring(e.value),
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            height = 26,
+            padding = { horizontal = 10, vertical = 2 },
+            background = if selected then Theme.primary_container else Theme.surface,
+            border_width = 1,
+            border_color = if selected then Theme.primary else Theme.border,
+            border_radius = Theme.radius.full,
+            hover_border_color = if selected then nil else Theme.outline,
+            cursor = "pointer",
+            on_click = function() Store.set(key, value) end,
+            children = { Zenith.Text({ text = e.label, font_size = Theme.font.caption, font_weight = "bold", color = if selected then Theme.primary else Theme.text }) },
+        }))
+    end
+    for _, a in ipairs(if show_swatches then Theme.accents else {}) do
+        local hex = if Theme.is_dark then a.dark else a.light
+        local selected = current == a.name or current == hex
+        local name = a.name
+        table.insert(options, Zenith.Box({
+            id = id .. "_swatch_" .. a.name,
+            width = 26,
+            height = 26,
+            background = hex,
+            border_width = if selected then 2 else 1,
+            border_color = if selected then Theme.text else Theme.outline,
+            border_radius = Theme.radius.full,
+            hover_border_color = Theme.text,
+            cursor = "pointer",
+            tooltip = a.label,
+            on_click = function() Store.set(key, name) end,
+            children = {},
+        }))
+    end
+    local hex_text = if is_hex(current) then current else ""
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        gap = 8,
+        width = "100%",
+        children = {
+            Zenith.Box({ direction = "row", flex_wrap = "wrap", align_items = "center", gap = 6, width = "100%", children = options }),
+            Zenith.Box({ direction = "row", align_items = "center", gap = 10, width = "100%", children = {
+                Zenith.Box({
+                    id = id .. "_preview",
+                    width = 34,
+                    height = 34,
+                    background = resolved,
+                    border_width = 1,
+                    border_color = Theme.outline,
+                    border_radius = Theme.radius.md,
+                    children = {},
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    flex_grow = 1,
+                    height = 34,
+                    padding = { horizontal = 10, vertical = 4 },
+                    background = Theme.surface,
+                    border_width = 1,
+                    border_color = Theme.border,
+                    border_radius = Theme.radius.md,
+                    hover_border_color = Theme.outline,
+                    children = {
+                        Zenith.Text({ text = "#", font_size = Theme.font.body, color = Theme.text_muted }),
+                        Zenith.TextInput({
+                            id = id .. "_hex",
+                            placeholder = "rrggbb — Enter aplica",
+                            text = string.gsub(hex_text, "^#", ""),
+                            font_size = Theme.font.body,
+                            color = Theme.text,
+                            placeholder_color = Theme.text_muted,
+                            accent_color = Theme.alpha(Theme.primary, 0),
+                            flex_grow = 1,
+                            height = 26,
+                            on_submit = function(text: string)
+                                local clean = string.lower((string.gsub(text, "[%s#]", "")))
+                                if string.match(clean, "^%x%x%x%x%x%x$") then
+                                    Store.set(key, "#" .. clean)
+                                elseif string.match(clean, "^%x%x%x$") then
+                                    local r, g, b = string.sub(clean, 1, 1), string.sub(clean, 2, 2), string.sub(clean, 3, 3)
+                                    Store.set(key, "#" .. r .. r .. g .. g .. b .. b)
+                                end
+                            end,
+                        } :: any),
+                    },
+                }),
+            } }),
+        },
+    })
+end
+
+-- Prévia de um overlay dentro da página (o próprio overlay, renderizado como cartão)
+function C.overlay_preview(id: string, name: string)
+    local Overlay = Zenith.import("core/overlay")
+    local node = Overlay.preview(name)
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        align_items = "center",
+        gap = 6,
+        width = "100%",
+        padding = { vertical = 10 },
+        background = Theme.surface_container_low,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.lg,
+        children = {
+            Zenith.Text({ text = "Prévia ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+            node or Zenith.Text({ text = "Prévia indisponível", font_size = Theme.font.label, color = Theme.text_muted }),
+        },
+    })
+end
+
+-- Quadro de alocação por arrastar: 3 seções × 3 vagas como alvos de soltura; widgets são fichas
+-- arrastáveis (clique abre as opções). Soltar numa ficha insere antes dela; em "Ocultos", desabilita.
+function C.drag_board()
+    local function chip(def: any, enabled: boolean)
+        local id = def.id
+        return Zenith.Box({
+            id = "board_chip_" .. id,
+            direction = "row",
+            align_items = "center",
+            gap = 4,
+            height = 24,
+            max_width = 150,
+            padding = { horizontal = 8, vertical = 2 },
+            background = if enabled then Theme.primary_container else Theme.surface,
+            border_width = 1,
+            border_color = if enabled then Theme.primary else Theme.border,
+            border_radius = Theme.radius.full,
+            hover_border_color = Theme.text,
+            cursor = "grab",
+            tooltip = def.label .. " — arraste para mover; clique para opções",
+            drag_id = id,
+            on_click = function()
+                Store.set("ui.settings.category", id)
+            end,
+            on_drop = function(dragged: string)
+                if dragged ~= id then
+                    local _, pos, slot = Widgets.placement(def)
+                    Widgets.place(dragged, pos, slot, id)
+                end
+            end,
+            children = {
+                Zenith.Text({ text = def.icon, font_size = 11, color = if enabled then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = def.label, font_size = Theme.font.caption, font_weight = "medium", color = if enabled then Theme.text else Theme.text_muted, truncate = true }),
+            },
+        } :: any)
+    end
+
+    local columns: { any } = {}
+    for _, sec in ipairs({ { "left", "Esquerda" }, { "center", "Centro" }, { "right", "Direita" } }) do
+        local sec_id, sec_label = sec[1], sec[2]
+        local slots: { any } = {}
+        for slot = 1, 3 do
+            local chips: { any } = {}
+            for _, def in ipairs(Widgets.slot_members(sec_id, slot)) do
+                local enabled = Widgets.placement(def)
+                if enabled then
+                    table.insert(chips, chip(def, true))
+                end
+            end
+            if #chips == 0 then
+                table.insert(chips, Zenith.Text({ text = "solte aqui", font_size = Theme.font.caption, color = Theme.border }))
+            end
+            table.insert(slots, Zenith.Box({
+                id = "board_slot_" .. sec_id .. "_" .. tostring(slot),
+                direction = "row",
+                flex_wrap = "wrap",
+                align_items = "center",
+                gap = 4,
+                width = "100%",
+                min_height = 34,
+                flex_shrink = 0,
+                padding = { horizontal = 6, vertical = 5 },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.border,
+                border_radius = Theme.radius.md,
+                hover_border_color = Theme.primary,
+                hover_background = Theme.primary_container,
+                on_drop = function(dragged: string)
+                    Widgets.place(dragged, sec_id, slot, nil)
+                end,
+                children = {
+                    Zenith.Text({ text = tostring(slot), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                    table.unpack(chips),
+                },
+            } :: any))
+        end
+        local col: { any } = { Zenith.Text({ text = string.upper(sec_label), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }) }
+        for _, sl in ipairs(slots) do
+            table.insert(col, sl)
+        end
+        table.insert(columns, Zenith.Box({ direction = "column", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = col }))
+    end
+
+    local hidden: { any } = {}
+    for _, def in ipairs(Widgets.all()) do
+        if not Widgets.placement(def) then
+            table.insert(hidden, chip(def, false))
+        end
+    end
+    if #hidden == 0 then
+        table.insert(hidden, Zenith.Text({ text = "nenhum — solte aqui para ocultar", font_size = Theme.font.caption, color = Theme.border }))
+    end
+
+    return Zenith.Box({
+        id = "clusters_drag_board",
+        direction = "column",
+        gap = 10,
+        width = "100%",
+        children = {
+            Zenith.Box({ direction = "row", align_items = "flex_start", gap = 10, width = "100%", children = columns }),
+            Zenith.Box({
+                id = "board_slot_hidden",
+                direction = "row",
+                flex_wrap = "wrap",
+                align_items = "center",
+                gap = 4,
+                width = "100%",
+                padding = { horizontal = 8, vertical = 6 },
+                background = Theme.surface_container_low,
+                border_width = 1,
+                border_color = Theme.border,
+                border_radius = Theme.radius.md,
+                hover_border_color = Theme.error,
+                on_drop = function(dragged: string)
+                    Store.set("bar." .. dragged .. ".enabled", false)
+                end,
+                children = {
+                    Zenith.Text({ text = "OCULTOS", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                    table.unpack(hidden),
+                },
+            } :: any),
+        },
+    })
+end
+
+-- Página genérica para widget sem página dedicada: amostra, habilitação (o cartão comum vem do contexto)
+function C.auto_page(widget_id: string)
+    local def = Widgets.get(widget_id)
+    local label = if def then def.label else widget_id
+    return C.page("settings_page_" .. widget_id, label, "Widget sem opções próprias: posição em Barra › Clusters; estilo e ações abaixo.", {
+        C.preview(widget_id .. "_showcase_banner", widget_id),
+        C.enable_card(widget_id, "Habilita ou oculta o widget sem perder as preferências."),
+    })
+end
+
+-- Página que falhou ao carregar: mensagem no lugar (as Configurações continuam navegáveis)
+function C.error_page(id: string, title: string, err: string)
+    return C.page("settings_page_error_" .. id, title, "Esta página falhou ao carregar.", {
+        C.section("Erro", "Corrija o módulo e salve: o hot-reload recarrega a página.", {
+            Zenith.Text({ text = string.sub(err, 1, 300), font_size = Theme.font.caption, color = Theme.error }),
+        }),
     })
 end
 

@@ -57,7 +57,7 @@ local function DockPage()
     if enabled then
         table.insert(children, C.section("Aparência", "Tamanho dos ícones e comportamento sob o cursor.", {
             C.row({
-                C.toggle("toggle_dock_magnification", "dockMagnification", true, "󰍉", "Ampliar sob o cursor", "Ícones crescem perto do ponteiro"),
+                C.toggle("toggle_dock_magnification", "dock.magnification", true, "󰍉", "Ampliar sob o cursor", "Ícones crescem perto do ponteiro"),
                 C.toggle("toggle_dock_running", "dock.show_running", true, "󰖯", "Mostrar abertos", "Apps não fixados à direita do divisor"),
             }),
             C.grid({

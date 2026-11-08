@@ -9,6 +9,7 @@ local Theme = Zenith.import("core/theme")
 local Formats = Zenith.import("bar/formats")
 local WidgetSettings = Zenith.import("settings/components")
 local Bar = Zenith.import("bar/init")
+local Widgets = Zenith.import("bar/widgets")
 
 local C = WidgetSettings
 local CONTENT_W = 740
@@ -65,6 +66,28 @@ local function wireframe(p: any, active: boolean)
         overflow = "hidden",
         children = { content },
     })
+end
+
+-- Cards de alocação de TODOS os widgets do registro, agrupados por seção × vaga na ordem de montagem
+local SECTION_LABELS = { { "left", "Esquerda" }, { "center", "Centro" }, { "right", "Direita" } }
+
+local function placement_cards(): { any }
+    local cards: { any } = {}
+    for _, sec in ipairs(SECTION_LABELS) do
+        local group: { any } = {}
+        for slot = 1, 3 do
+            for _, def in ipairs(Widgets.slot_members(sec[1], slot)) do
+                table.insert(group, WidgetSettings.placement_card(def.id))
+            end
+        end
+        if #group > 0 then
+            table.insert(cards, Zenith.Text({ id = "label_clusters_" .. sec[1], text = string.upper(sec[2]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }))
+            for _, card in ipairs(group) do
+                table.insert(cards, card)
+            end
+        end
+    end
+    return cards
 end
 
 local function BarPage()
@@ -242,8 +265,12 @@ local function BarPage()
                         Store.set("bar.geometry.height", v)
                     end),
                     C.stepper("stepper_bar_radius", "Arredondamento", "󰺕", radius, 0, 999, 2, { 0, 8, 12, 16, 999 }, function(v: number)
-                        Store.set("bar.geometry.radius_top", v)
-                        Store.set("bar.geometry.radius_bottom", v)
+                        -- Pílula (999) − passo volta a um raio real, não a 997
+                        local r = if radius >= 999 and v < 999 then 32 else v
+                        Store.batch("Arredondamento", function()
+                            Store.set("bar.geometry.radius_top", r)
+                            Store.set("bar.geometry.radius_bottom", r)
+                        end)
                     end),
                     C.stepper("stepper_bar_margin_h", "Margem lateral", "󰖰", Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal), 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
                         Store.set("bar.geometry.margin_horizontal", v)
@@ -271,7 +298,17 @@ local function BarPage()
     end
 
     local function render_tab_clusters()
-        local opacity = math.max(0.1, math.min(1.0, tonumber(Store.get("bar.opacity", 1.0)) or 1.0))
+        local border_rows: { any } = {
+            C.chips("chip_border_color_", "bar.border_color_type", "subtle", {
+                { value = "subtle", label = "Borda sutil" },
+                { value = "accent", label = "Borda no destaque" },
+                { value = "custom", label = "Cor própria" },
+                { value = "none", label = "Sem borda" },
+            }),
+        }
+        if Store.get("bar.border_color_type", "subtle") == "custom" then
+            table.insert(border_rows, C.color_picker("bar_border_color_picker", "bar.border_color_custom", "mauve"))
+        end
         return {
             C.section("Superfície", "Onde o fundo da barra é desenhado. Fundo por seção ou por widget desliga o fundo contínuo.", {
                 C.grid({
@@ -283,44 +320,26 @@ local function BarPage()
                     C.toggle("toggle_hide_center", "bar.styling_scope.hide_center", scope.hide_center or false, "󰓡", "Ocultar centro", "Deixa o meio da tela livre (HUD)"),
                 }, 2),
             }),
-            C.section("Seções e acabamento", "Seções visíveis, vagas por seção, opacidade e cor da borda.", {
-                C.grid({
+            C.section("Seções e acabamento", "Seções visíveis, opacidade e cor da borda.", {
+                C.row({
                     C.toggle("toggle_cluster_left", "bar.cluster_left_visible", true, "󰘵", "Seção esquerda"),
                     C.toggle("toggle_cluster_right", "bar.cluster_right_visible", true, "󰘵", "Seção direita"),
-                    C.stepper("stepper_cluster_slots", "Vagas por seção", "󰕰", math.max(1, math.min(6, tonumber(Store.get("bar.cluster_slots", 3)) or 3)), 1, 6, 1, { 1, 2, 3, 4, 6 }, function(v: number)
-                        Store.set("bar.cluster_slots", v)
-                    end),
-                    C.stepper("stepper_bar_opacity", "Opacidade (%)", "󰺕", math.floor(opacity * 100 + 0.5), 10, 100, 10, { 50, 75, 90, 100 }, function(v: number)
-                        Store.set("bar.opacity", v / 100.0)
-                    end),
-                }, 2),
-                C.chips("chip_border_color_", "bar.border_color_type", "subtle", {
-                    { value = "subtle", label = "Borda sutil" },
-                    { value = "accent", label = "Borda no destaque" },
-                    { value = "none", label = "Sem borda" },
+                }),
+                C.row({
+                    C.slider("slider_bar_opacity", "bar.opacity", 1.0, 0.1, 1.0, 0.05, "󰺕", "Opacidade do fundo",
+                        function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
+                }),
+                table.unpack(border_rows),
+            }),
+            C.section("Quadro da barra", "Arraste as fichas entre as vagas (soltar sobre uma ficha insere antes dela; em Ocultos, desliga). Clique numa ficha para abrir as opções.", {
+                C.drag_board(),
+                C.row({
+                    C.button("btn_add_custom_widget", "󰐕", "Novo widget personalizado (comando)", function()
+                        Store.set("ui.settings.category", Widgets.add_custom())
+                    end, true),
                 }),
             }),
-            C.section("Alocação dos widgets", "Seção e vaga de cada widget (vários na mesma vaga ficam lado a lado). 󰒓 abre as opções do widget.", {
-                WidgetSettings.placement_card("clock"),
-                WidgetSettings.placement_card("telemetry"),
-                WidgetSettings.placement_card("workspaces"),
-                WidgetSettings.placement_card("window"),
-                WidgetSettings.placement_card("volume"),
-                WidgetSettings.placement_card("network"),
-                WidgetSettings.placement_card("battery"),
-                WidgetSettings.placement_card("media"),
-                WidgetSettings.placement_card("tray"),
-                WidgetSettings.placement_card("bluetooth"),
-                WidgetSettings.placement_card("brightness"),
-                WidgetSettings.placement_card("keyboard"),
-                WidgetSettings.placement_card("notifications"),
-                WidgetSettings.placement_card("power"),
-                WidgetSettings.placement_card("weather"),
-                WidgetSettings.placement_card("clipboard"),
-                WidgetSettings.placement_card("recorder"),
-                WidgetSettings.placement_card("caffeine"),
-                WidgetSettings.placement_card("disk"),
-            }),
+            C.section("Alocação dos widgets", "Lista acessível pelo teclado: seção, vaga, 󰁍󰁔 ordem dentro da vaga, o ponto liga/desliga e 󰒓 abre as opções.", placement_cards()),
         }
     end
 

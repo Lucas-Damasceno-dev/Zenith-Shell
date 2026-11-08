@@ -59,28 +59,39 @@ config/zenith/
 │   ├── formats.luau        # 10 presets normativos + 4 experimentais (`status = "construction"`); Formats.apply
 │   ├── widgets.luau        # Registro: id, módulo, vaga padrão e `deps` (serviços); render memoizado por assinatura
 │   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
+│   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
 │   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
 │                           # recorder, caffeine, disk (19 widgets)
 │
 ├── core/
-│   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe
+│   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe;
+│   │                       # reset(prefixo) / overrides() / modified_count / sync_to_config;
+│   │                       # histórico undo/redo/batch; perfis (save/load/delete_profile)
+│   ├── actions.luau        # Catálogo de ações de clique (popup:toggle:X, media:, cmd:...) por widget
+│   ├── keys.luau           # Atalhos por overlay (Keys.on) sobre o gancho __zenith_on_key do engine
 │   ├── theme.luau          # Papéis de cor + escalas (radius, font); ver §4.3 Design System
-│   ├── overlay.luau        # Overlay.window/title/badge/button/label/item/empty/meter (segue bar.position)
+│   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
+│   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
 │   └── strings.luau        # Truncamento UTF-8 (texto não quebra linha no engine: trunque)
 │
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
 │                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
 │   ├── Launcher / Settings / Calendar / Media / Audio / Power / Notifications / OSD / Clipboard
+│   │                       # OSD/Toast/Calendar/Power leem overlays.* e notifications.toast_* (página Overlays)
 │   ├── Network / Bluetooth # Menus abertos pelos widgets (rede: senha inline mascarada; nmcli sem shell)
 │   ├── Toast.luau          # Notificação na tela (daemon abre se nada estiver aberto; notifications.toasts)
 │   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
 └── settings/
-    ├── init.luau           # Sidebar (primary_nav): Aparência, Barra, Hora e Data, Telemetria, widgets, Launcher
-    ├── components.luau     # page, preview, section, row, toggle, chips, placement_card
-    └── pages/              # appearance, bar, clock, telemetry, launcher + settings/pages/<id>.luau por widget
+    ├── registry.luau       # FONTE ÚNICA da navegação: categorias gerais + uma por widget de bar/widgets
+    ├── init.luau           # Hub derivado do registro: busca, selo "modificado", restaurar página, pcall por página
+    ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
+    │                       # text_field, action_field, color_picker, confirm_button, placement_card,
+    │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
+    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, system, custom
+                            # + <id>.luau por widget
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
@@ -107,8 +118,13 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Vagas:** `1`, `2`, `3` em cada seção.
 - O painel [`settings/pages/bar.luau`](config/zenith/settings/pages/bar.luau) mantém escopo estrito de alocação de posições e geometria da barra. Sub-opções internas de cada widget residem estritamente em suas páginas dedicadas (`pages/<id>.luau`).
 - **Novo overlay:** `overlays/<Nome>.luau` retornando `Overlay.window({...}, children)` (`core/overlay`); `zenith toggle <nome>` resolve sem diferenciar maiúsculas. Teste em `test_overlays_evaluate_with_window_meta`.
-- **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão), crie `bar/<id>.luau` usando `bar/common`, a página `settings/pages/<id>.luau` com `settings/components`, a categoria em `settings/init.luau`, `placement_card("<id>")` na aba Clusters, defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
+- **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão, `deps`; `page`/`keywords` opcionais) e crie `bar/<id>.luau` usando `bar/common` (id raiz `zenith_<id>_widget`). Sidebar, busca, card na aba Clusters e cartão de estilo/ações saem **sozinhos** do registro; sem `settings/pages/<id>.luau` o widget ganha a página genérica (`C.auto_page`). Defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
+- **Nova página de configurações:** uma entrada em `Registry.general` ([`settings/registry.luau`](config/zenith/settings/registry.luau)) com `id`, `module`, `prefixes` (chaves restauradas por "Restaurar página" e contadas como modificadas) e `keywords` (busca). A página é importada sob demanda e isolada por `pcall` (erro vira `C.error_page`). Páginas nunca importam `settings/init` nem desenham `TextInput` à mão (`C.text_field`).
+- **Widget personalizado:** `Widgets.add_custom()` cria `custom_<n>` em `bar.custom_widgets` (opções em `bar.custom_<n>.*`: `command`, `interval_s`, `icon`, `label`, `show_label`, `show_icon`, `max_chars`). Um módulo (`bar/custom`) serve todas as instâncias: `render_at` passa o id como 2º argumento. `Widgets.all()` = fixos + personalizados (use-o, não `Widgets.list`, onde instâncias importam).
+- **Quadro de alocação:** `C.drag_board()` (aba Clusters) — fichas com `drag_id`, vagas/fichas/"Ocultos" com `on_drop`; `Widgets.place(id, seção, vaga, antes_de?)` é um passo de desfazer.
+- **Opções comuns a todo widget** (aplicadas por `Common.frame`, editadas no cartão `C.widget_options` anexado por `C.page` ao fim de toda página de widget): `bar.<id>.style.background` = `auto|on|off`, `bar.<id>.style.tooltip`, `bar.<id>.actions.{click,right_click,middle_click}` = `default|none|<ação de core/actions>|custom` (+ `<gatilho>_command` → `cmd:`). `bar.<id>.order` ordena widgets que dividem a vaga (`Widgets.move`, setas na aba Clusters).
 - **Reatividade fina:** cada widget declara `deps` em `bar/widgets.luau`; `Registry.render_at` só reconstrói o nó quando a assinatura (versão do Store, saída, props, resultado dos serviços) muda. Novo widget sem `deps` é sempre reavaliado — declare-as.
+- **Página de configurações:** só a *ausência* de `settings/pages/<id>` vira `C.auto_page`; módulo com erro (ou que não retorna função) vira `C.error_page`. `Registry` acrescenta prefixos fora de `bar.<id>` editados na página do widget (`EXTRA_PREFIXES`: notificações → `notifications.daemon`, clima → `services.weather*`). Toda página/aba tem seus controles acionados um a um por `test_every_settings_control_runs_without_breaking_the_menu`.
 - **Barra por monitor:** cada saída tem sua árvore (`bar`, `bar@<saída>`), avaliada com `Zenith.current_output()` dela; `Services.Workspaces()` traz `monitor` e `visible` (o visível naquela saída). `bar.workspaces.per_monitor` filtra.
 - **Vagas vazias:** não desenham nada; seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
 
@@ -119,9 +135,13 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
 - **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
 - **Hover:** `hover_background`/`hover_border_color` em qualquer Box; o engine troca a cor da caixa mais ao topo sob o cursor sem reavaliar Luau (`zenith_layout::apply_hover` após o layout). Use `Theme.hover` em fundo transparente e `Theme.surface_container_high` em cartões; selecionado não muda no hover.
-- **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida; `Strings.truncate` fica para limites de caracteres configuráveis.
+- **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida (largura medida arredondada para cima: o arredondamento do Taffy não gera "…" falso); `Strings.truncate` fica para limites de caracteres configuráveis.
 - **Componentes de página:** `C.page/section/row/grid/toggle(hint)/chips(id por opção)/stepper/button/placement_card` — páginas novas não desenham controles à mão.
 - **Transitórios:** overlay com `auto_close_ms` (OSD, Toast) não fecha por troca de foco. `TextInput.secret` mascara senha (submit recebe o texto real; copiar/recortar bloqueados).
+- **Interação (engine):** `Slider` (`C.slider`; o valor chega como string), `drag_id`/`on_drop` (arrastar e soltar; clique sem mover executa o `on_click`), `transition = { key, kind = "fade"|"slide" }` (mola ~250 ms quando a chave muda; `C.page` já desliza ao trocar de página), `opacity` por caixa (herdada), `Text.wrap` (quebra na largura do pai, altura medida em 2 passes), `min_height = 0` e `scroll_id` (lista rolável com `flex_grow` e rolagem própria por container — o wheel rola o container sob o cursor até o conteúdo real).
+- **Teclado nos overlays:** Tab/Shift+Tab percorrem controles e campos na ordem do documento (anel na cor `ephemeral:theme.focus`, publicada por `Theme.refresh`), Enter/Espaço ativam, setas movem/ajustam slider, Esc tira o foco. Atalhos por overlay em `core/keys` (`Keys.on("settings", fn)` → true / `"focus:<input>"` / `"close"` / nil). Configurações: Ctrl+Z/Ctrl+Shift+Z, Ctrl+F, Ctrl+↑/↓ ou PageUp/PageDown.
+- **Escala de UI:** `appearance.uiScale` (0,75–1,5) → `Zenith.Window{ ui_scale }` em todo `Overlay.window` e nas Configurações; o engine amplia a superfície e as caixas após o layout (Luau segue em px lógicos).
+- **Prévia de overlay:** overlays chamam `Overlay.register(nome, construtor)`; `C.overlay_preview` renderiza o cartão (sem `Zenith.Window`) com `Overlay.is_preview()` = true — use dados de amostra e **ações inertes** (Energia não pode suspender a partir da prévia).
 - **Regras:** sem hex fixo fora de `core/theme` (texto sobre `primary` = `Theme.on_primary`); widgets da barra só via `Common.frame`; overlays só via `Overlay.*`; páginas via `settings/components`. Revise visualmente com `just snapshots` (PNG por preset e overlay, serviços com dados fixos).
 
 ---
@@ -133,7 +153,13 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - `$XDG_STATE_HOME/zenith/storage.json` = `{"version": 2, "overrides": {...}}`: só o que mudou em runtime. Formato v1 (snapshot achatado) é movido para `storage.json.v1.bak`.
 - Cache = `flatten(config ⊕ overrides)`; set de objeto faz merge profundo. Sem aliases planos: nomes legados (`barHeight`, `barAutoHide`, `accentColor`...) passam por `StorageEngine::canonical_key`.
 - `ui.*` = estado de UI (aba/categoria): persiste no storage, nunca vai ao `config.json`. `ephemeral:*`/busca/seleção: só memória.
+- `ui.launcher.counts.<chave>` = aberturas por app: o engine incrementa a cada `launch:<exec>` (`launch_count_key`: bytes fora de `[A-Za-z0-9_-]` → `_`, máx. 64; o Launcher usa a mesma regra). Seleção do Launcher = n-ésima caixa `launch:`/`cmd:` (`actionable_indices`): Enter, setas e rolagem até a seleção contam igual — o engine não conhece medidas do `Launcher.luau`.
 - `clear()` (reset-defaults) descarta overrides → volta exatamente ao `config.json`.
+- `set` de um valor igual ao do `config.json` **remove** o override (a página deixa de contar como modificada; desfazer volta ao estado limpo). Set de **objeto** (aplicar formato, restaurar geometria) só guarda as folhas que diferem; no boot, no `reload_from_config` e no `load_profile` overrides redundantes são podados e chaves legadas migram para o caminho canônico (`dockMagnification` → `dock.magnification`, `secondPrecision` → `bar.clock.show_seconds`).
+- Busca dos overlays zera a cada abertura; o Launcher com `launcher.clear_on_close = false` retoma a última (`reopen_search_query`).
+- **Desfazer:** toda mudança de configuração (não `ui.*`/`ephemeral:*`/`temp:*`) entra no histórico do `core/store`; a mesma chave em ≤ 1 s funde (arraste de slider); `Store.batch(rótulo, fn)` agrupa (formato, restaurar página, mover widget, perfil).
+- **Perfis:** `$XDG_STATE_HOME/zenith/profiles/<nome>.json` (overrides sem `ui`); `Zenith.Storage.save_profile/load_profile/delete_profile/list_profiles`, página Sistema e `zenith settings profile list|save|load|delete <nome>`.
+- Luau: `Zenith.Storage.overrides()` (árvore sem `ui`), `Store.reset(prefixo)` (desfaz overrides de um subtree), `Store.sync_to_config()`. Página **Sistema** lista as chaves alteradas, salva no `config.json` e descarta (confirmação em 2 cliques, estado `ephemeral:`). Seção nova no `config.json` precisa existir lá para o `sync` promovê-la (ex.: `overlays`).
 
 ### 5.1. Fast-Path de Testes Luau / UI (Execução Instantânea)
 Para validação rápida de integridade da shell sem acionar compilação pesada do workspace:
@@ -142,6 +168,7 @@ python3 tests/test_clean_shell.py
 python3 tests/test_clock_widget.py
 python3 tests/test_telemetry_widget.py
 python3 tests/test_bar_widgets.py
+python3 tests/test_settings_modular.py
 python3 tests/test_luau_syntax.py
 ```
 

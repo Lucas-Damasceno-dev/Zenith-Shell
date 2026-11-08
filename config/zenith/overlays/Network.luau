@@ -8,7 +8,6 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
-local Strings = Zenith.import("core/strings")
 
 local MAX_NETWORKS = 6
 local ROW_H = 36
@@ -93,11 +92,11 @@ local function NetworkOverlay()
                     else function() connect(ssid, nil) end
             end
             table.insert(body, Overlay.item("network_item_" .. tostring(i), {
-                Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
-                    Zenith.Box({ direction = "row", align_items = "center", gap = 8, children = {
+                Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
+                    Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = signal_icon(n.signal), font_size = 14, color = if n.in_use then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = Strings.truncate(ssid, 26), font_size = Theme.font.label, font_weight = if n.in_use then "bold" else "medium", color = Theme.text }),
-                        if n.secure then Zenith.Text({ text = "󰌾", font_size = 11, color = Theme.text_muted }) else Zenith.Box({ width = 0, height = 0 }),
+                        Zenith.Text({ text = ssid, font_size = Theme.font.label, font_weight = if n.in_use then "bold" else "medium", color = Theme.text, truncate = true }),
+                        if n.secure then Zenith.Text({ text = "󰌾", font_size = Theme.font.label, color = Theme.text_muted }) else Zenith.Box({ width = 0, height = 0 }),
                     } }),
                     Zenith.Text({
                         text = if n.in_use then "Conectado" elseif expanded then "Enter conecta" else string.format("%d%%", n.signal),
@@ -157,4 +156,5 @@ local function NetworkOverlay()
     }, body)
 end
 
+Overlay.register("Network", NetworkOverlay)
 return NetworkOverlay()

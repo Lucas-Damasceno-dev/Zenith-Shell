@@ -32,6 +32,8 @@ pub enum ShellCommand {
     SettingsSync(std::sync::mpsc::Sender<String>),
     SettingsReload(std::sync::mpsc::Sender<String>),
     SettingsResetDefaults(std::sync::mpsc::Sender<String>),
+    /// `settings:profile <save|load|delete|list> [nome]`
+    SettingsProfile(String, Option<String>, std::sync::mpsc::Sender<String>),
 }
 
 /// Resolves the UNIX domain socket path for Zenith IPC.
@@ -424,6 +426,20 @@ where
                     }
                     Err(_) => {
                         let _ = stream.write_all(b"ERR: settings reset_defaults timeout\n");
+                    }
+                }
+            } else if let Some(stripped) = trimmed.strip_prefix("settings:profile ") {
+                let mut parts = stripped.trim().splitn(2, ' ');
+                let op = parts.next().unwrap_or("").to_string();
+                let name = parts.next().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+                let (tx, rx) = std::sync::mpsc::channel();
+                let _ = handler_ref(ShellCommand::SettingsProfile(op, name, tx));
+                match rx.recv_timeout(Duration::from_secs(5)) {
+                    Ok(resp) => {
+                        let _ = stream.write_all(resp.as_bytes());
+                    }
+                    Err(_) => {
+                        let _ = stream.write_all(b"ERR: settings profile timeout\n");
                     }
                 }
             } else {

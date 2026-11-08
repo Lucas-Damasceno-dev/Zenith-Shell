@@ -34,6 +34,14 @@ fn make_box(x: f32, y: f32, size: f32) -> ComputedBox {
         corner_radii: None,
         font_family: None,
         font_weight: None,
+        opacity: 1.0,
+        wrap: false,
+        scroll_max: 0.0,
+        scroll_id: None,
+        drag_id: None,
+        on_drop: None,
+        focused: false,
+        transition: None,
     }
 }
 

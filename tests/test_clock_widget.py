@@ -110,10 +110,13 @@ def test_settings_sidebar_navigation():
     with open(settings_hub_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    assert "nav_item_clock" in content, "Settings sidebar missing dedicated nav_item_clock"
-    assert "Hora e Data" in content, "Settings sidebar missing 'Hora e Data' label"
-    assert "settings/pages/clock" in content, "Settings hub must import clock page"
-    assert "ClockPage()" in content, "Settings hub must invoke ClockPage() when active_category == 'clock'"
+    with open(os.path.join(CONFIG_DIR, "settings", "registry.luau"), "r", encoding="utf-8") as f:
+        registry = f.read()
+    # Navegação derivada de settings/registry (nav_item_clock renderizado é verificado no engine)
+    assert '"nav_item_" .. cat.id' in content, "Settings hub deve derivar nav_item_<id> do registro"
+    assert 'id = "clock"' in registry and "Hora e Data" in registry, "Registro sem a categoria 'Hora e Data'"
+    assert 'module = "settings/pages/clock"' in registry, "Categoria clock deve apontar para settings/pages/clock"
+    assert 'widget = "clock"' in registry, "Categoria clock deve declarar o widget (cartão de estilo/ações)"
     print("  ✓ 'Hora e Data' successfully established as dedicated primary category in Settings sidebar.\n")
 
 
@@ -133,8 +136,8 @@ def test_bar_settings_pure_cluster_allocation():
     # Bar cluster allocation controls: 3 sections & 3 vagas
     # Ids renderizados (card_clusters_clock_widget, btn_clock_pos_*, btn_clock_slot_*, btn_goto_clock_settings)
     # são verificados no engine: test_clusters_tab_renders_placement_cards.
-    assert 'placement_card("clock")' in content, "Missing clock placement card in bar page"
-    print("  ✓ Validated bar allocation card: placement_card(\"clock\")")
+    assert "placement_card(def.id)" in content, "Clusters deve montar placement_card para cada widget do registro"
+    print("  ✓ Validated bar allocation cards derivados do registro")
 
     # Ensure format/seconds/calendar toggles were NOT left inside bar.luau
     assert "toggle_clock_format_24h" not in content, "toggle_clock_format_24h should NOT be inside bar.luau"

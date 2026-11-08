@@ -8,6 +8,33 @@ use wayland_client::{Connection, QueueHandle};
 use crate::ime::ComposeResult;
 use crate::WaylandApp;
 
+/// Nome estável da tecla para a shell Luau: letras/dígitos em minúsculas ("z", "f", "1"),
+/// teclas nomeadas em inglês ("Enter", "Escape", "Up", "PageDown"...); "" = tecla ignorada
+fn key_name(keysym: Keysym) -> String {
+    let raw = keysym.raw();
+    if (0x21..0x7f).contains(&raw) {
+        return (raw as u8 as char).to_ascii_lowercase().to_string();
+    }
+    match keysym {
+        Keysym::Return | Keysym::KP_Enter => "Enter",
+        Keysym::Escape => "Escape",
+        Keysym::Tab | Keysym::ISO_Left_Tab => "Tab",
+        Keysym::space => "Space",
+        Keysym::Up => "Up",
+        Keysym::Down => "Down",
+        Keysym::Left => "Left",
+        Keysym::Right => "Right",
+        Keysym::Page_Up => "PageUp",
+        Keysym::Page_Down => "PageDown",
+        Keysym::Home => "Home",
+        Keysym::End => "End",
+        Keysym::BackSpace => "Backspace",
+        Keysym::Delete => "Delete",
+        _ => "",
+    }
+    .to_string()
+}
+
 impl KeyboardHandler for WaylandApp {
     fn enter(
         &mut self,
@@ -94,8 +121,79 @@ impl KeyboardHandler for WaylandApp {
         }
 
         let is_shift = self.modifiers.shift;
+        let popup_id = self.popup.as_ref().map(|p| p.id.clone()).unwrap_or_default();
+        let is_launcher_popup = popup_id.eq_ignore_ascii_case("launcher");
+        let focused_input_id = self.runtime.get_focused_input();
+        let input_focused = self.popup.as_ref().is_some_and(|p| {
+            p.computed_boxes.iter().any(|b| b.text_input.as_ref().is_some_and(|i| i.active && i.id.is_some() && i.id == focused_input_id))
+        });
 
-        // Tab / Shift+Tab keyboard focus cycling across TextInputs
+        if !is_launcher_popup {
+            // 1. Atalhos da shell Luau (__zenith_on_key): Ctrl+Z, Ctrl+F, Ctrl+↑/↓ nas Configurações...
+            let name = key_name(event.keysym);
+            if !name.is_empty() {
+                if let Some(res) = self.runtime.dispatch_key(&popup_id, &name, self.modifiers.ctrl, is_shift, self.modifiers.alt, input_focused) {
+                    if let Some(input) = res.strip_prefix("focus:") {
+                        self.focus_text_input(input);
+                    } else if res == "close" {
+                        self.close_popup();
+                    } else {
+                        self.refresh_after_luau();
+                    }
+                    return;
+                }
+            }
+
+            // 2. Tab / Shift+Tab: controles e campos de texto numa única ordem
+            if event.keysym == Keysym::Tab || event.keysym == Keysym::ISO_Left_Tab {
+                let back = is_shift || event.keysym == Keysym::ISO_Left_Tab;
+                self.move_keyboard_focus(if back { -1 } else { 1 });
+                return;
+            }
+
+            // 3. Com um controle focado (sem campo de texto em edição): ativar, setas e slider
+            let has_focus = self.popup.as_ref().is_some_and(|p| p.focus_box.is_some());
+            if has_focus && !input_focused {
+                match event.keysym {
+                    Keysym::Return | Keysym::KP_Enter | Keysym::space => {
+                        self.activate_keyboard_focus();
+                        return;
+                    }
+                    Keysym::Left => {
+                        if !self.step_focused_slider(-1.0) {
+                            self.move_keyboard_focus(-1);
+                        }
+                        return;
+                    }
+                    Keysym::Right => {
+                        if !self.step_focused_slider(1.0) {
+                            self.move_keyboard_focus(1);
+                        }
+                        return;
+                    }
+                    Keysym::Up => {
+                        self.move_keyboard_focus(-1);
+                        return;
+                    }
+                    Keysym::Down => {
+                        self.move_keyboard_focus(1);
+                        return;
+                    }
+                    Keysym::Escape => {
+                        // 1º Esc só tira o foco do teclado; o 2º fecha
+                        if let Some(ref mut p) = self.popup {
+                            p.focus_box = None;
+                        }
+                        let _ = self.draw_popup();
+                        let _ = self.request_redraw();
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Tab / Shift+Tab keyboard focus cycling across TextInputs (Launcher)
         if event.keysym == Keysym::Tab || event.keysym == Keysym::ISO_Left_Tab {
             if let Some(ref popup) = self.popup {
                 let input_ids: Vec<String> = popup
@@ -154,14 +252,10 @@ impl KeyboardHandler for WaylandApp {
                 Keysym::Return => {
                     let selected_idx = self.runtime.get_selected_index();
                     if let Some(ref popup) = self.popup {
-                        let mut actionables: Vec<Arc<str>> = Vec::new();
-                        for b in &popup.computed_boxes {
-                            if let Some(ref act) = b.on_click {
-                                if act.starts_with("launch:") || act.starts_with("cmd:") {
-                                    actionables.push(act.clone());
-                                }
-                            }
-                        }
+                        let actionables: Vec<Arc<str>> = Self::actionable_indices(&popup.computed_boxes)
+                            .into_iter()
+                            .filter_map(|i| popup.computed_boxes[i].on_click.clone())
+                            .collect();
                         if !actionables.is_empty() {
                             let target = if selected_idx > 0 && selected_idx <= actionables.len() {
                                 Some(actionables[selected_idx - 1].clone())
@@ -187,7 +281,7 @@ impl KeyboardHandler for WaylandApp {
                 Keysym::Down => {
                     let current = self.runtime.get_selected_index();
                     let max_count = if let Some(ref popup) = self.popup {
-                        let count = popup.computed_boxes.iter().filter(|b| b.on_click.as_ref().map(|a| a.starts_with("launch:") || a.starts_with("cmd:")).unwrap_or(false)).count();
+                        let count = Self::actionable_indices(&popup.computed_boxes).len();
                         if count > 0 { count } else { 30 }
                     } else {
                         30
@@ -212,7 +306,7 @@ impl KeyboardHandler for WaylandApp {
                 Keysym::Page_Down => {
                     let current = self.runtime.get_selected_index();
                     let max_count = if let Some(ref popup) = self.popup {
-                        let count = popup.computed_boxes.iter().filter(|b| b.on_click.as_ref().map(|a| a.starts_with("launch:") || a.starts_with("cmd:")).unwrap_or(false)).count();
+                        let count = Self::actionable_indices(&popup.computed_boxes).len();
                         if count > 0 { count } else { 30 }
                     } else {
                         30
@@ -424,14 +518,10 @@ impl KeyboardHandler for WaylandApp {
             Keysym::Return => {
                 let selected_idx = self.runtime.get_selected_index();
                 if let Some(ref popup) = self.popup {
-                    let mut actionables: Vec<Arc<str>> = Vec::new();
-                    for b in &popup.computed_boxes {
-                        if let Some(ref act) = b.on_click {
-                            if act.starts_with("launch:") || act.starts_with("cmd:") {
-                                actionables.push(act.clone());
-                            }
-                        }
-                    }
+                    let actionables: Vec<Arc<str>> = Self::actionable_indices(&popup.computed_boxes)
+                        .into_iter()
+                        .filter_map(|i| popup.computed_boxes[i].on_click.clone())
+                        .collect();
                     if !actionables.is_empty() {
                         let target = if selected_idx > 0 && selected_idx <= actionables.len() {
                             Some(actionables[selected_idx - 1].clone())
@@ -456,7 +546,7 @@ impl KeyboardHandler for WaylandApp {
                 let current = self.runtime.get_selected_index();
                 let max_count = if popup_id.eq_ignore_ascii_case("launcher") {
                     if let Some(ref popup) = self.popup {
-                        popup.computed_boxes.iter().filter(|b| b.on_click.as_ref().map(|a| a.starts_with("launch:") || a.starts_with("cmd:")).unwrap_or(false)).count()
+                        Self::actionable_indices(&popup.computed_boxes).len()
                     } else {
                         24
                     }

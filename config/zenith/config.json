@@ -4,7 +4,8 @@
     "darkMode": true,
     "fontSizeScale": 1.0,
     "fontUI": "JetBrainsMono Nerd Font",
-    "palette": "matugen"
+    "palette": "matugen",
+    "uiScale": 1.0
   },
   "bar": {
     "autoHide": false,
@@ -59,7 +60,7 @@
     },
     "cluster_left_visible": true,
     "cluster_right_visible": true,
-    "cluster_slots": 3,
+    "custom_widgets": [],
     "disk": {
       "alert_threshold": 90,
       "enabled": false,
@@ -195,6 +196,7 @@
     "enabled": false,
     "height": 58,
     "icon_size": 40,
+    "magnification": true,
     "show_running": true
   },
   "launcher": {
@@ -202,7 +204,27 @@
   },
   "notifications": {
     "daemon": false,
+    "toast_show_body": true,
+    "toast_side": "right",
+    "toast_timeout_ms": 6000,
+    "toast_urgent_timeout_ms": 10000,
     "toasts": true
+  },
+  "overlays": {
+    "calendar": {
+      "dim_weekends": true,
+      "week_start": "sunday"
+    },
+    "osd": {
+      "show_brightness": true,
+      "side": "center",
+      "timeout_ms": 1500
+    },
+    "power": {
+      "confirm": true,
+      "lock_command": "loginctl lock-session",
+      "show_profiles": true
+    }
   },
   "services": {
     "systemMonitor": "foot -e btop",

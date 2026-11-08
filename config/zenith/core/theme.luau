@@ -204,6 +204,24 @@ function Theme.refresh()
     end
     Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
+    -- Anel de foco do teclado (desenhado pelo engine): direto no Storage, sem notificar ouvintes
+    local storage = (Zenith :: any).Storage
+    if storage and type(storage.set) == "function" then
+        pcall(storage.set, "ephemeral:theme.focus", Theme.primary)
+    end
+end
+
+-- Cor configurável: hex direto ou nome de destaque (tom do modo atual); senão `fallback`
+function Theme.resolve(value: any, fallback: string): string
+    if is_hex(value) then
+        return value
+    end
+    for _, a in ipairs(ACCENTS) do
+        if a.name == value then
+            return if Theme.is_dark then a.dark else a.light
+        end
+    end
+    return fallback
 end
 
 function Theme.get(name: string, fallback: string?): string

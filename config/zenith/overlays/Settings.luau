@@ -12,5 +12,6 @@ return Zenith.Window({
     height = 660,
     layer = "overlay",
     keyboard = "on_demand",
+    ui_scale = Overlay.ui_scale(),
     children = { Settings() },
 } :: any)

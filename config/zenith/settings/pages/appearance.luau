@@ -1,6 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Página Aparência
--- Modo escuro/claro, fonte da paleta (Matugen/Catppuccin), cor de destaque e escala de texto da barra.
+-- Modo escuro/claro, fonte da paleta (Matugen/Catppuccin), cor de destaque (nome ou hex) e escalas
+-- (texto da barra, interface dos overlays).
 -- core/theme assina appearance.*: barra, overlays e esta página mudam na hora, sem hot-reload.
 
 local Store = Zenith.import("core/store")
@@ -155,13 +156,15 @@ local function AppearancePage()
         }),
         C.section("Cor de destaque", "Ícones, seleção e indicadores. Os tons se ajustam ao modo escuro/claro.", {
             Zenith.Box({ id = "appearance_accents", direction = "row", flex_wrap = "wrap", gap = 8, width = "100%", children = accents }),
+            Zenith.Text({ text = "Ou qualquer cor em hexadecimal (texto sobre ela é escolhido por contraste):", font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+            C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
         }),
-        C.section("Tamanho do texto da barra", "Escala de textos e ícones de todos os widgets.", {
-            C.chips("chip_appearance_scale_", "appearance.fontSizeScale", 1.0, {
-                { value = 0.9, label = "Pequeno", hint = "90%" },
-                { value = 1.0, label = "Padrão", hint = "100%" },
-                { value = 1.1, label = "Grande", hint = "110%" },
-                { value = 1.25, label = "Maior", hint = "125%" },
+        C.section("Escala", "Texto da barra e tamanho de toda a interface dos overlays (inclusive este menu).", {
+            C.row({
+                C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra",
+                    function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
+                C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface dos overlays",
+                    function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
             }),
         }),
     })

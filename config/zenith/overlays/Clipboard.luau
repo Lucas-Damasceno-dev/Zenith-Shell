@@ -1,36 +1,79 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Histórico do Clipboard (cliphist)
--- Últimas entradas de texto; clique copia de volta (clipboard:copy:<id>).
+-- Busca (sem acento/caixa), lista rolável; clique copia de volta (clipboard:copy:<id>), 󰅖 exclui
+-- a entrada (clipboard:delete:<id>, sem fechar o overlay).
 
+local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
-local Strings = Zenith.import("core/strings")
 
-local MAX_ITEMS = 8
+local MAX_ITEMS = 50
+local MAX_VISIBLE = 8
+local QUERY_KEY = "ephemeral:clipboard.query"
+
+local ACCENTS: { [string]: string } = {
+    ["á"] = "a", ["à"] = "a", ["â"] = "a", ["ã"] = "a", ["é"] = "e", ["ê"] = "e", ["í"] = "i",
+    ["ó"] = "o", ["ô"] = "o", ["õ"] = "o", ["ú"] = "u", ["ç"] = "c",
+}
+
+local function fold(s: string): string
+    local out = string.lower(s)
+    for from, to in pairs(ACCENTS) do
+        out = string.gsub(out, from, to)
+    end
+    return out
+end
 
 local function ClipboardOverlay()
     local history = Common.service("ClipboardHistory")
     local items = if type(history) == "table" then history else {}
-    local rows: { any } = {
-        Overlay.title("󰅌", "Clipboard", string.format("%d entrada(s) • clique para copiar", #items)),
-    }
+    local query = fold(tostring(Store.get(QUERY_KEY, "") or ""))
+
+    local rows: { any } = {}
     for i, item in ipairs(items) do
-        if i > MAX_ITEMS then
+        if #rows >= MAX_ITEMS then
             break
         end
         local text = if item.is_image then "[imagem]" else string.gsub(tostring(item.text or ""), "%s+", " ")
-        table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), {
-            Zenith.Box({ direction = "row", align_items = "center", gap = 8, width = "100%", children = {
-                Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = 13, color = Theme.text_muted }),
-                Zenith.Text({ text = Strings.truncate(text, 48), font_size = Theme.font.label, color = if item.is_image then Theme.text_muted else Theme.text }),
-            } }),
-        }, { height = 32, on_click = "clipboard:copy:" .. tostring(item.id) }))
+        if query == "" or string.find(fold(text), query, 1, true) then
+            table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), {
+                Zenith.Box({ direction = "row", align_items = "center", gap = 8, width = "100%", children = {
+                    Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = 13, color = Theme.text_muted }),
+                    Zenith.Text({ text = text, font_size = Theme.font.label, color = if item.is_image then Theme.text_muted else Theme.text, truncate = true }),
+                    Zenith.Box({ flex_grow = 1 }),
+                    Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", "clipboard:delete:" .. tostring(item.id), "Excluir do histórico"),
+                } }),
+            }, { height = 34, on_click = "clipboard:copy:" .. tostring(item.id) }))
+        end
+    end
+
+    local body: { any } = {
+        Overlay.title("󰅌", "Clipboard", if query ~= ""
+            then string.format("%d de %d • clique para copiar", #rows, #items)
+            else string.format("%d entrada(s) • clique para copiar", #items)),
+    }
+    if #items > 0 then
+        table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico..."))
     end
     if #items == 0 then
-        table.insert(rows, Overlay.empty("󰅌", "Histórico vazio (serviço zenith-cliphist ativo?)"))
+        table.insert(body, Overlay.empty("󰅌", "Histórico vazio (serviço zenith-cliphist ativo?)"))
+    elseif #rows == 0 then
+        table.insert(body, Overlay.empty("󰍉", "Nada corresponde à busca"))
+    else
+        table.insert(body, Overlay.list("clipboard_list", rows))
     end
-    return Overlay.window({ side = "right", width = 400, height = 70 + math.max(1, math.min(#items, MAX_ITEMS)) * 42 }, rows)
+
+    -- Altura pelo histórico (não pelo filtro): a janela não pula enquanto se digita
+    local visible = math.max(1, math.min(#items, MAX_VISIBLE))
+    local search_h = if #items > 0 then 44 else 0
+    return Overlay.window({
+        side = "right",
+        width = 400,
+        height = 70 + search_h + visible * 42,
+        focus = if #items > 0 then "clipboard_search_input" else nil,
+    }, body)
 end
 
+Overlay.register("Clipboard", ClipboardOverlay)
 return ClipboardOverlay()

@@ -5,7 +5,7 @@ Verifica, para todos os widgets com página dedicada (WIDGETS):
 1. Registro: id, módulo e alocação padrão declarados.
 2. Widget: --!strict, id raiz, leitura de bar.<id>.enabled e uso de bar/common.
 3. Página dedicada em settings/pages/<id>.luau com id raiz e toggle de habilitação.
-4. Navegação em settings/init.luau e card de alocação na aba Clusters.
+4. Navegação derivada de settings/registry (bar/widgets → categorias) e Clusters derivada do registro.
 5. Defaults em config.json (enabled, position, slot válidos).
 O comportamento em runtime é coberto por crates/zenith-runtime/src/tests.rs (test_widget_*).
 """
@@ -36,7 +36,7 @@ def test_registry():
     for w in WIDGETS + ["clock", "telemetry"]:
         assert f'id = "{w}"' in reg, f"Registro sem widget {w}"
         assert f'module = "bar/{w}"' in reg, f"Registro sem módulo bar/{w}"
-    assert "pcall(render, props)" in reg, "render_at deve isolar erros de widget com pcall"
+    assert "pcall(render, props, def.id)" in reg, "render_at deve isolar erros de widget com pcall (e passar o id da instância)"
     print(f"  ✓ {len(WIDGETS) + 2} widgets registrados com módulo e isolamento de erro.\n")
 
 
@@ -68,11 +68,16 @@ def test_settings_pages():
 def test_navigation_and_placement():
     print("[4/5] Navegação e alocação 3×3...")
     hub = read("settings/init.luau")
+    registry = read("settings/registry.luau")
     bar_page = read("settings/pages/bar.luau")
+    # Categorias de widget saem de bar/widgets: página settings/pages/<id> ou genérica (C.auto_page)
+    assert "for _, def in ipairs(Widgets.all())" in registry, "Registro deve derivar categorias de bar/widgets (fixos + personalizados)"
+    assert '"settings/pages/" .. def.id' in registry, "Página padrão do widget = settings/pages/<id>"
+    assert "C.auto_page(cat.widget)" in hub, "Widget sem página dedicada deve cair na página genérica"
+    assert "Widgets.slot_members(" in bar_page and "WidgetSettings.placement_card(def.id)" in bar_page, \
+        "Aba Clusters deve montar um card por widget do registro"
     for w in WIDGETS:
-        assert f'Zenith.import("settings/pages/{w}")' in hub, f"settings/init sem import da página {w}"
-        assert f'{{ id = "{w}",' in hub, f"settings/init sem categoria {w}"
-        assert f'WidgetSettings.placement_card("{w}")' in bar_page, f"Aba Clusters sem card de alocação de {w}"
+        assert os.path.isfile(os.path.join(CONFIG_DIR, "settings", "pages", f"{w}.luau")), f"Sem página {w}"
     # Opções internas dos widgets não vazam para a página da barra
     for leak in ["chip_ws_style_", "chip_volume_step_", "chip_network_label_", "chip_battery_low_", "chip_window_chars_"]:
         assert leak not in bar_page, f"Página da barra não deve conter {leak}"

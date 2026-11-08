@@ -2,6 +2,22 @@ use super::*;
     use zenith_layout::{Color, ComputedBox, ComputedSlider, ComputedSwitch, LayoutEngine, NodeStyle, UiNode};
 
     #[test]
+    fn test_actionable_indices_follow_launcher_selection_order() {
+        let mk = |a: Option<&str>| ComputedBox { on_click: a.map(Into::into), ..Default::default() };
+        let boxes = vec![mk(None), mk(Some("cmd:ls")), mk(Some("popup:close")), mk(Some("launch:foot")), mk(None), mk(Some("launch:zed"))];
+        // selected_index 1..=3 → caixas 1, 3, 5 (cabeçalho e "fechar" não contam)
+        assert_eq!(WaylandApp::actionable_indices(&boxes), vec![1, 3, 5]);
+    }
+
+    #[test]
+    fn test_launcher_keeps_last_query_only_when_clear_on_close_is_off() {
+        assert_eq!(reopen_search_query("Launcher", Some(false), "fire"), "fire");
+        assert_eq!(reopen_search_query("launcher", Some(true), "fire"), "");
+        assert_eq!(reopen_search_query("launcher", None, "fire"), "", "sem chave: limpa (padrão)");
+        assert_eq!(reopen_search_query("Clipboard", Some(false), "fire"), "", "só o Launcher retoma a busca");
+    }
+
+    #[test]
     fn test_switch_toggle_interaction() {
         let sw = ComputedSwitch {
             id: Some("toggle_wifi".to_string()),
@@ -429,3 +445,77 @@ use super::*;
         assert_eq!(runtime.get_input_text("launcher_search_input"), "code");
     }
 
+
+    #[test]
+    fn test_luau_drag_drop_wrap_and_transition_props_reach_computed_boxes() {
+        let mut engine = crate::headless::HeadlessEngine::new().unwrap();
+        let boxes = engine
+            .compute_layout(
+                r#"
+                return Zenith.Box({ direction = "column", width = 200, height = 300, children = {
+                    Zenith.Box({ id = "alvo", width = 100, height = 40,
+                        on_drop = function(id) Zenith.Storage.set("dropped", id) end,
+                        transition = { key = "pagina_a", kind = "slide" },
+                        children = { Zenith.Box({ drag_id = "volume", on_click = "noop", width = 40, height = 20 }) } }),
+                    Zenith.Text({ text = string.rep("quebra ", 30), font_size = 10, wrap = true }),
+                    Zenith.Box({ overflow = "scroll", scroll_id = "lista", flex_grow = 1, flex_basis = 0, min_height = 0, children = {} }),
+                } })"#,
+                200,
+                300,
+            )
+            .unwrap();
+        let target = boxes.iter().find(|b| b.on_drop.is_some()).expect("alvo de soltura");
+        let source = boxes.iter().find(|b| b.drag_id.is_some()).expect("caixa arrastável");
+        assert_eq!(source.drag_id.as_deref(), Some("volume"));
+        let (ord, key, kind) = target.transition.expect("transição no alvo");
+        assert_eq!(kind, zenith_layout::TransitionKind::Slide);
+        assert_eq!(source.transition, Some((ord, key, kind)), "filhos herdam a transição do container");
+        let wrapped = boxes.iter().find(|b| b.wrap).expect("texto com quebra");
+        assert!(wrapped.height > 13.0 * 2.0, "várias linhas: {}", wrapped.height);
+        let scroll = boxes.iter().find(|b| b.overflow == zenith_layout::Overflow::Scroll).unwrap();
+        assert_eq!(scroll.scroll_id.as_deref(), Some("lista"));
+
+        // Soltura = callback Luau recebendo o drag_id (mesmo caminho do engine no release)
+        engine.runtime.trigger_callback_with_arg(target.on_drop.as_ref().unwrap(), "volume").unwrap();
+        assert_eq!(engine.runtime.storage.get("dropped"), Some(serde_json::Value::from("volume")));
+    }
+
+    #[test]
+    fn test_per_box_opacity_and_ui_scale_meta() {
+        let mut engine = crate::headless::HeadlessEngine::new().unwrap();
+        let opaque = engine.render_to_buffer(r##"return Zenith.Box({ width = 20, height = 20, background = "#ff0000" })"##, 20, 20).unwrap();
+        let hidden = engine.render_to_buffer(r##"return Zenith.Box({ width = 20, height = 20, background = "#ff0000", opacity = 0 })"##, 20, 20).unwrap();
+        let half = engine.render_to_buffer(r##"return Zenith.Box({ width = 20, height = 20, opacity = 0.5, children = {
+            Zenith.Box({ width = 20, height = 20, background = "#ff0000" }) } })"##, 20, 20).unwrap();
+        let alpha = |buf: &[u8]| crate::headless::HeadlessEngine::pixel_at(buf, 20, 10, 10).unwrap().3;
+        assert_eq!(alpha(&opaque), 255);
+        assert_eq!(alpha(&hidden), 0, "opacity = 0 não desenha");
+        assert!((100..=155).contains(&alpha(&half)), "opacidade herdada pelo filho: {}", alpha(&half));
+
+        let node = engine.runtime.eval_ui("return Zenith.Window({ width = 300, height = 200, ui_scale = 1.25, children = {} })").unwrap();
+        assert_eq!(node.window_meta().unwrap().ui_scale, Some(1.25));
+        let mut boxes = engine.compute_layout("return Zenith.Box({ width = 100, height = 40, border_radius = 8 })", 100, 40).unwrap();
+        zenith_layout::scale_boxes(&mut boxes, 1.5);
+        assert_eq!((boxes[0].width, boxes[0].height, boxes[0].border_radius), (150.0, 60.0, 12.0));
+    }
+
+    #[test]
+    fn test_key_hook_reaches_luau_handlers() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        assert_eq!(runtime.dispatch_key("Settings", "z", true, false, false, false), None, "sem handler: comportamento padrão");
+        runtime
+            .eval_code(r#"
+                local Keys = Zenith.import("core/keys")
+                Keys.on("settings", function(key, mods)
+                    if mods.ctrl and key == "f" then return "focus:busca" end
+                    if mods.input then return nil end
+                    if key == "PageDown" then Zenith.Storage.set("paginou", true) return true end
+                    return nil
+                end)"#)
+            .unwrap();
+        assert_eq!(runtime.dispatch_key("Settings", "f", true, false, false, false).as_deref(), Some("focus:busca"));
+        assert_eq!(runtime.dispatch_key("SETTINGS", "PageDown", false, false, false, false).as_deref(), Some("handled"));
+        assert_eq!(runtime.storage.get("paginou"), Some(serde_json::Value::Bool(true)));
+        assert_eq!(runtime.dispatch_key("Settings", "PageDown", false, false, false, true), None, "campo em edição: padrão");
+        assert_eq!(runtime.dispatch_key("Launcher", "PageDown", false, false, false, false), None, "overlay sem handler");
+    }

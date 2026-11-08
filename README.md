@@ -22,7 +22,7 @@
 - ⚡ **Engine Rust (v3) & Luau:** hot-reload por inotify/IPC, sinais reativos (`Zenith.signal`, `Zenith.effect`) e persistência em duas camadas (`config.json` declarativo + overrides de runtime em `storage.json`).
 - 🛡️ **VM Luau com limites:** heap limitado (128 MB) e orçamento de execução por entrada (1 s): um loop infinito num widget é interrompido em vez de congelar a shell (`pcall` não suprime). A stdlib Luau não tem `io`/`os.execute`; `Zenith.exec` é a capacidade explícita de spawn.
 - 📐 **14 Formatos da Barra:** 10 normativos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + 4 experimentais (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` (`CONCAVE_BEZEL_SPEC.md`).
-- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 19 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco) cada um com página própria de configurações.
+- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 19 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco) cada um com página própria de configurações e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca, restauração por página e página Sistema (overrides × `config.json`), perfis nomeados, desfazer/refazer, navegação completa por teclado, sliders, seletor de cor, arrastar-e-soltar na alocação, prévias de overlays e widgets personalizados por comando.
 - 🪟 **Overlays declarativos:** cada overlay declara sua `Zenith.Window` (âncora, tamanho, teclado, foco, `auto_close_ms`) — o engine não tem geometria de overlay hardcoded.
 - 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Renderizador acelerado por hardware via Wayland EGL + OpenGL ES 3.0 com shader Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text` e partial damage tracking por monitor (`eglSwapBuffersWithDamageEXT/KHR`), com fallback eficiente em memória compartilhada via `tiny-skia`.
 - 🎨 **Sincronização Dinâmica de Cores (Material You):** Integração com **Matugen** e Stylix gerando paletas tonais em tempo real com recarga automática via `theme_watcher`.
@@ -59,7 +59,7 @@ Zenith-Shell/
 │   │   │                       # recorder, caffeine, disk
 │   │   ├── overlays/           # Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD,
 │   │   │                       # Clipboard, ScreenFrame — cada um declara sua Zenith.Window
-│   │   ├── settings/           # Hub (sidebar rolável) + components + pages/<widget>.luau
+│   │   ├── settings/           # registry (navegação única) + hub + components + pages/ (overlays, system, <widget>)
 │   │   ├── core/               # Store, tema, overlay (janelas/botões) e primitivas UI
 │   │   ├── config.json         # Configuração declarativa (overrides de runtime ficam em storage.json)
 │   │   ├── zenith.d.luau       # Arquivo de definições do global Zenith (`just luau-check`)

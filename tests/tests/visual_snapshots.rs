@@ -20,14 +20,16 @@ const SAMPLE_SERVICES: &str = r#"
     S.Network = function() return { connected = true, type = "wifi", ssid = "Casa", ip = "192.168.0.10", signal = 78 } end
     S.Battery = function() return { percent = 64, charging = false, status = "Discharging" } end
     S.Brightness = function() return { percent = 70, current = 700, max = 1000, device = "intel_backlight" } end
-    S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque" } end
+    S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque", length = 302 } end
     S.Weather = function() return { temp = 27, condition = "Ensolarado", icon = "󰖙", city = "Recife" } end
     S.Tray = function() return {} end
+    -- Histórico como o serviço entrega: mais recente primeiro
     S.NotificationHistory = function() return {
-        { id = 1, app_name = "Firefox", summary = "Download concluído", body = "nixos-25.05.iso", urgency = 1, time = "14:02" },
-        { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 2, time = "14:20" } } end
+        { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 2, time = "14:20" },
+        { id = 1, app_name = "Firefox", summary = "Download concluído", body = "nixos-25.05.iso", urgency = 1, time = "14:02" } } end
     S.IsDND = function() return false end
-    S.ClipboardHistory = function() return { { id = "1", text = "cargo test --workspace", is_image = false }, { id = "2", text = "", is_image = true } } end
+    S.ClipboardHistory = function() return { { id = "1", text = "cargo test --workspace", is_image = false }, { id = "2", text = "", is_image = true },
+        { id = "3", text = "https://github.com/Lucas-Damasceno-dev", is_image = false } } end
     S.PowerProfile = function() return "balanced" end
     S.Notifications = function() return { { id = 2, app_name = "Calendário", summary = "Reunião em 10 min", body = "Revisão de design da shell", urgency = 1 } } end
     S.Clients = function() return {
@@ -41,7 +43,7 @@ const SAMPLE_SERVICES: &str = r#"
         { mac = "AA:BB", name = "Fone XM4", connected = true, battery = 80 }, { mac = "CC:DD", name = "Teclado K380", connected = false, battery = 0 } } } end
 "#;
 
-const OVERLAYS: [&str; 9] =["Settings", "Launcher", "Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard"];
+const OVERLAYS: [&str; 12] = ["Settings", "Launcher", "Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Network", "Bluetooth", "Toast"];
 
 fn save_png(buffer: Vec<u8>, width: u32, height: u32, path: &Path) {
     let size = tiny_skia::IntSize::from_wh(width, height).expect("dimensões válidas");
@@ -108,6 +110,9 @@ fn render_visual_snapshots() {
         ("Settings_clusters", "bar", "clusters"),
         ("Settings_appearance", "appearance", "formats"),
         ("Settings_dock", "dock", "formats"),
+        ("Settings_overlays", "overlays", "formats"),
+        ("Settings_system", "system", "formats"),
+        ("Settings_volume", "volume", "formats"),
     ] {
         engine.runtime.clear_module_cache();
         engine
@@ -121,6 +126,30 @@ fn render_visual_snapshots() {
         let buffer = engine.render_to_buffer(&src, 1040, 660).expect("render das Configurações");
         save_png(buffer, 1040, 660, &out.join(format!("overlay_{}.png", name)));
     }
+
+    // Abaixo da dobra das páginas: quadro de arrastar (Clusters) e cartão comum de estilo/ações do widget
+    engine.runtime.clear_module_cache();
+    let board = r#"
+        local C = Zenith.import("settings/components")
+        local Theme = Zenith.import("core/theme")
+        return Zenith.Box({ direction = "column", gap = 12, width = 760, height = 720, padding = 10, background = Theme.background,
+            children = { C.drag_board(), C.widget_options("volume") } })"#;
+    let buffer = engine.render_to_buffer(board, 760, 720).expect("render do quadro");
+    save_png(buffer, 760, 720, &out.join("settings_board_and_widget_options.png"));
+
+    // Widget personalizado (instância criada pelo menu) e a página dele
+    engine.runtime.clear_module_cache();
+    engine
+        .runtime
+        .eval_code(r#"Zenith.Storage.set("bar.custom_widgets", { "custom_1" })
+            Zenith.Storage.set("bar.custom_1", { enabled = true, position = "right", slot = 1, label = "Uptime", icon = "󰔟", command = "uptime -p", interval_s = 60, max_chars = 24 })
+            Zenith.Storage.set("ephemeral:custom.custom_1.output", "up 3 hours, 12 minutes")
+            Zenith.Storage.set("ephemeral:custom.custom_1.next_run", 4102444800)
+            Zenith.Storage.set("ui.settings.category", "custom_1")"#)
+        .expect("instância personalizada");
+    let src = std::fs::read_to_string(root.join("overlays/Settings.luau")).expect("Settings");
+    let buffer = engine.render_to_buffer(&src, 1040, 660).expect("render da página personalizada");
+    save_png(buffer, 1040, 660, &out.join("overlay_Settings_custom.png"));
 
     for name in OVERLAYS.iter().filter(|n| **n != "Settings") {
         engine.runtime.clear_module_cache();

@@ -99,7 +99,7 @@ impl ShmFallbackRenderer {
         damage_rect: Option<crate::damage::DamageRect>,
         scale_factor: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let alpha_factor = spring_val.clamp(0.0, 1.0);
+        let surface_alpha = spring_val.clamp(0.0, 1.0);
         let scale_y = (0.88 + 0.12 * spring_val.clamp(0.0, 1.15)).max(0.0);
         let scale_x = (0.95 + 0.05 * spring_val.clamp(0.0, 1.15)).max(0.0);
 
@@ -115,6 +115,8 @@ impl ShmFallbackRenderer {
                 .ok_or("Failed to wrap SHM canvas with tiny-skia PixmapMut")?;
 
             for (i, b) in boxes.iter().enumerate() {
+
+                let alpha_factor = surface_alpha * b.opacity;
                 if b.width <= 0.0 || b.height <= 0.0 {
                     continue;
                 }
@@ -399,6 +401,7 @@ impl ShmFallbackRenderer {
         SHM_TEXT_BUFFER.with(|buf_cell| {
             let mut buffer = buf_cell.borrow_mut();
             for b in boxes {
+                let alpha_factor = surface_alpha * b.opacity;
                 let bx_orig = b.x * scale_factor;
                 let by_orig = b.y * scale_factor;
                 let bw_orig = b.width * scale_factor;
@@ -437,6 +440,8 @@ impl ShmFallbackRenderer {
                     let line_height = font_size * 1.3;
                     let metrics = Metrics::new(font_size, line_height);
                     buffer.set_metrics(metrics);
+                    // Texto com quebra usa a largura da caixa; o resto, linha única
+                    buffer.set_size(if b.wrap { Some(bw_orig) } else { None }, None);
                     let is_complex = text.chars().any(|c| c as u32 > 0x0600);
                     let shaping = if is_complex { Shaping::Advanced } else { Shaping::Basic };
                     static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();

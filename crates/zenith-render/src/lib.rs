@@ -101,6 +101,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let switch_box = ComputedBox {
@@ -142,6 +150,14 @@ mod tests {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         };
 
         let res = ShmFallbackRenderer::render_boxes(

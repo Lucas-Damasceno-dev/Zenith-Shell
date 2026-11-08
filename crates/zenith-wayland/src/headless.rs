@@ -40,7 +40,9 @@ impl HeadlessEngine {
         height: u32,
     ) -> Result<Vec<ComputedBox>, Box<dyn std::error::Error>> {
         let root_ui = self.runtime.eval_ui(script)?;
-        let boxes = self.layout_engine.compute(&root_ui, width as f32, height as f32);
+        // Mede texto com a fonte real, como o daemon (a estimativa por caractere divergia do render)
+        let mut boxes = Vec::with_capacity(64);
+        self.layout_engine.compute_into(&root_ui, width as f32, height as f32, &mut boxes, Some(&mut self.font_system));
         Ok(boxes)
     }
 

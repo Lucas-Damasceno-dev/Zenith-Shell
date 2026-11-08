@@ -37,7 +37,58 @@ function Overlay.placement(side: string?, gap: number?): (string, { [string]: nu
     return if side then edge .. " " .. side else edge, margin
 end
 
+-- Escala de toda a interface dos overlays (appearance.uiScale, 0,75–1,5): o engine amplia a
+-- superfície e as caixas depois do layout (o Luau continua em px lógicos)
+function Overlay.ui_scale(): number
+    local s = tonumber(Store.get("appearance.uiScale", 1.0)) or 1.0
+    return math.max(0.75, math.min(1.5, s))
+end
+
+-- Prévia: as Configurações renderizam o cartão do overlay dentro da página (sem Zenith.Window).
+-- Cada overlay registra o construtor; Overlay.preview(nome) importa o arquivo se preciso e o chama
+-- com Overlay.is_preview() = true (overlays podem usar dados de amostra).
+local builders: { [string]: () -> any } = {}
+local preview_depth = 0
+
+function Overlay.register(name: string, builder: () -> any)
+    builders[string.lower(name)] = builder
+end
+
+function Overlay.is_preview(): boolean
+    return preview_depth > 0
+end
+
+function Overlay.preview(name: string): any
+    local key = string.lower(name)
+    if not builders[key] then
+        pcall(Zenith.import, "overlays/" .. name)
+    end
+    local builder = builders[key]
+    if not builder then
+        return nil
+    end
+    preview_depth += 1
+    local ok, node = pcall(builder)
+    preview_depth -= 1
+    return if ok then node else nil
+end
+
 function Overlay.window(opts: WindowOpts, children: { any })
+    local card = Zenith.Box({
+        direction = "column",
+        gap = 10,
+        width = opts.width,
+        height = opts.height,
+        padding = 14,
+        background = Theme.background,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.xl,
+        children = children,
+    })
+    if preview_depth > 0 then
+        return card
+    end
     local anchor, margin = Overlay.placement(opts.side, opts.gap)
     return Zenith.Window({
         anchor = anchor,
@@ -48,20 +99,8 @@ function Overlay.window(opts: WindowOpts, children: { any })
         keyboard = (opts.keyboard or "on_demand") :: any,
         auto_close_ms = opts.auto_close_ms,
         focus = opts.focus,
-        children = {
-            Zenith.Box({
-                direction = "column",
-                gap = 10,
-                width = opts.width,
-                height = opts.height,
-                padding = 14,
-                background = Theme.background,
-                border_width = 1,
-                border_color = Theme.border,
-                border_radius = Theme.radius.xl,
-                children = children,
-            }),
-        },
+        ui_scale = Overlay.ui_scale(),
+        children = { card },
     } :: any)
 end
 
@@ -119,6 +158,7 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         gap = 2,
         width = "100%",
         height = o.height,
+        flex_shrink = 0,
         padding = { horizontal = 12, vertical = 6 },
         background = Theme.surface_variant,
         border_width = 1,
@@ -127,6 +167,83 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         hover_background = if o.on_click then Theme.surface_container_high else nil,
         cursor = if o.on_click then "pointer" else nil,
         on_click = o.on_click,
+        children = children,
+    })
+end
+
+-- Lista rolável que ocupa o resto do cartão (notificações, clipboard): rolagem própria por scroll_id
+function Overlay.list(id: string, children: { any })
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        gap = 8,
+        width = "100%",
+        flex_grow = 1,
+        flex_basis = 0,
+        min_height = 0,
+        overflow = "scroll",
+        scroll_id = id,
+        children = children,
+    })
+end
+
+-- Botão só de ícone (dispensar, excluir, limpar campo): discreto até o hover
+function Overlay.icon_button(id: string, icon: string, on_click: any, tooltip: string?)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        width = 22,
+        height = 22,
+        flex_shrink = 0,
+        border_radius = Theme.radius.sm,
+        hover_background = Theme.surface_container_high,
+        cursor = "pointer",
+        tooltip = tooltip,
+        on_click = on_click,
+        children = { Zenith.Text({ text = icon, font_size = 12, color = Theme.text_muted }) },
+    })
+end
+
+-- Campo de busca do overlay: filtra pelo valor em `key` (estado ephemeral:, some ao reiniciar)
+function Overlay.search(id: string, key: string, placeholder: string)
+    local query = tostring(Store.get(key, "") or "")
+    local children: { any } = {
+        Zenith.Text({ text = "󰍉", font_size = 13, color = if query ~= "" then Theme.primary else Theme.text_muted }),
+        Zenith.TextInput({
+            id = id,
+            placeholder = placeholder,
+            text = query,
+            font_size = Theme.font.body,
+            color = Theme.text,
+            placeholder_color = Theme.text_muted,
+            accent_color = Theme.alpha(Theme.primary, 0),
+            flex_grow = 1,
+            height = 26,
+            on_change = function(text: string)
+                Store.set(key, text)
+            end,
+        } :: any),
+    }
+    if query ~= "" then
+        table.insert(children, Overlay.icon_button(id .. "_clear", "󰅖", function()
+            Store.set(key, "")
+        end, "Limpar busca"))
+    end
+    return Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        gap = 8,
+        width = "100%",
+        height = 34,
+        flex_shrink = 0,
+        padding = { horizontal = 10, vertical = 4 },
+        background = Theme.surface,
+        border_width = 1,
+        border_color = if query ~= "" then Theme.primary else Theme.border,
+        border_radius = Theme.radius.md,
+        hover_border_color = Theme.outline,
         children = children,
     })
 end

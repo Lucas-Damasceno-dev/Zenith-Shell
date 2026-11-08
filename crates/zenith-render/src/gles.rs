@@ -241,6 +241,19 @@ impl GlesRenderer {
         font_weight_opt: Option<u16>,
         font_system: &mut FontSystem,
     ) -> CachedTextLayout {
+        self.get_or_shape_text_wrapped(text, font_size, font_family_opt, font_weight_opt, None, font_system)
+    }
+
+    /// Como `get_or_shape_text`, quebrando linhas em `wrap_width` px físicos quando informado
+    pub fn get_or_shape_text_wrapped(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
+        wrap_width: Option<f32>,
+        font_system: &mut FontSystem,
+    ) -> CachedTextLayout {
         use std::hash::{Hash, Hasher};
         self.text_shaping_access_counter = self.text_shaping_access_counter.wrapping_add(1);
         let current_access = self.text_shaping_access_counter;
@@ -253,10 +266,11 @@ impl GlesRenderer {
         text.hash(&mut hasher);
         font_family.hash(&mut hasher);
         font_weight.hash(&mut hasher);
+        wrap_width.map(|w| w.round() as i32).hash(&mut hasher);
         let key = (hasher.finish(), font_size.to_bits());
 
         if let Some((cached_text, cached_family, cached_weight, layout, last_used)) = self.text_shaping_cache.get_mut(&key) {
-            if cached_text == text && cached_family == font_family && *cached_weight == font_weight {
+            if cached_text == text && cached_family == font_family && *cached_weight == font_weight && wrap_width.is_none() {
                 *last_used = current_access;
                 return layout.clone();
             }
@@ -275,6 +289,7 @@ impl GlesRenderer {
         let line_height = font_size * 1.3;
         let metrics = Metrics::new(font_size, line_height);
         self.text_buffer.set_metrics(metrics);
+        self.text_buffer.set_size(wrap_width, None);
         let is_complex = text.chars().any(|c| (c as u32) > 0x0600);
         let shaping = if is_complex { Shaping::Advanced } else { Shaping::Basic };
         self.text_buffer.set_text(
@@ -326,7 +341,8 @@ impl GlesRenderer {
             self.last_fps_instant = std::time::Instant::now();
         }
 
-        let alpha_factor = spring_val.clamp(0.0, 1.0);
+        let surface_alpha = spring_val.clamp(0.0, 1.0);
+        let alpha_factor = surface_alpha;
         let scale_y = (0.88 + 0.12 * spring_val.clamp(0.0, 1.15)).max(0.0);
         let scale_x = (0.95 + 0.05 * spring_val.clamp(0.0, 1.15)).max(0.0);
 
@@ -362,6 +378,7 @@ impl GlesRenderer {
             // Pass 1: Analytical SDF Geometries & Drop Shadows (Single Batched Instanced Draw Call)
             self.sdf_instances.clear();
             for (i, b) in boxes.iter().enumerate() {
+                let alpha_factor = surface_alpha * b.opacity;
                 if b.width <= 0.0 || b.height <= 0.0 {
                     continue;
                 }
@@ -636,6 +653,7 @@ impl GlesRenderer {
 
             // Pass 2: Raster/SVG Images & Active Tooltip Floating Balloons
             for (i, b) in boxes.iter().enumerate() {
+                let alpha_factor = surface_alpha * b.opacity;
                 if let Some(ref src) = b.image {
                     let bx = b.x * scale_factor;
                     let by = b.y * scale_factor;
@@ -709,6 +727,8 @@ impl GlesRenderer {
             }
 
             for b in boxes {
+
+                let alpha_factor = surface_alpha * b.opacity;
                 if b.tooltip_active {
                     if let Some(ref tip_text) = b.tooltip {
                         let bx = b.x * scale_factor;
@@ -854,6 +874,8 @@ impl GlesRenderer {
             let mut active_cursor: Option<(Rect4, Rect4)> = None;
 
             for b in boxes {
+
+                let alpha_factor = surface_alpha * b.opacity;
                 let bx = b.x * scale_factor;
                 let by = b.y * scale_factor;
                 let bw = b.width * scale_factor;
@@ -895,7 +917,8 @@ impl GlesRenderer {
                 };
 
                 if let Some((text, color, font_size)) = text_to_draw {
-                    let layout = self.get_or_shape_text(&text, font_size, b.font_family.as_deref(), b.font_weight, font_system);
+                    let wrap_w = b.wrap.then_some(b.width * scale_factor);
+                    let layout = self.get_or_shape_text_wrapped(&text, font_size, b.font_family.as_deref(), b.font_weight, wrap_w, font_system);
                     let line_height = layout.line_height;
 
                     let cx = bx + bw * 0.5;
@@ -971,6 +994,7 @@ impl GlesRenderer {
 
             // Pass 4b: Tooltip typography on top of floating balloon
             for b in boxes {
+                let alpha_factor = surface_alpha * b.opacity;
                 if b.tooltip_active {
                     if let Some(ref tip_text) = b.tooltip {
                         let bx = b.x * scale_factor;

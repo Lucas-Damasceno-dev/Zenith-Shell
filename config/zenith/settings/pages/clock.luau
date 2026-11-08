@@ -13,10 +13,7 @@ local function ClockPage()
         C.section("Hora", "Formato e precisão do horário.", {
             C.row({
                 C.toggle("toggle_clock_format_24h", "bar.clock.format_24h", true, "󰥔", "Formato 24 horas", "Desligado: 12h com AM/PM"),
-                C.toggle("toggle_clock_seconds", "bar.clock.show_seconds", false, "󱑂", "Mostrar segundos", "Atualiza a cada segundo", function(on: boolean)
-                    Store.set("bar.clock.show_seconds", on)
-                    Store.set("secondPrecision", on)
-                end),
+                C.toggle("toggle_clock_seconds", "bar.clock.show_seconds", false, "󱑂", "Mostrar segundos", "Atualiza a cada segundo"),
             }),
             C.row({
                 C.toggle("toggle_clock_show_icon", "bar.clock.show_icon", true, "󰅐", "Ícone do relógio"),

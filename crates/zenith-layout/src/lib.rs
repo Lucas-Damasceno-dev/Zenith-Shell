@@ -64,6 +64,8 @@ pub struct WindowMeta {
     pub focus: Option<String>,
     /// Fecha o overlay sozinho após N ms (OSD); reabrir o mesmo overlay renova o prazo.
     pub auto_close_ms: Option<u32>,
+    /// Escala de toda a interface do overlay (0,5–2): superfície ampliada e caixas escaladas após o layout
+    pub ui_scale: Option<f32>,
 }
 
 pub mod editor;
@@ -156,6 +158,8 @@ pub struct NodeStyle {
     pub flex_basis: Option<Dimension>,
     /// `min_width = 0` em item flex: pode encolher abaixo do conteúdo (colunas iguais de verdade)
     pub min_width: Option<Dimension>,
+    /// `min_height = 0` em coluna flex: a caixa encolhe abaixo do conteúdo (lista rolável que ocupa o resto)
+    pub min_height: Option<Dimension>,
     pub max_width: Option<Dimension>,
     pub hover_background: Option<Color>,
     pub hover_border_color: Option<Color>,
@@ -169,7 +173,49 @@ pub struct NodeStyle {
     pub scroll_offset_y: f32,
     pub opacity: Option<f32>,
     pub scale: Option<f32>,
+    /// Text: quebra linhas na largura disponível (altura medida num 2º passe de layout)
+    pub wrap: bool,
+    /// Container rolável: o deslocamento é preservado entre recargas por esta chave (senão pela ordem)
+    pub scroll_id: Option<Arc<str>>,
+    /// Box arrastável: o id é entregue ao `on_drop` da caixa onde for solto
+    pub drag_id: Option<Arc<str>>,
+    /// Alvo de soltura: callback/ação que recebe o `drag_id` arrastado
+    pub on_drop: Option<Arc<str>>,
+    /// Transição de entrada quando `chave` muda entre renders (página nova, estado do toggle)
+    pub transition: Option<(Arc<str>, TransitionKind)>,
 }
+
+/// Animação de entrada de uma subárvore (mola criticamente amortecida, ~250 ms)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TransitionKind {
+    /// Só opacidade 0 → 1
+    Fade,
+    /// Opacidade + sobe 10 px até o lugar
+    Slide,
+}
+
+impl TransitionKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "fade" => Some(Self::Fade),
+            "slide" | "slide_up" => Some(Self::Slide),
+            _ => None,
+        }
+    }
+}
+
+/// Progresso (0→1) de uma mola criticamente amortecida após `t` segundos: 1 − (1 + ωt)·e^(−ωt)
+pub fn spring_progress(t: f32) -> f32 {
+    const OMEGA: f32 = 24.0;
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let wt = OMEGA * t;
+    (1.0 - (1.0 + wt) * (-wt).exp()).clamp(0.0, 1.0)
+}
+
+/// Duração após a qual a mola é considerada assentada (progresso > 0.999)
+pub const TRANSITION_SECS: f32 = 0.42;
 
 
 impl Default for NodeStyle {
@@ -192,6 +238,7 @@ impl Default for NodeStyle {
             flex_shrink: 1.0,
             flex_basis: None,
             min_width: None,
+            min_height: None,
             max_width: None,
             hover_background: None,
             hover_border_color: None,
@@ -203,6 +250,11 @@ impl Default for NodeStyle {
             scroll_offset_y: 0.0,
             opacity: None,
             scale: None,
+            wrap: false,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            transition: None,
         }
     }
 }
@@ -328,6 +380,19 @@ pub struct ComputedBox {
     pub corner_radii: Option<[f32; 4]>,
     pub font_family: Option<Arc<str>>,
     pub font_weight: Option<u16>,
+    /// Opacidade efetiva (produto da cadeia de ancestrais × transição em curso)
+    pub opacity: f32,
+    /// Texto quebrado na largura da caixa (renderer limita a largura do buffer)
+    pub wrap: bool,
+    /// Container rolável: deslocamento máximo medido do layout real (conteúdo − altura visível)
+    pub scroll_max: f32,
+    pub scroll_id: Option<Arc<str>>,
+    pub drag_id: Option<Arc<str>>,
+    pub on_drop: Option<Arc<str>>,
+    /// Foco de teclado (anel desenhado na borda)
+    pub focused: bool,
+    /// Subárvore com transição: (ordem do container, hash da chave, tipo)
+    pub transition: Option<(u32, u64, TransitionKind)>,
 }
 
 /// Texto exibido de um campo de senha: um • por caractere
@@ -442,6 +507,14 @@ impl Default for ComputedBox {
             corner_radii: None,
             font_family: None,
             font_weight: None,
+            opacity: 1.0,
+            wrap: false,
+            scroll_max: 0.0,
+            scroll_id: None,
+            drag_id: None,
+            on_drop: None,
+            focused: false,
+            transition: None,
         }
     }
 }
@@ -915,7 +988,12 @@ impl LayoutEngine {
             self.cached_root = Some(root_cache);
             return;
         }
+        // Texto com quebra: altura medida na largura resolvida e layout refeito uma vez
+        if Self::fit_wrapped_text(&mut self.taffy, &mut self.measure_buffer, &mut font_system, root, &mut root_cache) {
+            let _ = self.taffy.compute_layout(root_cache.node_id, available_space);
+        }
 
+        let mut transitions = 0u32;
         Self::collect_computed(
             &self.taffy,
             &mut self.measure_buffer,
@@ -926,6 +1004,8 @@ impl LayoutEngine {
             0.0,
             None,
             computed,
+            Inherit::default(),
+            &mut transitions,
         );
         self.cached_root = Some(root_cache);
     }
@@ -946,7 +1026,12 @@ impl LayoutEngine {
             UiNode::Box { style, .. } | UiNode::Window { style, .. } => Self::convert_style(style),
             UiNode::Text { style, text, font_size, font_family, font_weight, .. } => {
                 let mut taffy_style = Self::convert_style(style);
-                if style.width.is_none() {
+                if style.wrap && style.width.is_none() {
+                    // Ocupa a largura do pai e encolhe com os irmãos; a altura vem do 2º passe
+                    taffy_style.size.width = percent(1.0);
+                    taffy_style.min_size.width = dim_to_lpa(length(0.0));
+                    taffy_style.flex_shrink = 1.0;
+                } else if style.width.is_none() {
                     let actual_width = Self::measure_text_substring_width(
                         buffer,
                         font_system,
@@ -955,7 +1040,9 @@ impl LayoutEngine {
                         font_family.as_deref(),
                         *font_weight,
                     );
-                    taffy_style.size.width = length(actual_width.max(*font_size * 0.7));
+                    // ceil: o Taffy arredonda o layout para px inteiros; sem isso 57,6 vira 57 e o
+                    // texto que cabia ganha "…" (truncate compara com a largura natural)
+                    taffy_style.size.width = length(actual_width.ceil().max(*font_size * 0.7));
                 }
                 if style.truncate {
                     taffy_style.min_size.width = dim_to_lpa(length(0.0));
@@ -964,7 +1051,7 @@ impl LayoutEngine {
                     }
                 }
                 if style.height.is_none() {
-                    taffy_style.size.height = length(*font_size * 1.2);
+                    taffy_style.size.height = length(if style.wrap { *font_size * 1.3 } else { *font_size * 1.2 });
                 }
                 taffy_style
             }
@@ -1123,7 +1210,7 @@ impl LayoutEngine {
             },
             min_size: Size {
                 width: style.min_width.map(dim_to_lpa).unwrap_or_else(LengthPercentageAuto::auto),
-                height: LengthPercentageAuto::auto(),
+                height: style.min_height.map(dim_to_lpa).unwrap_or_else(LengthPercentageAuto::auto),
             },
             max_size: Size {
                 width: style.max_width.map(dim_to_lpa).unwrap_or_else(LengthPercentageAuto::auto),
@@ -1152,6 +1239,13 @@ impl LayoutEngine {
                 width: length(style.gap),
                 height: length(style.gap),
             },
+            // Container rolável não exige altura do conteúdo: com flex_grow ocupa o espaço que sobrar
+            overflow: if style.overflow == Overflow::Scroll {
+                taffy::geometry::Point { x: taffy::style::Overflow::Visible, y: taffy::style::Overflow::Scroll }
+            } else {
+                taffy::geometry::Point { x: taffy::style::Overflow::Visible, y: taffy::style::Overflow::Visible }
+            },
+            scrollbar_width: 0.0,
             ..Default::default()
         }
     }
@@ -1237,10 +1331,26 @@ impl LayoutEngine {
         parent_y: f32,
         active_clip: Option<[f32; 4]>,
         out: &mut Vec<ComputedBox>,
+        inherit: Inherit,
+        transitions: &mut u32,
     ) {
         let layout = taffy.layout(cache.node_id).unwrap();
         let abs_x = parent_x + layout.location.x;
         let abs_y = parent_y + layout.location.y;
+
+        // Contexto herdado pela subárvore: opacidade acumulada e transição do ancestral mais próximo
+        let node_style = node.style();
+        let own = Inherit {
+            opacity: inherit.opacity * node_style.opacity.unwrap_or(1.0).clamp(0.0, 1.0),
+            transition: match &node_style.transition {
+                Some((key, kind)) => {
+                    *transitions += 1;
+                    Some((*transitions, hash_str(key), *kind))
+                }
+                None => inherit.transition,
+            },
+        };
+        let own_index = out.len();
 
         match node {
             UiNode::Box { style, children, .. }
@@ -1291,6 +1401,14 @@ impl LayoutEngine {
                     corner_radii: style.corner_radii,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
 
                 let my_clip = if style.overflow == Overflow::Scroll || style.overflow == Overflow::Hidden {
@@ -1309,11 +1427,29 @@ impl LayoutEngine {
                     active_clip
                 };
 
-                let scroll_y = if style.overflow == Overflow::Scroll {
-                    style.scroll_offset_y
+                // Deslocamento máximo pelo layout real: fundo do conteúdo (+ padding) − altura visível
+                let scroll_max = if style.overflow == Overflow::Scroll {
+                    let content_bottom = cache
+                        .children
+                        .iter()
+                        .filter_map(|c| taffy.layout(c.node_id).ok())
+                        .map(|l| l.location.y + l.size.height)
+                        .fold(0.0f32, f32::max)
+                        + style.padding[2];
+                    (content_bottom - layout.size.height).max(0.0)
                 } else {
                     0.0
                 };
+                let scroll_y = if style.overflow == Overflow::Scroll {
+                    style.scroll_offset_y.clamp(0.0, scroll_max)
+                } else {
+                    0.0
+                };
+                if let Some(b) = out.get_mut(own_index) {
+                    b.scroll_max = scroll_max;
+                    b.scroll_offset_y = scroll_y;
+                    b.scroll_id = style.scroll_id.clone();
+                }
 
                 for (child_node, child_cache) in children.iter().zip(cache.children.iter()) {
                     Self::collect_computed(
@@ -1326,6 +1462,8 @@ impl LayoutEngine {
                         abs_y - scroll_y,
                         my_clip,
                         out,
+                        own,
+                        transitions,
                     );
                 }
             }
@@ -1335,7 +1473,8 @@ impl LayoutEngine {
                     let natural = Self::measure_text_substring_width(
                         buffer, font_system.as_deref_mut(), text, *font_size, font_family.as_deref(), *font_weight,
                     );
-                    if layout.size.width + 0.5 < natural {
+                    // Tolerância de 1 px: arredondamento das bordas pelo Taffy
+                    if layout.size.width + 1.0 < natural {
                         Self::ellipsize(buffer, font_system.as_deref_mut(), text, layout.size.width, *font_size, font_family.as_deref(), *font_weight).into()
                     } else {
                         text.clone()
@@ -1375,6 +1514,14 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: font_family.clone(),
                     font_weight: *font_weight,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
             }
             UiNode::TextInput {
@@ -1476,6 +1623,14 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
             }
             UiNode::Image { style, src } => {
@@ -1511,6 +1666,14 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
             }
             UiNode::Shader { style, fragment, uniforms } => {
@@ -1549,6 +1712,14 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
             }
             UiNode::Slider {
@@ -1607,6 +1778,14 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
             }
             UiNode::Switch {
@@ -1657,7 +1836,288 @@ impl LayoutEngine {
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
+                    opacity: 1.0,
+                    wrap: false,
+                    scroll_max: 0.0,
+                    scroll_id: None,
+                    drag_id: None,
+                    on_drop: None,
+                    focused: false,
+                    transition: None,
                 });
+            }
+        }
+
+        // Propriedades comuns a todo tipo de nó (a caixa do próprio nó é a primeira empurrada)
+        if let Some(b) = out.get_mut(own_index) {
+            b.opacity = own.opacity;
+            b.transition = own.transition;
+            b.drag_id = node_style.drag_id.clone();
+            b.on_drop = node_style.on_drop.clone();
+            b.wrap = node_style.wrap && matches!(node, UiNode::Text { .. });
+        }
+    }
+
+    /// 2º passe: Text com `wrap` recebe a altura das linhas na largura que o 1º passe deu.
+    /// Retorna true se alguma altura mudou (o layout precisa ser recalculado).
+    fn fit_wrapped_text(
+        taffy: &mut TaffyTree<()>,
+        buffer: &mut cosmic_text::Buffer,
+        font_system: &mut Option<&mut cosmic_text::FontSystem>,
+        node: &UiNode,
+        cache: &mut LayoutNodeCache,
+    ) -> bool {
+        let mut changed = false;
+        match node {
+            UiNode::Text { style, text, font_size, font_family, font_weight, .. } if style.wrap && style.height.is_none() => {
+                if let Ok(l) = taffy.layout(cache.node_id) {
+                    let w = l.size.width;
+                    let h = Self::measure_wrapped_height(buffer, font_system.as_deref_mut(), text, w, *font_size, font_family.as_deref(), *font_weight);
+                    if (l.size.height - h).abs() > 0.5 {
+                        cache.style.size.height = length(h);
+                        let _ = taffy.set_style(cache.node_id, cache.style.clone());
+                        changed = true;
+                    }
+                }
+            }
+            UiNode::Box { children, .. } | UiNode::Window { children, .. } => {
+                for (child, child_cache) in children.iter().zip(cache.children.iter_mut()) {
+                    changed |= Self::fit_wrapped_text(taffy, buffer, font_system, child, child_cache);
+                }
+            }
+            _ => {}
+        }
+        changed
+    }
+
+    /// Altura de `text` quebrado em `width` px (linhas × 1,3 × fonte)
+    pub fn measure_wrapped_height(
+        buffer: &mut cosmic_text::Buffer,
+        font_system: Option<&mut cosmic_text::FontSystem>,
+        text: &str,
+        width: f32,
+        font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
+    ) -> f32 {
+        let line_h = font_size * 1.3;
+        if text.is_empty() || width <= 1.0 {
+            return line_h;
+        }
+        let Some(fs) = font_system else {
+            // Sem fontes (testes): estimativa por caracteres
+            let per_line = (width / (font_size * 0.62)).floor().max(1.0);
+            return (text.chars().count() as f32 / per_line).ceil().max(1.0) * line_h;
+        };
+        static ZENITH_FONT_ONCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let default_font = ZENITH_FONT_ONCE.get_or_init(|| std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string()));
+        buffer.set_metrics(cosmic_text::Metrics::new(font_size, line_h));
+        buffer.set_size(Some(width), None);
+        let shaping = if text.chars().any(|c| (c as u32) > 0x0600) { cosmic_text::Shaping::Advanced } else { cosmic_text::Shaping::Basic };
+        buffer.set_text(
+            text,
+            &cosmic_text::Attrs::new()
+                .family(cosmic_text::Family::Name(font_family_opt.unwrap_or(default_font.as_str())))
+                .weight(cosmic_text::Weight(font_weight_opt.unwrap_or(400))),
+            shaping,
+            None,
+        );
+        buffer.shape_until_scroll(fs, false);
+        let lines = buffer.layout_runs().count().max(1);
+        // O buffer é compartilhado com as medições de linha única: volta a largura ilimitada
+        buffer.set_size(None, None);
+        lines as f32 * line_h
+    }
+}
+
+/// Contexto herdado na coleta das caixas
+#[derive(Debug, Clone, Copy)]
+struct Inherit {
+    opacity: f32,
+    transition: Option<(u32, u64, TransitionKind)>,
+}
+
+impl Default for Inherit {
+    fn default() -> Self {
+        Self { opacity: 1.0, transition: None }
+    }
+}
+
+fn hash_str(s: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+impl UiNode {
+    /// Estilo do nó, qualquer que seja o tipo
+    pub fn style(&self) -> &NodeStyle {
+        match self {
+            UiNode::Box { style, .. }
+            | UiNode::Text { style, .. }
+            | UiNode::TextInput { style, .. }
+            | UiNode::Image { style, .. }
+            | UiNode::Shader { style, .. }
+            | UiNode::Slider { style, .. }
+            | UiNode::Switch { style, .. }
+            | UiNode::Window { style, .. } => style,
+        }
+    }
+}
+
+/// Container rolável é focável/endereçável pela ordem: k-ésima caixa com overflow Scroll
+pub fn scroll_ordinal(boxes: &[ComputedBox], index: usize) -> Option<usize> {
+    let b = boxes.get(index)?;
+    (b.overflow == Overflow::Scroll).then(|| boxes[..index].iter().filter(|b| b.overflow == Overflow::Scroll).count())
+}
+
+/// Aplica `delta` ao k-ésimo container rolável da árvore, limitado a [0, max_scroll]. Retorna se mudou.
+pub fn scroll_nth_in_tree(root: &mut UiNode, nth: usize, delta: f32, max_scroll: f32) -> bool {
+    fn walk(node: &mut UiNode, nth: usize, seen: &mut usize, delta: f32, max_scroll: f32) -> Option<bool> {
+        match node {
+            UiNode::Box { style, children, .. } | UiNode::Window { style, children, .. } => {
+                if style.overflow == Overflow::Scroll {
+                    if *seen == nth {
+                        let before = style.scroll_offset_y;
+                        style.scroll_offset_y = (before.min(max_scroll) + delta).clamp(0.0, max_scroll);
+                        return Some((style.scroll_offset_y - before).abs() > f32::EPSILON);
+                    }
+                    *seen += 1;
+                }
+                for c in children {
+                    if let Some(r) = walk(c, nth, seen, delta, max_scroll) {
+                        return Some(r);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+    walk(root, nth, &mut 0, delta, max_scroll).unwrap_or(false)
+}
+
+/// Deslocamentos de todos os containers roláveis (chave = `scroll_id` ou "#ordem")
+pub fn scroll_offsets(root: &UiNode) -> Vec<(String, f32)> {
+    fn walk(node: &UiNode, seen: &mut usize, out: &mut Vec<(String, f32)>) {
+        if let UiNode::Box { style, children, .. } | UiNode::Window { style, children, .. } = node {
+            if style.overflow == Overflow::Scroll {
+                let key = style.scroll_id.as_deref().map(String::from).unwrap_or_else(|| format!("#{}", seen));
+                out.push((key, style.scroll_offset_y));
+                *seen += 1;
+            }
+            for c in children {
+                walk(c, seen, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, &mut 0, &mut out);
+    out
+}
+
+/// Restaura deslocamentos salvos por `scroll_offsets` (containers novos começam do topo)
+pub fn restore_scroll_offsets(root: &mut UiNode, saved: &[(String, f32)]) {
+    fn walk(node: &mut UiNode, seen: &mut usize, saved: &[(String, f32)]) {
+        if let UiNode::Box { style, children, .. } | UiNode::Window { style, children, .. } = node {
+            if style.overflow == Overflow::Scroll {
+                let key = style.scroll_id.as_deref().map(String::from).unwrap_or_else(|| format!("#{}", seen));
+                if let Some((_, off)) = saved.iter().find(|(k, _)| *k == key) {
+                    style.scroll_offset_y = *off;
+                }
+                *seen += 1;
+            }
+            for c in children {
+                walk(c, seen, saved);
+            }
+        }
+    }
+    walk(root, &mut 0, saved);
+}
+
+/// Escala uniforme pós-layout (overlay com `ui_scale`): o layout roda em px lógicos e as caixas
+/// são ampliadas para a superfície; ponteiro, renderer e hit-test enxergam a mesma geometria.
+pub fn scale_boxes(boxes: &mut [ComputedBox], s: f32) {
+    if (s - 1.0).abs() < f32::EPSILON {
+        return;
+    }
+    for b in boxes.iter_mut() {
+        b.x *= s;
+        b.y *= s;
+        b.width *= s;
+        b.height *= s;
+        b.border_width *= s;
+        b.border_radius *= s;
+        b.scroll_offset_y *= s;
+        b.scroll_max *= s;
+        if let Some(ref mut r) = b.corner_radii {
+            r.iter_mut().for_each(|v| *v *= s);
+        }
+        if let Some(ref mut c) = b.clip_rect {
+            c.iter_mut().for_each(|v| *v *= s);
+        }
+        if let Some(ref mut sh) = b.shadow {
+            sh.blur *= s;
+            sh.offset_x *= s;
+            sh.offset_y *= s;
+        }
+        if let Some((_, _, ref mut fs)) = b.text {
+            *fs *= s;
+        }
+        if let Some(ref mut inp) = b.text_input {
+            inp.font_size *= s;
+            inp.cursor_offset_x *= s;
+            if let Some((ref mut x, ref mut y, ref mut w, ref mut h)) = inp.selection_rect {
+                *x *= s;
+                *y *= s;
+                *w *= s;
+                *h *= s;
+            }
+        }
+        if let Some(ref mut sl) = b.slider {
+            sl.track_height *= s;
+            sl.thumb_radius *= s;
+        }
+    }
+}
+
+/// Caixa alcançável pelo teclado: clicável, slider ou switch, e visível (fora do clip não conta)
+pub fn is_focusable(b: &ComputedBox) -> bool {
+    let interactive = b.on_click.is_some() || b.slider.is_some() || b.switch.is_some();
+    let visible = b.width > 0.0 && b.height > 0.0 && b.clip_rect.is_none_or(|[cx, cy, cw, ch]| {
+        b.x + b.width > cx && b.x < cx + cw && b.y + b.height > cy && b.y < cy + ch
+    });
+    interactive && visible && b.text_input.is_none()
+}
+
+/// Índices focáveis em ordem de tabulação (ordem do documento)
+pub fn focusable_indices(boxes: &[ComputedBox]) -> Vec<usize> {
+    boxes.iter().enumerate().filter(|(_, b)| is_focusable(b)).map(|(i, _)| i).collect()
+}
+
+/// Marca a caixa focada e desenha o anel: borda de 2 px na cor de foco
+pub fn apply_focus(boxes: &mut [ComputedBox], index: Option<usize>, ring: Color) {
+    for (i, b) in boxes.iter_mut().enumerate() {
+        b.focused = Some(i) == index;
+        if b.focused {
+            b.border_color = ring;
+            b.hover_border_color = Some(ring);
+            b.border_width = b.border_width.max(2.0);
+        }
+    }
+}
+
+/// Aplica as transições em curso: `progress(ordem, hash)` devolve o avanço da mola (1 = assentada)
+pub fn apply_transitions(boxes: &mut [ComputedBox], progress: impl Fn(u32, u64) -> f32) {
+    for b in boxes.iter_mut() {
+        if let Some((ord, key, kind)) = b.transition {
+            let p = progress(ord, key);
+            if p < 1.0 {
+                b.opacity *= p;
+                if kind == TransitionKind::Slide {
+                    b.y += (1.0 - p) * 10.0;
+                }
             }
         }
     }
@@ -1844,7 +2304,9 @@ mod tests {
                     secret: false,
                     style: NodeStyle {
                         width: Some(length(300.0)),
-                        height: Some(length(36.0)),
+                        // Conteúdo (336 + 32) maior que a área visível (300): rola até 68 px
+                        height: Some(length(336.0)),
+                        flex_shrink: 0.0,
                         ..Default::default()
                     },
                     on_change: Some("change_cb".into()),
@@ -1855,6 +2317,7 @@ mod tests {
                     style: NodeStyle {
                         width: Some(length(32.0)),
                         height: Some(length(32.0)),
+                        flex_shrink: 0.0,
                         ..Default::default()
                     },
                 },
@@ -1871,6 +2334,7 @@ mod tests {
         assert_eq!(computed.len(), 3);
         assert_eq!(computed[0].overflow, Overflow::Scroll);
         assert_eq!(computed[0].scroll_offset_y, 50.0);
+        assert_eq!(computed[0].scroll_max, 68.0, "scroll_max vem do layout real");
 
         let input_box = &computed[1];
         assert!(input_box.text_input.is_some());
@@ -1880,6 +2344,99 @@ mod tests {
 
         let img_box = &computed[2];
         assert_eq!(img_box.image.as_deref(), Some("/tmp/icon.png"));
+    }
+
+    fn text(t: &str, wrap: bool) -> UiNode {
+        UiNode::Text {
+            text: t.into(),
+            font_size: 10.0,
+            color: Color::rgb(255, 255, 255),
+            font_family: None,
+            font_weight: None,
+            style: NodeStyle { wrap, ..Default::default() },
+        }
+    }
+
+    fn column(style: NodeStyle, children: Vec<UiNode>) -> UiNode {
+        UiNode::Box {
+            style: NodeStyle { flex_direction: FlexDirection::Column, ..style },
+            children,
+            on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        }
+    }
+
+    #[test]
+    fn test_scroll_offset_clamped_to_real_content_and_flex_grow_scroll() {
+        let mut engine = LayoutEngine::new();
+        // Offset além do conteúdo é limitado; container rolável com flex_grow encolhe ao espaço do pai
+        let filler = |h: f32| column(NodeStyle { height: Some(length(h)), width: Some(length(10.0)), flex_shrink: 0.0, ..Default::default() }, vec![]);
+        let root = column(
+            NodeStyle { width: Some(length(100.0)), height: Some(length(200.0)), ..Default::default() },
+            vec![
+                filler(40.0),
+                column(
+                    NodeStyle { flex_grow: 1.0, flex_basis: Some(length(0.0)), overflow: Overflow::Scroll, scroll_offset_y: 9999.0, scroll_id: Some("pagina".into()), ..Default::default() },
+                    vec![filler(300.0), filler(300.0)],
+                ),
+            ],
+        );
+        let computed = engine.compute(&root, 100.0, 200.0);
+        let scroll = computed.iter().find(|b| b.overflow == Overflow::Scroll).unwrap();
+        assert_eq!(scroll.height, 160.0, "flex_grow ocupa o resto (200 − 40), não a altura do conteúdo");
+        assert_eq!(scroll.scroll_max, 440.0);
+        assert_eq!(scroll.scroll_offset_y, 440.0, "offset limitado ao conteúdo");
+        assert_eq!(scroll.scroll_id.as_deref(), Some("pagina"));
+    }
+
+    #[test]
+    fn test_wrapped_text_grows_in_height_and_opacity_inherits() {
+        let mut engine = LayoutEngine::new();
+        let long = "palavra ".repeat(40);
+        let root = column(
+            NodeStyle { width: Some(length(120.0)), height: Some(length(400.0)), opacity: Some(0.5), ..Default::default() },
+            vec![text(&long, true), text("curto", false)],
+        );
+        let computed = engine.compute(&root, 120.0, 400.0);
+        let wrapped = &computed[1];
+        assert!(wrapped.wrap);
+        assert_eq!(wrapped.width, 120.0, "texto com quebra ocupa a largura do pai");
+        assert!(wrapped.height > 10.0 * 1.3 * 5.0, "várias linhas: {}", wrapped.height);
+        assert!(computed[2].y >= wrapped.y + wrapped.height, "irmão vem depois do bloco quebrado");
+        assert!(computed.iter().all(|b| (b.opacity - 0.5).abs() < 1e-6), "opacidade herdada");
+    }
+
+    #[test]
+    fn test_scroll_helpers_scale_focus_and_transitions() {
+        let mut root = column(
+            NodeStyle { overflow: Overflow::Scroll, height: Some(length(50.0)), ..Default::default() },
+            vec![column(NodeStyle { overflow: Overflow::Scroll, scroll_id: Some("b".into()), ..Default::default() }, vec![])],
+        );
+        assert!(scroll_nth_in_tree(&mut root, 1, 30.0, 20.0), "2º container, limitado a 20");
+        let saved = scroll_offsets(&root);
+        assert_eq!(saved, vec![("#0".to_string(), 0.0), ("b".to_string(), 20.0)]);
+        let mut fresh = root.clone();
+        scroll_nth_in_tree(&mut fresh, 1, -20.0, 20.0);
+        restore_scroll_offsets(&mut fresh, &saved);
+        assert_eq!(scroll_offsets(&fresh), saved);
+
+        let mut boxes = vec![
+            ComputedBox { width: 10.0, height: 10.0, on_click: Some("a".into()), transition: Some((1, 7, TransitionKind::Slide)), ..Default::default() },
+            ComputedBox { width: 10.0, height: 10.0, ..Default::default() },
+            ComputedBox { y: 100.0, width: 10.0, height: 10.0, on_click: Some("b".into()), clip_rect: Some([0.0, 0.0, 50.0, 50.0]), ..Default::default() },
+        ];
+        assert_eq!(focusable_indices(&boxes), vec![0], "não clicável e fora do clip não recebem foco");
+        apply_focus(&mut boxes, Some(0), Color::rgb(1, 2, 3));
+        assert!(boxes[0].focused && boxes[0].border_width >= 2.0 && boxes[0].border_color == Color::rgb(1, 2, 3));
+        apply_transitions(&mut boxes, |_, _| 0.5);
+        assert!((boxes[0].opacity - 0.5).abs() < 1e-6 && (boxes[0].y - 5.0).abs() < 1e-6);
+        scale_boxes(&mut boxes, 2.0);
+        assert_eq!((boxes[0].width, boxes[0].y), (20.0, 10.0));
+        assert!(spring_progress(0.0) == 0.0 && spring_progress(TRANSITION_SECS) > 0.999);
     }
 
     #[test]
@@ -2083,6 +2640,33 @@ mod tests {
         assert_eq!(boxes4.len(), 4);
         assert_eq!(engine.root_node_id(), Some(root_id_1));
         assert_eq!(engine.node_count(), initial_count);
+    }
+
+    #[test]
+    fn test_truncate_does_not_ellipsize_text_that_fits() {
+        // Regressão: o Taffy arredondava a largura medida (57,6 → 57) e o texto ganhava "…" com folga
+        let mut fs = cosmic_text::FontSystem::new();
+        let words = ["Contínua", "Compacta", "Ilha Dinâmica", "Flutuante", "Segmentada", "Módulos Separados", "Configurações", "Notificações"];
+        for size in [11.0, 12.0, 13.0, 14.0] {
+            for weight in [400u16, 600, 700] {
+                for w in words {
+                    let t = UiNode::Text {
+                        text: w.into(),
+                        font_size: size,
+                        color: Color::rgb(255, 255, 255),
+                        font_family: None,
+                        font_weight: Some(weight),
+                        style: NodeStyle { truncate: true, ..Default::default() },
+                    };
+                    let root = column(NodeStyle { width: Some(length(400.0)), height: Some(length(40.0)), ..Default::default() }, vec![t]);
+                    let mut engine = LayoutEngine::new();
+                    let mut out = Vec::new();
+                    engine.compute_into(&root, 400.0, 40.0, &mut out, Some(&mut fs));
+                    let shown = out.iter().find_map(|b| b.text.as_ref().map(|t| t.0.to_string())).unwrap();
+                    assert_eq!(shown, w, "size={} weight={}", size, weight);
+                }
+            }
+        }
     }
 
     #[test]

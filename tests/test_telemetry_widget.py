@@ -90,11 +90,12 @@ def test_settings_hub_navigation():
     with open(hub_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    assert 'Zenith.import("settings/pages/telemetry")' in content, "Missing TelemetryPage import in settings/init.luau"
-    assert 'id = "nav_item_telemetry"' in content, "Missing nav_item_telemetry in sidebar"
-    assert "Telemetria" in content, "Missing Telemetria sidebar label"
-    assert 'active_category == "telemetry"' in content, "Missing telemetry active_category resolver"
-    assert "TelemetryPage()" in content, "Missing TelemetryPage() view invocation"
+    with open(os.path.join(CONFIG_DIR, "settings", "registry.luau"), "r", encoding="utf-8") as f:
+        registry = f.read()
+    assert '"nav_item_" .. cat.id' in content, "settings/init deve derivar nav_item_<id> do registro"
+    assert 'id = "telemetry"' in registry and "Telemetria" in registry, "Registro sem a categoria Telemetria"
+    assert 'module = "settings/pages/telemetry"' in registry, "Categoria telemetry deve apontar para a página"
+    assert "Registry.get(active_category)" in content, "settings/init deve resolver a categoria ativa pelo registro"
 
     print("  ✓ Settings navigation hub successfully routes 'Telemetria' as a primary category.\n")
 
@@ -107,7 +108,7 @@ def test_bar_settings_strict_boundary():
 
     # Card de alocação compartilhado (3 seções × 3 vagas); ids renderizados verificados no engine
     # em test_clusters_tab_renders_placement_cards.
-    assert 'placement_card("telemetry")' in content, "Missing telemetry placement card in bar clusters tab"
+    assert "placement_card(def.id)" in content, "Clusters deve montar placement_card para cada widget do registro"
 
     # Must NOT have telemetry internal options inside bar page
     forbidden_bar_options = [

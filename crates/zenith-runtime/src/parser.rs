@@ -453,6 +453,18 @@ impl LuauRuntime {
 
             let tooltip: Option<String> = tbl.get::<String>("tooltip").ok();
 
+            // Alvo de soltura: função Luau (recebe o drag_id) ou string de ação
+            let mut style = style;
+            style.on_drop = if let Ok(func) = tbl.get::<LuaFunction>("on_drop") {
+                static CB_DROP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                let id = CB_DROP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let key = format!("drop_{}", id);
+                Self::store_callback(lua, tree_id, &key, func);
+                Some(key.into())
+            } else {
+                tbl.get::<String>("on_drop").ok().map(Into::into)
+            };
+
             Ok(UiNode::Box {
                 style,
                 children,
@@ -515,6 +527,9 @@ impl LuauRuntime {
         }
         if let Ok(ms) = tbl.get::<u32>("auto_close_ms") {
             meta.auto_close_ms = Some(ms);
+        }
+        if let Ok(s) = tbl.get::<f32>("ui_scale") {
+            meta.ui_scale = Some(s.clamp(0.5, 2.0));
         }
 
         meta
@@ -595,8 +610,37 @@ impl LuauRuntime {
     fn parse_style(tbl: &LuaTable) -> Result<NodeStyle, LuaError> {
         let mut style = NodeStyle {
             truncate: tbl.get::<bool>("truncate").unwrap_or(false),
+            wrap: tbl.get::<bool>("wrap").unwrap_or(false),
+            scroll_id: tbl.get::<String>("scroll_id").ok().map(Into::into),
+            drag_id: tbl.get::<String>("drag_id").ok().map(Into::into),
             ..Default::default()
         };
+
+        // transition = "fade"|"slide" + transition_key, ou { key = ..., kind = ... }
+        if let Ok(t) = tbl.get::<LuaTable>("transition") {
+            let kind = t.get::<String>("kind").ok().and_then(|k| zenith_layout::TransitionKind::parse(&k)).unwrap_or(zenith_layout::TransitionKind::Fade);
+            if let Ok(key) = t.get::<LuaValue>("key") {
+                let key = match key {
+                    LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+                    LuaValue::Boolean(b) => b.to_string(),
+                    LuaValue::Integer(i) => i.to_string(),
+                    LuaValue::Number(n) => n.to_string(),
+                    _ => String::new(),
+                };
+                style.transition = Some((key.into(), kind));
+            }
+        } else if let Ok(kind) = tbl.get::<String>("transition") {
+            if let Some(kind) = zenith_layout::TransitionKind::parse(&kind) {
+                let key = tbl.get::<LuaValue>("transition_key").ok().map(|v| match v {
+                    LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+                    LuaValue::Boolean(b) => b.to_string(),
+                    LuaValue::Integer(i) => i.to_string(),
+                    LuaValue::Number(n) => n.to_string(),
+                    _ => String::new(),
+                }).unwrap_or_default();
+                style.transition = Some((key.into(), kind));
+            }
+        }
 
         if let Ok(of) = tbl.get::<String>("overflow") {
             match of.to_lowercase().as_str() {
@@ -624,6 +668,10 @@ impl LuauRuntime {
 
         if let Ok(mw_val) = tbl.get::<LuaValue>("min_width") {
             style.min_width = Self::parse_dimension(&mw_val);
+        }
+
+        if let Ok(mh_val) = tbl.get::<LuaValue>("min_height") {
+            style.min_height = Self::parse_dimension(&mh_val);
         }
 
         if let Ok(fb_val) = tbl.get::<LuaValue>("flex_basis") {
