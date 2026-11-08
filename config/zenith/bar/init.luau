@@ -161,6 +161,17 @@ local function build(props: { preset_id: string?, scale: number? }?)
         for s = 1, 3 do
             local mounted = Widgets.render_at(section_id, s, widget_props)
             if #mounted > 0 then
+                -- Fronteira entre vagas com widgets visíveis: respiro extra (gap + 4) para a
+                -- alocação 1/2/3 ser legível sem desenhar separador
+                local slot_has_visible = false
+                for _, node in ipairs(mounted) do
+                    if not (type(node) == "table" and node.width == 0 and node.height == 0) then
+                        slot_has_visible = true
+                    end
+                end
+                if slot_has_visible and visible > 0 then
+                    table.insert(slot_items, Zenith.Box({ id = id .. "_slot_gap_" .. tostring(s), width = sc(4), height = 0 }))
+                end
                 for _, node in ipairs(mounted) do
                     table.insert(slot_items, node)
                     -- Common.hidden (0×0) não conta: widget ocioso (mídia parada, sem bateria...)

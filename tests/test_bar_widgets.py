@@ -142,6 +142,14 @@ def test_bar_ui_polishing():
     print("  ✓ Todos os 7 itens de polimento da barra verificados com sucesso.\n")
 
 
+def test_slot_boundary_gap():
+    with open(os.path.join(CONFIG_DIR, "bar", "init.luau"), encoding="utf-8") as f:
+        init = f.read()
+    assert '_slot_gap_' in init, "vagas com widgets visíveis devem ter respiro extra entre si"
+    assert 'slot_has_visible and visible > 0' in init, "respiro só entre vagas visíveis (nunca antes da 1ª)"
+    print("✓ Respiro entre vagas")
+
+
 def main():
     print("=" * 60)
     print("ZENITH SHELL — WIDGETS DA BARRA (FAST-PATH)")
@@ -152,6 +160,7 @@ def main():
     test_navigation_and_placement()
     test_config_defaults()
     test_bar_ui_polishing()
+    test_slot_boundary_gap()
     print("ALL BAR WIDGET TESTS PASSED (Exit Code 0)")
 
 
