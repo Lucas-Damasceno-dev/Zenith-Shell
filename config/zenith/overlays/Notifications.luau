@@ -7,6 +7,18 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("notifications", function(key: string): any
+    if key == "Escape" or key == "Esc" then
+        if Store.get("ui.notifications.confirm_clear", false) == true then
+            Store.set("ui.notifications.confirm_clear", false)
+            return true
+        end
+        return "close"
+    end
+    return nil
+end)
 
 local MAX_VISIBLE = 5 -- itens que cabem na janela; o restante do histórico (até 50) rola
 
@@ -31,12 +43,34 @@ local function NotificationsOverlay()
     local items = if type(history) == "table" then history else {}
     local dnd = Common.service("IsDND") == true
 
+    local confirm_clear = Store.get("ui.notifications.confirm_clear", false) == true
+    local confirm_at = tonumber(Store.get("ui.notifications.confirm_at", 0)) or 0
+    if confirm_clear and os.time() - confirm_at > 5 then
+        confirm_clear = false
+        Store.set("ui.notifications.confirm_clear", false)
+    end
+    if confirm_clear and #items == 0 then
+        confirm_clear = false
+        Store.set("ui.notifications.confirm_clear", false)
+    end
+
+    local on_clear: any = "notification:clear_history"
+    if not confirm_clear then
+        on_clear = function()
+            Store.set("ui.notifications.confirm_clear", true)
+            Store.set("ui.notifications.confirm_at", os.time())
+        end
+    end
+    if Overlay.is_preview() then
+        on_clear = nil
+    end
+
     local body: { any } = {
         Overlay.title("󰂚", "Notificações", if not daemon then "Desligada • ative em Configurações › Notificações"
             else string.format("%d no histórico%s", #items, if dnd then " • Não perturbe" else "")),
         Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
             Overlay.button("notifications_dnd", if dnd then "󰂛" else "󰂚", if dnd then "Não perturbe: ligado" else "Não perturbe", "notification:toggle_dnd", { accent = dnd, grow = true }),
-            Overlay.button("notifications_clear", "󰎟", "Limpar", "notification:clear_history", { grow = true }),
+            Overlay.button("notifications_clear", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = true }),
         } }),
     }
 

@@ -878,7 +878,10 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
             border_radius = Theme.radius.full,
             hover_border_color = if selected then nil else Theme.outline,
             cursor = "pointer",
-            on_click = function() Store.set(key, value) end,
+            on_click = function()
+                Store.set(key, value)
+                Store.set("ephemeral:color_picker." .. id, nil)
+            end,
             children = { Zenith.Text({ text = e.label, font_size = Theme.font.caption, font_weight = "bold", color = if selected then Theme.primary else Theme.text }) },
         }))
     end
@@ -897,11 +900,26 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
             hover_border_color = Theme.text,
             cursor = "pointer",
             tooltip = a.label,
-            on_click = function() Store.set(key, name) end,
+            on_click = function()
+                Store.set(key, name)
+                Store.set("ephemeral:color_picker." .. id, nil)
+            end,
             children = {},
         }))
     end
+    local draft = Store.get("ephemeral:color_picker." .. id, nil)
     local hex_text = if is_hex(current) then current else ""
+    local typed = if draft ~= nil then draft
+        elseif type((Zenith :: any).get_input_text) == "function" then (Zenith :: any).get_input_text(id .. "_hex")
+        else nil
+
+    local is_invalid = false
+    if typed ~= nil and #typed > 0 then
+        local with_hash = if string.sub(typed, 1, 1) == "#" then typed else ("#" .. typed)
+        is_invalid = not is_hex(with_hash)
+    end
+
+    local display_text = if draft ~= nil then draft else string.gsub(hex_text, "^#", "")
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -929,28 +947,33 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
                     padding = { horizontal = 10, vertical = 4 },
                     background = Theme.surface,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = if is_invalid then Theme.error else Theme.border,
                     border_radius = Theme.radius.md,
-                    hover_border_color = Theme.outline,
+                    hover_border_color = if is_invalid then Theme.error else Theme.outline,
                     children = {
-                        Zenith.Text({ text = "#", font_size = Theme.font.body, color = Theme.text_muted }),
+                        Zenith.Text({ text = "#", font_size = Theme.font.body, color = if is_invalid then Theme.error else Theme.text_muted }),
                         Zenith.TextInput({
                             id = id .. "_hex",
                             placeholder = "rrggbb — Enter aplica",
-                            text = string.gsub(hex_text, "^#", ""),
+                            text = display_text,
                             font_size = Theme.font.body,
                             color = Theme.text,
                             placeholder_color = Theme.text_muted,
                             accent_color = Theme.alpha(Theme.primary, 0),
                             flex_grow = 1,
                             height = 26,
+                            on_change = function(new_text: string)
+                                Store.set("ephemeral:color_picker." .. id, new_text)
+                            end,
                             on_submit = function(text: string)
                                 local clean = string.lower((string.gsub(text, "[%s#]", "")))
-                                if string.match(clean, "^%x%x%x%x%x%x$") then
+                                if string.match(clean, "^%x%x%x%x%x%x$") or string.match(clean, "^%x%x%x%x%x%x%x%x$") then
                                     Store.set(key, "#" .. clean)
+                                    Store.set("ephemeral:color_picker." .. id, nil)
                                 elseif string.match(clean, "^%x%x%x$") then
                                     local r, g, b = string.sub(clean, 1, 1), string.sub(clean, 2, 2), string.sub(clean, 3, 3)
                                     Store.set(key, "#" .. r .. r .. g .. g .. b .. b)
+                                    Store.set("ephemeral:color_picker." .. id, nil)
                                 end
                             end,
                         } :: any),

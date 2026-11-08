@@ -5,6 +5,29 @@
 local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("launcher", function(key: string): any
+    if key == "Escape" or key == "Esc" then
+        local query = if type((Zenith :: any).get_search_query) == "function"
+            then (Zenith :: any).get_search_query()
+            else Store.get("search_query", "")
+        local query_str = tostring(query or "")
+        if #query_str > 0 then
+            Store.set("search_query", "")
+            Store.set("selected_index", 1)
+            if type((Zenith :: any).set_search_query) == "function" then
+                (Zenith :: any).set_search_query("")
+            end
+            if type((Zenith :: any).set_selected_index) == "function" then
+                (Zenith :: any).set_selected_index(1)
+            end
+            return true
+        end
+        return "close"
+    end
+    return nil
+end)
 
 type Category = { id: string, label: string, icon: string, pattern: string? }
 
