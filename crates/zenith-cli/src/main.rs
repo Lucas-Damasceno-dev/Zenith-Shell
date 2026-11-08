@@ -732,6 +732,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             app.close_popup();
             needs_redraw.store(true, Ordering::Release);
         }
+        app.hold_popup_deadline_while_hovered();
         if app.popup_deadline.is_some_and(|d| std::time::Instant::now() >= d) {
             app.close_popup();
             needs_redraw.store(true, Ordering::Release);

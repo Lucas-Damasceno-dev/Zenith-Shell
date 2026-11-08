@@ -1717,6 +1717,21 @@ impl WaylandApp {
         }
     }
 
+    /// Popup transitório (`auto_close_ms`) com o ponteiro em cima: o prazo recomeça do zero, então
+    /// o Toast/OSD não fecha enquanto é lido e fecha `auto_close_ms` depois que o ponteiro sai.
+    pub fn hold_popup_deadline_while_hovered(&mut self) -> bool {
+        let Some(popup) = self.popup.as_ref() else { return false };
+        let hovered = self.pointer_surface.as_ref() == Some(popup.surface.wl_surface());
+        let auto_close_ms = popup.root_ui.window_meta().and_then(|m| m.auto_close_ms);
+        match held_popup_deadline(self.popup_deadline, hovered, auto_close_ms, std::time::Instant::now()) {
+            Some(d) => {
+                self.popup_deadline = Some(d);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Closes the currently active popup window with smooth spring exit physics.
     pub fn close_popup(&mut self) {
         self.remember_launcher_query();
@@ -4034,6 +4049,20 @@ fn verify_pam_password_sync(password: &str) -> bool {
     }
 
     false
+}
+
+/// Novo prazo do popup transitório quando o ponteiro está sobre ele (reinicia `auto_close_ms`);
+/// `None` = manter o prazo atual (sem prazo, sem ponteiro ou popup sem `auto_close_ms`).
+pub(crate) fn held_popup_deadline(
+    deadline: Option<std::time::Instant>,
+    hovered: bool,
+    auto_close_ms: Option<u32>,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    if deadline.is_none() || !hovered {
+        return None;
+    }
+    auto_close_ms.map(|ms| now + std::time::Duration::from_millis(ms as u64))
 }
 
 #[cfg(test)]

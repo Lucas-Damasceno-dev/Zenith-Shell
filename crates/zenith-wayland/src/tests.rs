@@ -519,3 +519,14 @@ use super::*;
         assert_eq!(runtime.dispatch_key("Settings", "PageDown", false, false, false, true), None, "campo em edição: padrão");
         assert_eq!(runtime.dispatch_key("Launcher", "PageDown", false, false, false, false), None, "overlay sem handler");
     }
+
+    #[test]
+    fn test_transient_popup_deadline_holds_while_hovered() {
+        let now = std::time::Instant::now();
+        let soon = Some(now + std::time::Duration::from_millis(100));
+        let held = held_popup_deadline(soon, true, Some(4000), now).expect("hover reinicia o prazo");
+        assert_eq!(held, now + std::time::Duration::from_millis(4000));
+        assert_eq!(held_popup_deadline(soon, false, Some(4000), now), None, "sem ponteiro: prazo intacto");
+        assert_eq!(held_popup_deadline(None, true, Some(4000), now), None, "popup não transitório");
+        assert_eq!(held_popup_deadline(soon, true, None, now), None, "sem auto_close_ms");
+    }
