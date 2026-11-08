@@ -222,18 +222,23 @@ function Store.overrides(): { [string]: any }
 end
 
 -- Promove os overrides para o config.json (zenith settings sync) e avisa os ouvintes das seções
-function Store.sync_to_config()
+-- Retorna (true) ou (false, erro) quando o engine falha ao gravar o config.json
+function Store.sync_to_config(): (boolean, string?)
     local sections: { [string]: boolean } = {}
     for path in pairs(Store.overrides()) do
         sections[string.match(path, "^[^%.]+") or path] = true
     end
     local s = storage()
     if s and type(s.sync_to_config) == "function" then
-        pcall(s.sync_to_config)
+        local ok, err = pcall(s.sync_to_config)
+        if not ok then
+            return false, tostring(err)
+        end
     end
     for section in pairs(sections) do
         notify(section)
     end
+    return true, nil
 end
 
 -- Agrupa as mudanças feitas por `fn` num único passo de desfazer, com rótulo

@@ -391,6 +391,60 @@ local function BarPage()
         elseif active_tab == "behavior" then render_tab_behavior()
         else render_tab_formats()
 
+    local center_widgets: { any } = {}
+    for _, def in ipairs(Widgets.all()) do
+        local enabled, pos = Widgets.placement(def)
+        if enabled and pos == "center" then
+            table.insert(center_widgets, def)
+        end
+    end
+
+    local warning_banner: any = nil
+    if active_preset_id == "corner_hud" and #center_widgets > 0 then
+        local widget_items: { string } = {}
+        for _, def in ipairs(center_widgets) do
+            table.insert(widget_items, string.format("%s (%s)", def.label, def.id))
+        end
+        local list_text = table.concat(widget_items, ", ")
+        warning_banner = Zenith.Box({
+            id = "banner_corner_hud_warning",
+            direction = "row",
+            align_items = "center",
+            gap = 10,
+            width = CONTENT_W,
+            padding = { horizontal = 14, vertical = 10 },
+            background = Theme.alpha(Theme.warning, 0.12),
+            border_width = 1,
+            border_color = Theme.warning,
+            border_radius = Theme.radius.lg,
+            children = {
+                Zenith.Text({ text = "󰀦", font_size = Theme.font.headline, color = Theme.warning }),
+                Zenith.Box({
+                    direction = "column",
+                    gap = 2,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Text({
+                            text = "O formato Cantos oculta o centro: mova estes widgets para as laterais",
+                            font_size = Theme.font.label,
+                            font_weight = "bold",
+                            color = Theme.warning,
+                            wrap = true,
+                        }),
+                        Zenith.Text({
+                            text = list_text,
+                            font_size = Theme.font.caption,
+                            color = Theme.text,
+                            wrap = true,
+                        }),
+                    },
+                }),
+            },
+        })
+    end
+
     local children: { any } = {
         live_preview(),
         Zenith.Box({
@@ -408,6 +462,9 @@ local function BarPage()
             },
         }),
     }
+    if warning_banner then
+        table.insert(children, warning_banner)
+    end
     for _, node in ipairs(tab_content) do
         table.insert(children, node)
     end

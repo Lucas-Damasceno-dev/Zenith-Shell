@@ -7,6 +7,27 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
 
+local SECTION_NAMES: { [string]: string } = {
+    appearance = "Aparência",
+    bar = "Barra",
+    dock = "Dock",
+    launcher = "Launcher",
+    notifications = "Notificações",
+    overlays = "Overlays",
+    services = "Serviços",
+}
+
+local function section_title(sec: string): string
+    local name = SECTION_NAMES[sec]
+    if name then
+        return name
+    end
+    if #sec == 0 then
+        return sec
+    end
+    return string.upper(string.sub(sec, 1, 1)) .. string.sub(sec, 2)
+end
+
 local function value_text(v: any): string
     if type(v) == "table" then
         return string.format("[%d itens]", #v)
@@ -25,44 +46,79 @@ local function SystemPage()
     end
     table.sort(keys)
 
+    local groups: { [string]: { string } } = {}
+    local group_names: { string } = {}
+    for _, k in ipairs(keys) do
+        local sec = string.match(k, "^[^%.]+") or k
+        if not groups[sec] then
+            groups[sec] = {}
+            table.insert(group_names, sec)
+        end
+        table.insert(groups[sec], k)
+    end
+    table.sort(group_names)
+
     local rows: { any } = {}
-    -- Todas as chaves (a página rola): cada uma pode ser desfeita individualmente
-    for i, k in ipairs(keys) do
+    local row_index = 0
+    -- Chaves agrupadas por seção (em ordem alfabética) com subtítulo legível e contagem
+    for _, sec in ipairs(group_names) do
+        local group_keys = groups[sec]
         table.insert(rows, Zenith.Box({
-            id = "system_override_row_" .. tostring(i),
+            id = "system_group_" .. sec,
             direction = "row",
             align_items = "center",
-            gap = 10,
             width = "100%",
-            height = 30,
-            padding = { horizontal = 10, vertical = 2 },
-            background = Theme.surface,
-            border_width = 1,
-            border_color = Theme.border,
-            border_radius = Theme.radius.sm,
+            padding = { top = 6, bottom = 2 },
             children = {
-                Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                    Zenith.Text({ text = k, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
-                } }),
-                Zenith.Text({ text = value_text(flat[k]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
-                Zenith.Box({
-                    id = "btn_system_reset_key_" .. tostring(i),
-                    direction = "row",
-                    align_items = "center",
-                    justify_content = "center",
-                    width = 24,
-                    height = 24,
-                    border_radius = Theme.radius.sm,
-                    hover_background = Theme.hover,
-                    cursor = "pointer",
-                    tooltip = "Voltar ao valor do config.json",
-                    on_click = function()
-                        Store.reset(k)
-                    end,
-                    children = { Zenith.Text({ text = "󰑓", font_size = 12, color = Theme.primary }) },
+                Zenith.Text({
+                    id = "system_group_title_" .. sec,
+                    text = string.format("%s (%d)", section_title(sec), #group_keys),
+                    font_size = Theme.font.label,
+                    font_weight = "bold",
+                    color = Theme.primary,
                 }),
             },
         }))
+        for _, k in ipairs(group_keys) do
+            row_index += 1
+            local idx = row_index
+            table.insert(rows, Zenith.Box({
+                id = "system_override_row_" .. tostring(idx),
+                direction = "row",
+                align_items = "center",
+                gap = 10,
+                width = "100%",
+                height = 30,
+                padding = { horizontal = 10, vertical = 2 },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.border,
+                border_radius = Theme.radius.sm,
+                children = {
+                    Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
+                        Zenith.Text({ text = k, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                    } }),
+                    Zenith.Text({ text = value_text(flat[k]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
+                    Zenith.Box({
+                        id = "btn_system_reset_key_" .. tostring(idx),
+                        direction = "row",
+                        align_items = "center",
+                        justify_content = "center",
+                        width = 24,
+                        height = 24,
+                        border_radius = Theme.radius.sm,
+                        hover_background = Theme.hover,
+                        cursor = "pointer",
+                        tooltip = "Voltar ao valor do config.json",
+                        on_click = function()
+                            Store.set("ephemeral:settings.sync_msg", "")
+                            Store.reset(k)
+                        end,
+                        children = { Zenith.Text({ text = "󰑓", font_size = 12, color = Theme.primary }) },
+                    }),
+                },
+            }))
+        end
     end
     if #keys == 0 then
         table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: o estado é exatamente o config.json.", font_size = Theme.font.label, color = Theme.text_muted }))
@@ -79,13 +135,23 @@ local function SystemPage()
         end
     end
 
+    local sync_msg = tostring(Store.get("ephemeral:settings.sync_msg", ""))
     local actions: { any } = {
         C.button("btn_system_sync", "󰆓", "Salvar no config.json", function()
-            Store.sync_to_config()
+            local n_keys = #keys
+            Store.set("ephemeral:settings.profile_msg", "")
+            local ok, err = Store.sync_to_config()
+            if ok then
+                Store.set("ephemeral:settings.sync_msg", string.format("Salvo no config.json (%d %s).", n_keys, if n_keys == 1 then "chave" else "chaves"))
+            else
+                local msg = err or "Falha ao gravar no disco"
+                Store.set("ephemeral:settings.sync_msg", "Erro ao salvar no config.json: " .. msg)
+            end
         end, #keys > 0),
     }
     if #keys > 0 then
         table.insert(actions, C.confirm_button("btn_system_discard_all", "󰩺", "Descartar tudo", function()
+            Store.set("ephemeral:settings.sync_msg", "")
             local sections: { [string]: boolean } = {}
             for _, k in ipairs(keys) do
                 sections[string.match(k, "^[^%.]+") or k] = true
@@ -99,6 +165,15 @@ local function SystemPage()
     end
 
     local overview: { any } = { C.row(actions) }
+    if sync_msg ~= "" then
+        local is_err = string.find(sync_msg, "^Erro") ~= nil
+        table.insert(overview, Zenith.Text({
+            id = "system_sync_msg",
+            text = sync_msg,
+            font_size = Theme.font.caption,
+            color = if is_err then Theme.error else Theme.success,
+        }))
+    end
     if #pages > 0 then
         table.insert(overview, Zenith.Box({ direction = "row", flex_wrap = "wrap", gap = 6, width = "100%", children = pages }))
     end
@@ -108,6 +183,7 @@ local function SystemPage()
     local profile_rows: { any } = {
         C.row({
             C.action_field("input_profile_name", "󰆓", "Salvar estado atual como perfil", "ex.: trabalho, jogo, notebook", function(name: string)
+                Store.set("ephemeral:settings.sync_msg", "")
                 local ok, err = Store.save_profile(name)
                 Store.set("ephemeral:settings.profile_msg", if ok then "Perfil '" .. name .. "' salvo." else "Erro: " .. tostring(err))
             end),
@@ -128,7 +204,7 @@ local function SystemPage()
             border_color = Theme.border,
             border_radius = Theme.radius.md,
             children = {
-                Zenith.Text({ text = "󰉖", font_size = 14, color = Theme.primary }),
+                Zenith.Text({ text = "󰉖", font_size = Theme.font.title, color = Theme.primary }),
                 Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                     Zenith.Text({ text = profile, font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
                 } }),

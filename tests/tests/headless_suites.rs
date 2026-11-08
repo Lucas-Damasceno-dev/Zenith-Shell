@@ -372,7 +372,8 @@ fn test_flush_edge_presets_clip_screen_side_corners() {
         assert_eq!(flush.corner_radii, Some([0.0, 0.0, 16.0, 16.0]), "{}: topo reto, base 16", preset);
         assert!(flush.y >= 0.0, "{}: nada fora da superfície (y={})", preset, flush.y);
         if let Some(ratio) = width_ratio {
-            assert!((flush.width - 1920.0 * ratio).abs() < 2.0, "{}: largura {}", preset, flush.width);
+            // 46% da tela, limitado a 680px (clamp para ultra-wide/4K)
+            assert!((flush.width - (1920.0 * ratio).min(680.0)).abs() < 2.0, "{}: largura {}", preset, flush.width);
         }
         assert!(flush.y + flush.height > 30.0, "{}: conteúdo visível deve ocupar a altura da barra", preset);
     }

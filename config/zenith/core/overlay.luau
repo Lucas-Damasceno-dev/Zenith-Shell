@@ -122,22 +122,26 @@ function Overlay.badge(icon: string, size: number?)
     })
 end
 
-function Overlay.title(icon: string, text: string, subtitle: string?)
+function Overlay.title(icon: string, text: string, subtitle: string?, show_close: boolean?)
     local lines: { any } = {
         Zenith.Text({ text = text, font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
     }
     if subtitle then
         table.insert(lines, Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
     end
+    local title_children: { any } = {
+        Overlay.badge(icon),
+        Zenith.Box({ direction = "column", gap = 1, flex_grow = 1, children = lines }),
+    }
+    if show_close then
+        table.insert(title_children, Overlay.icon_button("btn_overlay_close", "󰅖", "popup:close", "Fechar"))
+    end
     return Zenith.Box({
         direction = "row",
         align_items = "center",
         gap = 10,
         width = "100%",
-        children = {
-            Overlay.badge(icon),
-            Zenith.Box({ direction = "column", gap = 1, flex_grow = 1, children = lines }),
-        },
+        children = title_children,
     })
 end
 
@@ -147,10 +151,11 @@ function Overlay.label(text: string)
 end
 
 -- Item de lista em cartão (notificações, clipboard); `highlight` pinta a borda (urgência)
-export type ItemOpts = { on_click: any?, highlight: string?, height: number? }
+export type ItemOpts = { on_click: any?, highlight: string?, height: number?, selected: boolean? }
 
 function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
     local o: ItemOpts = opts or ({} :: any)
+    local is_selected = o.selected == true
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -160,11 +165,11 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         height = o.height,
         flex_shrink = 0,
         padding = { horizontal = 12, vertical = 6 },
-        background = Theme.surface_variant,
+        background = if is_selected then Theme.primary_container else Theme.surface_variant,
         border_width = 1,
-        border_color = o.highlight or Theme.border,
+        border_color = o.highlight or (if is_selected then Theme.primary else Theme.border),
         border_radius = Theme.radius.md,
-        hover_background = if o.on_click then Theme.surface_container_high else nil,
+        hover_background = if is_selected then nil elseif o.on_click then Theme.surface_container_high else nil,
         cursor = if o.on_click then "pointer" else nil,
         on_click = o.on_click,
         children = children,
