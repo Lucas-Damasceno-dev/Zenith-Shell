@@ -141,13 +141,15 @@ local function Telemetry(props: TelemetryWidgetProps?)
         }))
     end
 
+    local click_desc = if click_action == "app:system-monitor" then "Monitor do Sistema" else "Configurações"
     local tooltip_str = string.format(
-        "Telemetria do Sistema:\n• CPU: %s\n• RAM: %s (%d MB / %d MB)\n• Limiar de Alerta: %d%%\n• Clique: Monitor do Sistema\n• Clique Direito: Configurações",
+        "Telemetria do Sistema:\n• CPU: %s\n• RAM: %s (%d MB / %d MB)\n• Limiar de Alerta: %d%%\n• Clique: %s\n• Clique Direito: Configurações",
         tostring(raw_cpu_pct) .. "%",
         tostring(raw_mem_pct) .. "%",
         raw_mem_used_mb,
         raw_mem_total_mb,
-        alert_threshold
+        alert_threshold,
+        click_desc
     )
 
     return Common.frame("zenith_telemetry_widget", props, {

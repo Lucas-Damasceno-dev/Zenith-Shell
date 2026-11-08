@@ -14,6 +14,7 @@ local function Tray(props: any?)
 
     local compact = Common.style(props)
     local icon_size = math.max(12, math.min(24, tonumber(Store.get("bar.tray.icon_size", 16)) or 16))
+    local icon_px = Common.px(icon_size)
     local max_items = math.max(1, math.min(16, tonumber(Store.get("bar.tray.max_items", 8)) or 8))
 
     local items = Common.service("Tray")
@@ -28,7 +29,7 @@ local function Tray(props: any?)
         end
         local title = tostring(item.title or item.id or "app")
         local glyph = if type(item.icon_path) == "string" and item.icon_path ~= ""
-            then Zenith.Image({ src = item.icon_path, width = icon_size, height = icon_size })
+            then Zenith.Image({ src = item.icon_path, width = icon_px, height = icon_px })
             else Zenith.Text({ text = string.upper(string.sub(title, 1, 1)), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text })
         table.insert(children, Zenith.Box({
             id = "tray_item_" .. tostring(i),

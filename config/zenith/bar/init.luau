@@ -41,10 +41,6 @@ local function build(props: { preset_id: string?, scale: number? }?)
     local resolved_margin_t = if is_bottom then margin_b else margin_t
     local resolved_margin_b = if is_bottom then margin_t else margin_b
 
-    -- Formas coladas à borda (notch/flush/split_notches): a curva (radius_bottom) aponta para o centro da tela
-    local flush_edge = shape == "notch" or shape == "flush" or shape == "split_notches"
-    local resolved_radius = if flush_edge then (if is_bottom then radius_t else radius_b) else (if is_bottom then radius_b else radius_t)
-
     -- Resolve styling scope
     local scope = format_def.styling_scope
     local root_bg = Store.get("bar.styling_scope.root_background", scope.root_background)
@@ -54,6 +50,11 @@ local function build(props: { preset_id: string?, scale: number? }?)
     local auto_width_center = Store.get("bar.styling_scope.auto_width_center", scope.auto_width_center)
     local hide_center = Store.get("bar.styling_scope.hide_center", scope.hide_center or false)
     local asymmetric_left_bg = Store.get("bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false)
+    local is_autohide_capsule = shape == "capsule" and (scope.autohide == true or Store.get("bar.styling_scope.autohide", scope.autohide or false) == true)
+
+    -- Formas coladas à borda (notch/flush/split_notches/autohide_dock): a curva aponta para o centro da tela
+    local flush_edge = shape == "notch" or shape == "flush" or shape == "split_notches" or is_autohide_capsule
+    local resolved_radius = if flush_edge then (if is_bottom and radius_t > 0 then radius_t else radius_b) else (if is_bottom then radius_b else radius_t)
 
     -- Cluster visibility overrides
     local show_left = Store.get("bar.cluster_left_visible", true)
@@ -306,7 +307,8 @@ local function build(props: { preset_id: string?, scale: number? }?)
         local is_notch = shape == "notch"
         local capsule_width = if is_notch then "46%" else nil
         local capsule_max_width = if is_notch then sc(680) else nil
-        local capsule_radius: any = if is_notch then flush_radius(root_radius) else root_radius
+        local is_flush_capsule = is_notch or is_autohide_capsule
+        local capsule_radius: any = if is_flush_capsule then flush_radius(root_radius) else root_radius
         local capsule_pad_h = if pad_h > 0 then pad_h else sc(12)
         local capsule_pad_v = if pad_v > 0 then pad_v else sc(2)
 

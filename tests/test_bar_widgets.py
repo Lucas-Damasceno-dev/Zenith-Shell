@@ -97,6 +97,51 @@ def test_config_defaults():
     print()
 
 
+def test_bar_ui_polishing():
+    print("[6/6] Polimento de widgets e presets da barra (audit §6)...")
+    # 1. bar/power.luau: ícone em repouso usa Theme.text
+    power_src = read("bar/power.luau")
+    assert 'id = "power_widget_icon"' in power_src and "color = Theme.text" in power_src
+    assert 'id = "power_widget_icon", text = "󰐥", font_size = Common.icon_size(compact), color = Theme.error' not in power_src
+
+    # 2. bar/telemetry.luau: tooltip coerente com a ação padrão popup:toggle:Settings
+    telem_src = read("bar/telemetry.luau")
+    assert 'local click_desc = if click_action == "app:system-monitor" then "Monitor do Sistema" else "Configurações"' in telem_src
+    assert "• Clique: %s" in telem_src
+
+    # 3. Ações primárias padrão
+    battery_src = read("bar/battery.luau")
+    assert 'on_click = "popup:toggle:Power"' in battery_src
+    assert "Clique: Menu de energia" in battery_src
+
+    disk_src = read("bar/disk.luau")
+    assert 'on_click = "cmd:xdg-open ~"' in disk_src
+    assert "Clique: Abrir gerenciador de arquivos" in disk_src
+
+    actions_src = read("core/actions.luau")
+    assert '{ value = "cmd:xdg-open ~", label = "Arquivos", icon = "󰉋" }' in actions_src
+
+    # 4. bar/widgets.luau: disk com deps = { "Disk" }
+    reg_src = read("bar/widgets.luau")
+    assert re.search(r'id = "disk"[^}]+deps = \{\s*"Disk"\s*\}', reg_src), "disk deve declarar deps = { 'Disk' }"
+
+    # 5. formats.luau: asymmetric margem superior 8
+    formats_src = read("bar/formats.luau")
+    assert re.search(r'Formats\["asymmetric"\]\s*=\s*\{[\s\S]*?margin_top\s*=\s*8', formats_src)
+
+    # 6. autohide_dock com flush_radius (raio 0 no lado da tela, normal no lado de dentro)
+    assert re.search(r'Formats\["autohide_dock"\]\s*=\s*\{[\s\S]*?radius_top\s*=\s*0[\s\S]*?radius_bottom\s*=\s*16', formats_src)
+    init_src = read("bar/init.luau")
+    assert "is_autohide_capsule" in init_src
+    assert "is_flush_capsule" in init_src
+
+    # 7. bar/tray.luau: tamanho dos ícones via Common.px(...)
+    tray_src = read("bar/tray.luau")
+    assert "icon_px = Common.px(icon_size)" in tray_src
+    assert "width = icon_px, height = icon_px" in tray_src
+    print("  ✓ Todos os 7 itens de polimento da barra verificados com sucesso.\n")
+
+
 def main():
     print("=" * 60)
     print("ZENITH SHELL — WIDGETS DA BARRA (FAST-PATH)")
@@ -106,6 +151,7 @@ def main():
     test_settings_pages()
     test_navigation_and_placement()
     test_config_defaults()
+    test_bar_ui_polishing()
     print("ALL BAR WIDGET TESTS PASSED (Exit Code 0)")
 
 

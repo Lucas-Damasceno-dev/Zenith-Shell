@@ -9,6 +9,23 @@ local Overlay = Zenith.import("core/overlay")
 
 local MONTHS = { "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro" }
 local WEEKDAYS = { "D", "S", "T", "Q", "Q", "S", "S" }
+local WEEKDAYS_FULL = { "Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado" }
+
+local function format_selected(iso: string): string
+    local sy_s, sm_s, sd_s = string.match(iso, "^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not sy_s or not sm_s or not sd_s then
+        return ""
+    end
+    local sy, sm, sd = tonumber(sy_s), tonumber(sm_s), tonumber(sd_s)
+    if not sy or not sm or not sd or sm < 1 or sm > 12 or sd < 1 or sd > 31 then
+        return ""
+    end
+    local t = os.time({ year = sy, month = sm, day = sd, hour = 12 })
+    local d = (os.date("*t", t) :: any) :: any
+    local wname = WEEKDAYS_FULL[d.wday] or ""
+    local mname = string.lower(MONTHS[sm] or "")
+    return string.format("%s, %d de %s", wname, sd, mname)
+end
 
 local function today(): (number, number, number)
     local d = os.date("*t") :: any
@@ -27,6 +44,7 @@ end
 local function Calendar()
     local ty, tm, td = today()
     local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
+    local selected = tostring(Store.get("ui.calendar.selected", "") or "")
     local month0 = (tm - 1) + offset
     local year = ty + math.floor(month0 / 12)
     local month = (month0 % 12) + 1
@@ -61,21 +79,37 @@ local function Calendar()
         for col = 1, 7 do
             local valid = day >= 1 and day <= total
             local is_today = valid and year == ty and month == tm and day == td
+            local iso_date = if valid then string.format("%04d-%02d-%02d", year, month, day) else ""
+            local is_selected = valid and selected == iso_date
             local weekend = is_weekend(col)
+            local cell_day = day
+            local on_click = if valid then function()
+                local target = string.format("%04d-%02d-%02d", year, month, cell_day)
+                local cur = tostring(Store.get("ui.calendar.selected", "") or "")
+                if cur == target then
+                    Store.set("ui.calendar.selected", "")
+                else
+                    Store.set("ui.calendar.selected", target)
+                end
+            end else nil
+
             table.insert(cells, Zenith.Box({
                 id = if valid then "calendar_day_" .. tostring(day) else nil,
                 width = cell,
                 height = 30,
                 align_items = "center",
                 justify_content = "center",
-                background = if is_today then Theme.primary else "transparent",
+                background = if is_today then Theme.primary elseif is_selected then Theme.primary_container else "transparent",
                 border_radius = Theme.radius.md,
+                hover_background = if valid and not is_today and not is_selected then Theme.hover else nil,
+                cursor = if valid then "pointer" else nil,
+                on_click = on_click,
                 children = if valid then {
                     Zenith.Text({
                         text = tostring(day),
                         font_size = Theme.font.body,
-                        font_weight = if is_today then "bold" else "medium",
-                        color = if is_today then Theme.on_primary elseif weekend then Theme.text_muted else Theme.text,
+                        font_weight = if is_today or is_selected then "bold" else "medium",
+                        color = if is_today then Theme.on_primary elseif is_selected then Theme.text elseif weekend then Theme.text_muted else Theme.text,
                     }),
                 } else {},
             }))
@@ -84,7 +118,8 @@ local function Calendar()
         table.insert(rows, Zenith.Box({ direction = "row", children = cells }))
     end
 
-    return Overlay.window({ width = 300, height = 330 }, {
+    local selected_label = if selected ~= "" then format_selected(selected) else ""
+    local win_children: { any } = {
         Zenith.Box({
             direction = "row",
             align_items = "center",
@@ -100,8 +135,19 @@ local function Calendar()
             },
         }),
         Zenith.Box({ direction = "column", gap = 2, width = "100%", align_items = "center", children = rows }),
-        Overlay.button("calendar_today", "󰃭", "Hoje", function() Store.set("ui.calendar.offset", 0) end, { accent = offset ~= 0 }),
-    })
+    }
+    if selected_label ~= "" then
+        table.insert(win_children, Zenith.Text({
+            id = "calendar_selected_label",
+            text = selected_label,
+            font_size = Theme.font.caption,
+            color = Theme.text_muted,
+        }))
+    end
+    table.insert(win_children, Overlay.button("calendar_today", "󰃭", "Hoje", function() Store.set("ui.calendar.offset", 0) end, { accent = offset ~= 0 }))
+
+    local win_height = if selected_label ~= "" then 354 else 330
+    return Overlay.window({ width = 300, height = win_height }, win_children)
 end
 
 Overlay.register("Calendar", Calendar)

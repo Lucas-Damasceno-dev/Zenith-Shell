@@ -112,6 +112,18 @@ local function luminance(color: string): number
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 end
 
+-- Razão de contraste WCAG 2.1 ((L1 + 0.05) / (L2 + 0.05)) entre duas cores hex; 1.0 se inválido
+local function contrast(a: string, b: string): number
+    local l1 = luminance(a)
+    local l2 = luminance(b)
+    if l1 < 0 or l2 < 0 then
+        return 1.0
+    end
+    local lighter = math.max(l1, l2)
+    local darker = math.min(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+end
+
 local function alpha(color: string, alpha_val: number): string
     local r, g, b = channels(color)
     if not r or not g or not b then
@@ -200,7 +212,9 @@ function Theme.refresh()
     end
     if is_hex(accent) then
         Theme.primary = accent
-        Theme.on_primary = if luminance(accent) > 0.35 then BUILTIN.dark.on_primary else "#ffffff"
+        local c_dark = contrast(accent, BUILTIN.dark.on_primary)
+        local c_light = contrast(accent, BUILTIN.light.on_primary)
+        Theme.on_primary = if c_dark >= c_light then BUILTIN.dark.on_primary else BUILTIN.light.on_primary
     end
     Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
@@ -238,6 +252,10 @@ end
 
 function Theme.luminance(color: string): number
     return luminance(color)
+end
+
+function Theme.contrast(a: string, b: string): number
+    return contrast(a, b)
 end
 
 function Theme.glass(opacity: number?): string

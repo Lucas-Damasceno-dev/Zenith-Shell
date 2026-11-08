@@ -125,7 +125,7 @@ local function Settings()
         end
         local right: any
         if compact then
-            right = Zenith.Box({ width = 6, height = 6, border_radius = 3, background = if badge_on then Theme.primary else Theme.border })
+            right = Zenith.Box({ width = 6, height = 6, border_radius = Theme.radius.full, background = if badge_on then Theme.primary else Theme.border })
         elseif badge_text ~= "" then
             right = Zenith.Box({
                 direction = "row",
@@ -141,11 +141,11 @@ local function Settings()
             right = Zenith.Box({ width = 0, height = 0 })
         end
         local label: { any } = {
-            Zenith.Text({ text = cat.icon, font_size = if compact then 14 else 15, color = if is_active then Theme.primary else Theme.text_muted }),
-            Zenith.Text({ text = cat.label, font_size = if compact then 12 else 13, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text }),
+            Zenith.Text({ text = cat.icon, font_size = if compact then Theme.font.title else Theme.font.headline, color = if is_active then Theme.primary else Theme.text_muted }),
+            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.body else Theme.font.title, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text }),
         }
         if modified(cat) > 0 then
-            table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = 3, background = Theme.warning }))
+            table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.warning }))
         end
         return Zenith.Box({
             id = "nav_item_" .. cat.id,
@@ -249,7 +249,7 @@ local function Settings()
                 Store.undo()
             end,
             children = {
-                Zenith.Text({ text = "󰕌", font_size = 13, color = Theme.primary }),
+                Zenith.Text({ text = "󰕌", font_size = Theme.font.title, color = Theme.primary }),
                 Zenith.Text({ text = "Desfazer: " .. undo_label, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
             },
         }))
@@ -270,7 +270,7 @@ local function Settings()
             on_click = function()
                 Store.redo()
             end,
-            children = { Zenith.Text({ text = "󰑎", font_size = 13, color = Theme.primary }) },
+            children = { Zenith.Text({ text = "󰑎", font_size = Theme.font.title, color = Theme.primary }) },
         }))
     end
     if active and page_modified > 0 then
@@ -291,7 +291,7 @@ local function Settings()
         cursor = "pointer",
         on_click = "popup:close",
         children = {
-            Zenith.Text({ text = "󰅖", font_size = 13, color = Theme.text_muted }),
+            Zenith.Text({ text = "󰅖", font_size = Theme.font.title, color = Theme.text_muted }),
         },
     }))
 
@@ -341,10 +341,10 @@ local function Settings()
                                         height = 26,
                                         background = Theme.primary_container,
                                         border_radius = Theme.radius.md,
-                                        children = { Zenith.Text({ text = "󰘵", font_size = 15, color = Theme.primary }) },
+                                        children = { Zenith.Text({ text = "󰘵", font_size = Theme.font.headline, color = Theme.primary }) },
                                     }),
                                     Zenith.Box({ direction = "column", children = {
-                                        Zenith.Text({ text = "ZENITH SHELL", font_size = 14, font_weight = "bold", color = Theme.primary }),
+                                        Zenith.Text({ text = "ZENITH SHELL", font_size = Theme.font.title, font_weight = "bold", color = Theme.primary }),
                                         Zenith.Text({ text = "Configurações", font_size = Theme.font.caption, color = Theme.text_muted }),
                                     } }),
                                 },
@@ -364,7 +364,7 @@ local function Settings()
                                 border_radius = Theme.radius.md,
                                 hover_border_color = Theme.outline,
                                 children = {
-                                    Zenith.Text({ text = "󰍉", font_size = 12, color = if query ~= "" then Theme.primary else Theme.text_muted }),
+                                    Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = if query ~= "" then Theme.primary else Theme.text_muted }),
                                     Zenith.TextInput({
                                         id = "settings_search_input",
                                         placeholder = "Buscar configuração…",
@@ -392,7 +392,7 @@ local function Settings()
                                         on_click = function()
                                             Store.set(SEARCH_KEY, "")
                                         end,
-                                        children = { Zenith.Text({ text = "󰅖", font_size = 11, color = Theme.text_muted }) },
+                                        children = { Zenith.Text({ text = "󰅖", font_size = Theme.font.label, color = Theme.text_muted }) },
                                     }) else Zenith.Box({ width = 0, height = 0 }),
                                 },
                             }),
@@ -421,7 +421,7 @@ local function Settings()
                                 align_items = "center",
                                 gap = 6,
                                 children = {
-                                    Zenith.Box({ width = 6, height = 6, background = if total_modified > 0 then Theme.warning else Theme.success, border_radius = 3 }),
+                                    Zenith.Box({ width = 6, height = 6, background = if total_modified > 0 then Theme.warning else Theme.success, border_radius = Theme.radius.full }),
                                     Zenith.Text({
                                         text = if total_modified > 0 then string.format("%d alterações pendentes", total_modified) else "Igual ao config.json",
                                         font_size = Theme.font.caption,

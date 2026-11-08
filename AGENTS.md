@@ -170,6 +170,8 @@ python3 tests/test_telemetry_widget.py
 python3 tests/test_bar_widgets.py
 python3 tests/test_settings_modular.py
 python3 tests/test_luau_syntax.py
+python3 tests/test_overlays_calendar_network.py
+python3 tests/test_theme_tokens.py
 ```
 
 ### 5.2. Suite Completa do Workspace Rust (Via Nix Develop)

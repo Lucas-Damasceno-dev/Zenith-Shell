@@ -48,6 +48,24 @@ local function connect(ssid: string, password: string?)
     Store.set("ui.network.password_for", "")
 end
 
+local function rescan_wifi()
+    if Store.get("ephemeral:network.rescanning", false) == true then
+        return
+    end
+    Store.set("ephemeral:network.rescanning", true)
+    local done = false
+    local function finish()
+        if not done then
+            done = true
+            Store.set("ephemeral:network.rescanning", false)
+        end
+    end
+    local p = Zenith.spawn("nmcli", { "device", "wifi", "rescan" }, 5000)
+    p:finally(finish)
+    local d = Zenith.delay(5000)
+    d:finally(finish)
+end
+
 local function NetworkOverlay()
     local snap = Common.service("Network") or {}
     local connected = snap.connected == true
@@ -140,8 +158,11 @@ local function NetworkOverlay()
             end
         end
         if rows == 0 then
-            extra_h += 40
-            table.insert(body, Overlay.empty("󰤯", "Procurando redes… reabra em instantes"))
+            extra_h += 80
+            local rescanning = Store.get("ephemeral:network.rescanning", false) == true
+            table.insert(body, Overlay.empty("󰤯", "Nenhuma rede encontrada"))
+            table.insert(body, Overlay.button("network_rescan", if rescanning then "󰑮" else "󰑐",
+                if rescanning then "Procurando…" else "Procurar redes agora", rescan_wifi, { accent = rescanning }))
         else
             table.insert(body, Overlay.list("network_wifi_list", network_rows))
         end

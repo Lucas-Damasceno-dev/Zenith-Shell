@@ -21,7 +21,7 @@ local function Power(props: any?)
     if show_profile and type(profile) == "string" and PROFILE_ICONS[profile] then
         table.insert(children, Zenith.Text({ id = "power_widget_profile", text = PROFILE_ICONS[profile], font_size = Common.icon_size(compact), color = Theme.text_muted }))
     end
-    table.insert(children, Zenith.Text({ id = "power_widget_icon", text = "󰐥", font_size = Common.icon_size(compact), color = Theme.error }))
+    table.insert(children, Zenith.Text({ id = "power_widget_icon", text = "󰐥", font_size = Common.icon_size(compact), color = Theme.text }))
 
     return Common.frame("zenith_power_widget", props, {
         tooltip = string.format("Energia%s\nClique: bloquear, suspender, reiniciar, desligar", if type(profile) == "string" then " • perfil " .. profile else ""),

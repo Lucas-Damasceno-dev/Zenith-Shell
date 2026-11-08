@@ -1,6 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Componentes compartilhados das páginas de configuração de widgets
 -- Mesmo visual das páginas Hora e Data / Telemetria, sem repetir centenas de linhas por página.
+-- Tokens tipográficos para ícones: mapeamento pelo token ≥ tamanho original (11->label, 12->body, 13/14->title, 15->headline)
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -87,7 +88,7 @@ function C.preview(id: string, widget_id: string)
             Zenith.Text({ text = "Amostra ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             if enabled and node then node else Zenith.Text({
                 text = "Widget desativado ou indisponível neste sistema",
-                font_size = 11,
+                font_size = Theme.font.label,
                 color = Theme.text_muted,
             }),
         },
@@ -229,13 +230,13 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
                 flex_basis = 0,
                 min_width = 0,
                 children = {
-                    Zenith.Text({ text = icon, font_size = 13, color = if on then Theme.primary else Theme.text_muted }),
+                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }),
                     Zenith.Box({ direction = "column", align_items = "flex_start", gap = 1, flex_grow = 1, flex_basis = 0, min_width = 0, children = text }),
                 },
             }),
             Zenith.Box({
                 transition = { key = tostring(on), kind = "fade" },
-                children = { Zenith.Text({ text = if on then "󰄲" else "󰄱", font_size = 13, color = if on then Theme.primary else Theme.text_muted }) },
+                children = { Zenith.Text({ text = if on then "󰄲" else "󰄱", font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }) },
             }),
         },
     })
@@ -259,7 +260,7 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
         cursor = "pointer",
         on_click = on_click,
         children = {
-            Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+            Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
             Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
         },
     })
@@ -285,7 +286,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             hover_border_color = if enabled then Theme.outline else nil,
             cursor = if enabled then "pointer" else nil,
             on_click = if enabled then function() on_change(target) end else nil,
-            children = { Zenith.Text({ text = glyph, font_size = 13, color = if enabled then Theme.text else Theme.border }) },
+            children = { Zenith.Text({ text = glyph, font_size = Theme.font.title, color = if enabled then Theme.text else Theme.border }) },
         })
     end
     local chips: { any } = {}
@@ -315,7 +316,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
     local rows: { any } = {
         Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+                Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
                 Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
             } }),
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
@@ -487,7 +488,7 @@ function C.placement_card(widget_id: string)
             cursor = if can then "pointer" else nil,
             tooltip = if can then (if delta < 0 then "Mover para antes na vaga" else "Mover para depois na vaga") else nil,
             on_click = if can then function() Widgets.move(widget_id, delta) end else nil,
-            children = { Zenith.Text({ text = glyph, font_size = 12, color = if can then Theme.text else Theme.border }) },
+            children = { Zenith.Text({ text = glyph, font_size = Theme.font.body, color = if can then Theme.text else Theme.border }) },
         })
     end
 
@@ -518,9 +519,9 @@ function C.placement_card(widget_id: string)
                 on_click = function()
                     Store.set(prefix .. ".enabled", not enabled)
                 end,
-                children = { Zenith.Box({ width = 8, height = 8, border_radius = 4, background = if enabled then Theme.success else Theme.border }) },
+                children = { Zenith.Box({ width = 8, height = 8, border_radius = Theme.radius.full, background = if enabled then Theme.success else Theme.border }) },
             }),
-            Zenith.Text({ text = def.icon, font_size = 14, color = if enabled then Theme.primary else Theme.text_muted }),
+            Zenith.Text({ text = def.icon, font_size = Theme.font.title, color = if enabled then Theme.primary else Theme.text_muted }),
             Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                 Zenith.Text({ text = def.label, font_size = Theme.font.label, font_weight = "medium", color = if enabled then Theme.text else Theme.text_muted, truncate = true }),
             } }),
@@ -544,7 +545,7 @@ function C.placement_card(widget_id: string)
                 on_click = function()
                     Store.set("ui.settings.category", widget_id)
                 end,
-                children = { Zenith.Text({ text = "󰒓", font_size = 14, color = Theme.text_muted }) },
+                children = { Zenith.Text({ text = "󰒓", font_size = Theme.font.title, color = Theme.text_muted }) },
             }),
         },
     })
@@ -571,7 +572,7 @@ function C.text_field(id: string, key: string, default_val: string, icon: string
         children = {
             Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
-                    Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
                     Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
                 } }),
                 Zenith.Text({ text = "Enter salva", font_size = Theme.font.caption, color = Theme.text_muted }),
@@ -639,7 +640,7 @@ function C.confirm_button(id: string, icon: string, label: string, on_confirm: (
             end
         end,
         children = {
-            Zenith.Text({ text = icon, font_size = 13, color = if armed then Theme.background else Theme.error }),
+            Zenith.Text({ text = icon, font_size = Theme.font.title, color = if armed then Theme.background else Theme.error }),
             Zenith.Text({ text = if armed then "Confirmar: " .. label else label, font_size = Theme.font.label, font_weight = "bold", color = if armed then Theme.background else Theme.text }),
         },
     })
@@ -712,7 +713,7 @@ function C.widget_options(widget_id: string)
                 Store.set(action_key, value)
             end,
             children = {
-                Zenith.Text({ text = a.icon, font_size = 12, color = if selected then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = a.icon, font_size = Theme.font.body, color = if selected then Theme.primary else Theme.text_muted }),
                 Zenith.Text({ text = a.label, font_size = Theme.font.caption, font_weight = if selected then "bold" else "medium", color = if selected then Theme.primary else Theme.text, truncate = true }),
             },
         }))
@@ -768,7 +769,7 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
         children = {
             Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
-                    Zenith.Text({ text = icon, font_size = 13, color = Theme.primary }),
+                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
                     Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
                 } }),
                 Zenith.Text({ id = id .. "_value", text = shown, font_size = Theme.font.body, font_weight = "bold", color = Theme.primary }),
@@ -795,7 +796,7 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
                         on_click = if v > min_v then function()
                             Store.set(key, math.max(min_v, v - step))
                         end else nil,
-                        children = { Zenith.Text({ text = "−", font_size = 13, color = if v > min_v then Theme.text else Theme.border }) },
+                        children = { Zenith.Text({ text = "−", font_size = Theme.font.title, color = if v > min_v then Theme.text else Theme.border }) },
                     }),
                     Zenith.Slider({
                         id = id .. "_slider",
@@ -836,7 +837,7 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
                         on_click = if v < max_v then function()
                             Store.set(key, math.min(max_v, v + step))
                         end else nil,
-                        children = { Zenith.Text({ text = "+", font_size = 13, color = if v < max_v then Theme.text else Theme.border }) },
+                        children = { Zenith.Text({ text = "+", font_size = Theme.font.title, color = if v < max_v then Theme.text else Theme.border }) },
                     }),
                 },
             }),
@@ -1037,7 +1038,7 @@ function C.drag_board()
                 end
             end,
             children = {
-                Zenith.Text({ text = def.icon, font_size = 11, color = if enabled then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = def.icon, font_size = Theme.font.label, color = if enabled then Theme.primary else Theme.text_muted }),
                 Zenith.Text({ text = def.label, font_size = Theme.font.caption, font_weight = "medium", color = if enabled then Theme.text else Theme.text_muted, truncate = true }),
             },
         } :: any)

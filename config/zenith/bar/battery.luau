@@ -33,7 +33,8 @@ local function Battery(props: any?)
             return Common.hidden("zenith_battery_widget")
         end
         return Common.frame("zenith_battery_widget", props, {
-            tooltip = "Nenhuma bateria detectada",
+            tooltip = "Nenhuma bateria detectada\nClique: Menu de energia",
+            on_click = "popup:toggle:Power",
             children = {
                 Zenith.Text({ id = "battery_widget_icon", text = "󱉝", font_size = Common.icon_size(compact), color = Theme.text_muted }),
             },
@@ -71,7 +72,8 @@ local function Battery(props: any?)
 
     return Common.frame("zenith_battery_widget", props, {
         children = children,
-        tooltip = string.format("Bateria: %d%% (%s)\nAlerta abaixo de %d%%", percent, if status ~= "" then status else "—", low_threshold),
+        tooltip = string.format("Bateria: %d%% (%s)\nAlerta abaixo de %d%%\nClique: Menu de energia", percent, if status ~= "" then status else "—", low_threshold),
+        on_click = "popup:toggle:Power",
     })
 end
 

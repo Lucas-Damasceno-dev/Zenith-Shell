@@ -202,7 +202,7 @@ function Overlay.icon_button(id: string, icon: string, on_click: any, tooltip: s
         cursor = "pointer",
         tooltip = tooltip,
         on_click = on_click,
-        children = { Zenith.Text({ text = icon, font_size = 12, color = Theme.text_muted }) },
+        children = { Zenith.Text({ text = icon, font_size = Theme.font.body, color = Theme.text_muted }) },
     })
 end
 
@@ -210,7 +210,7 @@ end
 function Overlay.search(id: string, key: string, placeholder: string, on_submit: ((string) -> ())?)
     local query = tostring(Store.get(key, "") or "")
     local children: { any } = {
-        Zenith.Text({ text = "󰍉", font_size = 13, color = if query ~= "" then Theme.primary else Theme.text_muted }),
+        Zenith.Text({ text = "󰍉", font_size = Theme.font.title, color = if query ~= "" then Theme.primary else Theme.text_muted }),
         Zenith.TextInput({
             id = id,
             placeholder = placeholder,
@@ -259,7 +259,7 @@ function Overlay.empty(icon: string, text: string)
         width = "100%",
         flex_grow = 1,
         children = {
-            Zenith.Text({ text = icon, font_size = 22, color = Theme.border }),
+            Zenith.Text({ text = icon, font_size = Theme.font.display, color = Theme.border }),
             Zenith.Text({ text = text, font_size = Theme.font.label, color = Theme.text_muted }),
         },
     })
@@ -277,7 +277,7 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
     local icon_fg = if armed then fg elseif o.danger then Theme.error elseif o.accent then Theme.primary else Theme.text_muted
     local bg = if armed then Theme.error elseif o.accent then Theme.primary_container else Theme.surface_variant
     local border = if armed then Theme.error elseif o.accent then Theme.primary else Theme.border
-    local content: { any } = { Zenith.Text({ text = icon, font_size = 14, color = icon_fg }) }
+    local content: { any } = { Zenith.Text({ text = icon, font_size = Theme.font.title, color = icon_fg }) }
     if label ~= "" then
         table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = fg }))
     end

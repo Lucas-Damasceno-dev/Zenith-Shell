@@ -36,6 +36,7 @@ Actions.list = {
     { value = "notification:toggle_dnd", label = "Não perturbe", icon = "󰂛" },
     { value = "screenshot:area", label = "Captura", icon = "󰹑" },
     { value = "idle:toggle", label = "Cafeína", icon = "󰅶" },
+    { value = "cmd:xdg-open ~", label = "Arquivos", icon = "󰉋" },
     { value = "custom", label = "Comando", icon = "󰆍" },
 } :: { ActionDef }
 

@@ -18,7 +18,7 @@ export type WidgetDef = {
     default_slot: number,
     module: string,
     -- Serviços de que o render depende: com deps, o widget só é reavaliado quando o resultado
-    -- deles, o Store (versão) ou a saída mudam. Sem deps (disk): sempre reavaliado.
+    -- deles, o Store (versão) ou a saída mudam. Sem deps: sempre reavaliado.
     deps: { string }?,
     -- Módulo da página de opções (padrão: settings/pages/<id>; inexistente = página genérica)
     page: string?,
@@ -50,7 +50,7 @@ Registry.list = {
     { id = "clipboard", label = "Clipboard", icon = "󰅌", default_position = "right", default_slot = 1, module = "bar/clipboard", deps = { "ClipboardHistory" }, keywords = "área de transferência clipboard histórico cópia colar" },
     { id = "recorder", label = "Gravação", icon = "󰑊", default_position = "right", default_slot = 1, module = "bar/recorder", deps = { "IsRecording" }, keywords = "gravação gravar tela vídeo captura wf-recorder" },
     { id = "caffeine", label = "Cafeína", icon = "󰅶", default_position = "right", default_slot = 1, module = "bar/caffeine", deps = {}, keywords = "cafeína ociosidade suspensão tela ligada swayidle" },
-    { id = "disk", label = "Disco", icon = "󰋊", default_position = "right", default_slot = 1, module = "bar/disk", keywords = "disco armazenamento hd ssd espaço partição" },
+    { id = "disk", label = "Disco", icon = "󰋊", default_position = "right", default_slot = 1, module = "bar/disk", deps = { "Disk" }, keywords = "disco armazenamento hd ssd espaço partição" },
 } :: { WidgetDef }
 
 local components: { [string]: any } = {}

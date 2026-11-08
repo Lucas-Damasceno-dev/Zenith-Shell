@@ -61,6 +61,7 @@ use super::*;
     #[test]
     fn test_all_ten_bar_presets_evaluation() {
         let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
+        runtime.set_execution_budget(std::time::Duration::from_secs(5));
         let script = r#"
             local Formats = Zenith.import("bar/formats")
             local Bar = Zenith.import("bar/init")
@@ -1272,10 +1273,12 @@ fn test_all_concave_bar_presets_eval() {
             local d = Registry.render_at("right", 2, {{}})[1]
             local disk1 = Registry.render_at("right", 1, {{}})[1]
             local disk2 = Registry.render_at("right", 1, {{}})[1]
-            return table.concat({{ tostring(rawequal(a, b)), tostring(rawequal(b, c)), tostring(rawequal(c, d)), tostring(rawequal(disk1, disk2)) }}, ",")"#,
+            Zenith.Services.Disk = function() return {{ percent = 99, free_gb = 1, total_gb = 100 }} end
+            local disk3 = Registry.render_at("right", 1, {{}})[1]
+            return table.concat({{ tostring(rawequal(a, b)), tostring(rawequal(b, c)), tostring(rawequal(c, d)), tostring(rawequal(disk1, disk2)), tostring(rawequal(disk2, disk3)) }}, ",")"#,
             WIDGET_MOCKS)).eval().unwrap();
-        // igual reaproveita; serviço mudou, Store mudou: novo; sem deps (disk): sempre novo
-        assert_eq!(out, "true,false,false,false");
+        // igual reaproveita; serviço mudou, Store mudou: novo; disk com deps: reaproveita quando igual, novo quando serviço muda
+        assert_eq!(out, "true,false,false,true,false");
     }
 
     #[test]
@@ -1380,6 +1383,13 @@ fn test_all_concave_bar_presets_eval() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let low = eval_widget(&runtime, r#"Store.set("bar.battery.enabled", true) Store.set("bar.battery.low_threshold", 20)"#, "bar/battery");
         assert_eq!(texts_of(&low), vec!["󰁻", "15%"]);
+        match &low {
+            UiNode::Box { on_click, tooltip, .. } => {
+                assert_eq!(on_click.as_deref(), Some("popup:toggle:Power"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("Clique: Menu de energia"));
+            }
+            _ => panic!("esperado Box"),
+        }
 
         let absent = eval_widget(&runtime, r#"Store.set("bar.battery.hide_when_absent", true) Zenith.Services.Battery = function() return nil end"#, "bar/battery");
         assert_eq!(box_children_len(&absent), 0, "desktop sem bateria deve ocultar");
@@ -1408,6 +1418,29 @@ fn test_all_concave_bar_presets_eval() {
             local _, _, clamped = Registry.placement(Registry.get("network"))
             return shared, after_disable, clamped"#, WIDGET_MOCKS)).eval().unwrap();
         assert_eq!(counts, (2, 1, 3));
+    }
+
+    #[test]
+    fn test_widget_telemetry_default_action_and_tooltip_coherence() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let telem = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true)"#, "bar/telemetry");
+        match &telem {
+            UiNode::Box { on_click, tooltip, .. } => {
+                assert_eq!(on_click.as_deref(), Some("popup:toggle:Settings"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Configurações"));
+                assert!(!tooltip.as_deref().unwrap_or("").contains("• Clique: Monitor do Sistema"));
+            }
+            _ => panic!("esperado Box"),
+        }
+
+        let telem_custom = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true) Store.set("bar.telemetry.click_action", "app:system-monitor")"#, "bar/telemetry");
+        match &telem_custom {
+            UiNode::Box { on_click, tooltip, .. } => {
+                assert!(on_click.as_deref().unwrap_or("").starts_with("cmd:"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Monitor do Sistema"));
+            }
+            _ => panic!("esperado Box"),
+        }
     }
 
     #[test]
@@ -1448,6 +1481,19 @@ fn test_all_concave_bar_presets_eval() {
 
         let power = eval_widget(&runtime, &format!(r#"{} Store.set("bar.power.show_profile", true)"#, enable("power")), "bar/power");
         assert_eq!(texts_of(&power).len(), 2, "perfil + botão");
+        if let UiNode::Box { children, .. } = &power {
+            let icon_node = children.iter().find(|c| match c {
+                UiNode::Text { text, .. } => text.as_ref() == "󰐥",
+                _ => false,
+            });
+            match icon_node {
+                Some(UiNode::Text { color, .. }) => {
+                    let error_color = zenith_layout::Color::rgb(243, 139, 168);
+                    assert_ne!(*color, error_color, "ícone de energia em repouso não deve usar Theme.error");
+                }
+                _ => panic!("power_widget_icon não encontrado"),
+            }
+        }
     }
 
     #[test]
@@ -1476,6 +1522,13 @@ fn test_all_concave_bar_presets_eval() {
 
         let disk = eval_widget(&runtime, &enable("disk"), "bar/disk");
         assert!(texts_of(&disk).contains(&"93%".to_string()));
+        match &disk {
+            UiNode::Box { on_click, tooltip, .. } => {
+                assert_eq!(on_click.as_deref(), Some("cmd:xdg-open ~"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("Clique: Abrir gerenciador de arquivos"));
+            }
+            _ => panic!("esperado Box"),
+        }
     }
 
     #[test]
@@ -1745,7 +1798,7 @@ fn test_all_concave_bar_presets_eval() {
         assert_eq!(summary.lines().count(), 14, "catálogo: 10 normativos + 4 experimentais\n{}", summary);
         // Cápsulas centrais
         assert!(line("island").contains("capsule=true") && line("island").contains("mtop=0"), "{}", line("island"));
-        assert!(line("autohide_dock").contains("capsule=true"), "{}", line("autohide_dock"));
+        assert!(line("autohide_dock").contains("capsule=true") && line("autohide_dock").contains("radius=0/16"), "{}", line("autohide_dock"));
         // Notch: cápsula colada à tela via raio por canto (topo reto, base 16); sem margem negativa
         assert!(line("notch_hugger").contains("capsule=true") && line("notch_hugger").contains("mtop=0|radius=0/16"), "{}", line("notch_hugger"));
         // Flush (caelestia): faixa inteira colada à tela
@@ -1761,6 +1814,18 @@ fn test_all_concave_bar_presets_eval() {
         for id in ["continuous", "floating", "compact", "split_islands", "segmented", "asymmetric"] {
             assert!(line(id).contains("capsule=false") && !line(id).contains("mtop=-"), "{}", line(id));
         }
+
+        let bottom_dock: String = runtime.lua.load(format!(r#"{}{}
+            local Formats = Zenith.import("bar/formats")
+            local Bar = Zenith.import("bar/init")
+            Formats.apply(Store, "autohide_dock")
+            Store.set("bar.position", "bottom")
+            local bar = Bar()
+            local capsule = find_id(bar, "zenith_bar_inner_capsule")
+            local r = capsule and capsule.border_radius
+            return if type(r) == "table" then string.format("%s/%s", tostring(r.top), tostring(r.bottom)) else tostring(r)
+        "#, WIDGET_MOCKS, TREE_PROBE)).eval().expect("dock bottom");
+        assert_eq!(bottom_dock, "16/0", "autohide_dock no bottom deve inverter raio por canto (topo 16, base 0)");
     }
 
     #[test]
