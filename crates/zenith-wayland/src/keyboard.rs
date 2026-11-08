@@ -128,22 +128,24 @@ impl KeyboardHandler for WaylandApp {
             p.computed_boxes.iter().any(|b| b.text_input.as_ref().is_some_and(|i| i.active && i.id.is_some() && i.id == focused_input_id))
         });
 
-        if !is_launcher_popup {
-            // 1. Atalhos da shell Luau (__zenith_on_key): Ctrl+Z, Ctrl+F, Ctrl+↑/↓ nas Configurações...
-            let name = key_name(event.keysym);
-            if !name.is_empty() {
-                if let Some(res) = self.runtime.dispatch_key(&popup_id, &name, self.modifiers.ctrl, is_shift, self.modifiers.alt, input_focused) {
-                    if let Some(input) = res.strip_prefix("focus:") {
-                        self.focus_text_input(input);
-                    } else if res == "close" {
-                        self.close_popup();
-                    } else {
-                        self.refresh_after_luau();
-                    }
-                    return;
+        // 1. Atalhos da shell Luau (__zenith_on_key) em todo overlay, Launcher incluso (Tab/Alt+N
+        //    trocam categoria): Ctrl+Z, Ctrl+F, Ctrl+↑/↓ nas Configurações... Handler que devolve
+        //    nil deixa a tecla seguir para o engine.
+        let name = key_name(event.keysym);
+        if !name.is_empty() {
+            if let Some(res) = self.runtime.dispatch_key(&popup_id, &name, self.modifiers.ctrl, is_shift, self.modifiers.alt, input_focused) {
+                if let Some(input) = res.strip_prefix("focus:") {
+                    self.focus_text_input(input);
+                } else if res == "close" {
+                    self.close_popup();
+                } else {
+                    self.refresh_after_luau();
                 }
+                return;
             }
+        }
 
+        if !is_launcher_popup {
             // 2. Tab / Shift+Tab: controles e campos de texto numa única ordem
             if event.keysym == Keysym::Tab || event.keysym == Keysym::ISO_Left_Tab {
                 let back = is_shift || event.keysym == Keysym::ISO_Left_Tab;

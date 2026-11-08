@@ -7,7 +7,46 @@ local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
 local Keys = Zenith.import("core/keys")
 
-Keys.on("launcher", function(key: string): any
+type Category = { id: string, label: string, icon: string, pattern: string? }
+
+local CATEGORIES: { Category } = {
+    { id = "all", label = "Todos", icon = "󰀻", pattern = nil },
+    { id = "dev", label = "Dev", icon = "󰅩", pattern = "develop|ide|editor|programming" },
+    { id = "web", label = "Web", icon = "󰖟", pattern = "network|web|browser|internet" },
+    { id = "media", label = "Mídia", icon = "󰝚", pattern = "audio|video|media|music|player" },
+    { id = "system", label = "Sistema", icon = "󰒓", pattern = "system|utility|settings|terminal" },
+    { id = "games", label = "Jogos", icon = "󰊖", pattern = "game|steam|emulator" },
+}
+
+local function set_active_category(cat_id: string)
+    Store.set("ui.launcher.category", cat_id)
+    Store.set("selected_index", 1)
+    if type((Zenith :: any).set_selected_index) == "function" then
+        (Zenith :: any).set_selected_index(1)
+    end
+end
+
+local function current_category_index(): number
+    local cur = Store.get("ui.launcher.category", "all")
+    for i, cat in ipairs(CATEGORIES) do
+        if cat.id == cur then
+            return i
+        end
+    end
+    return 1
+end
+
+local function cycle_category(delta: number)
+    local cur_idx = current_category_index()
+    local n = #CATEGORIES
+    local next_idx = ((cur_idx - 1 + delta) % n + n) % n + 1
+    local cat = CATEGORIES[next_idx]
+    if cat then
+        set_active_category(cat.id)
+    end
+end
+
+Keys.on("launcher", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
         local query = if type((Zenith :: any).get_search_query) == "function"
             then (Zenith :: any).get_search_query()
@@ -26,19 +65,28 @@ Keys.on("launcher", function(key: string): any
         end
         return "close"
     end
+
+    -- Alt+1..Alt+N: vai direto à N-ésima categoria
+    if mods and mods.alt and not mods.ctrl then
+        local num = tonumber(key)
+        if num and num >= 1 and num <= #CATEGORIES then
+            local cat = CATEGORIES[num]
+            if cat then
+                set_active_category(cat.id)
+                return true
+            end
+        end
+    end
+
+    -- Tab / Shift+Tab (ou Ctrl+Tab / Ctrl+Shift+Tab): navegação circular entre categorias
+    if (key == "Tab" or key == "tab" or key == "ISO_Left_Tab") and not (mods and mods.alt) then
+        local delta = if mods and mods.shift then -1 else 1
+        cycle_category(delta)
+        return true
+    end
+
     return nil
 end)
-
-type Category = { id: string, label: string, icon: string, pattern: string? }
-
-local CATEGORIES: { Category } = {
-    { id = "all", label = "Todos", icon = "󰀻", pattern = nil },
-    { id = "dev", label = "Dev", icon = "󰅩", pattern = "develop|ide|editor|programming" },
-    { id = "web", label = "Web", icon = "󰖟", pattern = "network|web|browser|internet" },
-    { id = "media", label = "Mídia", icon = "󰝚", pattern = "audio|video|media|music|player" },
-    { id = "system", label = "Sistema", icon = "󰒓", pattern = "system|utility|settings|terminal" },
-    { id = "games", label = "Jogos", icon = "󰊖", pattern = "game|steam|emulator" },
-}
 
 local function get_category_icon(categories: { string }?, name: string?, exec: string?): string
     local str = string.lower((name or "") .. " " .. (exec or ""))
@@ -424,7 +472,7 @@ local function Launcher()
 
     -- Pílulas de Categoria
     local category_pills = {}
-    for _, cat in ipairs(CATEGORIES) do
+    for idx, cat in ipairs(CATEGORIES) do
         local is_active = (cat.id == active_cat)
         table.insert(category_pills, Zenith.Box({
             id = "cat_pill_" .. cat.id,
@@ -438,12 +486,9 @@ local function Launcher()
             border_radius = Theme.radius.full,
             hover_border_color = if is_active then nil else Theme.outline,
             cursor = "pointer",
+            tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx),
             on_click = function()
-                Store.set("ui.launcher.category", cat.id)
-                Store.set("selected_index", 1)
-                if type((Zenith :: any).set_selected_index) == "function" then
-                    (Zenith :: any).set_selected_index(1)
-                end
+                set_active_category(cat.id)
             end,
             children = {
                 Zenith.Text({
@@ -456,6 +501,11 @@ local function Launcher()
                     font_size = Theme.font.caption,
                     font_weight = if is_active then "bold" else "medium",
                     color = if is_active then Theme.on_primary else Theme.text,
+                }),
+                Zenith.Text({
+                    text = tostring(idx),
+                    font_size = Theme.font.caption,
+                    color = if is_active then Theme.on_primary else Theme.text_muted,
                 }),
             },
         }))
@@ -613,6 +663,7 @@ local function Launcher()
                         align_items = "center",
                         gap = 12,
                         children = {
+                            Zenith.Text({ text = "tab categoria", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "↑↓ navegar", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "↵ abrir", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "esc fechar", font_size = Theme.font.caption, color = Theme.text_muted }),

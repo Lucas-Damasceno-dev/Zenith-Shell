@@ -1670,6 +1670,80 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_launcher_category_keys() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let launcher_code = std::fs::read_to_string("config/zenith/overlays/Launcher.luau")
+            .or_else(|_| std::fs::read_to_string("../../config/zenith/overlays/Launcher.luau"))
+            .expect("Could not read Launcher.luau");
+        let res = runtime.eval_ui(&launcher_code);
+        assert!(res.is_ok(), "Evaluating Launcher.luau failed: {:?}", res.err());
+
+        // 1. Estado inicial de categoria: default "all" (ou não setado)
+        assert_eq!(
+            runtime.storage.get("ui.launcher.category"),
+            None,
+            "categoria inicial não deve ter override"
+        );
+
+        // 2. Tab avança para próxima categoria ("dev") e reseta selected_index para 1
+        runtime.set_selected_index(4);
+        let res = runtime.dispatch_key("launcher", "Tab", false, false, false, true);
+        assert_eq!(res.as_deref(), Some("handled"));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("dev")));
+        assert_eq!(runtime.get_selected_index(), 1);
+
+        // 3. Tab sucessivos percorrem circularmente: dev -> web -> media -> system -> games -> all
+        let cycle = ["web", "media", "system", "games", "all"];
+        for expected in cycle {
+            runtime.set_selected_index(3);
+            let res = runtime.dispatch_key("launcher", "Tab", false, false, false, true);
+            assert_eq!(res.as_deref(), Some("handled"));
+            assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!(expected)));
+            assert_eq!(runtime.get_selected_index(), 1);
+        }
+
+        // 4. Shift+Tab volta circularmente (de "all" para "games")
+        runtime.set_selected_index(2);
+        let res = runtime.dispatch_key("launcher", "Tab", false, true, false, true);
+        assert_eq!(res.as_deref(), Some("handled"));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("games")));
+        assert_eq!(runtime.get_selected_index(), 1);
+
+        // 5. Alt+1..6 vai direto à N-ésima categoria
+        let direct = [
+            ("1", "all"),
+            ("2", "dev"),
+            ("3", "web"),
+            ("4", "media"),
+            ("5", "system"),
+            ("6", "games"),
+        ];
+        for (digit, cat_id) in direct {
+            runtime.set_selected_index(5);
+            let res = runtime.dispatch_key("launcher", digit, false, false, true, true);
+            assert_eq!(res.as_deref(), Some("handled"));
+            assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!(cat_id)));
+            assert_eq!(runtime.get_selected_index(), 1);
+        }
+
+        // 6. Tecla fora dos limites de categoria (ex: Alt+7) não é tratada
+        let res = runtime.dispatch_key("launcher", "7", false, false, true, true);
+        assert_eq!(res, None);
+
+        // 7. Ctrl+Tab / Ctrl+Shift+Tab também navegam circularmente
+        runtime.set_selected_index(6);
+        let res = runtime.dispatch_key("launcher", "Tab", true, false, false, true);
+        assert_eq!(res.as_deref(), Some("handled"));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("all")));
+        assert_eq!(runtime.get_selected_index(), 1);
+
+        let res = runtime.dispatch_key("launcher", "Tab", true, true, false, true);
+        assert_eq!(res.as_deref(), Some("handled"));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("games")));
+        assert_eq!(runtime.get_selected_index(), 1);
+    }
+
+    #[test]
     fn test_power_overlay_requires_confirmation() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Power.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();

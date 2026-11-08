@@ -91,6 +91,20 @@ class TestUICriticalImprovements(unittest.TestCase):
         self.assertIn("Store.set(key, math.min(max_v, v + step))", comp_text)
         self.assertIn("flex_grow = 1", comp_text)
 
+    def test_launcher_category_keys_and_hints(self):
+        launcher_text = (ZENITH_DIR / "overlays" / "Launcher.luau").read_text(encoding="utf-8")
+        # Keys.on hook for launcher
+        self.assertIn('Keys.on("launcher"', launcher_text)
+        # Category switching key combinations
+        self.assertIn("mods.alt", launcher_text)
+        self.assertIn('key == "Tab"', launcher_text)
+        self.assertIn("ui.launcher.category", launcher_text)
+        self.assertIn("selected_index", launcher_text)
+        # Visual cues on category pills (tooltip and caption)
+        self.assertIn('tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx)', launcher_text)
+        self.assertIn("text = tostring(idx)", launcher_text)
+        self.assertIn('text = "tab categoria"', launcher_text)
+
 
 if __name__ == "__main__":
     unittest.main()
