@@ -29,6 +29,7 @@ impl Default for WeatherSnapshot {
 struct WeatherCache {
     snapshot: WeatherSnapshot,
     last_fetch: Instant,
+    force_refresh: bool,
 }
 
 static CACHE: OnceLock<Arc<Mutex<WeatherCache>>> = OnceLock::new();
@@ -57,8 +58,31 @@ impl WeatherService {
             Arc::new(Mutex::new(WeatherCache {
                 snapshot: WeatherSnapshot::default(),
                 last_fetch: Instant::now() - Duration::from_secs(3600),
+                force_refresh: false,
             }))
         })
+    }
+
+    /// Invalidate the weather cache, forcing a new query on the next poll.
+    /// Does not block the current thread or perform network I/O synchronously.
+    pub fn refresh() {
+        let cache_arc = Self::cache();
+        if let Ok(mut guard) = cache_arc.lock() {
+            guard.force_refresh = true;
+            guard.last_fetch = Instant::now()
+                .checked_sub(Duration::from_secs(3600))
+                .unwrap_or_else(Instant::now);
+        }
+    }
+
+    /// Check whether the cache is considered stale or marked for refresh.
+    pub fn is_cache_stale() -> bool {
+        let cache_arc = Self::cache();
+        if let Ok(guard) = cache_arc.lock() {
+            guard.force_refresh || guard.last_fetch.elapsed() > Duration::from_secs(600)
+        } else {
+            false
+        }
     }
 
     /// Retrieve current weather conditions with 10-minute cache TTL.
@@ -66,7 +90,8 @@ impl WeatherService {
         let cache_arc = Self::cache();
         let mut guard = cache_arc.lock().unwrap();
 
-        if guard.last_fetch.elapsed() > Duration::from_secs(600) {
+        if guard.force_refresh || guard.last_fetch.elapsed() > Duration::from_secs(600) {
+            guard.force_refresh = false;
             guard.last_fetch = Instant::now();
             let c_clone = cache_arc.clone();
             std::thread::spawn(move || {
@@ -232,5 +257,17 @@ mod tests {
         let (city, units) = WeatherService::get_config();
         assert_eq!(city, "Tokyo");
         assert_eq!(units, "imperial");
+    }
+
+    #[test]
+    fn test_weather_refresh_invalidates_cache() {
+        // Calling snapshot populates the cache
+        let _ = WeatherService::snapshot();
+        // Trigger non-blocking refresh
+        WeatherService::refresh();
+        assert!(WeatherService::is_cache_stale(), "refresh() must mark cache as stale");
+        // Next poll consumes the refresh flag
+        let _ = WeatherService::snapshot();
+        assert!(!WeatherService::is_cache_stale(), "subsequent snapshot() clears the refresh flag");
     }
 }

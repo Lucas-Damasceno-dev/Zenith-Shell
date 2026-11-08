@@ -36,6 +36,12 @@ pub trait NotificationController: Send + Sync {
     /// Close notification by ID.
     fn close(&self, id: u32) -> Result<(), NotificationError>;
 
+    /// Invoke default action on notification and dismiss it.
+    fn invoke(&self, id: u32) -> Result<(), NotificationError> {
+        let _ = id;
+        Ok(())
+    }
+
     /// Dismiss all active notifications.
     fn clear_all(&self) -> Result<(), NotificationError>;
 
@@ -61,12 +67,14 @@ struct NotificationState {
     next_id: u32,
     active: Vec<NotificationItem>,
     history: Vec<NotificationItem>,
+    last_invoked: Option<(u32, String)>,
 }
 
 static STATE: OnceLock<Arc<RwLock<NotificationState>>> = OnceLock::new();
 static SERVER_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CHANGE_LISTENER: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
 static DND_ENABLED: AtomicBool = AtomicBool::new(false);
+static DBUS_CONN: std::sync::RwLock<Option<zbus::blocking::Connection>> = std::sync::RwLock::new(None);
 /// Id da última notificação que deve aparecer na tela (toast); 0 = nada pendente.
 /// Silenciadas pelo Não Perturbe não entram (vão só para o histórico).
 static PENDING_TOAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -276,7 +284,38 @@ impl NotificationService {
         ).unwrap_or(0)
     }
 
-    /// Close a notification by id with explicit error handling.
+    /// Emit the D-Bus signal ActionInvoked(id, action_key) if the server is active.
+    pub fn emit_action_invoked(id: u32, action: &str) {
+        if let Ok(guard) = DBUS_CONN.read() {
+            if let Some(conn) = guard.as_ref() {
+                let _ = conn.emit_signal(
+                    Option::<zbus::names::BusName>::None,
+                    "/org/freedesktop/Notifications",
+                    "org.freedesktop.Notifications",
+                    "ActionInvoked",
+                    &(id, action),
+                );
+            }
+        }
+    }
+
+    /// Emit the D-Bus signal NotificationClosed(id, reason) if the server is active.
+    /// Reason 2 = dismissed by user.
+    pub fn emit_notification_closed(id: u32, reason: u32) {
+        if let Ok(guard) = DBUS_CONN.read() {
+            if let Some(conn) = guard.as_ref() {
+                let _ = conn.emit_signal(
+                    Option::<zbus::names::BusName>::None,
+                    "/org/freedesktop/Notifications",
+                    "org.freedesktop.Notifications",
+                    "NotificationClosed",
+                    &(id, reason),
+                );
+            }
+        }
+    }
+
+    /// Close a notification by id with explicit error handling and emit NotificationClosed signal (reason 2: dismissed by user).
     pub fn try_close(id: u32) -> Result<(), NotificationError> {
         let state = Self::get_state();
         let mut w = state.write().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
@@ -284,12 +323,38 @@ impl NotificationService {
         w.active.retain(|n| n.id != id);
         drop(w);
         Self::notify_change();
+        Self::emit_notification_closed(id, 2);
         Ok(())
     }
 
     /// Close a notification by id.
     pub fn close(id: u32) {
         let _ = Self::try_close(id);
+    }
+
+    /// Invoke a notification by id with explicit error handling:
+    /// emits ActionInvoked(id, "default"), dismisses the notification and emits NotificationClosed(id, 2).
+    pub fn try_invoke(id: u32) -> Result<(), NotificationError> {
+        let state = Self::get_state();
+        let mut w = state.write().map_err(|e| NotificationError::LockPoisoned(e.to_string()))?;
+        w.last_invoked = Some((id, "default".to_string()));
+        w.active.retain(|n| n.id != id);
+        drop(w);
+        Self::notify_change();
+        Self::emit_action_invoked(id, "default");
+        Self::emit_notification_closed(id, 2);
+        Ok(())
+    }
+
+    /// Invoke a notification by id (emits ActionInvoked and dismisses).
+    pub fn invoke(id: u32) {
+        let _ = Self::try_invoke(id);
+    }
+
+    /// Retrieve the last invoked notification (id, action) if any (for observability/tests).
+    pub fn last_invoked() -> Option<(u32, String)> {
+        let state = Self::get_state();
+        state.read().ok().and_then(|r| r.last_invoked.clone())
     }
 
     /// Dismiss/clear all active notifications with explicit error handling.
@@ -352,6 +417,7 @@ impl NotificationService {
                 next_id: 1,
                 active: Vec::new(),
                 history: Vec::new(),
+                last_invoked: None,
             }))
         })
     }
@@ -413,6 +479,10 @@ impl NotificationController for NotificationService {
 
     fn close(&self, id: u32) -> Result<(), NotificationError> {
         Self::try_close(id)
+    }
+
+    fn invoke(&self, id: u32) -> Result<(), NotificationError> {
+        Self::try_invoke(id)
     }
 
     fn clear_all(&self) -> Result<(), NotificationError> {
@@ -478,6 +548,12 @@ impl NotificationServer {
     fn get_server_information(&self) -> (&str, &str, &str, &str) {
         ("Zenith Shell", "Zenith", "2.0", "1.2")
     }
+
+    #[zbus(signal)]
+    async fn action_invoked(signal_ctxt: &zbus::object_server::SignalContext<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn notification_closed(signal_ctxt: &zbus::object_server::SignalContext<'_>, id: u32, reason: u32) -> zbus::Result<()>;
 }
 
 impl NotificationService {
@@ -513,24 +589,43 @@ impl NotificationService {
                                 .and_then(|b| b.serve_at("/org/freedesktop/Notifications", server))
                                 .and_then(|b| b.build())
                             {
-                                Ok(_conn) => {
+                                Ok(conn) => {
+                                    if let Ok(mut g) = DBUS_CONN.write() {
+                                        *g = Some(conn.clone());
+                                    }
                                     tracing::info!("Registered native D-Bus service 'org.freedesktop.Notifications' successfully!");
                                     loop {
                                         std::thread::sleep(Duration::from_secs(3600));
                                     }
                                 }
                                 Err(e) if !warned => {
+                                    if let Ok(mut g) = DBUS_CONN.write() {
+                                        *g = None;
+                                    }
                                     warned = true;
                                     tracing::warn!("org.freedesktop.Notifications indisponível ({}); tentando em segundo plano", e);
                                 }
-                                Err(e) => tracing::debug!("org.freedesktop.Notifications ainda indisponível: {}", e),
+                                Err(e) => {
+                                    if let Ok(mut g) = DBUS_CONN.write() {
+                                        *g = None;
+                                    }
+                                    tracing::debug!("org.freedesktop.Notifications ainda indisponível: {}", e);
+                                }
                             }
                         }
                         Err(e) if !warned => {
+                            if let Ok(mut g) = DBUS_CONN.write() {
+                                *g = None;
+                            }
                             warned = true;
                             tracing::warn!("Sessão D-Bus indisponível para notificações: {}", e);
                         }
-                        Err(e) => tracing::debug!("Sessão D-Bus indisponível: {}", e),
+                        Err(e) => {
+                            if let Ok(mut g) = DBUS_CONN.write() {
+                                *g = None;
+                            }
+                            tracing::debug!("Sessão D-Bus indisponível: {}", e);
+                        }
                     }
                     std::thread::sleep(backoff);
                     backoff = (backoff * 2).min(Duration::from_secs(60));
@@ -722,5 +817,32 @@ mod tests {
         assert!(cleaned >= 1);
         let items = NotificationService::list_active();
         assert!(!items.iter().any(|n| n.id == id));
+    }
+
+    #[test]
+    fn test_notification_invoke_closes_and_records() {
+        let id = NotificationService::notify(
+            "InvokeApp".into(),
+            0,
+            "".into(),
+            "Click me".into(),
+            "Body".into(),
+            vec![],
+            1,
+            5000,
+        );
+        assert!(id > 0);
+        let active_before = NotificationService::list_active();
+        assert!(active_before.iter().any(|n| n.id == id));
+
+        NotificationService::invoke(id);
+
+        let active_after = NotificationService::list_active();
+        assert!(!active_after.iter().any(|n| n.id == id), "invoked notification must be dismissed/closed");
+        assert_eq!(
+            NotificationService::last_invoked(),
+            Some((id, "default".to_string())),
+            "invoked notification must be recorded in service state"
+        );
     }
 }

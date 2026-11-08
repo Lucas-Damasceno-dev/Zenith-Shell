@@ -338,6 +338,15 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Robustez:** página de widget com erro mostra o erro (antes caía calada na página genérica); confirmação em 2 cliques confere o prazo no clique; Sistema lista todas as chaves alteradas; Notificações/Clima restauram as chaves `notifications.daemon`/`services.weather*`.
 - [x] **Varredura:** teste aciona os ~2000 handlers de todas as páginas/abas (clique, slider, campo, soltura) e exige o menu de pé sem página de erro.
 
+### Milestone 22: Polimento de Interação ✅
+**Goal:** Cliques e teclas fazem o que o usuário espera, sem estados mortos.
+
+- [x] **Overlays:** dia selecionável no Calendário; "Procurar redes agora" na Rede; título com botão fechar; item `selected`.
+- [x] **Barra:** respiro entre vagas com widget; bateria abre Energia, disco abre a pasta pessoal; `on_primary` por contraste WCAG.
+- [x] **Transitórios:** Toast/OSD não fecham com o ponteiro em cima (`held_popup_deadline`).
+- [x] **Launcher:** Tab/Shift+Tab e Alt+1..6 trocam categoria; o engine repassa teclas ao `Keys.on` em todo overlay.
+- [x] **Ações:** `notification:invoke:<id>` (clique no Toast/central emite `ActionInvoked(id, "default")` + `NotificationClosed(id, 2)`; fechar também emite `NotificationClosed`); `weather:refresh` (clique padrão do clima invalida o cache; nova consulta no próximo poll).
+
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

@@ -105,6 +105,20 @@ class TestUICriticalImprovements(unittest.TestCase):
         self.assertIn("text = tostring(idx)", launcher_text)
         self.assertIn('text = "tab categoria"', launcher_text)
 
+    def test_notification_invoke_and_weather_refresh_actions(self):
+        weather_text = (ZENITH_DIR / "bar" / "weather.luau").read_text(encoding="utf-8")
+        self.assertIn('on_click = "weather:refresh"', weather_text)
+        self.assertIn("clique para atualizar", weather_text)
+
+        actions_text = (ZENITH_DIR / "core" / "actions.luau").read_text(encoding="utf-8")
+        self.assertIn('"weather:refresh"', actions_text)
+
+        notif_text = (ZENITH_DIR / "overlays" / "Notifications.luau").read_text(encoding="utf-8")
+        self.assertIn('"notification:invoke:" .. tostring(id)', notif_text)
+
+        toast_text = (ZENITH_DIR / "overlays" / "Toast.luau").read_text(encoding="utf-8")
+        self.assertIn('"notification:invoke:" .. tostring(id)', toast_text)
+
 
 if __name__ == "__main__":
     unittest.main()

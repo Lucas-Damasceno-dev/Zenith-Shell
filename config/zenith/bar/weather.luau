@@ -38,7 +38,8 @@ local function Weather(props: any?)
         }))
     end
     return Common.frame("zenith_weather_widget", props, {
-        tooltip = string.format("%s: %s, %d%s", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit),
+        tooltip = string.format("%s: %s, %d%s • clique para atualizar", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit),
+        on_click = "weather:refresh",
         children = children,
     })
 end

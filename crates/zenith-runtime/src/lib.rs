@@ -1299,6 +1299,13 @@ impl LuauRuntime {
         services_table.set("Weather", weather_fn.clone())?;
         services_table.set("weather", weather_fn)?;
 
+        let weather_refresh_fn = lua.create_function(|_, ()| {
+            zenith_services::WeatherService::refresh();
+            Ok(())
+        })?;
+        services_table.set("RefreshWeather", weather_refresh_fn.clone())?;
+        services_table.set("refresh_weather", weather_refresh_fn)?;
+
         // Screen Recorder service
         let rec_status_fn = lua.create_function(|_, ()| {
             Ok(zenith_services::RecorderService::is_recording())
@@ -2199,6 +2206,10 @@ impl LuauRuntime {
             let _ = self.storage.set(&key, serde_json::Value::from(n + 1));
         } else if let Some(cmd) = action.strip_prefix("media:") {
             let _ = zenith_services::MprisService::control(cmd);
+        } else if let Some(id_str) = action.strip_prefix("notification:invoke:") {
+            if let Ok(id) = id_str.parse::<u32>() {
+                zenith_services::NotificationService::invoke(id);
+            }
         } else if let Some(id_str) = action.strip_prefix("notification:close:").or_else(|| action.strip_prefix("notification:dismiss:")) {
             if let Ok(id) = id_str.parse::<u32>() {
                 zenith_services::NotificationService::close(id);
@@ -2220,6 +2231,8 @@ impl LuauRuntime {
             let _ = self.storage.set("dndEnabled", serde_json::Value::Bool(false));
         } else if action == "notification:clear_history" {
             zenith_services::NotificationService::clear_history();
+        } else if action == "weather:refresh" {
+            zenith_services::WeatherService::refresh();
         } else if let Some(ssid) = action.strip_prefix("wifi:connect:") {
             zenith_services::NetworkService::connect_wifi_async(ssid, None);
         } else if let Some(enabled_str) = action.strip_prefix("wifi:set_enabled:") {

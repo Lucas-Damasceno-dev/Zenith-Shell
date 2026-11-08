@@ -34,6 +34,7 @@ Actions.list = {
     { value = "media:play_pause", label = "Play/Pausa", icon = "󰐎" },
     { value = "audio:toggle_mute", label = "Mudo", icon = "󰝟" },
     { value = "notification:toggle_dnd", label = "Não perturbe", icon = "󰂛" },
+    { value = "weather:refresh", label = "Atualizar clima", icon = "󰖐" },
     { value = "screenshot:area", label = "Captura", icon = "󰹑" },
     { value = "idle:toggle", label = "Cafeína", icon = "󰅶" },
     { value = "cmd:xdg-open ~", label = "Arquivos", icon = "󰉋" },

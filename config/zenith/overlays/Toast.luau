@@ -3,7 +3,7 @@
 -- Aberto pelo daemon quando chega uma notificação (notifications.daemon) e nada mais está aberto.
 -- Não pega teclado nem fecha por troca de foco; some sozinho (auto_close_ms). Nova notificação
 -- reabre o mesmo toast: conteúdo atualizado e prazo renovado.
--- Clique: central de notificações • clique direito: dispensar.
+-- Clique: invocar app da notificação • clique direito: dispensar.
 -- Prazo, lado da tela e corpo da mensagem: notifications.toast_* (Configurações › Overlays).
 
 local Store = Zenith.import("core/store")
@@ -24,6 +24,7 @@ local function Toast()
 
     local body: { any } = {}
     if n then
+        local id = tonumber(n.id)
         local text = if Store.get("notifications.toast_show_body", true) ~= false then tostring(n.body or "") else ""
         table.insert(body, Zenith.Box({
             id = "toast_card",
@@ -33,7 +34,7 @@ local function Toast()
             width = "100%",
             flex_grow = 1,
             cursor = "pointer",
-            on_click = if Overlay.is_preview() then nil else "popup:toggle:Notifications",
+            on_click = if Overlay.is_preview() or not id then nil else "notification:invoke:" .. tostring(id),
             on_right_click = if Overlay.is_preview() then nil else "popup:close",
             children = {
                 Zenith.Box({

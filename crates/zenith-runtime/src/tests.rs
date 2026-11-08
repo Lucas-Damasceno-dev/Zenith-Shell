@@ -1594,7 +1594,7 @@ fn test_all_concave_bar_presets_eval() {
                 local texts = {{}}
                 walk(first, function(n) if n.text then table.insert(texts, n.text) end end)
                 return table.concat({{ texts[1], texts[2], find_id(win, "notification_forget_1").on_click,
-                    tostring(find_id(win, "notifications_list") ~= nil) }}, "|")"#,
+                    tostring(find_id(win, "notifications_list") ~= nil), tostring(first.on_click) }}, "|")"#,
                 WIDGET_MOCKS, TREE_PROBE, notif
             ))
             .eval()
@@ -1604,6 +1604,7 @@ fn test_all_concave_bar_presets_eval() {
         assert!(parts[1].len() == 5 && parts[1].contains(':'), "HH:MM do timestamp: {}", summary);
         assert_eq!(parts[2], "notification:forget:7");
         assert_eq!(parts[3], "true", "lista rolável");
+        assert_eq!(parts[4], "notification:invoke:7", "clique no item deve invocar a notificação");
 
         let clip = std::fs::read_to_string(format!("{}/Clipboard.luau", dir)).unwrap();
         let filtered: String = runtime
@@ -2564,4 +2565,91 @@ fn test_all_concave_bar_presets_eval() {
             return table.concat({{ named, hex, bad, tostring(picker), tostring(storage == Theme.primary) }}, ",")"##,
             WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
         assert_eq!(out, "#94e2d5,#123456,fallback,true,true");
+    }
+
+    #[test]
+    fn test_trigger_click_notification_invoke_and_weather_refresh() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+
+        // 1. notification:invoke:<id> - valid ID
+        let id = zenith_services::NotificationService::notify(
+            "TestInvokeApp".into(),
+            0,
+            "".into(),
+            "Title".into(),
+            "Body".into(),
+            vec![],
+            1,
+            5000,
+        );
+        assert!(id > 0);
+        let active = zenith_services::NotificationService::list_active();
+        assert!(active.iter().any(|n| n.id == id));
+
+        assert!(runtime.trigger_click(&format!("notification:invoke:{}", id)).is_ok());
+
+        let active_after = zenith_services::NotificationService::list_active();
+        assert!(!active_after.iter().any(|n| n.id == id), "invoked notification must be dismissed/closed");
+        assert_eq!(
+            zenith_services::NotificationService::last_invoked(),
+            Some((id, "default".to_string()))
+        );
+
+        // 2. notification:invoke with invalid IDs must not panic and succeed gracefully
+        assert!(runtime.trigger_click("notification:invoke:").is_ok());
+        assert!(runtime.trigger_click("notification:invoke:notanumber").is_ok());
+        assert!(runtime.trigger_click("notification:invoke:-1").is_ok());
+        assert!(runtime.trigger_click("notification:invoke:999999").is_ok());
+
+        // 3. weather:refresh - triggers non-blocking cache invalidation
+        let _ = zenith_services::WeatherService::snapshot();
+        assert!(runtime.trigger_click("weather:refresh").is_ok());
+        assert!(
+            zenith_services::WeatherService::is_cache_stale(),
+            "weather:refresh must mark weather cache as stale"
+        );
+        // Next poll clears the stale state
+        let _ = zenith_services::WeatherService::snapshot();
+        assert!(!zenith_services::WeatherService::is_cache_stale());
+
+        // 4. Unknown/malformed weather action must not panic
+        assert!(runtime.trigger_click("weather:refresh:xyz").is_ok());
+        assert!(runtime.trigger_click("weather:unknown").is_ok());
+    }
+
+    #[test]
+    fn test_bar_weather_and_toast_actions() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+
+        // 1. Bar weather widget default click and tooltip
+        let weather = eval_widget(&runtime, r#"Store.set("bar.weather.enabled", true)"#, "bar/weather");
+        match weather {
+            UiNode::Box { on_click, tooltip, .. } => {
+                assert_eq!(on_click.as_deref(), Some("weather:refresh"), "bar/weather default click must be weather:refresh");
+                let tip = tooltip.expect("tooltip must exist");
+                assert!(tip.contains("clique para atualizar"), "bar/weather tooltip must explain click to refresh: {}", tip);
+            }
+            _ => panic!("weather widget must return Box"),
+        }
+
+        // 2. Toast overlay invokes notification ID on click
+        let dir = format!("{}/../../config/zenith/overlays", env!("CARGO_MANIFEST_DIR"));
+        let toast_src = std::fs::read_to_string(format!("{}/Toast.luau", dir)).unwrap();
+        let toast_action: String = runtime.lua.load(format!(r##"{}{}
+            Zenith.Services.Notifications = function()
+                return {{ {{ id = 42, app_name = "Slack", summary = "Nova mensagem", body = "Olá!", urgency = 1 }} }}
+            end
+            local win = (function() {} end)()
+            local card = find_id(win, "toast_card")
+            return card and card.on_click or "none"
+        "##, WIDGET_MOCKS, TREE_PROBE, toast_src)).eval().unwrap();
+        assert_eq!(toast_action, "notification:invoke:42", "Toast must invoke notification 42");
+
+        // 3. Actions catalog contains weather:refresh
+        let has_weather_action: bool = runtime.lua.load(r#"
+            local Actions = Zenith.import("core/actions")
+            local a = Actions.get("weather:refresh")
+            return a ~= nil and a.value == "weather:refresh"
+        "#).eval().unwrap();
+        assert!(has_weather_action, "core/actions must contain weather:refresh");
     }

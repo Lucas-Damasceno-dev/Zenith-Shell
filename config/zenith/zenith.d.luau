@@ -600,6 +600,8 @@ type ZenithStatic = {
         date: () -> { year: number, month: number, day: number, weekday: number },
         Weather: () -> { temp: number, condition: string, icon: string, city: string },
         weather: () -> { temp: number, condition: string, icon: string, city: string },
+        RefreshWeather: () -> (),
+        refresh_weather: () -> (),
 
         -- Recording & Graphics
         IsRecording: () -> boolean,

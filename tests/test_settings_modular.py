@@ -17,7 +17,7 @@ WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CONFIG_DIR = os.path.join(WORKSPACE_ROOT, "config", "zenith")
 
 # Prefixos/ações que o engine entende (zenith-runtime trigger_click + zenith-wayland popups)
-ENGINE_ACTION_PREFIXES = ("popup:toggle:", "media:", "audio:", "notification:", "screenshot:", "idle:", "cmd:")
+ENGINE_ACTION_PREFIXES = ("popup:toggle:", "media:", "audio:", "notification:", "screenshot:", "idle:", "cmd:", "weather:")
 ENGINE_META_ACTIONS = ("default", "none", "custom")
 
 

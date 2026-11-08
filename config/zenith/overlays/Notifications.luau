@@ -95,7 +95,11 @@ local function NotificationsOverlay()
         if text ~= "" then
             table.insert(lines, Zenith.Text({ text = text, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
         end
-        table.insert(rows, Overlay.item("notification_item_" .. tostring(i), lines, { height = 62, highlight = if urgent then Theme.error else nil }))
+        table.insert(rows, Overlay.item("notification_item_" .. tostring(i), lines, {
+            height = 62,
+            highlight = if urgent then Theme.error else nil,
+            on_click = if Overlay.is_preview() or not id then nil else "notification:invoke:" .. tostring(id),
+        }))
     end
     if #rows == 0 then
         table.insert(body, Overlay.empty("󰂜", if daemon then "Nada por aqui." else "Central desativada"))
