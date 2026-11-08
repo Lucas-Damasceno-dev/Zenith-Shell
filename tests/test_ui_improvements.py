@@ -9,6 +9,7 @@ Validates:
 5. Symmetric margin_bottom = 8 in floating bar presets.
 6. Keywords populated in bar/widgets.luau.
 7. WCAG 2.1 contrast compliance in core/theme.luau light palette.
+8. Precision controls: C.slider step buttons and C.stepper fmt support.
 """
 
 import json
@@ -72,6 +73,23 @@ class TestUICriticalImprovements(unittest.TestCase):
         self.assertIn('text_muted = "#51576d"', theme_text)
         self.assertIn('warning = "#8c5600"', theme_text)
         self.assertIn('success = "#1e6e18"', theme_text)
+
+    def test_slider_has_step_buttons_and_stepper_supports_fmt(self):
+        comp_text = (ZENITH_DIR / "settings" / "components.luau").read_text(encoding="utf-8")
+
+        # C.stepper supports optional fmt parameter and formats value when present
+        self.assertIn("fmt: ((number) -> string)?", comp_text)
+        self.assertIn('local val_str = if fmt then fmt(v) elseif v >= 999 then "pílula" else tostring(v)', comp_text)
+        self.assertIn("text = val_str", comp_text)
+
+        # C.slider wraps slider in row with decrement/increment step buttons and flex_grow
+        self.assertIn('id .. "_dec"', comp_text)
+        self.assertIn('id .. "_inc"', comp_text)
+        self.assertIn('text = "−"', comp_text)
+        self.assertIn('text = "+"', comp_text)
+        self.assertIn("Store.set(key, math.max(min_v, v - step))", comp_text)
+        self.assertIn("Store.set(key, math.min(max_v, v + step))", comp_text)
+        self.assertIn("flex_grow = 1", comp_text)
 
 
 if __name__ == "__main__":

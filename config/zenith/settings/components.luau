@@ -266,8 +266,9 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
 end
 
 -- Ajuste numérico: − valor + e atalhos rápidos (chips com os valores mais usados)
-function C.stepper(id: string, label: string, icon: string, value: number, min_v: number, max_v: number, step: number, quick: { number }?, on_change: (number) -> ())
+function C.stepper(id: string, label: string, icon: string, value: number, min_v: number, max_v: number, step: number, quick: { number }?, on_change: (number) -> (), fmt: ((number) -> string)?)
     local v = math.max(min_v, math.min(max_v, value))
+    local val_str = if fmt then fmt(v) elseif v >= 999 then "pílula" else tostring(v)
     local function step_btn(suffix: string, glyph: string, target: number)
         local enabled = target ~= v
         return Zenith.Box({
@@ -320,7 +321,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
                 step_btn("_dec", "−", math.max(min_v, v - step)),
                 Zenith.Box({ width = 46, align_items = "center", justify_content = "center", children = {
-                    Zenith.Text({ text = if v >= 999 then "pílula" else tostring(v), font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+                    Zenith.Text({ text = val_str, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
                 } }),
                 step_btn("_inc", "+", math.min(max_v, v + step)),
             } }),
@@ -772,29 +773,73 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
                 } }),
                 Zenith.Text({ id = id .. "_value", text = shown, font_size = Theme.font.body, font_weight = "bold", color = Theme.primary }),
             } }),
-            Zenith.Slider({
-                id = id .. "_slider",
-                min = min_v,
-                max = max_v,
-                value = v,
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 8,
                 width = "100%",
-                height = 20,
-                track_height = 6,
-                thumb_radius = 8,
-                track_color = Theme.surface_container_high,
-                active_track_color = Theme.primary,
-                thumb_color = Theme.primary,
-                on_change = function(new_value: any)
-                    local n = tonumber(new_value) or v
-                    local snapped = math.floor((n - min_v) / step + 0.5) * step + min_v
-                    snapped = math.max(min_v, math.min(max_v, snapped))
-                    -- Evita lixo binário (0.30000000000000004) em valores fracionários
-                    snapped = math.floor(snapped * 1000 + 0.5) / 1000
-                    if snapped ~= tonumber(Store.get(key, default_val)) then
-                        Store.set(key, snapped)
-                    end
-                end,
-            } :: any),
+                children = {
+                    Zenith.Box({
+                        id = id .. "_dec",
+                        direction = "row",
+                        align_items = "center",
+                        justify_content = "center",
+                        width = 24,
+                        height = 24,
+                        background = Theme.surface,
+                        border_width = 1,
+                        border_color = Theme.border,
+                        border_radius = Theme.radius.sm,
+                        hover_border_color = if v > min_v then Theme.outline else nil,
+                        cursor = if v > min_v then "pointer" else nil,
+                        on_click = if v > min_v then function()
+                            Store.set(key, math.max(min_v, v - step))
+                        end else nil,
+                        children = { Zenith.Text({ text = "−", font_size = 13, color = if v > min_v then Theme.text else Theme.border }) },
+                    }),
+                    Zenith.Slider({
+                        id = id .. "_slider",
+                        min = min_v,
+                        max = max_v,
+                        value = v,
+                        flex_grow = 1,
+                        height = 20,
+                        track_height = 6,
+                        thumb_radius = 8,
+                        track_color = Theme.surface_container_high,
+                        active_track_color = Theme.primary,
+                        thumb_color = Theme.primary,
+                        on_change = function(new_value: any)
+                            local n = tonumber(new_value) or v
+                            local snapped = math.floor((n - min_v) / step + 0.5) * step + min_v
+                            snapped = math.max(min_v, math.min(max_v, snapped))
+                            -- Evita lixo binário (0.30000000000000004) em valores fracionários
+                            snapped = math.floor(snapped * 1000 + 0.5) / 1000
+                            if snapped ~= tonumber(Store.get(key, default_val)) then
+                                Store.set(key, snapped)
+                            end
+                        end,
+                    } :: any),
+                    Zenith.Box({
+                        id = id .. "_inc",
+                        direction = "row",
+                        align_items = "center",
+                        justify_content = "center",
+                        width = 24,
+                        height = 24,
+                        background = Theme.surface,
+                        border_width = 1,
+                        border_color = Theme.border,
+                        border_radius = Theme.radius.sm,
+                        hover_border_color = if v < max_v then Theme.outline else nil,
+                        cursor = if v < max_v then "pointer" else nil,
+                        on_click = if v < max_v then function()
+                            Store.set(key, math.min(max_v, v + step))
+                        end else nil,
+                        children = { Zenith.Text({ text = "+", font_size = 13, color = if v < max_v then Theme.text else Theme.border }) },
+                    }),
+                },
+            }),
         },
     })
 end
