@@ -48,6 +48,7 @@ local function Bluetooth(props: any?)
             font_size = Common.text_size(compact),
             font_weight = "medium",
             color = Theme.text,
+            truncate = true,
         }))
     end
 

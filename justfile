@@ -72,6 +72,7 @@ test-fast:
     python3 tests/test_telemetry_widget.py
     python3 tests/test_bar_widgets.py
     python3 tests/test_settings_modular.py
+    python3 tests/test_ui_improvements.py
     python3 tests/test_luau_syntax.py
 
 # Isolated per-agent fast-check: 100% parallel with zero lock contention

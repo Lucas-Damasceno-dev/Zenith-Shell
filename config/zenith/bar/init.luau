@@ -305,6 +305,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
         -- Cápsula central (island, autohide_dock) ou notch colado à borda (notch_hugger)
         local is_notch = shape == "notch"
         local capsule_width = if is_notch then "46%" else nil
+        local capsule_max_width = if is_notch then sc(680) else nil
         local capsule_radius: any = if is_notch then flush_radius(root_radius) else root_radius
         local capsule_pad_h = if pad_h > 0 then pad_h else sc(12)
         local capsule_pad_v = if pad_v > 0 then pad_v else sc(2)
@@ -332,6 +333,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
                     justify_content = "space_between",
                     gap = module_gap,
                     width = capsule_width,
+                    max_width = capsule_max_width,
                     height = height,
                     background = root_background_color,
                     border_width = root_border_width,

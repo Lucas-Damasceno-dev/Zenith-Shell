@@ -77,11 +77,9 @@ local function NetworkOverlay()
 
     local rows = 0
     local extra_h = 0
+    local network_rows: { any } = {}
     if wifi_on ~= false then
         for i, n in ipairs(networks) do
-            if i > MAX_NETWORKS then
-                break
-            end
             rows += 1
             local ssid = n.ssid
             local expanded = pending == ssid and not n.in_use
@@ -91,7 +89,7 @@ local function NetworkOverlay()
                     then function() Store.set("ui.network.password_for", if expanded then "" else ssid) end
                     else function() connect(ssid, nil) end
             end
-            table.insert(body, Overlay.item("network_item_" .. tostring(i), {
+            table.insert(network_rows, Overlay.item("network_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = signal_icon(n.signal), font_size = 14, color = if n.in_use then Theme.primary else Theme.text_muted }),
@@ -109,7 +107,7 @@ local function NetworkOverlay()
 
             if expanded then
                 extra_h += 44
-                table.insert(body, Zenith.Box({
+                table.insert(network_rows, Zenith.Box({
                     direction = "row",
                     align_items = "center",
                     gap = 8,
@@ -144,14 +142,17 @@ local function NetworkOverlay()
         if rows == 0 then
             extra_h += 40
             table.insert(body, Overlay.empty("󰤯", "Procurando redes… reabra em instantes"))
+        else
+            table.insert(body, Overlay.list("network_wifi_list", network_rows))
         end
     end
 
+    local visible_rows = math.min(MAX_NETWORKS, rows)
     -- padding 28 + título 30 + botões 34 + rótulo 13 + gaps 10 entre filhos
     return Overlay.window({
         side = "right",
         width = 360,
-        height = 28 + 30 + 10 + 34 + 10 + 13 + rows * (ROW_H + 10) + extra_h + 6,
+        height = 28 + 30 + 10 + 34 + 10 + 13 + visible_rows * (ROW_H + 10) + extra_h + 6,
         focus = if pending ~= "" then "network_password_input" else nil,
     }, body)
 end

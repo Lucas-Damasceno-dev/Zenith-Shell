@@ -48,7 +48,7 @@
       "slot": 1
     },
     "clock": {
-      "click_action": "popup:toggle:Settings",
+      "click_action": "popup:toggle:Calendar",
       "date_format": "standard",
       "enabled": true,
       "format_24h": true,

@@ -26,9 +26,6 @@ local function AudioOverlay()
     local sink_rows: { any } = {}
     if type(sinks) == "table" then
         for i, sink in ipairs(sinks) do
-            if i > 6 then
-                break
-            end
             local is_default = sink.is_default == true
             table.insert(sink_rows, Overlay.button("audio_sink_" .. tostring(i), if is_default then "󰓃" else "󰕾",
                 Strings.truncate(tostring(sink.name or ("Saída " .. tostring(i))), 34),
@@ -74,11 +71,11 @@ local function AudioOverlay()
     }
     if #sink_rows == 0 then
         table.insert(body, Overlay.empty("󰓄", "Nenhuma saída detectada (wpctl status)"))
+    else
+        table.insert(body, Overlay.list("audio_sinks_list", sink_rows))
     end
-    for _, row in ipairs(sink_rows) do
-        table.insert(body, row)
-    end
-    return Overlay.window({ side = "right", width = 360, height = 118 + math.max(1, #sink_rows) * 44 }, body)
+    local visible_rows = math.min(6, math.max(1, #sink_rows))
+    return Overlay.window({ side = "right", width = 360, height = 118 + visible_rows * 44 }, body)
 end
 
 Overlay.register("Audio", AudioOverlay)

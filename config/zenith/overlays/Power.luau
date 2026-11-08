@@ -6,6 +6,18 @@
 local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("power", function(key: string)
+    if key == "Escape" or key == "Esc" then
+        if Store.get("ui.power.confirm", "") ~= "" then
+            Store.set("ui.power.confirm", "")
+            return true
+        end
+        return "close"
+    end
+    return nil
+end)
 
 local ACTIONS = {
     { id = "lock", icon = "󰌾", label = "Bloquear", action = "lock", confirm = false },

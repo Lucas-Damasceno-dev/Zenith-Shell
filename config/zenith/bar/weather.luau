@@ -6,6 +6,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
 
 local function Weather(props: any?)
     if Store.get("bar.weather.enabled", true) == false then
@@ -29,7 +30,12 @@ local function Weather(props: any?)
         Zenith.Text({ id = "weather_widget_text", text = string.format("%d%s", math.floor(temp + 0.5), unit), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text }),
     }
     if show_condition and condition ~= "" then
-        table.insert(children, Zenith.Text({ text = condition, font_size = Common.text_size(compact), color = Theme.text_muted }))
+        table.insert(children, Zenith.Text({
+            text = Strings.truncate(condition, 20),
+            font_size = Common.text_size(compact),
+            color = Theme.text_muted,
+            truncate = true,
+        }))
     end
     return Common.frame("zenith_weather_widget", props, {
         tooltip = string.format("%s: %s, %d%s", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit),

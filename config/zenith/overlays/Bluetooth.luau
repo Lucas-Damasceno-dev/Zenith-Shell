@@ -48,15 +48,13 @@ local function BluetoothOverlay()
     }
 
     local rows = 0
+    local device_rows: { any } = {}
     if powered then
         for i, d in ipairs(list) do
-            if i > MAX_DEVICES then
-                break
-            end
             rows += 1
             local on = d.connected == true
             local battery = tonumber(d.battery) or 0
-            table.insert(body, Overlay.item("bluetooth_item_" .. tostring(i), {
+            table.insert(device_rows, Overlay.item("bluetooth_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = if on then "󰂱" else "󰂯", font_size = 14, color = if on then Theme.primary else Theme.text_muted }),
@@ -76,14 +74,17 @@ local function BluetoothOverlay()
         end
         if rows == 0 then
             table.insert(body, Overlay.empty("󰂲", "Nenhum dispositivo pareado"))
+        else
+            table.insert(body, Overlay.list("bluetooth_devices_list", device_rows))
         end
     end
 
     local empty_h = if powered and rows == 0 then 46 else 0
+    local visible_rows = math.min(MAX_DEVICES, rows)
     return Overlay.window({
         side = "right",
         width = 360,
-        height = 28 + 30 + 10 + 34 + 10 + 13 + rows * (ROW_H + 10) + empty_h + 6,
+        height = 28 + 30 + 10 + 34 + 10 + 13 + visible_rows * (ROW_H + 10) + empty_h + 6,
     }, body)
 end
 

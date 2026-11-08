@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Automated anti-regression tests for UI critical improvements.
+
+Validates:
+1. Truncate = true in all critical widget text nodes.
+2. Overlay.list usage in Audio, Bluetooth, and Network overlays.
+3. Power overlay Escape key hook via Keys.on.
+4. Search on_submit support in Overlay.search and Clipboard overlay.
+5. Symmetric margin_bottom = 8 in floating bar presets.
+6. Keywords populated in bar/widgets.luau.
+7. WCAG 2.1 contrast compliance in core/theme.luau light palette.
+"""
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ZENITH_DIR = ROOT / "config" / "zenith"
+
+
+class TestUICriticalImprovements(unittest.TestCase):
+    def test_widgets_have_truncate_true(self):
+        targets = [
+            ZENITH_DIR / "bar" / "window.luau",
+            ZENITH_DIR / "bar" / "media.luau",
+            ZENITH_DIR / "bar" / "network.luau",
+            ZENITH_DIR / "bar" / "bluetooth.luau",
+            ZENITH_DIR / "bar" / "custom.luau",
+            ZENITH_DIR / "bar" / "weather.luau",
+            ZENITH_DIR / "bar" / "keyboard.luau",
+        ]
+        for path in targets:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("truncate = true", text, f"{path.name} must specify truncate = true")
+
+    def test_hardware_overlays_use_overlay_list(self):
+        for name in ["Audio.luau", "Bluetooth.luau", "Network.luau"]:
+            text = (ZENITH_DIR / "overlays" / name).read_text(encoding="utf-8")
+            self.assertIn("Overlay.list", text, f"{name} must wrap rows in Overlay.list")
+            # Must not contain rigid hardcoded break i > 6
+            self.assertNotIn("if i > 6 then\n                break", text)
+            self.assertNotIn("if i > MAX_DEVICES then\n                break", text)
+            self.assertNotIn("if i > MAX_NETWORKS then\n                break", text)
+
+    def test_power_escape_cleans_confirm(self):
+        text = (ZENITH_DIR / "overlays" / "Power.luau").read_text(encoding="utf-8")
+        self.assertIn('Keys.on("power"', text)
+        self.assertIn('Store.set("ui.power.confirm", "")', text)
+
+    def test_overlay_search_and_clipboard_on_submit(self):
+        overlay_text = (ZENITH_DIR / "core" / "overlay.luau").read_text(encoding="utf-8")
+        self.assertIn("on_submit: ((string) -> ())?", overlay_text)
+        self.assertIn("on_submit = on_submit", overlay_text)
+
+        clip_text = (ZENITH_DIR / "overlays" / "Clipboard.luau").read_text(encoding="utf-8")
+        self.assertIn("clipboard:copy:", clip_text)
+        self.assertIn("Overlay.search(", clip_text)
+
+    def test_floating_presets_have_symmetric_margins(self):
+        formats_text = (ZENITH_DIR / "bar" / "formats.luau").read_text(encoding="utf-8")
+        self.assertIn("margin_top = 8,\n        margin_bottom = 8,", formats_text)
+
+    def test_widgets_keywords_populated(self):
+        widgets_text = (ZENITH_DIR / "bar" / "widgets.luau").read_text(encoding="utf-8")
+        for word in ["wifi", "bateria", "cpu", "som", "clima", "teclado"]:
+            self.assertIn(word, widgets_text, f"Missing keyword '{word}' in widgets.luau")
+
+    def test_light_palette_contrast_values(self):
+        theme_text = (ZENITH_DIR / "core" / "theme.luau").read_text(encoding="utf-8")
+        self.assertIn('text_muted = "#51576d"', theme_text)
+        self.assertIn('warning = "#8c5600"', theme_text)
+        self.assertIn('success = "#1e6e18"', theme_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

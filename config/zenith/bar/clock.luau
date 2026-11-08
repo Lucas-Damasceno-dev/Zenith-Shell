@@ -97,7 +97,7 @@ local function Clock(props: ClockWidgetProps?)
     local show_date = Store.get("bar.clock.show_date", true)
     local date_format = Store.get("bar.clock.date_format", "standard")
     local show_icon = Store.get("bar.clock.show_icon", true)
-    local click_action = Store.get("bar.clock.click_action", "popup:toggle:Settings")
+    local click_action = Store.get("bar.clock.click_action", "popup:toggle:Calendar")
 
     -- Query raw time & date
     local raw_time, raw_date = "12:00:00", "Ter, 03 Nov"

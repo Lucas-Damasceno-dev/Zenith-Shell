@@ -55,6 +55,7 @@ local function Window(props: any?)
         font_size = Common.text_size(compact),
         font_weight = "medium",
         color = if is_empty then Theme.text_muted else Theme.text,
+        truncate = true,
     }))
 
     return Common.frame("zenith_window_widget", props, {

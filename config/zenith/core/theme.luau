@@ -58,12 +58,12 @@ local BUILTIN: { [string]: Palette } = {
         secondary = "#7287fd",
         tertiary = "#ea76cb",
         text = "#4c4f69",
-        text_muted = "#6c6f85",
+        text_muted = "#51576d",
         border = "#bcc0cc",
-        outline = "#9ca0b0",
+        outline = "#8c92a4",
         error = "#d20f39",
-        warning = "#df8e1d",
-        success = "#40a02b",
+        warning = "#8c5600",
+        success = "#1e6e18",
     },
 }
 

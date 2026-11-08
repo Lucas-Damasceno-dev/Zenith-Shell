@@ -61,6 +61,7 @@ local function Network(props: any?)
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = if connected then Theme.text else Theme.text_muted,
+            truncate = true,
         }))
     end
 

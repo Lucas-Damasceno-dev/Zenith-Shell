@@ -58,6 +58,7 @@ local function Media(props: any?)
                 font_size = Common.text_size(compact),
                 font_weight = "medium",
                 color = if playing then Theme.text else Theme.text_muted,
+                truncate = true,
             }),
         },
     })

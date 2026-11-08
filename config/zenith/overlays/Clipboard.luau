@@ -31,12 +31,16 @@ local function ClipboardOverlay()
     local query = fold(tostring(Store.get(QUERY_KEY, "") or ""))
 
     local rows: { any } = {}
+    local first_item_id = nil
     for i, item in ipairs(items) do
         if #rows >= MAX_ITEMS then
             break
         end
         local text = if item.is_image then "[imagem]" else string.gsub(tostring(item.text or ""), "%s+", " ")
         if query == "" or string.find(fold(text), query, 1, true) then
+            if not first_item_id then
+                first_item_id = item.id
+            end
             table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 8, width = "100%", children = {
                     Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = 13, color = Theme.text_muted }),
@@ -54,7 +58,11 @@ local function ClipboardOverlay()
             else string.format("%d entrada(s) • clique para copiar", #items)),
     }
     if #items > 0 then
-        table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico..."))
+        table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico...", function()
+            if first_item_id then
+                (Zenith :: any).exec("clipboard:copy:" .. tostring(first_item_id))
+            end
+        end))
     end
     if #items == 0 then
         table.insert(body, Overlay.empty("󰅌", "Histórico vazio (serviço zenith-cliphist ativo?)"))

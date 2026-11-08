@@ -207,7 +207,7 @@ function Overlay.icon_button(id: string, icon: string, on_click: any, tooltip: s
 end
 
 -- Campo de busca do overlay: filtra pelo valor em `key` (estado ephemeral:, some ao reiniciar)
-function Overlay.search(id: string, key: string, placeholder: string)
+function Overlay.search(id: string, key: string, placeholder: string, on_submit: ((string) -> ())?)
     local query = tostring(Store.get(key, "") or "")
     local children: { any } = {
         Zenith.Text({ text = "󰍉", font_size = 13, color = if query ~= "" then Theme.primary else Theme.text_muted }),
@@ -224,6 +224,7 @@ function Overlay.search(id: string, key: string, placeholder: string)
             on_change = function(text: string)
                 Store.set(key, text)
             end,
+            on_submit = on_submit,
         } :: any),
     }
     if query ~= "" then
