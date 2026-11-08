@@ -8,7 +8,7 @@ local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
-Keys.on("power", function(key: string)
+Keys.on("power", function(key: string): any
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.power.confirm", "") ~= "" then
             Store.set("ui.power.confirm", "")
