@@ -8,12 +8,35 @@ local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 local Store = Zenith.import("core/store")
+local Keys = Zenith.import("core/keys")
 
 -- Lê o volume no momento do evento (rolagens consecutivas somam)
 local function step_volume(delta: number, max_volume: number)
     local current = tonumber((Common.service("Audio") or {}).volume) or 0
     Common.service("SetVolume", math.floor(math.max(0, math.min(max_volume, current + delta))))
 end
+
+Keys.on("audio", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "m" then
+        Common.service("ToggleMute")
+        return true
+    elseif key == "+" or key == "=" then
+        local max_volume = if Store.get("bar.volume.max_volume", 100) == 150 then 150 else 100
+        step_volume(5, max_volume)
+        return true
+    elseif key == "-" then
+        local max_volume = if Store.get("bar.volume.max_volume", 100) == 150 then 150 else 100
+        step_volume(-5, max_volume)
+        return true
+    end
+    return nil
+end)
 
 local function AudioOverlay()
     local snap = Common.service("Audio") or {}

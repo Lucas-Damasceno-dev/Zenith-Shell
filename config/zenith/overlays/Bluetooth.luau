@@ -7,6 +7,24 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("bluetooth", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "r" then
+        local cmd = tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl"))
+        if type((Zenith :: any).exec) == "function" then
+            (Zenith :: any).exec(cmd)
+        end
+        return true
+    end
+    return nil
+end)
 
 local MAX_DEVICES = 6
 local ROW_H = 36
@@ -57,7 +75,7 @@ local function BluetoothOverlay()
             table.insert(device_rows, Overlay.item("bluetooth_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Text({ text = if on then "󰂱" else "󰂯", font_size = 14, color = if on then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = if on then "󰂱" else "󰂯", font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }),
                         Zenith.Text({ text = tostring(d.name or d.mac), font_size = Theme.font.label, font_weight = if on then "bold" else "medium", color = Theme.text, truncate = true }),
                     } }),
                     Zenith.Text({

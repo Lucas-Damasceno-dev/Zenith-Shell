@@ -6,6 +6,30 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("calendar", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    if key == "Left" or key == "PageUp" then
+        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
+        Store.set("ui.calendar.offset", offset - 1)
+        return true
+    elseif key == "Right" or key == "PageDown" then
+        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
+        Store.set("ui.calendar.offset", offset + 1)
+        return true
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "t" then
+        Store.set("ui.calendar.offset", 0)
+        return true
+    end
+    return nil
+end)
 
 local MONTHS = { "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro" }
 local WEEKDAYS = { "D", "S", "T", "Q", "Q", "S", "S" }

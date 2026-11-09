@@ -7,10 +7,26 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
 
 local MAX_ITEMS = 50
 local MAX_VISIBLE = 8
 local QUERY_KEY = "ephemeral:clipboard.query"
+
+Keys.on("clipboard", function(key: string, mods: any): any
+    if (key == "f" or key == "F") and mods and mods.ctrl then
+        return "focus:clipboard_search_input"
+    end
+    if key == "Escape" or key == "Esc" then
+        local q = tostring(Store.get(QUERY_KEY, "") or "")
+        if #q > 0 then
+            Store.set(QUERY_KEY, "")
+            return true
+        end
+        return "close"
+    end
+    return nil
+end)
 
 local ACCENTS: { [string]: string } = {
     ["á"] = "a", ["à"] = "a", ["â"] = "a", ["ã"] = "a", ["é"] = "e", ["ê"] = "e", ["í"] = "i",
@@ -43,7 +59,7 @@ local function ClipboardOverlay()
             end
             table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 8, width = "100%", children = {
-                    Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = 13, color = Theme.text_muted }),
+                    Zenith.Text({ text = if item.is_image then "󰋩" else "󰅍", font_size = Theme.font.body, color = Theme.text_muted }),
                     Zenith.Text({ text = text, font_size = Theme.font.label, color = if item.is_image then Theme.text_muted else Theme.text, truncate = true }),
                     Zenith.Box({ flex_grow = 1 }),
                     Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", "clipboard:delete:" .. tostring(item.id), "Excluir do histórico"),

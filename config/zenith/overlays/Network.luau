@@ -8,6 +8,7 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
 
 local MAX_NETWORKS = 6
 local ROW_H = 36
@@ -66,6 +67,24 @@ local function rescan_wifi()
     d:finally(finish)
 end
 
+Keys.on("network", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        if Store.get("ui.network.password_for", "") ~= "" then
+            Store.set("ui.network.password_for", "")
+            return true
+        end
+        return "close"
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "r" then
+        rescan_wifi()
+        return true
+    end
+    return nil
+end)
+
 local function NetworkOverlay()
     local snap = Common.service("Network") or {}
     local connected = snap.connected == true
@@ -110,7 +129,7 @@ local function NetworkOverlay()
             table.insert(network_rows, Overlay.item("network_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Text({ text = signal_icon(n.signal), font_size = 14, color = if n.in_use then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = signal_icon(n.signal), font_size = Theme.font.title, color = if n.in_use then Theme.primary else Theme.text_muted }),
                         Zenith.Text({ text = ssid, font_size = Theme.font.label, font_weight = if n.in_use then "bold" else "medium", color = Theme.text, truncate = true }),
                         if n.secure then Zenith.Text({ text = "󰌾", font_size = Theme.font.label, color = Theme.text_muted }) else Zenith.Box({ width = 0, height = 0 }),
                     } }),
@@ -137,7 +156,7 @@ local function NetworkOverlay()
                     border_color = Theme.primary,
                     border_radius = Theme.radius.md,
                     children = {
-                        Zenith.Text({ text = "󰌋", font_size = 13, color = Theme.primary }),
+                        Zenith.Text({ text = "󰌋", font_size = Theme.font.body, color = Theme.primary }),
                         Zenith.TextInput({
                             id = "network_password_input",
                             placeholder = "Senha (vazio = perfil salvo)",

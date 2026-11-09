@@ -5,6 +5,35 @@
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
+
+Keys.on("media", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    if key == "Left" then
+        Common.service("MediaControl", "previous")
+        return true
+    elseif key == "Right" then
+        Common.service("MediaControl", "next")
+        return true
+    end
+    if key == "space" or key == "Space" or key == " " then
+        if mods and mods.input then
+            return nil
+        end
+        Common.service("MediaControl", "play_pause")
+        return true
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "p" then
+        Common.service("MediaControl", "play_pause")
+        return true
+    end
+    return nil
+end)
 
 local function duration(secs: number): string
     local s = math.floor(secs)
@@ -44,8 +73,8 @@ local function MediaOverlay()
         end
         local album_line = table.concat(parts, " • ")
         table.insert(body, Zenith.Box({ direction = "column", gap = 4, width = "100%", children = {
-            Zenith.Text({ id = "media_overlay_title", text = snap.title, font_size = 15, font_weight = "bold", color = Theme.text, truncate = true }),
-            Zenith.Text({ text = tostring(snap.artist or ""), font_size = 12, color = Theme.primary, truncate = true }),
+            Zenith.Text({ id = "media_overlay_title", text = snap.title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text, truncate = true }),
+            Zenith.Text({ text = tostring(snap.artist or ""), font_size = Theme.font.body, color = Theme.primary, truncate = true }),
             Zenith.Text({ text = album_line, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
         } }))
         table.insert(body, Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {

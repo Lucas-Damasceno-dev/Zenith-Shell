@@ -47,7 +47,7 @@ local function Toast()
                     background = if urgent then Theme.alpha(Theme.error, 0.18) else Theme.primary_container,
                     border_radius = Theme.radius.md,
                     children = {
-                        Zenith.Text({ text = if urgent then "󰀦" else "󰂚", font_size = 17, color = if urgent then Theme.error else Theme.primary }),
+                        Zenith.Text({ text = if urgent then "󰀦" else "󰂚", font_size = Theme.font.headline, color = if urgent then Theme.error else Theme.primary }),
                     },
                 }),
                 Zenith.Box({

@@ -17,7 +17,7 @@ local function row(id: string, icon: string, percent: number, color: string?, la
         gap = 10,
         width = "100%",
         children = {
-            Zenith.Text({ text = icon, font_size = 16, color = color or Theme.primary }),
+            Zenith.Text({ text = icon, font_size = Theme.font.headline, color = color or Theme.primary }),
             Overlay.meter(percent, 170, color),
             Zenith.Text({ text = label or string.format("%d%%", math.floor(percent)), font_size = Theme.font.body, font_weight = "bold", color = color or Theme.text }),
         },
