@@ -10,9 +10,12 @@ local Formats = Zenith.import("bar/formats")
 local WidgetSettings = Zenith.import("settings/components")
 local Bar = Zenith.import("bar/init")
 local Widgets = Zenith.import("bar/widgets")
+local Geometry = Zenith.import("settings/geometry")
 
 local C = WidgetSettings
-local CONTENT_W = 740
+local function content_width(): number
+    return Geometry.current().content_width
+end
 
 -- Miniatura do formato derivada da forma e do escopo de estilo (não de um desenho por id)
 local function wireframe(p: any, active: boolean)
@@ -128,7 +131,8 @@ local function BarPage()
     local function live_preview()
         local screen = (Zenith :: any).Services and (Zenith :: any).Services.Screen and (Zenith :: any).Services.Screen()
         local screen_w = if type(screen) == "table" and tonumber(screen.width) then tonumber(screen.width) :: number else 1366
-        local k = math.min(1, (CONTENT_W - 2) / math.max(1, screen_w))
+        local max_w = content_width()
+        local k = math.min(1, (max_w - 2) / math.max(1, screen_w))
         local function sc(v: any): number
             return math.floor((tonumber(v) or 0) * k + 0.5)
         end
@@ -140,7 +144,7 @@ local function BarPage()
             id = "bar_live_preview_container",
             direction = "column",
             justify_content = if position == "bottom" then "flex_end" else "flex_start",
-            width = CONTENT_W,
+            width = "100%",
             height = h + 14,
             background = Theme.surface_container_high,
             border_width = 1,
@@ -220,7 +224,7 @@ local function BarPage()
                 direction = "row",
                 align_items = "center",
                 gap = 12,
-                width = CONTENT_W,
+                width = "100%",
                 padding = 12,
                 background = Theme.surface_variant,
                 border_width = 1,
@@ -411,7 +415,7 @@ local function BarPage()
             direction = "row",
             align_items = "center",
             gap = 10,
-            width = CONTENT_W,
+            width = "100%",
             padding = { horizontal = 14, vertical = 10 },
             background = Theme.alpha(Theme.warning, 0.12),
             border_width = 1,
@@ -450,7 +454,7 @@ local function BarPage()
         Zenith.Box({
             direction = "row",
             gap = 4,
-            width = CONTENT_W,
+            width = "100%",
             padding = 3,
             background = Theme.surface_variant,
             border_radius = Theme.radius.lg,

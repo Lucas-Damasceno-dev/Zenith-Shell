@@ -173,6 +173,53 @@ def test_pages_use_sliders():
     print("  ✓ Sliders, seletor de cor, quadro, prévias e perfis nas páginas.\n")
 
 
+def test_settings_responsive_geometry():
+    print("[9/9] Geometria dinâmica e responsiva de Configurações...")
+    geom = read("settings/geometry.luau")
+    assert geom.startswith("--!strict"), "settings/geometry.luau deve ser --!strict"
+    for fn in ["Geometry.calculate", "Geometry.current"]:
+        assert f"function {fn}(" in geom, f"settings/geometry sem {fn}"
+    assert "content_width = w - sb - 80" in geom or "w - sb - 80" in geom, "geometry deve calcular content_width = width - sidebar_width - 80"
+    assert "pcall((Zenith :: any).outputs)" in geom, "geometry deve consultar saídas via pcall((Zenith :: any).outputs)"
+
+    # Validação do algoritmo puro de geometria exigido pela especificação:
+    def calc_geom(outputs, scale=1.0):
+        s = scale if scale and scale > 0 else 1.0
+        mon = None
+        if outputs and len(outputs) > 0:
+            for o in outputs:
+                if o.get("focused"):
+                    mon = o
+                    break
+            if not mon:
+                mon = outputs[0]
+        w, h = 1040, 660
+        if mon and "width" in mon and "height" in mon:
+            w = max(720, min(1040, int((mon["width"] / s) * 0.92)))
+            h = max(480, min(660, int((mon["height"] / s) * 0.88)))
+        is_compact = w < 900
+        sb = 180 if is_compact else 220
+        return w, h, sb, w - sb - 80
+
+    assert calc_geom([]) == (1040, 660, 220, 740), "Fallback sem saídas deve ser 1040, 660, 220, 740"
+    assert calc_geom([{"width": 1280, "height": 720, "focused": True}], 1.5) == (785, 480, 180, 525), "1280x720 scale 1.5 deve ser 785, 480, 180, 525"
+    assert calc_geom([{"width": 800, "height": 600, "focused": True}], 1.0) == (736, 528, 180, 476), "800x600 deve ser 736, 528, 180, 476"
+
+    ovl = read("overlays/Settings.luau")
+    assert 'Zenith.import("settings/geometry")' in ovl, "overlays/Settings deve importar settings/geometry"
+    assert "geom.width" in ovl and "geom.height" in ovl, "overlays/Settings deve usar dimensões calculadas de geometry"
+
+    hub = read("settings/init.luau")
+    assert 'Zenith.import("settings/geometry")' in hub, "settings/init deve importar settings/geometry"
+    assert "geom.width" in hub and "geom.height" in hub and "geom.sidebar_width" in hub, "settings/init deve usar dimensões dinâmicas"
+    assert "geom.is_compact" in hub, "settings/init deve responder ao modo compacto"
+
+    bar = read("settings/pages/bar.luau")
+    assert 'Zenith.import("settings/geometry")' in bar, "settings/pages/bar deve importar settings/geometry"
+    assert "CONTENT_W = 740" not in bar, "settings/pages/bar não deve ter largura fixa 740 hardcoded"
+    print("  ✓ Módulo de geometria responsivo integrado ao overlay, hub e páginas.\n")
+
+
 def main():
     print("=" * 60)
     print("ZENITH SHELL — CONFIGURAÇÕES MODULARES (FAST-PATH)")
@@ -185,6 +232,7 @@ def main():
     test_interaction_layer()
     test_custom_widgets_and_defs()
     test_pages_use_sliders()
+    test_settings_responsive_geometry()
     print("ALL MODULAR SETTINGS TESTS PASSED (Exit Code 0)")
 
 

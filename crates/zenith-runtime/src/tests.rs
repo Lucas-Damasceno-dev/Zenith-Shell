@@ -2653,3 +2653,71 @@ fn test_all_concave_bar_presets_eval() {
         "#).eval().unwrap();
         assert!(has_weather_action, "core/actions must contain weather:refresh");
     }
+
+    #[test]
+    fn test_settings_window_fits_small_output() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+
+        // 1. Testa a lógica de geometria pura com diferentes resoluções e escalas
+        let script = r#"
+            local Geometry = Zenith.import("settings/geometry")
+
+            -- Sem outputs (fallback): 1040x660, sidebar 220, content 740
+            local fallback = Geometry.calculate({})
+            assert(fallback.width == 1040, "Fallback width must be 1040, got " .. tostring(fallback.width))
+            assert(fallback.height == 660, "Fallback height must be 660, got " .. tostring(fallback.height))
+            assert(fallback.sidebar_width == 220, "Fallback sidebar must be 220, got " .. tostring(fallback.sidebar_width))
+            assert(fallback.content_width == 740, "Fallback content width must be 740, got " .. tostring(fallback.content_width))
+            assert(fallback.is_compact == false, "Fallback must not be compact")
+
+            -- Monitor compacto 800x600 (scale 1.0):
+            -- width = 736, height = 528, sidebar = 180, content = 476
+            local small = Geometry.calculate({ { width = 800, height = 600, focused = true } }, 1.0)
+            assert(small.width == 736, "Small output width must be 736, got " .. tostring(small.width))
+            assert(small.height == 528, "Small output height must be 528, got " .. tostring(small.height))
+            assert(small.sidebar_width == 180, "Small output sidebar must be 180, got " .. tostring(small.sidebar_width))
+            assert(small.content_width == 476, "Small output content width must be 476, got " .. tostring(small.content_width))
+            assert(small.is_compact == true, "Small output must be compact (<900)")
+
+            -- Monitor 1280x720 com scale 1.5:
+            -- width = 785, height = 480, sidebar = 180, content = 525
+            local scaled = Geometry.calculate({ { width = 1280, height = 720, focused = true } }, 1.5)
+            assert(scaled.width == 785, "Scaled width must be 785, got " .. tostring(scaled.width))
+            assert(scaled.height == 480, "Scaled height must be 480, got " .. tostring(scaled.height))
+            assert(scaled.sidebar_width == 180, "Scaled sidebar must be 180, got " .. tostring(scaled.sidebar_width))
+            assert(scaled.content_width == 525, "Scaled content width must be 525, got " .. tostring(scaled.content_width))
+            assert(scaled.is_compact == true, "Scaled output must be compact (<900)")
+
+            return true
+        "#;
+        let res: bool = runtime.lua.load(script).eval().unwrap();
+        assert!(res, "Geometry calculation tests must succeed");
+
+        // 2. Avalia Settings.luau simulando output pequeno via Zenith.outputs
+        let dir = format!("{}/../../config/zenith/overlays", env!("CARGO_MANIFEST_DIR"));
+        let settings_src = std::fs::read_to_string(format!("{}/Settings.luau", dir)).unwrap();
+        let eval_script = format!(r##"{}{}
+            Zenith.outputs = function()
+                return {{ {{ id = 1, name = "eDP-1", width = 800, height = 600, focused = true }} }}
+            end
+            local win = (function()
+                {}
+            end)()
+            assert(win.__type == "Window", "Settings must return Window")
+            assert(win.width == 736, "Window width must adapt to 736, got " .. tostring(win.width))
+            assert(win.height == 528, "Window height must adapt to 528, got " .. tostring(win.height))
+            local root = win.children and win.children[1]
+            assert(root ~= nil, "Window must contain root child")
+            assert(root.id == "zenith_settings_window", "Root child must be zenith_settings_window")
+            assert(root.width == 736, "zenith_settings_window width must be 736")
+            assert(root.height == 528, "zenith_settings_window height must be 528")
+
+            local sidebar = find_id(root, "settings_sidebar")
+            assert(sidebar ~= nil, "settings_sidebar must exist")
+            assert(sidebar.width == 180, "Sidebar width must be compact (180), got " .. tostring(sidebar.width))
+            return "ok"
+        "##, WIDGET_MOCKS, TREE_PROBE, settings_src);
+
+        let out: String = runtime.lua.load(&eval_script).eval().unwrap();
+        assert_eq!(out, "ok");
+    }

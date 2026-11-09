@@ -9,6 +9,7 @@ local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
 local Registry = Zenith.import("settings/registry")
 local Keys = Zenith.import("core/keys")
+local Geometry = Zenith.import("settings/geometry")
 
 -- Itens gerais com altura fixa; listas roláveis (widgets, resultados) ocupam o que sobrar da sidebar
 local GENERAL_ITEM_H = 32
@@ -111,6 +112,7 @@ local function Settings()
     local query = tostring(Store.get(SEARCH_KEY, "") or "")
     local active = Registry.get(active_category) or Registry.get("bar")
     local overrides = Store.overrides()
+    local geom = Geometry.current()
 
     local function modified(cat: any): number
         return Store.modified_count(cat.prefixes, overrides)
@@ -180,7 +182,7 @@ local function Settings()
         local results: { any } = {}
         local found = Registry.search(query)
         for _, cat in ipairs(found) do
-            table.insert(results, nav_item(cat, cat.widget ~= nil and cat.id ~= "clock" and cat.id ~= "telemetry"))
+            table.insert(results, nav_item(cat, geom.is_compact or (cat.widget ~= nil and cat.id ~= "clock" and cat.id ~= "telemetry")))
         end
         if #results == 0 then
             table.insert(results, Zenith.Text({ id = "settings_search_empty", text = "Nada encontrado para \"" .. query .. "\"", font_size = Theme.font.label, color = Theme.text_muted }))
@@ -201,7 +203,7 @@ local function Settings()
     else
         local general: { any } = {}
         for _, cat in ipairs(Registry.general) do
-            table.insert(general, nav_item(cat, false))
+            table.insert(general, nav_item(cat, geom.is_compact))
         end
         local widgets: { any } = {}
         for _, cat in ipairs(Registry.widgets()) do
@@ -298,8 +300,8 @@ local function Settings()
     return Zenith.Box({
         id = "zenith_settings_window",
         direction = "row",
-        width = 1040,
-        height = 660,
+        width = geom.width,
+        height = geom.height,
         background = Theme.background,
         border_width = 1,
         border_color = Theme.border,
@@ -312,11 +314,11 @@ local function Settings()
                 direction = "column",
                 justify_content = "space_between",
                 gap = 10,
-                width = 220,
+                width = geom.sidebar_width,
                 height = "100%",
                 background = Theme.surface_container_low,
                 border_width = 0,
-                padding = 14,
+                padding = if geom.is_compact then 10 else 14,
                 children = {
                     Zenith.Box({
                         direction = "column",
@@ -344,7 +346,7 @@ local function Settings()
                                         children = { Zenith.Text({ text = "󰘵", font_size = Theme.font.headline, color = Theme.primary }) },
                                     }),
                                     Zenith.Box({ direction = "column", children = {
-                                        Zenith.Text({ text = "ZENITH SHELL", font_size = Theme.font.title, font_weight = "bold", color = Theme.primary }),
+                                        Zenith.Text({ text = "ZENITH SHELL", font_size = if geom.is_compact then Theme.font.body else Theme.font.title, font_weight = "bold", color = Theme.primary }),
                                         Zenith.Text({ text = "Configurações", font_size = Theme.font.caption, color = Theme.text_muted }),
                                     } }),
                                 },
