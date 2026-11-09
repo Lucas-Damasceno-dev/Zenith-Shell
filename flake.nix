@@ -116,9 +116,13 @@
               luau
               luau-lsp
               python3
+              sccache
             ];
             buildInputs = runtimeLibs;
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
+            # Cache de compilação compartilhado entre worktrees (agy-delegate): deps do registry
+            # têm o mesmo caminho em todo worktree, então só os crates do workspace recompilam.
+            RUSTC_WRAPPER = "sccache";
           };
         }
       );

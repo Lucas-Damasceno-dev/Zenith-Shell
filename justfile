@@ -55,8 +55,9 @@ gate-memory:
     flock -w 180 /tmp/zenith_cargo.lock {{cargo_bin}} test -p zenith-tests --test memory_vmrss -- --nocapture
 
 # Type-check estrito de toda a shell Luau contra as definições do engine (zenith.d.luau)
+# Sem luau-lsp no PATH usa `nix shell nixpkgs#luau-lsp` (~0,7 s com cache; não avalia o flake do repo)
 luau-check:
-    cd config/zenith && luau-lsp analyze --definitions=@zenith=zenith.d.luau $(find . -name '*.luau' ! -name zenith.d.luau)
+    cd config/zenith && files=$(find . -name '*.luau' ! -name zenith.d.luau) && if command -v luau-lsp >/dev/null; then luau-lsp analyze --definitions=@zenith=zenith.d.luau $files; else nix shell nixpkgs#luau-lsp -c luau-lsp analyze --definitions=@zenith=zenith.d.luau $files; fi
 
 # Lint Rust sem warnings (mesmo gate do CI)
 lint:
@@ -67,17 +68,14 @@ ci: lint test luau-check test-fast
 
 # Fast-path for UI/Luau agents: static assertions without triggering Cargo locks
 test-fast:
-    python3 tests/test_clean_shell.py
-    python3 tests/test_clock_widget.py
-    python3 tests/test_telemetry_widget.py
-    python3 tests/test_bar_widgets.py
-    python3 tests/test_settings_modular.py
-    python3 tests/test_ui_improvements.py
-    python3 tests/test_overlays_calendar_network.py
-    python3 tests/test_theme_tokens.py
-    python3 tests/test_overlay_item_title_corner.py
-    python3 tests/test_system_page_groups.py
-    python3 tests/test_luau_syntax.py
+    for t in tests/test_*.py; do python3 "$t" >/dev/null 2>&1 || { echo "FALHOU: $t"; python3 "$t"; exit 1; }; done; echo "test-fast: $(ls tests/test_*.py | wc -l) arquivos ok"
+
+# Gate de worker (agy-delegate) para mudanças só em Luau: segundos, sem nix develop nem cargo
+gate: luau-check test-fast
+
+# Gate de worker para mudanças em Rust: só o crate alterado; Luau do próprio worktree (não do ~/.config/zenith)
+gate-rust crate:
+    ZENITH_CONFIG_DIR=$PWD/config/zenith nix develop --command cargo test -p {{crate}}
 
 # Isolated per-agent fast-check: 100% parallel with zero lock contention
 agent-check agent crate="":
