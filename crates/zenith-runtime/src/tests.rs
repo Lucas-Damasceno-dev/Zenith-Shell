@@ -1385,8 +1385,8 @@ fn test_all_concave_bar_presets_eval() {
         assert_eq!(texts_of(&low), vec!["󰁻", "15%"]);
         match &low {
             UiNode::Box { on_click, tooltip, .. } => {
-                assert_eq!(on_click.as_deref(), Some("popup:toggle:Power"));
-                assert!(tooltip.as_deref().unwrap_or("").contains("Clique: Menu de energia"));
+                assert_eq!(on_click.as_deref(), Some("popup:toggle:Battery"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("Clique: Detalhes da bateria"));
             }
             _ => panic!("esperado Box"),
         }
@@ -1534,7 +1534,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth"] {
+        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery"] {
             let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
             let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
             let node = runtime

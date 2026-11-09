@@ -8,6 +8,13 @@ local function DiskPage()
     return C.page("settings_page_disk", "Disco", "Uso do sistema de arquivos (statvfs) no ponto de montagem escolhido.", {
         C.preview("disk_showcase_banner", "disk"),
         C.enable_card("disk", "Habilita ou oculta o widget de disco."),
+        C.section("Modo de Exibição", "Formato do texto mostrado na barra.", {
+            C.chips("chip_disk_display_", "bar.disk.display", "percent", {
+                { value = "percent", label = "Porcentagem", hint = "ex: 65%" },
+                { value = "free", label = "Espaço Livre", hint = "ex: 120 G livres" },
+                { value = "used", label = "Espaço Usado", hint = "ex: 240 G" },
+            }),
+        }),
         C.section("Ponto de Montagem", "Sistema de arquivos monitorado.", {
             C.chips("chip_disk_mount_", "bar.disk.mount", "/", {
                 { value = "/", label = "/", hint = "raiz" },

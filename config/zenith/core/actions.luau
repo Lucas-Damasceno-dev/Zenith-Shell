@@ -28,6 +28,7 @@ Actions.list = {
     { value = "popup:toggle:Media", label = "Mídia", icon = "󰝚" },
     { value = "popup:toggle:Notifications", label = "Notificações", icon = "󰂚" },
     { value = "popup:toggle:Power", label = "Energia", icon = "󰐥" },
+    { value = "popup:toggle:Battery", label = "Bateria", icon = "󰁹" },
     { value = "popup:toggle:Clipboard", label = "Clipboard", icon = "󰅌" },
     { value = "popup:toggle:Network", label = "Rede", icon = "󰤨" },
     { value = "popup:toggle:Bluetooth", label = "Bluetooth", icon = "󰂯" },

@@ -184,19 +184,19 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   | `tray` | `Services.Tray()` (SNI, `icon_path` resolvido) | `icon_size`, `max_items` |
   | `bluetooth` | `Services.Bluetooth()` | `show_device`, `hide_when_off` |
   | `brightness` | `Services.Brightness()` | `show_percent`, `scroll_step` (oculto sem backlight) |
-  | `keyboard` | `Services.KeyboardLayout()` | `show_name` |
+  | `keyboard` | `Services.KeyboardLayout()` | `show_name`, `show_icon`, `uppercase` |
   | `notifications` | `Services.NotificationHistory()`, `IsDND()` | `show_count`, `hide_when_empty` |
   | `power` | `Services.PowerProfile()` → overlay Power | `show_profile` |
-  | `weather` | `Services.Weather()` (wttr.in, `services.weatherCity`) | `show_condition` |
+  | `weather` | `Services.Weather()` (wttr.in, `services.weatherCity`) | `show_condition`, `show_city` |
   | `clipboard` | `Services.ClipboardHistory()` → overlay Clipboard | `show_count` |
-  | `recorder` | `Services.IsRecording()` | `hide_when_idle` |
-  | `caffeine` | `ephemeral:idle_inhibitors` (espelhado pelo engine) | — |
-  | `disk` | `Services.Disk(mount)` | `mount`, `alert_threshold` |
+  | `recorder` | `Services.IsRecording()` | `hide_when_idle`, `show_label` |
+  | `caffeine` | `ephemeral:idle_inhibitors` (espelhado pelo engine) | `show_label` |
+  | `disk` | `Services.Disk(mount)` | `mount`, `alert_threshold`, `display` (percent/free/used) |
   | `workspaces` | `Services.Workspaces()` + `Zenith.dispatch("workspace", n)` | `style` (pills/dots/numbers), `count_mode` (fixed/dynamic), `fixed_count`, `show_occupied`, `scroll_switch` |
   | `window` | `Services.ActiveWindow()` | `max_chars`, `show_icon`, `show_class`, `empty_text` ("" oculta) |
   | `volume` | `Services.Audio()`, `SetVolume`, `ToggleMute` | `show_percent`, `scroll_step`, `max_volume` (100/150), `click_action` |
   | `network` | `Services.Network()` | `label_mode` (name/ip/none), `max_chars` |
-  | `battery` | `Services.Battery()` | `show_percent`, `low_threshold`, `hide_when_absent`, `hide_when_full` |
+  | `battery` | `Services.Battery()` | `show_percent`, `show_time`, `low_threshold`, `hide_when_absent`, `hide_when_full` |
 - **Atualização:** workspaces/janela re-renderizam nos eventos do Hyprland (inclusive `windowtitlev2`); rajadas de eventos são coalescidas em um único re-render por iteração do loop. Volume/bateria/rede via `SystemService::bar_status_fingerprint()` no tick; atalhos de volume/brilho passam por `zenith action ...` e atualizam na hora.
 - **Configurações:** páginas em `settings/pages/<id>.luau` montadas com `settings/components.luau` (a amostra renderiza o próprio widget); sem página própria o widget usa `C.auto_page`. A sidebar e a aba Clusters (agrupada por seção × vaga, com setas de ordem e ponto liga/desliga) saem do registro.
 

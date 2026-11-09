@@ -1,0 +1,275 @@
+--!strict
+-- Zenith Desktop Shell — Overlay Bateria
+-- Detalhes de saúde, capacidade projetada, ciclos, tecnologia, fabricante e perfis de energia.
+-- Aberto ao clicar no widget de bateria da barra (popup:toggle:Battery).
+
+local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
+local Overlay = Zenith.import("core/overlay")
+local Common = Zenith.import("bar/common")
+
+local LEVEL_ICONS = { "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹" }
+
+local PROFILES = {
+    { id = "power-saver", icon = "󰾆", label = "Economia" },
+    { id = "balanced", icon = "󰾅", label = "Equilíbrio" },
+    { id = "performance", icon = "󰓅", label = "Desempenho" },
+}
+
+local function battery_icon(percent: number, charging: boolean): string
+    if charging then
+        return "󰂄"
+    end
+    local idx = math.max(1, math.min(10, math.ceil(percent / 10)))
+    return LEVEL_ICONS[idx]
+end
+
+-- Parser puro do uevent do sysfs (/sys/class/power_supply/BAT*/uevent)
+local function parse_uevent(text: string): { [string]: string }
+    local map: { [string]: string } = {}
+    if type(text) ~= "string" or text == "" then
+        return map
+    end
+    for line in string.gmatch(text, "[^\r\n]+") do
+        local eq = string.find(line, "=")
+        if eq and eq > 1 then
+            local key = string.sub(line, 1, eq - 1)
+            local val = string.sub(line, eq + 1)
+            key = string.match(key, "^%s*(.-)%s*$") or key
+            val = string.match(val, "^%s*(.-)%s*$") or val
+            if key ~= "" then
+                map[key] = val
+                if string.sub(key, 1, 13) == "POWER_SUPPLY_" then
+                    local stripped = string.sub(key, 14)
+                    if stripped ~= "" then
+                        map[stripped] = val
+                    end
+                end
+            end
+        end
+    end
+    return map
+end
+
+local function refresh_health()
+    if Overlay.is_preview() then
+        return
+    end
+    local now = os.time()
+    local last_ts = tonumber(Store.get("ephemeral:battery.health_ts", 0)) or 0
+    if now - last_ts < 30 then
+        return
+    end
+    Store.set("ephemeral:battery.health_ts", now)
+    local spawn = (Zenith :: any).spawn
+    if type(spawn) ~= "function" then
+        return
+    end
+    local ok, promise = pcall(spawn, "sh", { "-c", "cat /sys/class/power_supply/BAT*/uevent" }, 2000)
+    if ok and promise and type(promise.andThen) == "function" then
+        promise:andThen(function(res: any)
+            local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
+            if stdout ~= "" then
+                local parsed = parse_uevent(stdout)
+                Store.set("ephemeral:battery.health", parsed)
+            end
+        end)
+    end
+end
+
+local function detail_row(id: string, icon: string, label: string, value: string)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        width = "100%",
+        height = 24,
+        children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 8,
+                children = {
+                    Zenith.Text({ text = icon, font_size = Theme.font.label, color = Theme.text_muted }),
+                    Zenith.Text({ text = label, font_size = Theme.font.label, color = Theme.text_muted }),
+                },
+            }),
+            Zenith.Text({
+                text = value,
+                font_size = Theme.font.label,
+                font_weight = "bold",
+                color = Theme.text,
+                truncate = true,
+            }),
+        },
+    })
+end
+
+local function BatteryOverlay()
+    local is_preview = Overlay.is_preview()
+    if not is_preview then
+        refresh_health()
+    end
+
+    local snap = Common.service("Battery")
+    local health_data: { [string]: string } = if is_preview then {
+        ENERGY_FULL_DESIGN = "54000000",
+        ENERGY_FULL = "51400000",
+        CHARGE_FULL_DESIGN = "4500000",
+        CHARGE_FULL = "4280000",
+        CYCLE_COUNT = "142",
+        TECHNOLOGY = "Li-poly",
+        MANUFACTURER = "Celxpert",
+        MODEL_NAME = "L19M3PF3",
+        STATUS = "Charging",
+    } else ((Store.get("ephemeral:battery.health", nil) :: any) or {})
+
+    local has_snap = type(snap) == "table"
+    local has_health = next(health_data) ~= nil
+
+    if not is_preview and not has_snap and not has_health then
+        return Overlay.window({ side = "right", width = 340, height = 180 }, {
+            Overlay.title("󱉝", "Bateria", "Status do sistema"),
+            Overlay.empty("󱉝", "Nenhuma bateria detectada"),
+        })
+    end
+
+    local percent: number = 0
+    local charging: boolean = false
+    local status_raw: string = ""
+    local time_remaining: string? = nil
+
+    if is_preview then
+        percent = 85
+        charging = true
+        status_raw = "Charging"
+        time_remaining = "1h20 restantes"
+    elseif has_snap then
+        percent = math.floor(tonumber(snap.percentage or snap.percent) or 0)
+        charging = snap.charging == true or snap.is_charging == true
+        status_raw = if type(snap.status) == "string" then snap.status else ""
+        if type(snap.uptime_str) == "string" and snap.uptime_str ~= "" then
+            time_remaining = snap.uptime_str
+        end
+    end
+
+    if not is_preview then
+        if percent == 0 and health_data["CAPACITY"] then
+            percent = math.floor(tonumber(health_data["CAPACITY"]) or 0)
+        end
+        if status_raw == "" and health_data["STATUS"] then
+            local st = health_data["STATUS"]
+            status_raw = st
+            if st == "Charging" then
+                charging = true
+            end
+        end
+    end
+
+    local status_desc = if charging then "Carregando"
+        elseif status_raw == "Full" or percent >= 99 then "Totalmente carregada"
+        elseif status_raw == "Discharging" then "Descarregando"
+        elseif status_raw ~= "" then status_raw
+        else "Bateria"
+
+    local subtitle = if time_remaining and time_remaining ~= ""
+        then status_desc .. " • " .. time_remaining
+        else status_desc
+
+    local is_low = not charging and percent <= 20
+    local accent = if is_low then Theme.error elseif charging then Theme.success else Theme.primary
+
+    -- Métricas de saúde a partir do sysfs ou snap
+    local full = tonumber(health_data["ENERGY_FULL"] or health_data["CHARGE_FULL"] or health_data["POWER_SUPPLY_ENERGY_FULL"] or health_data["POWER_SUPPLY_CHARGE_FULL"])
+    local full_design = tonumber(health_data["ENERGY_FULL_DESIGN"] or health_data["CHARGE_FULL_DESIGN"] or health_data["POWER_SUPPLY_ENERGY_FULL_DESIGN"] or health_data["POWER_SUPPLY_CHARGE_FULL_DESIGN"])
+    local cycle_count_val = health_data["CYCLE_COUNT"] or health_data["POWER_SUPPLY_CYCLE_COUNT"]
+
+    local health_str = "—"
+    if full and full_design and full_design > 0 then
+        local pct = (full / full_design) * 100
+        local is_energy = health_data["ENERGY_FULL"] ~= nil or health_data["ENERGY_FULL_DESIGN"] ~= nil
+        if is_energy then
+            health_str = string.format("%.1f%% (%.1f / %.1f Wh)", pct, full / 1000000, full_design / 1000000)
+        else
+            health_str = string.format("%.1f%%", pct)
+        end
+    else
+        local hp = if has_snap then tonumber(snap.health_pct) else nil
+        if hp and hp > 0 then
+            health_str = string.format("%.1f%%", hp)
+        end
+    end
+
+    local cycles_str = "—"
+    if cycle_count_val and cycle_count_val ~= "" then
+        cycles_str = tostring(cycle_count_val)
+    else
+        local cc = if has_snap then tonumber(snap.cycle_count) else nil
+        if cc and cc > 0 then
+            cycles_str = tostring(cc)
+        end
+    end
+
+    local tech_str = health_data["TECHNOLOGY"] or health_data["POWER_SUPPLY_TECHNOLOGY"] or "—"
+    if tech_str == "" then
+        tech_str = "—"
+    end
+
+    local mfg = health_data["MANUFACTURER"] or health_data["POWER_SUPPLY_MANUFACTURER"]
+    local model = health_data["MODEL_NAME"] or health_data["POWER_SUPPLY_MODEL_NAME"] or (if has_snap then snap.model_name else nil)
+    local mfg_model_str = "—"
+    if mfg and model and mfg ~= "" and model ~= "" then
+        mfg_model_str = mfg .. " " .. model
+    elseif mfg and mfg ~= "" then
+        mfg_model_str = mfg
+    elseif model and model ~= "" then
+        mfg_model_str = model
+    end
+
+    -- Perfis de energia (power-profiles-daemon via engine)
+    local current_profile = Common.service("PowerProfile")
+    if is_preview and (current_profile == nil or current_profile == "") then
+        current_profile = "balanced"
+    end
+
+    local profiles: { any } = {}
+    for _, p in ipairs(PROFILES) do
+        table.insert(profiles, Overlay.button(
+            "battery_profile_" .. p.id,
+            p.icon,
+            p.label,
+            if is_preview then nil else "power:profile:" .. p.id,
+            { accent = current_profile == p.id, grow = true }
+        ))
+    end
+
+    local body: { any } = {
+        Overlay.title(battery_icon(percent, charging), string.format("Bateria %d%%", percent), subtitle),
+        Overlay.meter(percent, 312, accent),
+        Overlay.label("Detalhes"),
+        Zenith.Box({
+            direction = "column",
+            gap = 4,
+            width = "100%",
+            padding = { horizontal = 12, vertical = 8 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.border,
+            border_radius = Theme.radius.md,
+            children = {
+                detail_row("battery_detail_health", "󰂑", "Saúde", health_str),
+                detail_row("battery_detail_cycles", "󰑐", "Ciclos", cycles_str),
+                detail_row("battery_detail_tech", "󰘚", "Tecnologia", tech_str),
+                detail_row("battery_detail_model", "󰢻", "Fabricante/Modelo", mfg_model_str),
+            },
+        }),
+        Overlay.label("Perfil de energia"),
+        Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }),
+    }
+
+    return Overlay.window({ side = "right", width = 340, height = 300 }, body)
+end
+
+Overlay.register("Battery", BatteryOverlay)
+return BatteryOverlay()

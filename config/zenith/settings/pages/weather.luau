@@ -18,7 +18,10 @@ local function WeatherPage()
             }),
         }),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
-            C.row({ C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição") }),
+            C.row({
+                C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição"),
+                C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Exibir Cidade"),
+            }),
         }),
     })
 end

@@ -6,6 +6,10 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
 
+local function round(val: number): number
+    return math.floor(val + 0.5)
+end
+
 local function Disk(props: any?)
     if Store.get("bar.disk.enabled", true) == false then
         return Common.hidden("zenith_disk_widget")
@@ -13,15 +17,29 @@ local function Disk(props: any?)
     local compact = Common.style(props)
     local mount = tostring(Store.get("bar.disk.mount", "/"))
     local threshold = math.max(50, math.min(99, tonumber(Store.get("bar.disk.alert_threshold", 90)) or 90))
+    local display = Store.get("bar.disk.display", "percent")
     local snap = Common.service("Disk", mount) or {}
     local percent = math.floor(tonumber(snap.percent) or 0)
     local alert = percent >= threshold
+    local total_gb = tonumber(snap.total_gb) or 0
+    local free_gb = tonumber(snap.free_gb) or 0
+    local used_gb = if snap.used_gb ~= nil then (tonumber(snap.used_gb) or 0) else math.max(0, total_gb - free_gb)
+
+    local text: string
+    if display == "free" then
+        text = string.format("%d G livres", round(free_gb))
+    elseif display == "used" then
+        text = string.format("%d G", round(used_gb))
+    else
+        text = string.format("%d%%", percent)
+    end
+
     return Common.frame("zenith_disk_widget", props, {
-        tooltip = string.format("Disco %s: %d%% usado\n%.1f GB livres de %.1f GB\nClique: Abrir gerenciador de arquivos", mount, percent, tonumber(snap.free_gb) or 0, tonumber(snap.total_gb) or 0),
+        tooltip = string.format("Disco %s: %d%% usado\n%.1f GB usados • %.1f GB livres (total: %.1f GB)\nClique: Abrir gerenciador de arquivos", mount, percent, used_gb, free_gb, total_gb),
         on_click = "cmd:xdg-open ~",
         children = {
             Zenith.Text({ id = "disk_widget_icon", text = "󰋊", font_size = Common.icon_size(compact), color = if alert then Theme.error else Theme.primary }),
-            Zenith.Text({ id = "disk_widget_text", text = string.format("%d%%", percent), font_size = Common.text_size(compact), font_weight = "bold", color = if alert then Theme.error else Theme.text }),
+            Zenith.Text({ id = "disk_widget_text", text = text, font_size = Common.text_size(compact), font_weight = "bold", color = if alert then Theme.error else Theme.text }),
         },
     })
 end

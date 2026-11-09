@@ -111,8 +111,8 @@ def test_bar_ui_polishing():
 
     # 3. Ações primárias padrão
     battery_src = read("bar/battery.luau")
-    assert 'on_click = "popup:toggle:Power"' in battery_src
-    assert "Clique: Menu de energia" in battery_src
+    assert 'on_click = "popup:toggle:Battery"' in battery_src
+    assert "Clique: Detalhes da bateria" in battery_src
 
     disk_src = read("bar/disk.luau")
     assert 'on_click = "cmd:xdg-open ~"' in disk_src
@@ -147,7 +147,70 @@ def test_slot_boundary_gap():
         init = f.read()
     assert '_slot_gap_' in init, "vagas com widgets visíveis devem ter respiro extra entre si"
     assert 'slot_has_visible and visible > 0' in init, "respiro só entre vagas visíveis (nunca antes da 1ª)"
-    print("✓ Respiro entre vagas")
+    print("✓ Respiro entre vagas\n")
+
+
+def test_small_widgets_new_options():
+    print("[8/8] Novas opções para widgets pequenos (caffeine, recorder, keyboard, battery, disk, weather)...")
+    config_bar = json.loads(read("config.json"))["bar"]
+
+    # 1. caffeine: bar.caffeine.show_label (false)
+    caf_src = read("bar/caffeine.luau")
+    caf_page = read("settings/pages/caffeine.luau")
+    assert 'Store.get("bar.caffeine.show_label"' in caf_src, "caffeine deve ler bar.caffeine.show_label"
+    assert "caffeine_widget_text" in caf_src, "caffeine deve ter nó de texto para o rótulo"
+    assert "toggle_caffeine_show_label" in caf_page, "Página caffeine sem toggle_caffeine_show_label"
+    assert "bar.caffeine.show_label" in caf_page, "Página caffeine sem chave bar.caffeine.show_label"
+    assert config_bar["caffeine"].get("show_label") is False, "Default de bar.caffeine.show_label deve ser false"
+
+    # 2. recorder: bar.recorder.show_label (false)
+    rec_src = read("bar/recorder.luau")
+    rec_page = read("settings/pages/recorder.luau")
+    assert 'Store.get("bar.recorder.show_label"' in rec_src, "recorder deve ler bar.recorder.show_label"
+    assert "recorder_widget_text" in rec_src, "recorder deve ter nó de texto para REC"
+    assert "toggle_recorder_show_label" in rec_page, "Página recorder sem toggle_recorder_show_label"
+    assert "bar.recorder.show_label" in rec_page, "Página recorder sem chave bar.recorder.show_label"
+    assert config_bar["recorder"].get("show_label") is False, "Default de bar.recorder.show_label deve ser false"
+
+    # 3. keyboard: bar.keyboard.show_icon (true), bar.keyboard.uppercase (true)
+    kb_src = read("bar/keyboard.luau")
+    kb_page = read("settings/pages/keyboard.luau")
+    assert 'Store.get("bar.keyboard.show_icon"' in kb_src, "keyboard deve ler bar.keyboard.show_icon"
+    assert 'Store.get("bar.keyboard.uppercase"' in kb_src, "keyboard deve ler bar.keyboard.uppercase"
+    assert "string.upper" in kb_src, "keyboard deve usar string.upper quando uppercase=true"
+    assert "toggle_keyboard_show_icon" in kb_page, "Página keyboard sem toggle_keyboard_show_icon"
+    assert "toggle_keyboard_uppercase" in kb_page, "Página keyboard sem toggle_keyboard_uppercase"
+    assert "bar.keyboard.show_icon" in kb_page and "bar.keyboard.uppercase" in kb_page
+    assert config_bar["keyboard"].get("show_icon") is True, "Default de bar.keyboard.show_icon deve ser true"
+    assert config_bar["keyboard"].get("uppercase") is True, "Default de bar.keyboard.uppercase deve ser true"
+
+    # 4. battery: bar.battery.show_time (false)
+    bat_src = read("bar/battery.luau")
+    bat_page = read("settings/pages/battery.luau")
+    assert 'Store.get("bar.battery.show_time"' in bat_src, "battery deve ler bar.battery.show_time"
+    assert "time_remaining" in bat_src, "battery deve tratar time_remaining"
+    assert "toggle_battery_show_time" in bat_page, "Página battery sem toggle_battery_show_time"
+    assert "bar.battery.show_time" in bat_page, "Página battery sem chave bar.battery.show_time"
+    assert config_bar["battery"].get("show_time") is False, "Default de bar.battery.show_time deve ser false"
+
+    # 5. disk: bar.disk.display ("percent")
+    disk_src = read("bar/disk.luau")
+    disk_page = read("settings/pages/disk.luau")
+    assert 'Store.get("bar.disk.display"' in disk_src, "disk deve ler bar.disk.display"
+    assert "chip_disk_display_" in disk_page, "Página disk sem chips chip_disk_display_"
+    assert "bar.disk.display" in disk_page, "Página disk sem chave bar.disk.display"
+    assert config_bar["disk"].get("display") == "percent", "Default de bar.disk.display deve ser percent"
+
+    # 6. weather: bar.weather.show_city (false)
+    wth_src = read("bar/weather.luau")
+    wth_page = read("settings/pages/weather.luau")
+    assert 'Store.get("bar.weather.show_city"' in wth_src, "weather deve ler bar.weather.show_city"
+    assert "truncate = true" in wth_src, "weather deve ter truncate = true no texto"
+    assert "toggle_weather_show_city" in wth_page, "Página weather sem toggle_weather_show_city"
+    assert "bar.weather.show_city" in wth_page, "Página weather sem chave bar.weather.show_city"
+    assert config_bar["weather"].get("show_city") is False, "Default de bar.weather.show_city deve ser false"
+
+    print("  ✓ Todas as novas opções dos 6 widgets verificadas no código, páginas e defaults.\n")
 
 
 def main():
@@ -161,6 +224,7 @@ def main():
     test_config_defaults()
     test_bar_ui_polishing()
     test_slot_boundary_gap()
+    test_small_widgets_new_options()
     print("ALL BAR WIDGET TESTS PASSED (Exit Code 0)")
 
 

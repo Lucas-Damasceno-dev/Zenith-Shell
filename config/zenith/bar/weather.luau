@@ -15,6 +15,7 @@ local function Weather(props: any?)
 
     local compact = Common.style(props)
     local show_condition = Store.get("bar.weather.show_condition", false) == true
+    local show_city = Store.get("bar.weather.show_city", false) == true
     local snap = Common.service("Weather") or {}
     local temp = tonumber(snap.temp)
     -- Sem dados ainda (primeira consulta em andamento ou offline): não exibe "0°"
@@ -24,10 +25,13 @@ local function Weather(props: any?)
     local units = Store.get("services.weatherUnits", "metric")
     local unit = if units == "imperial" then "°F" else "°C"
     local condition = tostring(snap.condition or "")
+    local city = tostring(snap.city or Store.get("services.weatherCity", ""))
+    local temp_str = string.format("%d%s", math.floor(temp + 0.5), unit)
+    local text = if show_city and city ~= "" then city .. " " .. temp_str else temp_str
 
     local children: { any } = {
         Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Theme.primary }),
-        Zenith.Text({ id = "weather_widget_text", text = string.format("%d%s", math.floor(temp + 0.5), unit), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text }),
+        Zenith.Text({ id = "weather_widget_text", text = text, font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text, truncate = true }),
     }
     if show_condition and condition ~= "" then
         table.insert(children, Zenith.Text({

@@ -11,6 +11,9 @@ local function BatteryPage()
         C.section("Exibição & Ocultação", "Controle quando o widget aparece na barra.", {
             C.row({
                 C.toggle("toggle_battery_show_percent", "bar.battery.show_percent", true, "󰏰", "Porcentagem"),
+                C.toggle("toggle_battery_show_time", "bar.battery.show_time", false, "󱑂", "Tempo Restante", "Estimativa de carga/descarga"),
+            }),
+            C.row({
                 C.toggle("toggle_battery_hide_absent", "bar.battery.hide_when_absent", true, "󱉝", "Ocultar sem Bateria"),
                 C.toggle("toggle_battery_hide_full", "bar.battery.hide_when_full", false, "󰁹", "Ocultar se Cheia"),
             }),

@@ -19,6 +19,7 @@
       "low_threshold": 20,
       "position": "right",
       "show_percent": true,
+      "show_time": false,
       "slot": 3
     },
     "bluetooth": {
@@ -39,6 +40,7 @@
     "caffeine": {
       "enabled": false,
       "position": "right",
+      "show_label": false,
       "slot": 1
     },
     "clipboard": {
@@ -63,6 +65,7 @@
     "custom_widgets": [],
     "disk": {
       "alert_threshold": 90,
+      "display": "percent",
       "enabled": false,
       "mount": "/",
       "position": "right",
@@ -85,8 +88,10 @@
     "keyboard": {
       "enabled": false,
       "position": "right",
+      "show_icon": true,
       "show_name": false,
-      "slot": 3
+      "slot": 3,
+      "uppercase": true
     },
     "layer": "top",
     "media": {
@@ -125,6 +130,7 @@
       "enabled": true,
       "hide_when_idle": true,
       "position": "right",
+      "show_label": false,
       "slot": 1
     },
     "styling_scope": {
@@ -167,6 +173,7 @@
     "weather": {
       "enabled": false,
       "position": "center",
+      "show_city": false,
       "show_condition": false,
       "slot": 3
     },

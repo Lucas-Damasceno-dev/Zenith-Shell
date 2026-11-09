@@ -57,7 +57,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`) | **Milestone 14 (Onda 2.1)** |
 | **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
 | **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.3)** |
-| **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | 🟡 **Parcial** (`bar/battery.luau` + perfil em `overlays/Power.luau`; sem popup de saúde) | **Milestone 14 (Onda 2.3)** |
+| **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | ✅ **Implemented** (`overlays/Battery.luau` com popup de saúde, ciclos e perfil de energia) | **Milestone 14 (Onda 2.3)** |
 | **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau` + `overlays/Media.luau`) | **Milestone 14 (Onda 2.4)** |
 | **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.2)** |
 | **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.3)** |
@@ -99,7 +99,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 - **Clipboard Popup (`overlays/ClipboardPopup.luau`):** Paridade integral com o histórico cliphist do Quickshell (`cliphist list`, `cliphist decode`, preview de imagem/texto, filtro por categoria, pesquisa em tempo real, wipe de histórico e atalhos de seleção rápida).
 - **System Monitor Popup (`overlays/SystemMonitorPopup.luau`):** Telemetria em tempo real (CPU, RAM, Swap, Root/Home Disk), tabela dinâmica de processos ordenados por CPU/RAM com ação de término (`kill -TERM`), visualização de serviços systemd (`pipewire`, etc.) e integração com utilitários de terminal (`btop`, `htop`).
 - **USB & Removable Media Popup (`overlays/USBPopup.luau`):** Detecção de dispositivos de bloco e pendrives via `udisks2`/`lsblk`, botões de montagem/desmontagem rápida e ejetar com segurança.
-- **Battery Health Popup (`overlays/BatteryPopup.luau`):** Estimativa de tempo restante, contagem de ciclos de carga, saúde percentual da bateria e seletor de perfis de energia (`power-profiles-daemon`).
+- **Battery Health Popup (`overlays/Battery.luau`):** Estimativa de tempo restante, contagem de ciclos de carga, saúde percentual da bateria e seletor de perfis de energia (`power-profiles-daemon`).
 - **Audio & Media Mixer (`overlays/AudioPopup.luau`, `overlays/MediaPopup.luau`):** Controle de volume por aplicação/stream PipeWire, troca de sink/source de áudio e controle de reprodução MPRIS com visualização de capa e scrubber.
 - **Control Center (`overlays/ControlCenter.luau`):** Central unificada de toggles rápidos, sliders de áudio/brilho, mini-player MPRIS e perfis de energia.
 - **Window Exposé / Overview (`overlays/ExposePopup.luau`):** Visão geral Mission Control de janelas ativas, filtros por workspace e atalhos rápidos de fechamento/foco.
