@@ -214,6 +214,7 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
         border_radius = Theme.radius.md,
         hover_border_color = if on then nil else Theme.outline,
         cursor = "pointer",
+        tooltip = if hint then (label .. "\n" .. hint) else nil,
         on_click = function()
             if on_change then
                 on_change(not on)
@@ -269,7 +270,7 @@ end
 -- Ajuste numérico: − valor + e atalhos rápidos (chips com os valores mais usados)
 function C.stepper(id: string, label: string, icon: string, value: number, min_v: number, max_v: number, step: number, quick: { number }?, on_change: (number) -> (), fmt: ((number) -> string)?)
     local v = math.max(min_v, math.min(max_v, value))
-    local val_str = if fmt then fmt(v) elseif v >= 999 then "pílula" else tostring(v)
+    local val_str = if fmt then fmt(v) else tostring(v)
     local function step_btn(suffix: string, glyph: string, target: number)
         local enabled = target ~= v
         return Zenith.Box({
@@ -309,7 +310,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             cursor = "pointer",
             on_click = function() on_change(q) end,
             children = {
-                Zenith.Text({ text = if q >= 999 then "∞" else tostring(q), font_size = Theme.font.caption, font_weight = if selected then "bold" else "medium", color = if selected then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = if fmt then fmt(q) elseif q >= 999 then "∞" else tostring(q), font_size = Theme.font.caption, font_weight = if selected then "bold" else "medium", color = if selected then Theme.primary else Theme.text_muted }),
             },
         }))
     end
@@ -492,6 +493,27 @@ function C.placement_card(widget_id: string)
         })
     end
 
+    local order_controls: { any } = {}
+    local order_width = 60
+    if #members > 1 then
+        order_width = 145
+        table.insert(order_controls, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            padding = { horizontal = 6 },
+            children = {
+                Zenith.Text({
+                    text = "Posição " .. tostring(index) .. " de " .. tostring(#members),
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                }),
+            },
+        }))
+    end
+    table.insert(order_controls, order_btn("up", "󰁍", -1, index > 1))
+    table.insert(order_controls, order_btn("down", "󰁔", 1, index > 0 and index < #members))
+
     return Zenith.Box({
         id = "card_clusters_" .. widget_id .. "_widget",
         direction = "row",
@@ -527,10 +549,7 @@ function C.placement_card(widget_id: string)
             } }),
             group(246, sections),
             group(96, slots),
-            group(60, {
-                order_btn("up", "󰁍", -1, index > 1),
-                order_btn("down", "󰁔", 1, index > 0 and index < #members),
-            }),
+            group(order_width, order_controls),
             Zenith.Box({
                 id = "btn_goto_" .. widget_id .. "_settings",
                 direction = "row",
@@ -853,6 +872,8 @@ end
 -- opts.extra = opções nomeadas antes das cores (ex.: { value = "auto", label = "Auto" });
 -- opts.swatches = false esconde os tons da paleta (só amostra + hex).
 function C.color_picker(id: string, key: string, default_val: string, opts: { extra: { any }?, swatches: boolean? }?)
+    local err_key = "ephemeral:settings.color_error." .. id
+    local has_error = Store.get(err_key, false) == true
     local extra = if opts then opts.extra else nil
     local show_swatches = not (opts and opts.swatches == false)
     local current = Store.get(key, default_val)
@@ -882,6 +903,7 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
             on_click = function()
                 Store.set(key, value)
                 Store.set("ephemeral:color_picker." .. id, nil)
+                Store.set(err_key, nil)
             end,
             children = { Zenith.Text({ text = e.label, font_size = Theme.font.caption, font_weight = "bold", color = if selected then Theme.primary else Theme.text }) },
         }))
@@ -904,6 +926,7 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
             on_click = function()
                 Store.set(key, name)
                 Store.set("ephemeral:color_picker." .. id, nil)
+                Store.set(err_key, nil)
             end,
             children = {},
         }))
@@ -919,69 +942,82 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
         local with_hash = if string.sub(typed, 1, 1) == "#" then typed else ("#" .. typed)
         is_invalid = not is_hex(with_hash)
     end
+    local is_bad = has_error or is_invalid
 
     local display_text = if draft ~= nil then draft else string.gsub(hex_text, "^#", "")
+    local rows: { any } = {
+        Zenith.Box({ direction = "row", flex_wrap = "wrap", align_items = "center", gap = 6, width = "100%", children = options }),
+        Zenith.Box({ direction = "row", align_items = "center", gap = 10, width = "100%", children = {
+            Zenith.Box({
+                id = id .. "_preview",
+                width = 34,
+                height = 34,
+                background = resolved,
+                border_width = 1,
+                border_color = Theme.outline,
+                border_radius = Theme.radius.md,
+                children = {},
+            }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 6,
+                flex_grow = 1,
+                height = 34,
+                padding = { horizontal = 10, vertical = 4 },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = if is_bad then Theme.error else Theme.border,
+                border_radius = Theme.radius.md,
+                hover_border_color = if is_bad then Theme.error else Theme.outline,
+                children = {
+                    Zenith.Text({ text = "#", font_size = Theme.font.body, color = if is_bad then Theme.error else Theme.text_muted }),
+                    Zenith.TextInput({
+                        id = id .. "_hex",
+                        placeholder = "rrggbb — Enter aplica",
+                        text = display_text,
+                        font_size = Theme.font.body,
+                        color = Theme.text,
+                        placeholder_color = Theme.text_muted,
+                        accent_color = Theme.alpha(Theme.primary, 0),
+                        flex_grow = 1,
+                        height = 26,
+                        on_change = function(new_text: string)
+                            Store.set("ephemeral:color_picker." .. id, new_text)
+                        end,
+                        on_submit = function(text: string)
+                            local clean = string.lower((string.gsub(text, "[%s#]", "")))
+                            if string.match(clean, "^%x%x%x%x%x%x$") or string.match(clean, "^%x%x%x%x%x%x%x%x$") then
+                                Store.set(key, "#" .. clean)
+                                Store.set("ephemeral:color_picker." .. id, nil)
+                                Store.set(err_key, nil)
+                            elseif string.match(clean, "^%x%x%x$") then
+                                local r, g, b = string.sub(clean, 1, 1), string.sub(clean, 2, 2), string.sub(clean, 3, 3)
+                                Store.set(key, "#" .. r .. r .. g .. g .. b .. b)
+                                Store.set("ephemeral:color_picker." .. id, nil)
+                                Store.set(err_key, nil)
+                            else
+                                Store.set(err_key, true)
+                            end
+                        end,
+                    } :: any),
+                },
+            }),
+        } }),
+    }
+    if has_error then
+        table.insert(rows, Zenith.Text({
+            text = "Hex inválido (#rgb ou #rrggbb)",
+            font_size = Theme.font.caption,
+            color = Theme.error,
+        }))
+    end
     return Zenith.Box({
         id = id,
         direction = "column",
         gap = 8,
         width = "100%",
-        children = {
-            Zenith.Box({ direction = "row", flex_wrap = "wrap", align_items = "center", gap = 6, width = "100%", children = options }),
-            Zenith.Box({ direction = "row", align_items = "center", gap = 10, width = "100%", children = {
-                Zenith.Box({
-                    id = id .. "_preview",
-                    width = 34,
-                    height = 34,
-                    background = resolved,
-                    border_width = 1,
-                    border_color = Theme.outline,
-                    border_radius = Theme.radius.md,
-                    children = {},
-                }),
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    gap = 6,
-                    flex_grow = 1,
-                    height = 34,
-                    padding = { horizontal = 10, vertical = 4 },
-                    background = Theme.surface,
-                    border_width = 1,
-                    border_color = if is_invalid then Theme.error else Theme.border,
-                    border_radius = Theme.radius.md,
-                    hover_border_color = if is_invalid then Theme.error else Theme.outline,
-                    children = {
-                        Zenith.Text({ text = "#", font_size = Theme.font.body, color = if is_invalid then Theme.error else Theme.text_muted }),
-                        Zenith.TextInput({
-                            id = id .. "_hex",
-                            placeholder = "rrggbb — Enter aplica",
-                            text = display_text,
-                            font_size = Theme.font.body,
-                            color = Theme.text,
-                            placeholder_color = Theme.text_muted,
-                            accent_color = Theme.alpha(Theme.primary, 0),
-                            flex_grow = 1,
-                            height = 26,
-                            on_change = function(new_text: string)
-                                Store.set("ephemeral:color_picker." .. id, new_text)
-                            end,
-                            on_submit = function(text: string)
-                                local clean = string.lower((string.gsub(text, "[%s#]", "")))
-                                if string.match(clean, "^%x%x%x%x%x%x$") or string.match(clean, "^%x%x%x%x%x%x%x%x$") then
-                                    Store.set(key, "#" .. clean)
-                                    Store.set("ephemeral:color_picker." .. id, nil)
-                                elseif string.match(clean, "^%x%x%x$") then
-                                    local r, g, b = string.sub(clean, 1, 1), string.sub(clean, 2, 2), string.sub(clean, 3, 3)
-                                    Store.set(key, "#" .. r .. r .. g .. g .. b .. b)
-                                    Store.set("ephemeral:color_picker." .. id, nil)
-                                end
-                            end,
-                        } :: any),
-                    },
-                }),
-            } }),
-        },
+        children = rows,
     })
 end
 

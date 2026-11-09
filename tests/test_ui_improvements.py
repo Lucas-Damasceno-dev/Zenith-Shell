@@ -79,7 +79,7 @@ class TestUICriticalImprovements(unittest.TestCase):
 
         # C.stepper supports optional fmt parameter and formats value when present
         self.assertIn("fmt: ((number) -> string)?", comp_text)
-        self.assertIn('local val_str = if fmt then fmt(v) elseif v >= 999 then "pílula" else tostring(v)', comp_text)
+        self.assertIn('local val_str = if fmt then fmt(v) else tostring(v)', comp_text)
         self.assertIn("text = val_str", comp_text)
 
         # C.slider wraps slider in row with decrement/increment step buttons and flex_grow

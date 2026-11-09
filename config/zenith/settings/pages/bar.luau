@@ -31,7 +31,7 @@ local function wireframe(p: any, active: boolean)
     end
     local function island(width: any)
         if sc.widget_background then
-            return Zenith.Box({ direction = "row", gap = 2, width = width, children = { piece("48%", 2), piece("48%", 2) } })
+            return Zenith.Box({ direction = "row", gap = 2, width = width, children = { piece("48%", Theme.radius.xs), piece("48%", Theme.radius.xs) } })
         end
         return piece(width)
     end
@@ -42,7 +42,7 @@ local function wireframe(p: any, active: boolean)
     elseif sc.asymmetric_left_bg then
         content = Zenith.Box({ direction = "row", justify_content = "space_between", width = "100%", children = {
             piece("38%"),
-            Zenith.Box({ width = "30%", height = 8, border_width = 1, border_color = line, border_radius = 2 }),
+            Zenith.Box({ width = "30%", height = 8, border_width = 1, border_color = line, border_radius = Theme.radius.xs }),
         } })
     elseif sc.section_background or sc.widget_background then
         content = Zenith.Box({ direction = "row", justify_content = "space_between", width = "100%", children = {
@@ -121,7 +121,7 @@ local function BarPage()
                 Store.set("ui.settings.bar_tab", tab_id)
             end,
             children = {
-                Zenith.Text({ text = icon, font_size = 13, color = if is_current then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
                 Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text }),
             },
         })
@@ -196,7 +196,7 @@ local function BarPage()
             children = {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", gap = 6, children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Text({ text = p.icon, font_size = 14, color = if is_active then Theme.primary else Theme.text_muted }),
+                        Zenith.Text({ text = p.icon, font_size = Theme.font.title, color = if is_active then Theme.primary else Theme.text_muted }),
                         Zenith.Text({ text = p.name, font_size = Theme.font.body, font_weight = "bold", color = Theme.text, truncate = true }),
                     } }),
                     badge,
@@ -233,7 +233,7 @@ local function BarPage()
                 children = {
                     Zenith.Box({ direction = "row", align_items = "center", justify_content = "center", width = 40, height = 40, flex_shrink = 0,
                         background = Theme.primary_container, border_radius = Theme.radius.md, children = {
-                            Zenith.Text({ text = active_def.icon, font_size = 20, color = Theme.primary }),
+                            Zenith.Text({ text = active_def.icon, font_size = Theme.font.display, color = Theme.primary }),
                         } }),
                     Zenith.Box({ direction = "column", gap = 2, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", children = {
@@ -275,7 +275,7 @@ local function BarPage()
                             Store.set("bar.geometry.radius_top", r)
                             Store.set("bar.geometry.radius_bottom", r)
                         end)
-                    end),
+                    end, function(v: number) return if v >= 999 then "pílula" else tostring(v) end),
                     C.stepper("stepper_bar_margin_h", "Margem lateral", "󰖰", Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal), 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
                         Store.set("bar.geometry.margin_horizontal", v)
                     end),

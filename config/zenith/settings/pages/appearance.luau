@@ -92,7 +92,7 @@ end
 local function accent_chip(value: string, label: string, color: string?, selected: boolean)
     local dot: any = if color
         then Zenith.Box({ width = 14, height = 14, background = color, border_radius = Theme.radius.full })
-        else Zenith.Text({ text = "󰏘", font_size = 13, color = Theme.primary })
+        else Zenith.Text({ text = "󰏘", font_size = Theme.font.title, color = Theme.primary })
     return Zenith.Box({
         id = "chip_accent_" .. value,
         direction = "row",

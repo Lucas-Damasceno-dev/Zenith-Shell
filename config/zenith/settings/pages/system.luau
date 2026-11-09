@@ -114,7 +114,7 @@ local function SystemPage()
                             Store.set("ephemeral:settings.sync_msg", "")
                             Store.reset(k)
                         end,
-                        children = { Zenith.Text({ text = "󰑓", font_size = 12, color = Theme.primary }) },
+                        children = { Zenith.Text({ text = "󰑓", font_size = Theme.font.body, color = Theme.primary }) },
                     }),
                 },
             }))
