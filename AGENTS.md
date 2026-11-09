@@ -190,6 +190,7 @@ just ci          # clippy -D warnings + cargo test --workspace + luau-check + te
 just luau-check  # luau-lsp analyze strict contra zenith.d.luau (deve ficar em 0 erros)
 just test-fast   # asserts estáticos Python
 just measure-rss # memória real do daemon release em sway headless isolado
+just deploy      # recompila release e reinicia zenith-shell.service (o desktop roda target/release/zenith)
 ```
 > `cargo fmt --check` não é gate: o código anterior nunca foi formatado com rustfmt; não reformate arquivos inteiros (regra de patch cirúrgico).
 

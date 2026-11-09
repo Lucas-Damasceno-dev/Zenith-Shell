@@ -117,6 +117,13 @@ measure-rss settle="5":
 qa:
     nix develop --command cargo test --workspace -- --nocapture
 
+# Desktop real: o zenith-shell.service roda ~/.local/bin/zenith -> target/release/zenith.
+# Recompila a engine e reinicia o serviço (a interface Luau já é lida ao vivo de config/zenith/).
+deploy:
+    {{cargo_bin}} build --release -p zenith-cli
+    systemctl --user restart zenith-shell.service
+    systemctl --user is-active zenith-shell.service
+
 # Instalação manual (fora do Home Manager): binário em ~/.local/bin + units systemd do usuário
 install:
     {{cargo_bin}} install --locked --path crates/zenith-cli --root ~/.local
