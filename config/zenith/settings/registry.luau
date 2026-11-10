@@ -36,19 +36,19 @@ end
 -- Categorias gerais (ordem da sidebar). Hora e Data / Telemetria são widgets com destaque próprio.
 Registry.general = {
     { id = "appearance", icon = "󰏘", label = "Aparência", breadcrumb = "Aparência", module = "settings/pages/appearance",
-        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI",
+        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI zoom dpi",
         badge = function() return (if Theme.is_dark then "Escuro" else "Claro"), true end },
     { id = "bar", icon = "󰘵", label = "Barra", breadcrumb = "Barra de Status", module = "settings/pages/bar",
         prefixes = { "bar.format_preset", "bar.position", "bar.layer", "bar.geometry", "bar.styling_scope", "bar.autoHide",
             "bar.autoHideDelayMs", "bar.autohide_mode", "bar.autohide_block_fullscreen", "bar.trigger_height", "bar.opacity",
             "bar.exclusive_zone", "bar.monitor_mode", "bar.cluster_left_visible", "bar.cluster_right_visible",
             "bar.border_color_type", "bar.border_color_custom" },
-        keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda",
+        keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda resolucao refresh taxa hz monitores script personalizado bash",
         badge = function() return Strings.truncate(Formats.get(Store.get("bar.format_preset", "split_islands")).name, 11), true end },
     { id = "clock", icon = "󰅐", label = "Hora e Data", breadcrumb = "Hora e Data", module = "settings/pages/clock", widget = "clock",
         prefixes = { "bar.clock" }, keywords = "relógio relogio 24h segundos data hora tempo calendário calendario formato", badge = enabled_badge("bar.clock.enabled", true) },
     { id = "telemetry", icon = "󰍛", label = "Telemetria", breadcrumb = "Telemetria & Recursos", module = "settings/pages/telemetry", widget = "telemetry",
-        prefixes = { "bar.telemetry" }, keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria", badge = enabled_badge("bar.telemetry.enabled", true) },
+        prefixes = { "bar.telemetry", "services.systemMonitor" }, keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria", badge = enabled_badge("bar.telemetry.enabled", true) },
     { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
         prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
     { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher de Aplicativos", module = "settings/pages/launcher",
@@ -57,10 +57,10 @@ Registry.general = {
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
         prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout" },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
-        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao" },
+        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura", },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",
-        prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits" },
-        keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar limpar storage serviços servicos reset profile" },
+        prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits", "services.systemMonitor" },
+        keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
 } :: { Category }
 
 -- Ids que já têm item geral: não se repetem na lista de widgets
@@ -68,23 +68,27 @@ local PRIMARY_WIDGETS = { clock = true, telemetry = true }
 
 -- Chaves fora de bar.<id> editadas na página do widget (Restaurar página e selo "modificado")
 local EXTRA_PREFIXES: { [string]: { string } } = {
-    notifications = { "notifications.daemon" },
+    clipboard = { "overlays.clipboard" },
+    notifications = { "notifications.daemon", "notifications.toasts" },
+    power = { "overlays.power" },
+    telemetry = { "services.systemMonitor" },
     weather = { "services.weatherCity", "services.weatherUnits" },
 }
 
 -- Palavras-chave adicionais para widgets da barra (enriquecimento sem tocar em bar/widgets)
 local EXTRA_KEYWORDS: { [string]: string } = {
-    network = "senha password ssid nmtui ip conexao roteador",
-    bluetooth = "headset fone fones fone de ouvido parear pareamento bluetoothctl",
-    volume = "mute mudo microfone som audio áudio mixer alto-falante",
-    power = "reboot logout lock suspender desligar reiniciar sessao",
+    network = "senha password ssid nmtui ip conexao roteador cabo ethernet wifi wi-fi rj45",
+    bluetooth = "headset fone fones fone de ouvido parear pareamento bluetoothctl headphone caixa de som speaker",
+    volume = "mute mudo microfone som audio áudio mixer alto-falante headphone caixa de som speaker",
+    power = "reboot logout lock suspender desligar reiniciar sessao dormir bloqueio travar tela",
     battery = "alerta saúde saude health limite carga",
     brightness = "scroll backlight passo nível nivel",
     media = "player spotify reprodutor musica música faixa artista",
-    caffeine = "tela ativa manter acesa acordada",
+    caffeine = "tela ativa manter acesa acordada dormir sono",
     clipboard = "historico histórico cliphist copiar colar area de transferencia",
     disk = "armazenamento livre ocupado df particao partição",
     keyboard = "idioma abnt layout xkb bandeira troca",
+    recorder = "screenshot print captura tela gravar gravação wf-recorder",
 }
 
 -- Uma categoria por widget do registro da barra (página dedicada ou genérica)
@@ -141,6 +145,9 @@ function Registry.normalize(s: string): string
     for from, to in pairs({ ["Á"] = "a", ["É"] = "e", ["Í"] = "i", ["Ó"] = "o", ["Ú"] = "u", ["Ç"] = "c", ["Ã"] = "a", ["Õ"] = "o", ["Â"] = "a", ["Ê"] = "e", ["Ô"] = "o" }) do
         lower = string.gsub(lower, from, to)
     end
+    -- Normaliza pontuação e hífens (ex: "wi-fi" -> "wifi", "alto-falante" -> "altofalante")
+    lower = string.gsub(lower, "[%p]", "")
+    lower = string.gsub(string.gsub(lower, "–", ""), "—", "")
     return lower
 end
 
