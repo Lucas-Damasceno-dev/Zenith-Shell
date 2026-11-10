@@ -72,6 +72,9 @@ local function ClipboardPage()
 
     return C.page("settings_page_clipboard", "Clipboard", "Histórico do cliphist. Requer o serviço zenith-cliphist (Home Manager: enableClipboardHistory; manual: just install).", {
         C.preview("clipboard_showcase_banner", "clipboard"),
+        C.section("Menu ao clicar", "Prévia do histórico de cópia aberto ao clicar no widget.", {
+            C.overlay_preview("preview_clipboard", "Clipboard"),
+        }),
         C.enable_card("clipboard", "Habilita ou oculta o atalho do histórico do clipboard."),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
             C.row({ C.toggle("toggle_clipboard_count", "bar.clipboard.show_count", false, "󰎤", "Contagem") }),

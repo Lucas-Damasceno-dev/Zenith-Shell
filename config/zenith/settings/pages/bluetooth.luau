@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function BluetoothPage()
     return C.page("settings_page_bluetooth", "Bluetooth", "Estado do adaptador BlueZ. Clique no widget abre o painel de dispositivos; a dica lista os dispositivos conectados e suas baterias.", {
         C.preview("bluetooth_showcase_banner", "bluetooth"),
+        C.section("Menu ao clicar", "Prévia dos dispositivos Bluetooth aberta ao clicar no widget.", {
+            C.overlay_preview("preview_bluetooth", "Bluetooth"),
+        }),
         C.enable_card("bluetooth", "Habilita ou oculta o widget de Bluetooth sem perder suas preferências."),
         C.section("Formato do Rótulo", "Informações exibidas ao lado do ícone na barra.", {
             C.chips("chip_bluetooth_format_", "bar.bluetooth.format", "name", {

@@ -9,6 +9,9 @@ local function ClockPage()
     local show_date = Store.get("bar.clock.show_date", true) ~= false
     local children: { any } = {
         C.preview("clock_showcase_banner", "clock"),
+        C.section("Menu ao clicar", "Prévia do calendário aberto ao clicar no widget.", {
+            C.overlay_preview("preview_calendar", "Calendar"),
+        }),
         C.enable_card("clock", "Habilita ou oculta o relógio sem perder as preferências."),
         C.section("Hora", "Formato e precisão do horário.", {
             C.row({

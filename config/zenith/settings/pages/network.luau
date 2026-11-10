@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function NetworkPage()
     return C.page("settings_page_network", "Rede", "Estado da conexão via NetworkManager: tipo, intensidade do sinal e rótulo.", {
         C.preview("network_showcase_banner", "network"),
+        C.section("Menu ao clicar", "Prévia da lista de redes aberta ao clicar no widget.", {
+            C.overlay_preview("preview_network", "Network"),
+        }),
         C.enable_card("network", "Habilita ou oculta o widget de rede sem perder suas preferências."),
         C.section("Rótulo ao Lado do Ícone", "Detalhes completos (tipo, IP, sinal) sempre aparecem no tooltip.", {
             C.chips("chip_network_label_", "bar.network.label_mode", "name", {

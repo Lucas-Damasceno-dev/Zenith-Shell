@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function VolumePage()
     return C.page("settings_page_volume", "Volume", "Volume da saída padrão (PipeWire): role para ajustar, clique do meio para mudo.", {
         C.preview("volume_showcase_banner", "volume"),
+        C.section("Menu ao clicar", "Prévia do mixer de áudio aberto ao clicar no widget.", {
+            C.overlay_preview("preview_audio", "Audio"),
+        }),
         C.enable_card("volume", "Habilita ou oculta o widget de volume sem perder suas preferências."),
         C.section("Exibição", "Porcentagem ao lado do ícone de nível.", {
             C.row({

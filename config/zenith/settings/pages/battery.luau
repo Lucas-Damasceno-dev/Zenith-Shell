@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function BatteryPage()
     return C.page("settings_page_battery", "Bateria", "Nível e carregamento via /sys/class/power_supply. Em desktops sem bateria o widget pode se ocultar sozinho.", {
         C.preview("battery_showcase_banner", "battery"),
+        C.section("Menu ao clicar", "Prévia dos detalhes da bateria aberta ao clicar no widget.", {
+            C.overlay_preview("preview_battery", "Battery"),
+        }),
         C.enable_card("battery", "Habilita ou oculta o widget de bateria sem perder suas preferências."),
         C.section("Exibição & Ocultação", "Controle quando o widget aparece na barra.", {
             C.row({

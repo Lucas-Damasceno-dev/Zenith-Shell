@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function MediaPage()
     return C.page("settings_page_media", "Mídia", "Faixa do player MPRIS2 ativo (Spotify, navegador, mpv...). Rolar sobre o widget troca de faixa.", {
         C.preview("media_showcase_banner", "media"),
+        C.section("Menu ao clicar", "Prévia dos controles de mídia abertos ao clicar no widget.", {
+            C.overlay_preview("preview_media", "Media"),
+        }),
         C.enable_card("media", "Habilita ou oculta o widget de mídia sem perder suas preferências."),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
             C.row({
