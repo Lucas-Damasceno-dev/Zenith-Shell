@@ -24,11 +24,13 @@
     },
     "bluetooth": {
       "enabled": false,
+      "format": "name",
       "hide_when_off": false,
       "position": "right",
       "show_device": true,
       "slot": 2
     },
+    "border_color_custom": "mauve",
     "border_color_type": "subtle",
     "brightness": {
       "enabled": true,
@@ -38,7 +40,10 @@
       "slot": 2
     },
     "caffeine": {
+      "duration_min": 0,
       "enabled": false,
+      "icon_style": "cup",
+      "notify": false,
       "position": "right",
       "show_label": false,
       "slot": 1
@@ -86,7 +91,9 @@
       "radius_top": 12
     },
     "keyboard": {
+      "aliases": "",
       "enabled": false,
+      "format": "short",
       "position": "right",
       "show_icon": true,
       "show_name": false,
@@ -127,8 +134,12 @@
       "slot": 3
     },
     "recorder": {
+      "audio": false,
+      "dir": "/tmp",
       "enabled": true,
+      "fps": 0,
       "hide_when_idle": true,
+      "mode": "fullscreen",
       "position": "right",
       "show_label": false,
       "slot": 1
@@ -205,6 +216,20 @@
     "height": 58,
     "icon_size": 40,
     "magnification": true,
+    "pinned": [
+      {
+        "class": "foot",
+        "exec": "foot",
+        "icon": "foot",
+        "name": "Terminal"
+      },
+      {
+        "class": "brave-browser",
+        "exec": "brave",
+        "icon": "brave-browser",
+        "name": "Navegador"
+      }
+    ],
     "show_running": true
   },
   "launcher": {
@@ -231,6 +256,14 @@
       "dim_weekends": true,
       "week_start": "sunday"
     },
+    "clipboard": {
+      "max_items": 8,
+      "width": 400
+    },
+    "geometry": {
+      "gap": 6,
+      "margin_side": 12
+    },
     "media": {
       "player_command": "spotify"
     },
@@ -241,11 +274,19 @@
     },
     "power": {
       "confirm": true,
+      "confirm_timeout_s": 5,
       "lock_command": "loginctl lock-session",
-      "show_profiles": true
+      "show_lock": true,
+      "show_logout": true,
+      "show_poweroff": true,
+      "show_profiles": true,
+      "show_reboot": true,
+      "show_suspend": true
     }
   },
   "services": {
+    "bluetoothSettings": "foot -e bluetoothctl",
+    "networkSettings": "foot -e nmtui",
     "systemMonitor": "foot -e btop",
     "weatherCity": "",
     "weatherUnits": "metric"
