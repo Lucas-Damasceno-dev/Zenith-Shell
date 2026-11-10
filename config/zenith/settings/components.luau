@@ -1056,11 +1056,12 @@ function C.drag_board()
             height = 24,
             max_width = 150,
             padding = { horizontal = 8, vertical = 2 },
-            background = if enabled then Theme.primary_container else Theme.surface,
+            background = if enabled then Theme.surface_container_high else Theme.surface,
             border_width = 1,
-            border_color = if enabled then Theme.primary else Theme.border,
+            border_color = if enabled then Theme.outline else Theme.border,
             border_radius = Theme.radius.full,
-            hover_border_color = Theme.text,
+            hover_border_color = Theme.primary,
+            hover_background = Theme.primary_container,
             cursor = "grab",
             tooltip = def.label .. " — arraste para mover; clique para opções",
             drag_id = id,
@@ -1069,8 +1070,12 @@ function C.drag_board()
             end,
             on_drop = function(dragged: string)
                 if dragged ~= id then
-                    local _, pos, slot = Widgets.placement(def)
-                    Widgets.place(dragged, pos, slot, id)
+                    if enabled then
+                        local _, pos, slot = Widgets.placement(def)
+                        Widgets.place(dragged, pos, slot, id)
+                    else
+                        Store.set("bar." .. dragged .. ".enabled", false)
+                    end
                 end
             end,
             children = {
@@ -1080,11 +1085,33 @@ function C.drag_board()
         } :: any)
     end
 
-    local columns: { any } = {}
-    for _, sec in ipairs({ { "left", "Esquerda" }, { "center", "Centro" }, { "right", "Direita" } }) do
-        local sec_id, sec_label = sec[1], sec[2]
-        local slots: { any } = {}
-        for slot = 1, 3 do
+    local sections = { { "left", "Esquerda" }, { "center", "Centro" }, { "right", "Direita" } }
+    local header_items: { any } = {}
+    for _, sec in ipairs(sections) do
+        table.insert(header_items, Zenith.Box({
+            direction = "row",
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            children = {
+                Zenith.Text({ text = string.upper(sec[2]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+            },
+        }))
+    end
+
+    local grid_rows: { any } = {
+        Zenith.Box({
+            direction = "row",
+            gap = 10,
+            width = "100%",
+            children = header_items,
+        }),
+    }
+
+    for slot = 1, 3 do
+        local slot_boxes: { any } = {}
+        for _, sec in ipairs(sections) do
+            local sec_id = sec[1]
             local chips: { any } = {}
             for _, def in ipairs(Widgets.slot_members(sec_id, slot)) do
                 local enabled = Widgets.placement(def)
@@ -1095,15 +1122,16 @@ function C.drag_board()
             if #chips == 0 then
                 table.insert(chips, Zenith.Text({ text = "solte aqui", font_size = Theme.font.caption, color = Theme.border }))
             end
-            table.insert(slots, Zenith.Box({
+            table.insert(slot_boxes, Zenith.Box({
                 id = "board_slot_" .. sec_id .. "_" .. tostring(slot),
                 direction = "row",
                 flex_wrap = "wrap",
                 align_items = "center",
                 gap = 4,
-                width = "100%",
+                flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
                 min_height = 34,
-                flex_shrink = 0,
                 padding = { horizontal = 6, vertical = 5 },
                 background = Theme.surface,
                 border_width = 1,
@@ -1120,11 +1148,13 @@ function C.drag_board()
                 },
             } :: any))
         end
-        local col: { any } = { Zenith.Text({ text = string.upper(sec_label), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }) }
-        for _, sl in ipairs(slots) do
-            table.insert(col, sl)
-        end
-        table.insert(columns, Zenith.Box({ direction = "column", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = col }))
+        table.insert(grid_rows, Zenith.Box({
+            direction = "row",
+            align_items = "stretch",
+            gap = 10,
+            width = "100%",
+            children = slot_boxes,
+        }))
     end
 
     local hidden: { any } = {}
@@ -1143,7 +1173,12 @@ function C.drag_board()
         gap = 10,
         width = "100%",
         children = {
-            Zenith.Box({ direction = "row", align_items = "flex_start", gap = 10, width = "100%", children = columns }),
+            Zenith.Box({
+                direction = "column",
+                gap = 6,
+                width = "100%",
+                children = grid_rows,
+            }),
             Zenith.Box({
                 id = "board_slot_hidden",
                 direction = "row",
