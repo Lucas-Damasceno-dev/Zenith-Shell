@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
 
 local function Keyboard(props: any?)
     if Store.get("bar.keyboard.enabled", true) == false then
@@ -27,7 +28,7 @@ local function Keyboard(props: any?)
     end
     table.insert(children, Zenith.Text({
         id = "keyboard_widget_text",
-        text = if show_name then name else short,
+        text = if show_name then Strings.truncate(name, 16) else short,
         font_size = Common.text_size(compact),
         font_weight = "bold",
         color = Theme.text,

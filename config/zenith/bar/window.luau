@@ -46,6 +46,7 @@ local function Window(props: any?)
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = Theme.primary,
+            truncate = true,
         }))
     end
 
