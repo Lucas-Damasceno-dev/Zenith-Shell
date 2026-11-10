@@ -6,6 +6,7 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
+local Store = Zenith.import("core/store")
 
 Keys.on("media", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
@@ -60,8 +61,9 @@ local function MediaOverlay()
     local playing = snap.status == "Playing"
 
     local body: { any } = {
-        Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) .. (if playing then " • tocando" else " • pausado") else "Nenhum player MPRIS ativo"),
+        Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) .. (if playing then " • tocando" else " • pausado") else nil),
     }
+    local player_cmd = ""
     if available then
         local length = tonumber(snap.length) or 0
         local parts: { string } = {}
@@ -82,8 +84,18 @@ local function MediaOverlay()
             Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", if playing then "Pausar" else "Tocar", "media:play_pause", { accent = true, grow = true }),
             Overlay.button("media_next", "󰒭", "Próxima", "media:next", { grow = true }),
         } }))
+    else
+        table.insert(body, Overlay.empty("󰝚", "Nenhum player MPRIS ativo"))
+        player_cmd = tostring(Store.get("overlays.media.player_command", "spotify") or "")
+        player_cmd = string.gsub(player_cmd, "^%s+", "")
+        player_cmd = string.gsub(player_cmd, "%s+$", "")
+        if player_cmd ~= "" then
+            local action = if Overlay.is_preview() then nil else "cmd:" .. player_cmd
+            table.insert(body, Overlay.button("media_open_player", "󰐊", "Abrir player", action, { grow = true }))
+        end
     end
-    return Overlay.window({ width = 360, height = if available then 168 else 76 }, body)
+    local height = if available then 168 else (if player_cmd ~= "" then 170 else 130)
+    return Overlay.window({ width = 360, height = height }, body)
 end
 
 Overlay.register("Media", MediaOverlay)

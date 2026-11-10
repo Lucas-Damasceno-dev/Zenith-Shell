@@ -1,7 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Configurações: Overlays & Notificações
--- Comportamento dos overlays transitórios e menus: OSD, Toast, Calendário e Energia.
--- Chaves: overlays.osd.*, notifications.toast_*, overlays.calendar.*, overlays.power.*
+-- Comportamento dos overlays transitórios e menus: OSD, Toast, Calendário, Mídia e Energia.
+-- Chaves: overlays.osd.*, notifications.toast_*, overlays.calendar.*, overlays.power.*, overlays.media.*
 
 local C = Zenith.import("settings/components")
 
@@ -17,7 +17,7 @@ local SIDES = {
 }
 
 local function OverlaysPage()
-    return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário e menu de energia. Abrem do lado da barra (Barra › Posição).", {
+    return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário, mídia e menu de energia. Abrem do lado da barra (Barra › Posição).", {
         C.section("OSD de Volume e Brilho", "Aparece nas teclas de mídia e some sozinho; cada tecla renova o prazo.", {
             C.overlay_preview("preview_overlay_osd", "OSD"),
             C.row({ C.slider("slider_osd_timeout", "overlays.osd.timeout_ms", 1500, 500, 5000, 250, "󱎫", "Some após", secs) }),
@@ -46,6 +46,17 @@ local function OverlaysPage()
             }),
             C.row({
                 C.toggle("toggle_calendar_weekends", "overlays.calendar.dim_weekends", true, "󰃶", "Esmaecer fins de semana"),
+            }),
+        }),
+        C.section("Mídia", "Overlay de controle MPRIS e reprodutor de mídia.", {
+            C.row({
+                C.text_field("field_media_player_command", "overlays.media.player_command", "spotify", "󰝚", "Comando do player", "spotify"),
+            }),
+            C.chips("chip_media_player_", "overlays.media.player_command", "spotify", {
+                { value = "spotify", label = "Spotify" },
+                { value = "mpv", label = "MPV" },
+                { value = "vlc", label = "VLC" },
+                { value = "rhythmbox", label = "Rhythmbox" },
             }),
         }),
         C.section("Menu de Energia", "Bloquear, suspender, reiniciar e desligar.", {

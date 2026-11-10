@@ -222,6 +222,9 @@
       "dim_weekends": true,
       "week_start": "sunday"
     },
+    "media": {
+      "player_command": "spotify"
+    },
     "osd": {
       "show_brightness": true,
       "side": "center",
