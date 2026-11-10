@@ -90,7 +90,7 @@ config/zenith/
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # text_field, action_field, color_picker, confirm_button, placement_card,
     │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, system, custom
+    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, shortcuts, system, custom
                             # + <id>.luau por widget
 ```
 

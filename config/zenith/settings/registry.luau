@@ -55,6 +55,8 @@ Registry.general = {
         badge = function() return "Lista", false end },
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
         prefixes = { "overlays", "notifications" }, keywords = "osd toast notificação calendário energia popup" },
+    { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
+        prefixes = {}, keywords = "teclado atalho tecla hotkey keybind" },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",
         prefixes = { "services" }, keywords = "salvar sincronizar restaurar padrões backup overrides comandos" },
 } :: { Category }
