@@ -7,10 +7,24 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Widgets = Zenith.import("bar/widgets")
 local Actions = Zenith.import("core/actions")
+local Geometry = Zenith.import("settings/geometry")
 
 export type ChipOption = { value: any, label: string, hint: string?, id: string? }
 
 local C = {}
+
+-- Largura útil da área de conteúdo calculada de forma responsiva conforme o monitor
+local function content_width(): number
+    local ok, geom = pcall(Geometry.current)
+    if ok and type(geom) == "table" and type(geom.content_width) == "number" then
+        return geom.content_width
+    end
+    return Geometry.calculate().content_width
+end
+
+function C.content_width(): number
+    return content_width()
+end
 
 local SECTION_NAMES = { left = "Esquerda", center = "Centro", right = "Direita" }
 
@@ -28,6 +42,8 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
         Zenith.Box({
             direction = "column",
             gap = 2,
+            width = "100%",
+            max_width = content_width(),
             children = {
                 Zenith.Text({ text = title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
                 Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted, wrap = true }),
@@ -76,7 +92,8 @@ function C.preview(id: string, widget_id: string)
         direction = "column",
         align_items = "center",
         justify_content = "center",
-        width = 740,
+        width = "100%",
+        max_width = content_width(),
         height = 76,
         gap = 6,
         padding = { horizontal = 14, vertical = 8 },
@@ -107,7 +124,8 @@ function C.section(title: string, desc: string, children: { any })
     return Zenith.Box({
         direction = "column",
         gap = 8,
-        width = 740,
+        width = "100%",
+        max_width = content_width(),
         padding = { horizontal = 14, vertical = 10 },
         background = Theme.surface_variant,
         border_width = 1,
@@ -520,6 +538,7 @@ function C.placement_card(widget_id: string)
         align_items = "center",
         gap = 10,
         width = "100%",
+        max_width = content_width(),
         height = 40,
         padding = { horizontal = 10, vertical = 4 },
         background = Theme.surface_variant,
@@ -1043,6 +1062,7 @@ function C.overlay_preview(id: string, name: string)
         align_items = "center",
         gap = 6,
         width = "100%",
+        max_width = content_width(),
         padding = { vertical = 10 },
         background = Theme.surface_container_low,
         border_width = 1,
@@ -1184,6 +1204,7 @@ function C.drag_board()
         direction = "column",
         gap = 10,
         width = "100%",
+        max_width = content_width(),
         children = {
             Zenith.Box({
                 direction = "column",
