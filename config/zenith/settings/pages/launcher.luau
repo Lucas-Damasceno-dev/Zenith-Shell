@@ -45,7 +45,7 @@ local function LauncherPage()
                 C.toggle("toggle_launcher_cmd_mode", "launcher.enable_cmd_mode", true, "󰞷", "Modo de comandos", "\":\" roda um comando"),
             }),
             C.row({
-                C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", true, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
+                C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
             }),
         }),
     })

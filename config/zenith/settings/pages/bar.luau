@@ -368,7 +368,7 @@ local function BarPage()
                 { value = "always", label = "Sempre", hint = "aparece ao aproximar" },
             }))
             table.insert(behavior, C.grid({
-                C.stepper("stepper_bar_autohide_delay", "Atraso para ocultar (ms)", "󰔚", tonumber(Store.get("bar.autoHideDelayMs", 450)) or 450, 150, 1000, 50, { 250, 450, 600, 800 }, function(v: number)
+                C.stepper("stepper_bar_autohide_delay", "Atraso para ocultar (ms)", "󰔚", tonumber(Store.get("bar.autoHideDelayMs", 250)) or 250, 150, 1000, 50, { 250, 450, 600, 800 }, function(v: number)
                     Store.set("bar.autoHideDelayMs", v)
                 end),
                 C.stepper("stepper_bar_trigger", "Faixa de revelação (px)", "󰁞", tonumber(Store.get("bar.trigger_height", 3)) or 3, 1, 12, 1, { 3, 6, 10 }, function(v: number)

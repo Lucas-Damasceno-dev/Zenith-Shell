@@ -24,7 +24,7 @@ local function TelemetryPage()
             }),
         }),
         C.section("Alerta", "Acima deste uso o ícone fica na cor de erro.", {
-            C.chips("chip_threshold_", "bar.telemetry.alert_threshold", 85, {
+            C.chips("chip_threshold_", "bar.telemetry.alert_threshold", 90, {
                 { value = 70, label = "70%", hint = "Sensível" },
                 { value = 80, label = "80%", hint = "Moderado" },
                 { value = 85, label = "85%", hint = "Padrão" },

@@ -35,7 +35,7 @@ local function ClockPage()
         }))
     end
     table.insert(children, C.section("Clique", "O que abre ao clicar no relógio (clique direito sempre abre Configurações).", {
-        C.chips("chip_clock_action_", "bar.clock.click_action", "popup:toggle:Settings", {
+        C.chips("chip_clock_action_", "bar.clock.click_action", "popup:toggle:Calendar", {
             { value = "popup:toggle:Calendar", label = "󰃭  Calendário", id = "btn_clock_action_calendar" },
             { value = "popup:toggle:Settings", label = "󰒓  Configurações", id = "btn_clock_action_settings" },
         }),

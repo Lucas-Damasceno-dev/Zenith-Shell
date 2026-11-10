@@ -30,7 +30,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
     local show_memory = Store.get("bar.telemetry.show_memory", true)
     local show_icons = Store.get("bar.telemetry.show_icons", true)
     local memory_format = Store.get("bar.telemetry.memory_format", "percent")
-    local alert_threshold = math.max(50, math.min(99, Store.get("bar.telemetry.alert_threshold", 85)))
+    local alert_threshold = math.max(50, math.min(99, Store.get("bar.telemetry.alert_threshold", 90)))
     local click_action = Store.get("bar.telemetry.click_action", "popup:toggle:Settings")
 
     -- Fallback static queries
