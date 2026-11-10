@@ -52,8 +52,23 @@ impl RecorderService {
     }
 
     /// Whether screen recording is currently active.
+    /// Também detecta gravações iniciadas fora do `toggle_recording` (ex.: `cmd:wf-recorder ...` da
+    /// barra): varre /proc no máximo 1×/s e cacheia o resultado.
     pub fn is_recording() -> bool {
-        IS_RECORDING.load(Ordering::Relaxed)
+        if IS_RECORDING.load(Ordering::Relaxed) {
+            return true;
+        }
+        let cache = RECORDER_CACHE.get_or_init(|| std::sync::RwLock::new((false, std::time::Instant::now())));
+        if let Ok(guard) = cache.read() {
+            if guard.1.elapsed() < std::time::Duration::from_secs(1) && !guard.0 {
+                return false;
+            }
+        }
+        let active = Self::find_recorder_pid().is_some();
+        if let Ok(mut guard) = cache.write() {
+            *guard = (active, std::time::Instant::now());
+        }
+        active
     }
 
     /// Toggle screen recording via `wf-recorder`.

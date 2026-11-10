@@ -14,6 +14,23 @@ local function RecorderPage()
                 C.toggle("toggle_recorder_show_label", "bar.recorder.show_label", false, "󰑊", "Rótulo REC", "Exibe REC durante a gravação"),
             }),
         }),
+        C.section("Opções de Captura", "Modo de área, taxa de quadros, inclusão de áudio e diretório de destino.", {
+            C.row({
+                C.toggle("toggle_recorder_audio", "bar.recorder.audio", false, "󰍬", "Gravar Áudio", "Captura áudio do microfone na gravação"),
+            }),
+            C.chips("chip_recorder_mode_", "bar.recorder.mode", "fullscreen", {
+                { value = "fullscreen", label = "Tela Inteira", hint = "Monitor completo" },
+                { value = "region", label = "Região", hint = "Seleção de área com slurp" },
+            }),
+            C.chips("chip_recorder_fps_", "bar.recorder.fps", 0, {
+                { value = 0, label = "FPS Padrão", hint = "Automático (wf-recorder)" },
+                { value = 30, label = "30 FPS", hint = "Econômico e mais leve" },
+                { value = 60, label = "60 FPS", hint = "Fluidez máxima" },
+            }),
+            C.row({
+                C.text_field("input_recorder_dir", "bar.recorder.dir", "/tmp", "󰉋", "Diretório de Gravação", "ex.: /tmp ou ~/Videos"),
+            }),
+        }),
     })
 end
 
