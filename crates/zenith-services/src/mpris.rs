@@ -369,6 +369,66 @@ impl MprisService {
         proxy.get_property::<String>(prop).ok()
     }
 
+    /// Retrieve current playback position in seconds of the active player on-demand.
+    pub fn position_seconds() -> Option<u64> {
+        let bus = {
+            let cache_arc = CACHE.get()?;
+            let r = cache_arc.read().ok()?;
+            if !r.snapshot.is_available {
+                return None;
+            }
+            r.active_bus_name.clone()
+        };
+
+        let target_bus = match bus {
+            Some(b) => b,
+            None => {
+                let players = Self::find_mpris_players();
+                players.into_iter().next()?
+            }
+        };
+
+        Self::query_player_position(&target_bus)
+    }
+
+    /// Convert MPRIS Position in microseconds to seconds.
+    /// Returns None if microseconds is negative or absent.
+    pub fn convert_position_micros(micros: Option<i64>) -> Option<u64> {
+        match micros {
+            Some(m) if m >= 0 => Some((m as u64) / 1_000_000),
+            _ => None,
+        }
+    }
+
+    /// Extract position in seconds from a D-Bus variant value.
+    pub fn parse_position_value(val: Option<&zbus::zvariant::Value>) -> Option<u64> {
+        match val {
+            Some(zbus::zvariant::Value::I64(micros)) => Self::convert_position_micros(Some(*micros)),
+            Some(zbus::zvariant::Value::U64(micros)) => Some(*micros / 1_000_000),
+            _ => None,
+        }
+    }
+
+    /// Query player position in seconds on-demand via D-Bus "Position" property.
+    pub fn query_player_position(bus: &str) -> Option<u64> {
+        let conn = Self::get_session_connection()?;
+        let proxy = zbus::blocking::Proxy::new(
+            &conn,
+            bus,
+            "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player",
+        ).ok()?;
+        Self::query_position_from_proxy(&proxy)
+    }
+
+    fn query_position_from_proxy(proxy: &zbus::blocking::Proxy) -> Option<u64> {
+        if let Ok(v) = proxy.get_property::<zbus::zvariant::OwnedValue>("Position") {
+            Self::parse_position_value(Some(&v))
+        } else {
+            None
+        }
+    }
+
     pub fn parse_metadata(raw: &str) -> (String, String, String, String, u64) {
         let mut title = String::new();
         let mut artist = String::new();
@@ -461,5 +521,23 @@ mod tests {
         assert!(!snap.is_available);
         assert_eq!(snap.status, "Stopped");
         assert_eq!(snap.title, "No Media Playing");
+    }
+
+    #[test]
+    fn test_convert_position_micros() {
+        assert_eq!(MprisService::convert_position_micros(Some(83_000_000)), Some(83));
+        assert_eq!(MprisService::convert_position_micros(Some(0)), Some(0));
+        assert_eq!(MprisService::convert_position_micros(Some(123_456_789)), Some(123));
+        assert_eq!(MprisService::convert_position_micros(Some(-1)), None);
+        assert_eq!(MprisService::convert_position_micros(None), None);
+    }
+
+    #[test]
+    fn test_parse_position_value() {
+        use zbus::zvariant::Value;
+        assert_eq!(MprisService::parse_position_value(Some(&Value::I64(83_000_000))), Some(83));
+        assert_eq!(MprisService::parse_position_value(Some(&Value::U64(120_000_000))), Some(120));
+        assert_eq!(MprisService::parse_position_value(Some(&Value::I64(-500))), None);
+        assert_eq!(MprisService::parse_position_value(None), None);
     }
 }

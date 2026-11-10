@@ -2721,3 +2721,21 @@ fn test_all_concave_bar_presets_eval() {
         let out: String = runtime.lua.load(&eval_script).eval().unwrap();
         assert_eq!(out, "ok");
     }
+
+    #[test]
+    fn test_media_service_position_binding() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let script = r#"
+            local pos = Zenith.Services.MediaPosition()
+            if pos ~= nil then
+                assert(type(pos) == "number", "MediaPosition() must return number when present")
+            end
+            local m = Zenith.Services.Media()
+            assert(type(m) == "table", "Media() must return table")
+            assert(type(m.length) == "number", "m.length must be number")
+            assert(m.position == nil, "Media().position must be nil (isolated to MediaPosition)")
+            return true
+        "#;
+        let ok: bool = runtime.lua.load(script).eval().unwrap();
+        assert!(ok);
+    }

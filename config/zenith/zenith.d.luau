@@ -542,6 +542,8 @@ type ZenithStatic = {
         spectrum: (bars: number?) -> { number },
         Media: () -> { playing: boolean, title: string, artist: string, art_url: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
         media: () -> { playing: boolean, title: string, artist: string, art_url: string?, is_available: boolean?, player_name: string?, status: string?, album: string?, length: number? },
+        MediaPosition: () -> number?,
+        media_position: () -> number?,
         MediaControl: (action: string) -> (),
         media_control: (action: string) -> (),
 

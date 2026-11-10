@@ -36,8 +36,8 @@ Keys.on("media", function(key: string, mods: any): any
     return nil
 end)
 
-local function duration(secs: number): string
-    local s = math.floor(secs)
+local function fmt_time(secs: number): string
+    local s = math.max(0, math.floor(secs))
     if s >= 3600 then
         return string.format("%d:%02d:%02d", s // 3600, (s // 60) % 60, s % 60)
     end
@@ -56,7 +56,16 @@ local function player_label(raw: any): string
 end
 
 local function MediaOverlay()
-    local snap = Common.service("Media") or {}
+    local is_prev = Overlay.is_preview()
+    local snap = if is_prev then {
+        is_available = true,
+        player_name = "Spotify",
+        status = "Playing",
+        title = "Solaris",
+        artist = "Zenith Audio",
+        album = "Horizon",
+        length = 215,
+    } else (Common.service("Media") or {})
     local available = snap.is_available == true and type(snap.title) == "string" and snap.title ~= ""
     local playing = snap.status == "Playing"
 
@@ -64,21 +73,40 @@ local function MediaOverlay()
         Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) .. (if playing then " • tocando" else " • pausado") else nil),
     }
     local player_cmd = ""
+    local has_progress = false
     if available then
         local length = tonumber(snap.length) or 0
+        local raw_pos = if is_prev then 83 else tonumber(Common.service("MediaPosition"))
+        has_progress = length > 0 and raw_pos ~= nil
         local parts: { string } = {}
         if type(snap.album) == "string" and snap.album ~= "" then
             table.insert(parts, snap.album)
         end
-        if length > 0 then
-            table.insert(parts, duration(length))
+        if length > 0 and not has_progress then
+            table.insert(parts, fmt_time(length))
         end
         local album_line = table.concat(parts, " • ")
         table.insert(body, Zenith.Box({ direction = "column", gap = 4, width = "100%", children = {
             Zenith.Text({ id = "media_overlay_title", text = snap.title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text, truncate = true }),
             Zenith.Text({ text = tostring(snap.artist or ""), font_size = Theme.font.body, color = Theme.primary, truncate = true }),
-            Zenith.Text({ text = album_line, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+            if album_line ~= "" then Zenith.Text({ text = album_line, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }) else nil,
         } }))
+        if has_progress then
+            local pos = math.max(0, math.min(length, raw_pos or 0))
+            local progress = if length > 0 then math.max(0, math.min(1, pos / length)) else 0
+            local time_text = string.format("%s / %s", fmt_time(pos), fmt_time(length))
+            table.insert(body, Zenith.Box({ direction = "column", gap = 4, width = "100%", children = {
+                Overlay.meter(progress * 100, 332),
+                Zenith.Box({
+                    direction = "row",
+                    justify_content = "flex_end",
+                    width = "100%",
+                    children = {
+                        Zenith.Text({ text = time_text, font_size = Theme.font.caption, color = Theme.text_muted }),
+                    },
+                }),
+            } }))
+        end
         table.insert(body, Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
             Overlay.button("media_prev", "󰒮", "Anterior", "media:previous", { grow = true }),
             Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", if playing then "Pausar" else "Tocar", "media:play_pause", { accent = true, grow = true }),
@@ -90,11 +118,11 @@ local function MediaOverlay()
         player_cmd = string.gsub(player_cmd, "^%s+", "")
         player_cmd = string.gsub(player_cmd, "%s+$", "")
         if player_cmd ~= "" then
-            local action = if Overlay.is_preview() then nil else "cmd:" .. player_cmd
+            local action = if is_prev then nil else "cmd:" .. player_cmd
             table.insert(body, Overlay.button("media_open_player", "󰐊", "Abrir player", action, { grow = true }))
         end
     end
-    local height = if available then 168 else (if player_cmd ~= "" then 170 else 130)
+    local height = if available then (if has_progress then 204 else 168) else (if player_cmd ~= "" then 170 else 130)
     return Overlay.window({ width = 360, height = height }, body)
 end
 

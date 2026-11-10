@@ -1080,6 +1080,12 @@ impl LuauRuntime {
         services_table.set("Mpris", media_fn.clone())?;
         services_table.set("mpris", media_fn)?;
 
+        let media_position_fn = lua.create_function(|_, ()| {
+            Ok(zenith_services::MprisService::position_seconds())
+        })?;
+        services_table.set("MediaPosition", media_position_fn.clone())?;
+        services_table.set("media_position", media_position_fn)?;
+
         let media_control_fn = lua.create_function(|_, cmd: String| {
             let _ = zenith_services::MprisService::control(&cmd);
             Ok(())
