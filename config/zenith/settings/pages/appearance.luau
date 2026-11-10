@@ -159,6 +159,15 @@ local function AppearancePage()
             Zenith.Text({ text = "Ou qualquer cor em hexadecimal (texto sobre ela é escolhido por contraste):", font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
             C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
         }),
+        C.section("Tipografia", "Família da interface. O engine lê do config.json no boot: salve em Sistema → Salvar no config.json e reinicie o daemon. Use uma Nerd Font (os ícones dependem dela).", {
+            C.row({
+                C.text_field("input_appearance_font_ui", "appearance.fontUI", "JetBrainsMono Nerd Font", "󰛖", "Família da Fonte", "JetBrainsMono Nerd Font"),
+            }),
+            C.chips("chip_appearance_font_", "appearance.fontUI", "JetBrainsMono Nerd Font", {
+                { value = "JetBrainsMono Nerd Font", label = "JetBrainsMono NF", hint = "proporcional" },
+                { value = "JetBrainsMono Nerd Font Mono", label = "JetBrainsMono NF Mono", hint = "monoespaçada" },
+            }),
+        }),
         C.section("Escala", "Texto da barra e tamanho de toda a interface dos overlays (inclusive este menu).", {
             C.row({
                 C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra",

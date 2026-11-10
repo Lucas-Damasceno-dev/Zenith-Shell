@@ -1,9 +1,10 @@
 --!strict
 -- Zenith Desktop Shell — Configurações: Overlays & Notificações
 -- Comportamento dos overlays transitórios e menus: OSD, Toast, Calendário, Mídia e Energia.
--- Chaves: overlays.osd.*, notifications.toast_*, overlays.calendar.*, overlays.power.*, overlays.media.*
+-- Chaves: overlays.geometry.*, overlays.osd.*, notifications.toast_*, overlays.calendar.*, overlays.power.*, overlays.media.*
 
 local C = Zenith.import("settings/components")
+local Store = Zenith.import("core/store")
 
 local function secs(ms: number): string
     local v = ms / 1000
@@ -18,6 +19,16 @@ local SIDES = {
 
 local function OverlaysPage()
     return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário, mídia e menu de energia. Abrem do lado da barra (Barra › Posição).", {
+        C.section("Geometria", "Espaçamento em relação à barra e às bordas da tela.", {
+            C.grid({
+                C.stepper("stepper_overlays_gap", "Distância da barra (px)", "󰕰", tonumber(Store.get("overlays.geometry.gap", 6)) or 6, 0, 24, 1, { 0, 4, 6, 8, 12, 16 }, function(v: number)
+                    Store.set("overlays.geometry.gap", v)
+                end),
+                C.stepper("stepper_overlays_margin_side", "Margem lateral (px)", "󰖰", tonumber(Store.get("overlays.geometry.margin_side", 12)) or 12, 4, 32, 2, { 8, 12, 16, 20, 24 }, function(v: number)
+                    Store.set("overlays.geometry.margin_side", v)
+                end),
+            }, 2),
+        }),
         C.section("OSD de Volume e Brilho", "Aparece nas teclas de mídia e some sozinho; cada tecla renova o prazo.", {
             C.overlay_preview("preview_overlay_osd", "OSD"),
             C.row({ C.slider("slider_osd_timeout", "overlays.osd.timeout_ms", 1500, 500, 5000, 250, "󱎫", "Some após", secs) }),

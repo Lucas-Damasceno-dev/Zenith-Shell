@@ -676,7 +676,7 @@ local function Launcher()
 end
 
 -- Janela layer-shell: teclado exclusivo e foco no campo de busca ao abrir
-local anchor, margin = Overlay.placement(nil, 6)
+local anchor, margin = Overlay.placement(nil)
 return Zenith.Window({
     anchor = anchor,
     margins = margin,

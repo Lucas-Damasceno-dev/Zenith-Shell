@@ -30,9 +30,11 @@ function Overlay.placement(side: string?, gap: number?): (string, { [string]: nu
     local is_bottom = Store.get("bar.position", "top") == "bottom"
     local edge = if is_bottom then "bottom" else "top"
     local margin: { [string]: number } = {}
-    margin[edge] = bar_offset(gap or 6)
+    local default_gap = math.max(0, math.min(24, tonumber(Store.get("overlays.geometry.gap", 6)) or 6))
+    margin[edge] = bar_offset(if gap ~= nil then gap else default_gap)
     if side then
-        margin[side] = 12
+        local side_margin = math.max(4, math.min(32, tonumber(Store.get("overlays.geometry.margin_side", 12)) or 12))
+        margin[side] = side_margin
     end
     return if side then edge .. " " .. side else edge, margin
 end
