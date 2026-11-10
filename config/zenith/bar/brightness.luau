@@ -14,6 +14,7 @@ local function Brightness(props: any?)
     local compact = Common.style(props)
     local show_percent = Store.get("bar.brightness.show_percent", true) ~= false
     local step = math.max(1, math.min(25, tonumber(Store.get("bar.brightness.scroll_step", 5)) or 5))
+    local min_brightness = math.max(0, math.min(30, tonumber(Store.get("bar.brightness.min_brightness", 5)) or 5))
 
     local snap = Common.service("Brightness") or {}
     local max = tonumber(snap.max) or 0
@@ -40,10 +41,13 @@ local function Brightness(props: any?)
         }))
     end
 
+    local down_step = math.max(0, math.min(step, percent - min_brightness))
+    local on_scroll_down: string? = if down_step > 0 then "brightness:step:-" .. tostring(down_step) else nil
+
     return Common.frame("zenith_brightness_widget", props, {
         tooltip = string.format("Brilho: %d%%%s\nRolar: ±%d%%", percent, if type(snap.device) == "string" then " (" .. snap.device .. ")" else "", step),
         on_scroll_up = "brightness:step:" .. tostring(step),
-        on_scroll_down = "brightness:step:-" .. tostring(step),
+        on_scroll_down = on_scroll_down,
         children = children,
     })
 end

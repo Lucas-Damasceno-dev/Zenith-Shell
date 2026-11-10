@@ -9,14 +9,16 @@ local function PowerPage()
     local timeout = tonumber(Store.get("overlays.power.confirm_timeout_s", 5)) or 5
     return C.page("settings_page_power", "Energia", "Botão do menu de energia (bloquear, suspender, encerrar sessão, reiniciar, desligar com confirmação) e perfil de energia.", {
         C.preview("power_showcase_banner", "power"),
+        C.section("Menu ao clicar", "Prévia do menu de energia aberto ao clicar no botão.", {
+            C.overlay_preview("preview_power", "Power"),
+        }),
         C.enable_card("power", "Habilita ou oculta o botão de energia."),
         C.section("Exibição na barra", "Conteúdo mostrado no widget da barra.", {
             C.row({
                 C.toggle("toggle_power_show_profile", "bar.power.show_profile", false, "󰾅", "Perfil de energia", "Mostra o perfil ativo do power-profiles-daemon na barra"),
             }),
         }),
-        C.section("Menu de energia", "Ações visíveis no menu aberto ao clicar no botão de energia.", {
-            C.overlay_preview("preview_power", "Power"),
+        C.section("Ações do menu", "Ações visíveis no menu aberto ao clicar no botão de energia.", {
             C.row({
                 C.toggle("toggle_power_show_lock", "overlays.power.show_lock", true, "󰌾", "Bloquear", "Botão para bloquear a sessão"),
                 C.toggle("toggle_power_show_suspend", "overlays.power.show_suspend", true, "󰤄", "Suspender", "Suspender o sistema para RAM"),
