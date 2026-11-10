@@ -37,7 +37,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Interactive Dock** | `modules/dock/Dock.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
 | **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
 | **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
-| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | 🟡 **Parcial** (`bar/bluetooth.luau`: estado + liga/desliga; sem popup de pareamento) | **Milestone 11** |
+| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`) | **Milestone 11** |
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
 | **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |
