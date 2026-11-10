@@ -186,6 +186,24 @@ local function count_key(exec: string): string
     return (string.gsub(string.sub(exec, 1, 64), "[^%w_%-]", "_"))
 end
 
+-- Recência de uso: 1 se < 7 dias, 0.6 se < 30 dias, 0.3 caso contrário (sem last: 0.5; sem os.time: 1)
+local function calculate_recency(last_ts: number?, now: number?): number
+    if not now then
+        return 1
+    end
+    if not last_ts then
+        return 0.5
+    end
+    local diff = now - last_ts
+    if diff < 7 * 86400 then
+        return 1
+    elseif diff < 30 * 86400 then
+        return 0.6
+    else
+        return 0.3
+    end
+end
+
 local function category_pattern(cat_id: string): string?
     for _, c in ipairs(CATEGORIES) do
         if c.id == cat_id then
@@ -438,6 +456,217 @@ local SAMPLE_APPS = {
     },
 }
 
+local SAMPLE_WINDOWS = {
+    {
+        address = "0x12345678",
+        title = "Editor de Código — main.rs",
+        class = "code",
+        workspace = 1,
+        focused = false,
+    },
+    {
+        address = "0x87654321",
+        title = "Documentação — Firefox",
+        class = "firefox",
+        workspace = 2,
+        focused = true,
+    },
+}
+
+local function filter_and_sort_windows(clients: { any }, term: string): { any }
+    local filtered: { any } = {}
+    local term_lower = string.lower(term)
+
+    for _, win in ipairs(clients) do
+        local addr = win.address
+        if type(addr) == "string" and #addr > 0 then
+            local class_raw = tostring(win.class or "")
+            local class_lower = string.lower(class_raw)
+            -- Ignorar a própria janela do zenith (class contendo "zenith")
+            if not string.find(class_lower, "zenith", 1, true) then
+                local title_raw = tostring(win.title or "")
+                local title_lower = string.lower(title_raw)
+                local matches = false
+                if #term_lower == 0 then
+                    matches = true
+                else
+                    if string.find(title_lower, term_lower, 1, true) or string.find(class_lower, term_lower, 1, true) then
+                        matches = true
+                    end
+                end
+
+                if matches then
+                    table.insert(filtered, {
+                        address = addr,
+                        title = if #title_raw > 0 then title_raw else class_raw,
+                        class = class_raw,
+                        workspace = tonumber(win.workspace) or 1,
+                        focused = (win.focused == true),
+                    })
+                end
+            end
+        end
+    end
+
+    table.sort(filtered, function(a: any, b: any)
+        -- Ordem: focada por último; demais por workspace e título
+        local a_focused = (a.focused == true)
+        local b_focused = (b.focused == true)
+        if a_focused ~= b_focused then
+            return not a_focused
+        end
+
+        local ws_a = tonumber(a.workspace) or 0
+        local ws_b = tonumber(b.workspace) or 0
+        if ws_a ~= ws_b then
+            return ws_a < ws_b
+        end
+
+        local title_a = string.lower(tostring(a.title or a.class or ""))
+        local title_b = string.lower(tostring(b.title or b.class or ""))
+        if title_a ~= title_b then
+            return title_a < title_b
+        end
+
+        return string.lower(tostring(a.class or "")) < string.lower(tostring(b.class or ""))
+    end)
+
+    return filtered
+end
+
+local function build_window_item(
+    win: any,
+    idx: number,
+    is_selected: boolean,
+    is_prev: boolean,
+    is_compact: boolean,
+    effective_item_h: number,
+    icon_box_size: number
+): any
+    local bg_color = if is_selected then Theme.primary_container else "transparent"
+    local border_color = if is_selected then Theme.primary else "transparent"
+    local win_icon = get_category_icon(nil, win.title, win.class)
+    if win_icon == "󰀻" then
+        win_icon = "󰖲"
+    end
+    local ws_num = tonumber(win.workspace) or 1
+
+    return Zenith.Box({
+        id = "launcher_window_" .. tostring(idx),
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        width = "100%",
+        height = effective_item_h,
+        padding = { horizontal = 14, vertical = if is_compact then 4 else 6 },
+        background = bg_color,
+        border_width = 1,
+        border_color = border_color,
+        border_radius = Theme.radius.md,
+        flex_shrink = 0,
+        gap = 8,
+        hover_background = if is_selected or is_prev then nil else Theme.hover,
+        cursor = if is_prev then "default" else "pointer",
+        on_click = if is_prev then nil else "focus:" .. (win.address or ""),
+        children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = if is_compact then 10 else 12,
+                flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        justify_content = "center",
+                        width = icon_box_size,
+                        height = icon_box_size,
+                        flex_shrink = 0,
+                        background = if is_selected then Theme.surface else Theme.surface_variant,
+                        border_width = 1,
+                        border_color = Theme.border,
+                        border_radius = Theme.radius.md,
+                        children = {
+                            Zenith.Text({
+                                text = win_icon,
+                                font_size = if is_compact then 14 else 18,
+                                color = if is_selected then Theme.primary else Theme.text_muted,
+                            }),
+                        },
+                    }),
+                    Zenith.Box({
+                        direction = "column",
+                        gap = 1,
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({
+                                text = win.title or "Janela",
+                                font_size = if is_compact then 12 else 13,
+                                font_weight = if is_selected then "bold" else "semibold",
+                                color = Theme.text,
+                                truncate = true,
+                            }),
+                            if not is_compact then
+                                Zenith.Text({
+                                    text = win.class or "",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                    truncate = true,
+                                })
+                            else nil,
+                        },
+                    }),
+                },
+            }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 6,
+                flex_shrink = 0,
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        padding = { horizontal = 6, vertical = 2 },
+                        background = Theme.surface,
+                        border_radius = Theme.radius.xs,
+                        border_width = 1,
+                        border_color = Theme.border,
+                        children = {
+                            Zenith.Text({
+                                text = string.format("WS %d", ws_num),
+                                font_size = Theme.font.caption,
+                                color = Theme.text_muted,
+                            }),
+                        },
+                    }),
+                    if is_selected then
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            padding = { horizontal = 6, vertical = 2 },
+                            background = Theme.primary,
+                            border_radius = Theme.radius.xs,
+                            children = {
+                                Zenith.Text({
+                                    text = "↵ FOCAR",
+                                    font_size = Theme.font.caption,
+                                    font_weight = "bold",
+                                    color = Theme.on_primary,
+                                }),
+                            },
+                        })
+                    else nil,
+                },
+            }),
+        },
+    })
+end
+
 local function Launcher()
     local is_prev = Overlay.is_preview()
     local query = if is_prev
@@ -460,14 +689,20 @@ local function Launcher()
     local enable_cmd_mode = Store.get("launcher.enable_cmd_mode", true)
     local enable_calc_mode = Store.get("launcher.enable_calc_mode", true)
     local tab_behavior = Store.get("launcher.tab_behavior", "categories")
+    local score_frequency_boost = Store.get("launcher.score_frequency_boost", true) ~= false
+    local enable_windows_search = Store.get("launcher.enable_windows_search", true)
+
+    -- Detect @ windows mode
+    local is_at_mode = not is_prev and enable_windows_search and string.sub(query, 1, 1) == "@"
+    local at_term = if is_at_mode then (string.match(string.sub(query, 2), "^%s*(.-)%s*$") or "") else ""
 
     -- Detect command mode (: or > or !)
-    local is_cmd_mode = not is_prev and enable_cmd_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
+    local is_cmd_mode = not is_prev and enable_cmd_mode and not is_at_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
     local raw_cmd = if is_cmd_mode then string.sub(query, 2) else ""
     local cmd_trimmed = string.gsub(raw_cmd, "^%s+", "")
 
     local _calc_num: number?, calc_str: string? = nil
-    if not is_prev and enable_calc_mode and not is_cmd_mode and #query > 0 then
+    if not is_prev and enable_calc_mode and not is_cmd_mode and not is_at_mode and #query > 0 then
         _calc_num, calc_str = evaluate_calc(query)
     end
 
@@ -486,7 +721,7 @@ local function Launcher()
         local whole_index = search_term == "" or pattern ~= nil
         local ok, res = pcall(function()
             local get_apps = (Zenith :: any).Services.Launcher
-            if type(get_apps) == "function" then
+            if not is_at_mode and type(get_apps) == "function" then
                 return get_apps(search_term, if whole_index then 2000 else max_apps)
             end
             return {}
@@ -502,17 +737,34 @@ local function Launcher()
             end
         end
 
-        -- Ordenação da lista (com busca, vale a relevância do serviço)
+        -- Ordenação da lista (com busca, frequência e recência ajustam ranking do serviço)
+        local counts = Store.get("ui.launcher.counts", {})
+        local lasts = Store.get("ui.launcher.last", {})
+        local counts_tbl = if type(counts) == "table" then counts else {}
+        local lasts_tbl = if type(lasts) == "table" then lasts else {}
+        local now: number? = nil
+        if type(os) == "table" and type(os.time) == "function" then
+            local ok_time, cur_time = pcall(os.time)
+            if ok_time and type(cur_time) == "number" then
+                now = cur_time
+            end
+        end
+
         if #search_term == 0 then
-            local counts = Store.get("ui.launcher.counts", {})
-            if sort_mode == "frequent" and type(counts) == "table" then
-                local uses: { [any]: number } = {}
+            if sort_mode == "frequent" then
+                local score: { [any]: number } = {}
                 for _, app in ipairs(filtered_apps) do
-                    uses[app] = tonumber(counts[count_key(tostring(app.exec or ""))]) or 0
+                    local key = count_key(tostring(app.exec or ""))
+                    local uses = math.max(0, tonumber(counts_tbl[key]) or 0)
+                    local last_ts = tonumber(lasts_tbl[key])
+                    local rec = calculate_recency(last_ts, now)
+                    score[app] = uses * rec
                 end
                 table.sort(filtered_apps, function(a: any, b: any)
-                    if uses[a] ~= uses[b] then
-                        return uses[a] > uses[b]
+                    local sa = score[a] or 0
+                    local sb = score[b] or 0
+                    if sa ~= sb then
+                        return sa > sb
                     end
                     return string.lower(a.name or "") < string.lower(b.name or "")
                 end)
@@ -521,18 +773,76 @@ local function Launcher()
                     return string.lower(a.name or "") < string.lower(b.name or "")
                 end)
             end
+        elseif score_frequency_boost then
+            local score: { [any]: number } = {}
+            local orig_idx: { [any]: number } = {}
+            local peso = 3
+            for i, app in ipairs(filtered_apps) do
+                local key = count_key(tostring(app.exec or ""))
+                local uses = math.max(0, tonumber(counts_tbl[key]) or 0)
+                local last_ts = tonumber(lasts_tbl[key])
+                local rec = calculate_recency(last_ts, now)
+                local rank_pos = i
+                score[app] = rank_pos - peso * math.log(1 + uses) * rec
+                orig_idx[app] = i
+            end
+            table.sort(filtered_apps, function(a: any, b: any)
+                local sa = score[a] or 0
+                local sb = score[b] or 0
+                local diff = sa - sb
+                if math.abs(diff) > 1e-9 then
+                    return diff < 0
+                end
+                local ia = orig_idx[a] or 0
+                local ib = orig_idx[b] or 0
+                return ia < ib
+            end)
         end
         while #filtered_apps > max_apps do
             table.remove(filtered_apps)
         end
     end
 
+    -- Obter lista de janelas abertas via serviço nativo do Zenith (Hyprland / Clients)
+    local raw_clients = {}
+    if enable_windows_search then
+        if is_prev then
+            raw_clients = SAMPLE_WINDOWS
+        else
+            local ok_c, res_c = pcall(function()
+                local get_clients = (Zenith :: any).Services.Clients
+                if type(get_clients) == "function" then
+                    return get_clients()
+                end
+                return {}
+            end)
+            if ok_c and type(res_c) == "table" then
+                raw_clients = res_c
+            end
+        end
+    end
+
+    local matching_windows = {}
+    if enable_windows_search then
+        if is_at_mode then
+            matching_windows = filter_and_sort_windows(raw_clients, at_term)
+            while #matching_windows > max_apps do
+                table.remove(matching_windows)
+            end
+        elseif is_prev or #query > 0 then
+            matching_windows = filter_and_sort_windows(raw_clients, query)
+        end
+    end
+    local normal_window_count = if is_at_mode then 0 else math.min(#matching_windows, 3)
+
     -- Construtor de Linhas
     local app_items = {}
+    local actionable_count = 0
 
     -- Se estiver em modo de comando, adicionar card de execução rápida no topo
     if is_cmd_mode and #cmd_trimmed > 0 then
-        local is_selected = (selected_idx == 1)
+        actionable_count += 1
+        local is_selected = (actionable_count == selected_idx)
         table.insert(app_items, Zenith.Box({
             id = "launcher_cmd_run",
             direction = "row",
@@ -610,7 +920,8 @@ local function Launcher()
 
     -- Se houver resultado aritmético válido, adicionar card de calculadora no topo
     if not is_prev and calc_str ~= nil then
-        local is_selected = (selected_idx == 1)
+        actionable_count += 1
+        local is_selected = (actionable_count == selected_idx)
         local sanitized_calc = sanitize_copy_val(calc_str)
         local copy_cmd = if string.sub(sanitized_calc, 1, 1) == "-"
             then "cmd:wl-copy -- " .. sanitized_calc
@@ -692,21 +1003,53 @@ local function Launcher()
     end
 
     -- Construtor de Linhas de Aplicativos
-    local has_top_card = (is_cmd_mode and #cmd_trimmed > 0) or (not is_prev and calc_str ~= nil)
-    local base_idx_offset = if has_top_card then 1 else 0
+    local _has_top_card = (is_cmd_mode and #cmd_trimmed > 0) or (not is_prev and calc_str ~= nil)
+    local _base_idx_offset = if _has_top_card then 1 else 0
     local is_compact = (view_mode == "compact")
     local effective_item_h = if is_compact then math.min(item_h, 44) else item_h
     local icon_box_size = if is_compact then 28 else 36
     local icon_img_size = if is_compact then 18 else 24
 
+    -- Resultados de Janelas Abertas (Modo @ ou até 3 janelas com rótulo "JANELAS" em busca normal)
+    if is_at_mode then
+        for i, win in ipairs(matching_windows) do
+            actionable_count += 1
+            local is_selected = (actionable_count == selected_idx)
+            table.insert(app_items, build_window_item(win, i, is_selected, is_prev, is_compact, effective_item_h, icon_box_size))
+        end
+    elseif enable_windows_search and normal_window_count > 0 then
+        table.insert(app_items, Zenith.Box({
+            id = "launcher_section_windows",
+            direction = "row",
+            align_items = "center",
+            width = "100%",
+            padding = { horizontal = 4, vertical = 2 },
+            margin = { top = 2 },
+            children = {
+                Zenith.Text({
+                    text = "JANELAS",
+                    font_size = Theme.font.caption,
+                    font_weight = "bold",
+                    color = Theme.text_muted,
+                }),
+            },
+        }))
+        for i = 1, normal_window_count do
+            local win = matching_windows[i]
+            actionable_count += 1
+            local is_selected = (actionable_count == selected_idx)
+            table.insert(app_items, build_window_item(win, i, is_selected, is_prev, is_compact, effective_item_h, icon_box_size))
+        end
+    end
+
     for idx, app in ipairs(filtered_apps) do
-        local display_idx = idx + base_idx_offset
-        local is_selected = (display_idx == selected_idx)
+        actionable_count += 1
+        local is_selected = (actionable_count == selected_idx)
         local bg_color = if is_selected then Theme.primary_container else "transparent"
         local border_color = if is_selected then Theme.primary else "transparent"
 
         table.insert(app_items, Zenith.Box({
-            id = (if is_prev then "launcher_preview_item_" else "launcher_item_") .. tostring(display_idx),
+            id = (if is_prev then "launcher_preview_item_" else "launcher_item_") .. tostring(actionable_count),
             direction = "row",
             align_items = "center",
             justify_content = "space_between",
@@ -836,7 +1179,7 @@ local function Launcher()
     -- Fallback de busca na web (sem resultados ou como último item da lista)
     local enable_web_search = Store.get("launcher.web_search_fallback", true)
     local engine_setting = tostring(Store.get("launcher.web_search_engine", "https://duckduckgo.com/?q=") or "")
-    if not is_prev and not is_cmd_mode and enable_web_search and #query > 0 and engine_setting ~= "none" then
+    if not is_prev and not is_cmd_mode and not is_at_mode and enable_web_search and #query > 0 and engine_setting ~= "none" then
         local engine_url = "https://duckduckgo.com/?q="
         local engine_name = "DuckDuckGo"
         if engine_setting == "google" then
@@ -857,15 +1200,15 @@ local function Launcher()
         end
 
         local search_url = string.gsub(engine_url, "'", "") .. url_encode(query)
-        local display_idx = #app_items + 1
-        local is_selected = (display_idx == selected_idx)
+        actionable_count += 1
+        local is_selected = (actionable_count == selected_idx)
         local bg_color = if is_selected
             then Theme.primary_container
-            elseif #filtered_apps == 0 then Theme.surface_variant
+            elseif #filtered_apps == 0 and normal_window_count == 0 then Theme.surface_variant
             else "transparent"
         local border_color = if is_selected
             then Theme.primary
-            elseif #filtered_apps == 0 then Theme.border
+            elseif #filtered_apps == 0 and normal_window_count == 0 then Theme.border
             else "transparent"
 
         table.insert(app_items, Zenith.Box({
@@ -968,7 +1311,7 @@ local function Launcher()
         }))
     end
 
-    last_actionable_count = #app_items
+    last_actionable_count = actionable_count
 
     -- Pílulas de Categoria
     local category_pills = {}
@@ -1044,7 +1387,7 @@ local function Launcher()
                         flex_grow = 1,
                         children = {
                             Zenith.Text({
-                                text = if is_cmd_mode then "󰞷" else "󰍉",
+                                text = if is_at_mode then "󰖲" elseif is_cmd_mode then "󰞷" else "󰍉",
                                 font_size = 18,
                                 color = Theme.primary,
                             }),
@@ -1140,7 +1483,7 @@ local function Launcher()
                     children = app_items,
                 })
             else
-                Overlay.empty("󰅙", if #query > 0 then "Nenhum aplicativo para \"" .. query .. "\"" else "Nenhum aplicativo nesta categoria"),
+                Overlay.empty("󰅙", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Nenhum aplicativo para \"" .. query .. "\"" else "Nenhum aplicativo nesta categoria"),
 
             -- Footer de Navegação e Atalhos
             Zenith.Box({
@@ -1157,7 +1500,9 @@ local function Launcher()
                 padding = { horizontal = 4 },
                 children = {
                     Zenith.Text({
-                        text = string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • : para comando" else ""),
+                        text = if is_at_mode
+                            then string.format("%d janelas", #matching_windows)
+                            else string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • : para comando" else ""),
                         font_size = Theme.font.caption,
                         color = Theme.text_muted,
                     }),

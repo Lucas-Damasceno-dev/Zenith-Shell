@@ -1245,6 +1245,7 @@ fn test_all_concave_bar_presets_eval() {
                 {{ address = "0xc", title = "Doc 2", class = "org.gnome.Papers", workspace = 2, focused = false }},
             }} end
             Store.set("dock.pinned", nil) -- sem override: fixados do config.json
+            Store.set("dock.enable_context_menu", false) -- menu desligado: clique direito fixa/desafixa direto
             local dock = (function() {} end)()
             local foot = find_id(dock, "dock_pinned_1")
             local papers = find_id(dock, "dock_running_org.gnome.papers")
@@ -1256,8 +1257,15 @@ fn test_all_concave_bar_presets_eval() {
             Store.set("dock.pinned", {{}})
             local empty = (function() {} end)()
             local none = find_id(empty, "dock_pinned_1") == nil
-            return summary .. "|" .. tostring(pinned_after) .. "|" .. tostring(none)"#, WIDGET_MOCKS, TREE_PROBE, src, src)).eval().unwrap();
-        assert_eq!(out, "window:toggle_minimize:0xa|focused|Doc • 2 janelas|3|true");
+            -- Menu ligado: clique direito guarda o app alvo e pede ao engine para abrir o DockMenu
+            Store.set("dock.enable_context_menu", true)
+            local with_menu = (function() {} end)()
+            find_id(with_menu, "dock_running_org.gnome.papers").on_right_click()
+            local target = Store.get("ephemeral:dock.menu", {{}})
+            local pinned_unchanged = #Store.get("dock.pinned", {{}}) == 0
+            return summary .. "|" .. tostring(pinned_after) .. "|" .. tostring(none) .. "|" .. tostring(target.class) .. "|" .. tostring(pinned_unchanged)"#, WIDGET_MOCKS, TREE_PROBE, src, src, src)).eval().unwrap();
+        assert_eq!(out, "window:toggle_minimize:0xa|focused|Doc • 2 janelas|3|true|org.gnome.Papers|true");
+        assert_eq!(runtime.take_requested_actions(), vec!["popup:toggle:DockMenu"]);
     }
 
     #[test]
@@ -1538,7 +1546,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery"] {
+        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery", "DockMenu"] {
             let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
             let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
             let node = runtime
@@ -1672,6 +1680,59 @@ fn test_all_concave_bar_presets_eval() {
             .eval()
             .expect("launcher");
         assert_eq!(summary, "launch:zed --new %U|launch:alpha|true|true|Utilitário", "{}", summary);
+    }
+
+    #[test]
+    fn test_zenith_action_queues_engine_actions() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let _: LuaValue = runtime
+            .lua
+            .load(r#"Zenith.action("popup:toggle:DockMenu"); Zenith.action("popup:toggle:Settings")"#)
+            .eval()
+            .unwrap();
+        assert_eq!(runtime.take_requested_actions(), vec!["popup:toggle:DockMenu", "popup:toggle:Settings"]);
+        assert!(runtime.take_requested_actions().is_empty());
+    }
+
+    #[test]
+    fn test_launcher_usage_frecency_and_aging() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+
+        // 1. Lançamento inicial registra contador e timestamp unix em ui.launcher.last
+        assert!(runtime.trigger_click("launch:alpha").is_ok());
+        assert_eq!(runtime.storage.get("ui.launcher.counts.alpha"), Some(serde_json::json!(1)));
+        let last_alpha = runtime.storage.get("ui.launcher.last.alpha").and_then(|v| v.as_u64());
+        assert!(last_alpha.is_some(), "ui.launcher.last.alpha deve ser gravado");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let last_val = last_alpha.unwrap();
+        assert!(last_val <= now && last_val >= now.saturating_sub(5));
+
+        // 2. Semear storage com soma = 1000
+        let runtime_aging = LuauRuntime::new_isolated().unwrap();
+        let _ = runtime_aging.storage.set("ui.launcher.counts.app_a", serde_json::json!(999));
+        let _ = runtime_aging.storage.set("ui.launcher.counts.app_b", serde_json::json!(1));
+        let _ = runtime_aging.storage.set("ui.launcher.last.app_a", serde_json::json!(1700000000u64));
+        let _ = runtime_aging.storage.set("ui.launcher.last.app_b", serde_json::json!(1700000000u64));
+
+        // Soma antes do launch: 999 + 1 = 1000.
+        // Lança app_a: app_a incrementa para 1000. Soma = 1000 + 1 = 1001 > 1000!
+        // Envelhecimento dispara:
+        // app_a: floor(1000 * 0.9) = 900
+        // app_b: floor(1 * 0.9) = 0 -> removido dos counts e do last
+        assert!(runtime_aging.trigger_click("launch:app_a").is_ok());
+
+        assert_eq!(runtime_aging.storage.get("ui.launcher.counts.app_a"), Some(serde_json::json!(900)));
+        assert_eq!(runtime_aging.storage.get("ui.launcher.counts.app_b"), None, "contador zerado deve ser removido");
+        assert_eq!(runtime_aging.storage.get("ui.launcher.last.app_b"), None, "last de app com contador zerado deve ser removido");
+
+        // app_a manteve last atualizado pelo launch
+        let last_a = runtime_aging.storage.get("ui.launcher.last.app_a").and_then(|v| v.as_u64());
+        assert!(last_a.is_some());
+        let last_a_val = last_a.unwrap();
+        assert!(last_a_val <= now && last_a_val >= now.saturating_sub(5));
     }
 
     #[test]

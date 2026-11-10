@@ -450,6 +450,7 @@ type ZenithStatic = {
     is_locked_out: () -> boolean,
     lockout_remaining_secs: () -> number,
     close: () -> (),
+    action: (action: string) -> (),
     reload_popup: (id: string?) -> (),
     
     Services: {

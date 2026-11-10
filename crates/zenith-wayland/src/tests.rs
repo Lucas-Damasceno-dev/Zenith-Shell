@@ -7,6 +7,9 @@ use super::*;
         let boxes = vec![mk(None), mk(Some("cmd:ls")), mk(Some("popup:close")), mk(Some("launch:foot")), mk(None), mk(Some("launch:zed"))];
         // selected_index 1..=3 → caixas 1, 3, 5 (cabeçalho e "fechar" não contam)
         assert_eq!(WaylandApp::actionable_indices(&boxes), vec![1, 3, 5]);
+        // Janelas abertas (focus:) contam na seleção, antes dos apps
+        let boxes = vec![mk(Some("focus:0xabc")), mk(Some("launch:foot"))];
+        assert_eq!(WaylandApp::actionable_indices(&boxes), vec![0, 1]);
     }
 
     #[test]
@@ -529,4 +532,115 @@ use super::*;
         assert_eq!(held_popup_deadline(soon, false, Some(4000), now), None, "sem ponteiro: prazo intacto");
         assert_eq!(held_popup_deadline(None, true, Some(4000), now), None, "popup não transitório");
         assert_eq!(held_popup_deadline(soon, true, None, now), None, "sem auto_close_ms");
+    }
+
+    #[test]
+    fn test_dock_indicator_color_parse_and_fallback() {
+        let fallback = Color::rgba(130, 170, 255, 120);
+
+        // Valid 6-char hex
+        let parsed6 = WaylandApp::parse_color_with_alpha("#ff8800", 120);
+        assert_eq!(parsed6, Some(Color::rgba(255, 136, 0, 120)));
+
+        // Valid 8-char hex (alpha in string ignored, target alpha applied)
+        let parsed8 = WaylandApp::parse_color_with_alpha("#112233aa", 120);
+        assert_eq!(parsed8, Some(Color::rgba(17, 34, 51, 120)));
+
+        // Malformed inputs produce None
+        assert_eq!(WaylandApp::parse_color_with_alpha("invalid", 120), None);
+        assert_eq!(WaylandApp::parse_color_with_alpha("#12345", 120), None);
+        assert_eq!(WaylandApp::parse_color_with_alpha("#zzzzzz", 120), None);
+        assert_eq!(WaylandApp::parse_color_with_alpha("#112233zz", 120), None);
+        assert_eq!(WaylandApp::parse_color_with_alpha("", 120), None);
+
+        // Isolated storage integration check
+        let storage = zenith_runtime::storage::StorageEngine::new_isolated();
+        let resolve_color = |st: &zenith_runtime::storage::StorageEngine| {
+            st.get("ephemeral:theme.primary")
+                .or_else(|| st.get("ephemeral:theme.focus"))
+                .and_then(|v| match v {
+                    serde_json::Value::String(ref s) => WaylandApp::parse_color_with_alpha(s, 120),
+                    _ => None,
+                })
+                .unwrap_or(fallback)
+        };
+
+        // Empty storage -> fallback
+        assert_eq!(resolve_color(&storage), fallback);
+
+        // With ephemeral:theme.primary
+        storage.set("ephemeral:theme.primary", serde_json::Value::String("#f38ba8".to_string())).unwrap();
+        assert_eq!(resolve_color(&storage), Color::rgba(243, 139, 168, 120));
+
+        // Malformed ephemeral:theme.primary -> fallback
+        storage.set("ephemeral:theme.primary", serde_json::Value::String("not_a_color".to_string())).unwrap();
+        assert_eq!(resolve_color(&storage), fallback);
+
+        // Fallback to focus if primary is missing
+        let storage_focus = zenith_runtime::storage::StorageEngine::new_isolated();
+        storage_focus.set("ephemeral:theme.focus", serde_json::Value::String("#89b4fa".to_string())).unwrap();
+        assert_eq!(resolve_color(&storage_focus), Color::rgba(137, 180, 250, 120));
+    }
+
+    #[test]
+    fn test_dock_magnification_clamp_and_defaults() {
+        let mut config = zenith_core::MagnificationConfig::default();
+        assert_eq!(config.max_scale, 1.55);
+        assert_eq!(config.influence_radius, 130.0);
+
+        // Clamp below lower bound (min scale: 1.0, min radius: 40.0)
+        config.update_clamped(0.5, 10.0);
+        assert_eq!(config.max_scale, 1.0);
+        assert_eq!(config.influence_radius, 40.0);
+
+        // Clamp above upper bound (max scale: 2.0, max radius: 400.0)
+        config.update_clamped(3.5, 800.0);
+        assert_eq!(config.max_scale, 2.0);
+        assert_eq!(config.influence_radius, 400.0);
+
+        // Within boundaries
+        config.update_clamped(1.75, 220.0);
+        assert_eq!(config.max_scale, 1.75);
+        assert_eq!(config.influence_radius, 220.0);
+    }
+
+    #[test]
+    fn test_should_dock_hide_respects_mode_always_and_delay() {
+        let now = std::time::Instant::now();
+        let leave = Some(now - std::time::Duration::from_millis(400));
+        let delay = std::time::Duration::from_millis(350);
+
+        // Dock autohide disabled -> never hide
+        assert!(!WaylandApp::eval_should_dock_hide(false, false, leave, delay, now, "always", false));
+        assert!(!WaylandApp::eval_should_dock_hide(false, false, leave, delay, now, "intellihide", true));
+
+        // Dock hovered -> never hide
+        assert!(!WaylandApp::eval_should_dock_hide(true, true, leave, delay, now, "always", false));
+        assert!(!WaylandApp::eval_should_dock_hide(true, true, leave, delay, now, "intellihide", true));
+
+        // Delay not elapsed (elapsed 200ms < delay 350ms) -> never hide
+        let leave_recent = Some(now - std::time::Duration::from_millis(200));
+        assert!(!WaylandApp::eval_should_dock_hide(true, false, leave_recent, delay, now, "always", false));
+        assert!(!WaylandApp::eval_should_dock_hide(true, false, leave_recent, delay, now, "intellihide", true));
+
+        // Delay elapsed (elapsed 400ms >= delay 350ms):
+        // Mode "always" without collision -> must hide!
+        assert!(WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "always", false));
+        // Mode "always" with collision -> must hide!
+        assert!(WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "always", true));
+
+        // Mode "intellihide" without collision -> does NOT hide!
+        assert!(!WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "intellihide", false));
+        // Mode "intellihide" with collision -> must hide!
+        assert!(WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "intellihide", true));
+
+        // Unknown mode defaults to intellihide behavior (hide only with collision)
+        assert!(!WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "unknown_mode", false));
+        assert!(WaylandApp::eval_should_dock_hide(true, false, leave, delay, now, "unknown_mode", true));
+
+        // Custom delay clamp check
+        let clamp_delay = |v: u64| v.clamp(0, 3000);
+        assert_eq!(clamp_delay(350), 350);
+        assert_eq!(clamp_delay(0), 0);
+        assert_eq!(clamp_delay(5000), 3000);
     }

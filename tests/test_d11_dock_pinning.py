@@ -15,17 +15,26 @@ import unittest
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DOCK_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "overlays", "Dock.luau")
+DOCK_PINS_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "core", "dock_pins.luau")
 
 
 class TestD11DockPinning(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         with open(DOCK_PATH, "r", encoding="utf-8") as f:
-            cls.src = f.read()
+            cls.dock_src = f.read()
+        pins_src = ""
+        if os.path.exists(DOCK_PINS_PATH):
+            with open(DOCK_PINS_PATH, "r", encoding="utf-8") as f:
+                pins_src = f.read()
+        cls.pins_src = pins_src
+        cls.src = cls.dock_src + "\n" + pins_src
 
     def test_strict_mode(self):
         """Dock.luau deve ser estritamente tipado (--!strict)."""
-        self.assertTrue(self.src.startswith("--!strict"), "Dock.luau deve começar com --!strict")
+        self.assertTrue(self.dock_src.startswith("--!strict"), "Dock.luau deve começar com --!strict")
+        if self.pins_src:
+            self.assertTrue(self.pins_src.startswith("--!strict"), "dock_pins.luau deve começar com --!strict")
 
     def test_item_a_pinned_empty_table_not_reverted(self):
         """dock.pinned = {} salvo pelo usuário deve resultar em 0 fixados, não DEFAULT_PINNED (3.1.1)."""
@@ -64,14 +73,18 @@ class TestD11DockPinning(unittest.TestCase):
 
     def test_item_b_pinning_action_uses_resolved_app(self):
         """Ao fixar com botão direito em app aberto, deve resolver e salvar executável e ícone reais."""
-        # No on_right_click, quando não fixado, deve chamar resolve_desktop_app
-        right_click_block = re.search(r"on_right_click\s*=\s*if is_prev then nil else function\(\)(.*?)end,", self.src, re.S)
+        # No on_right_click, quando não fixado, deve chamar resolve_desktop_app ou toggle_pin
+        right_click_block = re.search(r"on_right_click\s*=\s*if is_prev then nil else function\(\)(.*?)end,", self.dock_src, re.S)
         self.assertIsNotNone(right_click_block, "Bloco on_right_click deve existir")
         content = right_click_block.group(1)
-        self.assertIn("resolve_desktop_app", content, "on_right_click deve chamar resolve_desktop_app")
-        # Deve inserir res_name or name, res_exec or exec, res_icon or icon or class
-        self.assertIn("res_exec or exec", content, "Deve usar res_exec com fallback para exec")
-        self.assertIn("res_icon or icon or class", content, "Deve usar res_icon com fallback para icon or class")
+        self.assertTrue(
+            "resolve_desktop_app" in content or "DockPins.toggle_pin" in content,
+            "on_right_click deve chamar resolve_desktop_app ou delegar para DockPins.toggle_pin",
+        )
+        target = self.pins_src if self.pins_src else content
+        self.assertIn("resolve_desktop_app", target)
+        self.assertIn("res_exec or exec", target, "Deve usar res_exec com fallback para exec")
+        self.assertIn("res_icon or icon or class", target, "Deve usar res_icon com fallback para icon or class")
 
     def test_item_c_middle_click_action_config(self):
         """dock.middle_click_action deve suportar new_instance (default), close_window e none (3.2.3)."""

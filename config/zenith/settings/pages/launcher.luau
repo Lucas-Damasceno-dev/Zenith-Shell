@@ -11,6 +11,8 @@ local HISTORY_STATUS_KEY = "ephemeral:launcher.history_feedback"
 local function clear_history()
     Store.set("ui.launcher.counts", {})
     Store.reset("ui.launcher.counts")
+    Store.set("ui.launcher.last", {})
+    Store.reset("ui.launcher.last")
     Store.set(HISTORY_STATUS_KEY, "Contadores de abertura zerados com sucesso.")
     local d = (Zenith :: any).delay and (Zenith :: any).delay(4000)
     if d and type((d :: any).finally) == "function" then
@@ -27,6 +29,16 @@ local function LauncherPage()
 
     local history_feedback = tostring(Store.get(HISTORY_STATUS_KEY, "") or "")
     local history_children: { any } = {
+        C.row({
+            C.toggle(
+                "toggle_launcher_frequency_boost",
+                "launcher.score_frequency_boost",
+                true,
+                "󰑕",
+                "Priorizar mais usados na busca",
+                "Reordena resultados com base na frequência e recência de abertura"
+            ),
+        }),
         C.row({
             C.confirm_button("btn_launcher_clear_counts", "󰆴", "Zerar contadores de abertura", clear_history),
         }),
@@ -83,6 +95,9 @@ local function LauncherPage()
             }),
             C.row({
                 C.toggle("toggle_launcher_calc_mode", "launcher.enable_calc_mode", true, "󰪚", "Modo calculadora", "Avalia expressões matemáticas"),
+                C.toggle("toggle_launcher_windows_search", "launcher.enable_windows_search", true, "🪟", "Janelas abertas", "\"@\" busca e foca janelas"),
+            }),
+            C.row({
                 C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
             }),
         }),

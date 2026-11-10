@@ -115,6 +115,8 @@ pub struct LuauRuntime {
     pub storage: Arc<StorageEngine>,
     pub is_idle: Arc<AtomicBool>,
     pub close_requested: Arc<AtomicBool>,
+    /// Ações do engine pedidas por callbacks Luau (`Zenith.action`), drenadas pelo app Wayland após o clique
+    pub requested_actions: Arc<std::sync::Mutex<Vec<String>>>,
     search_query: Arc<RwLock<String>>,
     selected_index: Arc<RwLock<usize>>,
     current_output: Arc<RwLock<String>>,
@@ -164,6 +166,7 @@ impl LuauRuntime {
         });
         let is_idle = Arc::new(AtomicBool::new(false));
         let close_requested = Arc::new(AtomicBool::new(false));
+        let requested_actions: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
         let storage = Arc::new(storage);
         let search_query = Arc::new(RwLock::new(String::new()));
         let selected_index = Arc::new(RwLock::new(1usize));
@@ -1569,6 +1572,16 @@ impl LuauRuntime {
         })?;
         zenith_table.set("close", close_fn)?;
 
+        // Zenith.action("popup:toggle:X") - pede ao engine uma ação de clique a partir de um callback Luau
+        let actions_req = requested_actions.clone();
+        let action_fn = lua.create_function(move |_, action: String| {
+            if let Ok(mut q) = actions_req.lock() {
+                q.push(action);
+            }
+            Ok(())
+        })?;
+        zenith_table.set("action", action_fn)?;
+
         // In-memory module cache for Zenith.import
         let modules_cache = lua.create_table()?;
         lua.globals().set("__zenith_modules", modules_cache)?;
@@ -1674,6 +1687,7 @@ impl LuauRuntime {
             storage,
             is_idle,
             close_requested,
+            requested_actions,
             search_query,
             selected_index,
             current_output,
@@ -1837,6 +1851,11 @@ impl LuauRuntime {
     /// Checks and resets the close requested flag.
     pub fn check_close_requested(&self) -> bool {
         self.close_requested.swap(false, Ordering::AcqRel)
+    }
+
+    /// Drena as ações pedidas por `Zenith.action` desde a última chamada.
+    pub fn take_requested_actions(&self) -> Vec<String> {
+        self.requested_actions.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
     }
 
     /// Requests the Wayland app to close active popups/overlays.
@@ -2206,10 +2225,7 @@ impl LuauRuntime {
             let _ = spawner::spawn_detached(cmd);
         } else if let Some(cmd) = action.strip_prefix("launch:") {
             let _ = zenith_services::LauncherService::launch(cmd);
-            // Frequência de uso (ordenação "frequentes" do Launcher): estado de UI, nunca vai ao config.json
-            let key = format!("ui.launcher.counts.{}", launch_count_key(cmd));
-            let n = self.storage.get(&key).and_then(|v| v.as_u64()).unwrap_or(0);
-            let _ = self.storage.set(&key, serde_json::Value::from(n + 1));
+            self.record_launcher_launch(cmd);
         } else if let Some(cmd) = action.strip_prefix("media:") {
             let _ = zenith_services::MprisService::control(cmd);
         } else if let Some(id_str) = action.strip_prefix("notification:invoke:") {
@@ -2371,6 +2387,45 @@ impl LuauRuntime {
             tracing::warn!("Unknown action: {}", action);
         }
         Ok(())
+    }
+
+    /// Grava frequência e recência de uso do Launcher (`ui.launcher.counts.<chave>` e `ui.launcher.last.<chave>`),
+    /// envelhecendo contadores quando a soma ultrapassar 1000.
+    fn record_launcher_launch(&self, cmd: &str) {
+        let key_suffix = launch_count_key(cmd);
+        let count_key = format!("ui.launcher.counts.{}", key_suffix);
+        let n = self
+            .storage
+            .get(&count_key)
+            .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+            .unwrap_or(0);
+        let _ = self.storage.set(&count_key, serde_json::Value::from(n + 1));
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let last_key = format!("ui.launcher.last.{}", key_suffix);
+        let _ = self.storage.set(&last_key, serde_json::Value::from(now_secs));
+
+        if let Some(serde_json::Value::Object(counts_map)) = self.storage.get("ui.launcher.counts") {
+            let total: u64 = counts_map
+                .values()
+                .filter_map(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)))
+                .sum();
+            if total > 1000 {
+                for (k, v) in counts_map {
+                    let count = v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)).unwrap_or(0);
+                    let aged = (count as f64 * 0.9).floor() as u64;
+                    if aged > 0 {
+                        let _ = self.storage.set(&format!("ui.launcher.counts.{}", k), serde_json::Value::from(aged));
+                    } else {
+                        let _ = self.storage.remove(&format!("ui.launcher.counts.{}", k));
+                        let _ = self.storage.remove(&format!("ui.launcher.last.{}", k));
+                    }
+                }
+            }
+        }
     }
 
     /// Mounts a UI tree into the reactive graph, binding signals and persisting the tree across frames.

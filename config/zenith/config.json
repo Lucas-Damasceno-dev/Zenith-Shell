@@ -212,10 +212,15 @@
   },
   "dock": {
     "autoHide": true,
+    "autohide_delay_ms": 350,
+    "autohide_mode": "intellihide",
+    "enable_context_menu": true,
     "enabled": false,
     "height": 58,
     "icon_size": 40,
     "magnification": true,
+    "magnification_radius": 130,
+    "magnification_scale": 1.55,
     "pinned": [
       {
         "class": "foot",
@@ -235,9 +240,11 @@
   "launcher": {
     "clear_on_close": false,
     "enable_cmd_mode": true,
+    "enable_windows_search": true,
     "height": 580,
     "item_height": 52,
     "max_results": 30,
+    "score_frequency_boost": true,
     "show_categories": true,
     "sort_mode": "frequent",
     "view_mode": "list",

@@ -128,6 +128,15 @@ local function DockPage()
                 C.toggle("toggle_dock_enabled", "dock.enabled", false, "󱂬", "Mostrar dock", "Cria ou remove a superfície na hora"),
                 C.toggle("toggle_dock_autohide", "dock.autoHide", true, "󰘸", "Ocultar automaticamente", "Aparece ao encostar o cursor na base"),
             }),
+            C.chips("chip_dock_autohide_mode_", "dock.autohide_mode", "intellihide", {
+                { value = "intellihide", label = "Com janelas", hint = "Oculta se houver janela sob o dock" },
+                { value = "always", label = "Sempre", hint = "Oculta sempre que o cursor sair" },
+            }),
+            C.stepper("stepper_dock_autohide_delay", "Atraso para ocultar (ms)", "󱫡", tonumber(Store.get("dock.autohide_delay_ms", 350)) or 350, 0, 2000, 50, { 150, 350, 600, 1000 }, function(v: number)
+                Store.set("dock.autohide_delay_ms", v)
+            end, function(v: number)
+                return tostring(v) .. " ms"
+            end),
         }),
     }
     if enabled then
@@ -135,6 +144,12 @@ local function DockPage()
             C.row({
                 C.toggle("toggle_dock_magnification", "dock.magnification", true, "󰍉", "Ampliar sob o cursor", "Ícones crescem perto do ponteiro"),
                 C.toggle("toggle_dock_running", "dock.show_running", true, "󰖯", "Mostrar abertos", "Apps não fixados à direita do divisor"),
+            }),
+            C.row({
+                C.slider("slider_dock_magnification_scale", "dock.magnification_scale", 1.55, 1.0, 2.0, 0.05, "󰍉", "Intensidade da ampliação",
+                    function(v: number) return string.format("%.2fx", v) end),
+                C.slider("slider_dock_magnification_radius", "dock.magnification_radius", 130, 40, 400, 5, "󰺕", "Raio de influência",
+                    function(v: number) return string.format("%d px", math.floor(v + 0.5)) end),
             }),
             C.grid({
                 C.stepper("stepper_dock_icon", "Ícones (px)", "󰀻", tonumber(Store.get("dock.icon_size", 40)) or 40, 28, 64, 4, { 32, 40, 48, 56 }, function(v: number)
@@ -146,6 +161,7 @@ local function DockPage()
             }, 2),
         }))
         table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
+            C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "", "Menu de contexto", "Clique direito abre opções do app"),
             C.chips("chip_dock_middle_click_", "dock.middle_click_action", "new_instance", {
                 { value = "new_instance", label = "Nova janela", hint = "Abre nova janela" },
                 { value = "close_window", label = "Fechar janela", hint = "Fecha a janela focada" },

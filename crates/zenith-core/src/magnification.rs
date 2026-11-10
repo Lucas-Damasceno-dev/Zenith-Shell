@@ -28,6 +28,28 @@ pub struct MagnificationConfig {
     pub anchor_bottom: bool,
 }
 
+impl MagnificationConfig {
+    pub const MIN_SCALE: f32 = 1.0;
+    pub const MAX_SCALE: f32 = 2.0;
+    pub const MIN_RADIUS: f32 = 40.0;
+    pub const MAX_RADIUS: f32 = 400.0;
+
+    /// Creates a new config with clamped scale (1.0..=2.0) and radius (40.0..=400.0).
+    pub fn new_clamped(max_scale: f32, influence_radius: f32) -> Self {
+        Self {
+            max_scale: max_scale.clamp(Self::MIN_SCALE, Self::MAX_SCALE),
+            influence_radius: influence_radius.clamp(Self::MIN_RADIUS, Self::MAX_RADIUS),
+            ..Default::default()
+        }
+    }
+
+    /// Updates scale and radius with safety clamping (1.0..=2.0 for scale, 40.0..=400.0 for radius).
+    pub fn update_clamped(&mut self, max_scale: f32, influence_radius: f32) {
+        self.max_scale = max_scale.clamp(Self::MIN_SCALE, Self::MAX_SCALE);
+        self.influence_radius = influence_radius.clamp(Self::MIN_RADIUS, Self::MAX_RADIUS);
+    }
+}
+
 impl Default for MagnificationConfig {
     fn default() -> Self {
         Self {

@@ -218,10 +218,11 @@ function Theme.refresh()
     end
     Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
-    -- Anel de foco do teclado (desenhado pelo engine): direto no Storage, sem notificar ouvintes
+    -- Anel de foco do teclado e cor primária para engine (dock/overlays): direto no Storage, sem notificar ouvintes
     local storage = (Zenith :: any).Storage
     if storage and type(storage.set) == "function" then
         pcall(storage.set, "ephemeral:theme.focus", Theme.primary)
+        pcall(storage.set, "ephemeral:theme.primary", Theme.primary)
     end
 end
 

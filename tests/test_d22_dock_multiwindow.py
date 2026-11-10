@@ -18,6 +18,7 @@ import unittest
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DOCK_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "overlays", "Dock.luau")
+DOCK_PINS_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "core", "dock_pins.luau")
 
 
 class TestD22DockMultiwindow(unittest.TestCase):
@@ -25,6 +26,9 @@ class TestD22DockMultiwindow(unittest.TestCase):
     def setUpClass(cls):
         with open(DOCK_PATH, "r", encoding="utf-8") as f:
             cls.src = f.read()
+        if os.path.exists(DOCK_PINS_PATH):
+            with open(DOCK_PINS_PATH, "r", encoding="utf-8") as f:
+                cls.src += "\n" + f.read()
 
     def test_strict_mode(self):
         """Dock.luau deve ser estritamente tipado (--!strict)."""

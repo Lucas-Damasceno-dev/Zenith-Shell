@@ -146,6 +146,16 @@ impl LauncherService {
             return 300;
         }
 
+        let q_chars: Vec<char> = q.chars().collect();
+        if q_chars.len() >= 2 {
+            let acronym = Self::extract_acronym(&app.name);
+            if acronym == q_chars {
+                return 280;
+            } else if acronym.starts_with(&q_chars) {
+                return 260;
+            }
+        }
+
         for kw in &app.keywords {
             let kw_lower = kw.to_lowercase();
             if kw_lower == *q {
@@ -167,6 +177,13 @@ impl LauncherService {
             return 80;
         }
 
+        // Typo tolerance via restricted Damerau-Levenshtein distance
+        if q_chars.len() >= 4 {
+            if let Some(score) = Self::typo_match_score(&app.name, &q_chars) {
+                return score;
+            }
+        }
+
         // Advanced fuzzy subsequence match in app name
         let fuzzy = Self::fuzzy_match_score(&name_lower, q);
         if fuzzy > 0 {
@@ -174,6 +191,142 @@ impl LauncherService {
         }
 
         0
+    }
+
+    fn is_word_boundary(prev: char, curr: char) -> bool {
+        !prev.is_alphanumeric()
+            || (prev.is_alphabetic()
+                && prev.is_lowercase()
+                && curr.is_alphabetic()
+                && curr.is_uppercase())
+    }
+
+    fn extract_acronym(name: &str) -> Vec<char> {
+        let chars: Vec<char> = name.chars().collect();
+        let mut initials = Vec::new();
+        let mut prev_char: Option<char> = None;
+
+        for &c in &chars {
+            if c.is_alphanumeric() {
+                let is_start = prev_char.is_none_or(|prev| Self::is_word_boundary(prev, c));
+                if is_start {
+                    for lc in c.to_lowercase() {
+                        initials.push(lc);
+                    }
+                }
+            }
+            prev_char = Some(c);
+        }
+        initials
+    }
+
+    fn split_words(name: &str) -> Vec<String> {
+        let chars: Vec<char> = name.chars().collect();
+        let mut words = Vec::new();
+        let mut current_word = Vec::new();
+        let mut prev_char: Option<char> = None;
+
+        for &c in &chars {
+            if c.is_alphanumeric() {
+                let is_boundary = prev_char.is_some_and(|prev| Self::is_word_boundary(prev, c));
+                if is_boundary && !current_word.is_empty() {
+                    words.push(current_word.into_iter().collect::<String>().to_lowercase());
+                    current_word = Vec::new();
+                }
+                current_word.push(c);
+            } else if !current_word.is_empty() {
+                words.push(current_word.into_iter().collect::<String>().to_lowercase());
+                current_word = Vec::new();
+            }
+            prev_char = Some(c);
+        }
+        if !current_word.is_empty() {
+            words.push(current_word.into_iter().collect::<String>().to_lowercase());
+        }
+        words
+    }
+
+    fn damerau_levenshtein_restricted(s: &[char], t: &[char]) -> usize {
+        let m = s.len();
+        let n = t.len();
+        if m == 0 {
+            return n;
+        }
+        if n == 0 {
+            return m;
+        }
+
+        let mut d = vec![vec![0usize; n + 1]; m + 1];
+
+        for (i, row) in d.iter_mut().enumerate().take(m + 1) {
+            row[0] = i;
+        }
+        for (j, val) in d[0].iter_mut().enumerate().take(n + 1) {
+            *val = j;
+        }
+
+        for i in 1..=m {
+            for j in 1..=n {
+                let cost = if s[i - 1] == t[j - 1] { 0 } else { 1 };
+                let mut min_val = (d[i - 1][j] + 1)
+                    .min(d[i][j - 1] + 1)
+                    .min(d[i - 1][j - 1] + cost);
+
+                if i > 1 && j > 1 && s[i - 1] == t[j - 2] && s[i - 2] == t[j - 1] {
+                    min_val = min_val.min(d[i - 2][j - 2] + 1);
+                }
+
+                d[i][j] = min_val;
+            }
+        }
+
+        d[m][n]
+    }
+
+    fn typo_match_score(name: &str, q_chars: &[char]) -> Option<i32> {
+        let q_len = q_chars.len();
+        if q_len < 4 {
+            return None;
+        }
+
+        let max_allowed_dist = if q_len >= 7 { 2 } else { 1 };
+        let mut min_dist = usize::MAX;
+
+        let words = Self::split_words(name);
+        let name_lower = name.to_lowercase();
+        let mut candidates: Vec<Vec<char>> = words
+            .into_iter()
+            .map(|w| w.chars().collect())
+            .collect();
+
+        let name_chars: Vec<char> = name_lower.chars().collect();
+        if !candidates.iter().any(|c| c == &name_chars) {
+            candidates.push(name_chars);
+        }
+
+        for cand in &candidates {
+            // Compare against full candidate word
+            let dist = Self::damerau_levenshtein_restricted(q_chars, cand);
+            if dist > 0 && dist <= max_allowed_dist {
+                min_dist = min_dist.min(dist);
+            }
+
+            // Compare against prefix of candidate word of same length as query
+            if cand.len() >= q_len {
+                let prefix = &cand[..q_len];
+                let dist_prefix = Self::damerau_levenshtein_restricted(q_chars, prefix);
+                if dist_prefix > 0 && dist_prefix <= max_allowed_dist {
+                    min_dist = min_dist.min(dist_prefix);
+                }
+            }
+        }
+
+        if min_dist <= max_allowed_dist {
+            let score = 70 - 15 * (min_dist as i32);
+            Some(score.max(1))
+        } else {
+            None
+        }
     }
 
     fn fuzzy_match_score(text: &str, pattern: &str) -> i32 {
@@ -476,5 +629,123 @@ NoDisplay=true
 
         let score_editor = LauncherService::calculate_score(&app1, "editor");
         assert!(score_editor > 0);
+    }
+
+    #[test]
+    fn test_acronym_ranking() {
+        let chrome = AppEntry {
+            id: "chrome".into(),
+            name: "Google Chrome".into(),
+            comment: "Access the Internet".into(),
+            exec: "google-chrome-stable".into(),
+            icon: "google-chrome".into(),
+            categories: vec!["Network".into()],
+            keywords: vec![],
+        };
+
+        let magic_cards = AppEntry {
+            id: "magic-cards".into(),
+            name: "Magic Cards".into(),
+            comment: "Card game".into(),
+            exec: "magic-cards".into(),
+            icon: "magic-cards".into(),
+            categories: vec!["Game".into()],
+            keywords: vec![],
+        };
+
+        let vsc = AppEntry {
+            id: "code".into(),
+            name: "Visual Studio Code".into(),
+            comment: "Code editor".into(),
+            exec: "code".into(),
+            icon: "code".into(),
+            categories: vec!["Development".into()],
+            keywords: vec![],
+        };
+
+        let libreoffice = AppEntry {
+            id: "libreoffice".into(),
+            name: "LibreOffice".into(),
+            comment: "Office suite".into(),
+            exec: "soffice".into(),
+            icon: "libreoffice".into(),
+            categories: vec!["Office".into()],
+            keywords: vec![],
+        };
+
+        // "gc" -> Google Chrome > 0 and > Magic Cards
+        let score_gc_chrome = LauncherService::calculate_score(&chrome, "gc");
+        let score_gc_magic = LauncherService::calculate_score(&magic_cards, "gc");
+        assert!(score_gc_chrome > 0);
+        assert!(
+            score_gc_chrome > score_gc_magic,
+            "Google Chrome ('gc': {}) should rank higher than Magic Cards ({})",
+            score_gc_chrome,
+            score_gc_magic
+        );
+        assert_eq!(score_gc_chrome, 280);
+
+        // "vsc" -> Visual Studio Code > 0 (exact acronym = 280)
+        let score_vsc = LauncherService::calculate_score(&vsc, "vsc");
+        assert!(score_vsc > 0);
+        assert_eq!(score_vsc, 280);
+
+        // "vs" -> prefix of acronym for Visual Studio Code = 260
+        let score_vs = LauncherService::calculate_score(&vsc, "vs");
+        assert_eq!(score_vs, 260);
+
+        // "lo" -> LibreOffice acronym transition (minúscula->maiúscula) = 280
+        let score_lo = LauncherService::calculate_score(&libreoffice, "lo");
+        assert_eq!(score_lo, 280);
+    }
+
+    #[test]
+    fn test_typo_tolerance_ranking() {
+        let firefox = AppEntry {
+            id: "firefox".into(),
+            name: "Firefox".into(),
+            comment: "Web Browser".into(),
+            exec: "firefox".into(),
+            icon: "firefox".into(),
+            categories: vec!["Network".into()],
+            keywords: vec!["web".into()],
+        };
+
+        let abd_app = AppEntry {
+            id: "abd".into(),
+            name: "abdefg".into(),
+            comment: "Some application".into(),
+            exec: "abdefg".into(),
+            icon: "abd".into(),
+            categories: vec![],
+            keywords: vec![],
+        };
+
+        // "firfox", "fierfox" (transposition), "frefox" find Firefox
+        let score_firfox = LauncherService::calculate_score(&firefox, "firfox");
+        let score_fierfox = LauncherService::calculate_score(&firefox, "fierfox");
+        let score_frefox = LauncherService::calculate_score(&firefox, "frefox");
+
+        assert!(score_firfox > 0, "'firfox' must find Firefox");
+        assert!(score_fierfox > 0, "'fierfox' (transposition) must find Firefox");
+        assert!(score_frefox > 0, "'frefox' must find Firefox");
+
+        // Typos are scored below exec (80), e.g. 70 - 15 * dist (55 for dist 1)
+        assert_eq!(score_firfox, 55);
+        assert_eq!(score_fierfox, 55);
+        assert_eq!(score_frefox, 55);
+
+        // "abc" (3 chars) vs "abd..." -> 0 (typo tolerance disabled for len < 4)
+        let score_abc = LauncherService::calculate_score(&abd_app, "abc");
+        assert_eq!(score_abc, 0, "3-char query 'abc' must not match 'abdefg' via typo");
+
+        // "xyzw" does not match Firefox (score 0)
+        let score_xyzw = LauncherService::calculate_score(&firefox, "xyzw");
+        assert_eq!(score_xyzw, 0, "'xyzw' must have score 0 for Firefox");
+
+        // Distance 2 accepted for length >= 7
+        // "firefooxx" (len 9) vs "firefox" -> dist 2
+        let score_dist2 = LauncherService::calculate_score(&firefox, "firefoxx");
+        assert!(score_dist2 > 0, "len >= 7 should accept distance 2");
     }
 }

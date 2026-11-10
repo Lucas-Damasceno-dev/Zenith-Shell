@@ -609,6 +609,7 @@ impl WaylandApp {
             launcher_last_query: String::new(),
         };
 
+        app.sync_dock_magnification();
         app.height = app.get_bar_height();
         app.create_bar(&qh)?;
 
@@ -1648,13 +1649,13 @@ impl WaylandApp {
         Ok(())
     }
 
-    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`), na ordem de
+    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`/`focus:`), na ordem de
     /// `selected_index` (Enter, setas e rolagem até a seleção usam a mesma contagem)
     pub(crate) fn actionable_indices(boxes: &[zenith_layout::ComputedBox]) -> Vec<usize> {
         boxes
             .iter()
             .enumerate()
-            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| a.starts_with("launch:") || a.starts_with("cmd:")))
+            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| a.starts_with("launch:") || a.starts_with("cmd:") || a.starts_with("focus:")))
             .map(|(i, _)| i)
             .collect()
     }
@@ -1841,6 +1842,74 @@ impl WaylandApp {
         std::time::Duration::from_millis(ms)
     }
 
+    /// Returns the dock auto-hide delay duration from storage or default 350ms, clamped to 0..=3000ms.
+    pub fn get_dock_autohide_delay(&self) -> std::time::Duration {
+        let ms = self.runtime.storage.get("dock.autohide_delay_ms")
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_f64().map(|f| f.round() as u64))
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+            })
+            .unwrap_or(350)
+            .clamp(0, 3000);
+        std::time::Duration::from_millis(ms)
+    }
+
+    /// Parses a hex color string (`#rrggbb` or `#rrggbbaa`) and sets alpha to `target_alpha`.
+    /// Returns `None` if the input is malformed or invalid hex.
+    pub fn parse_color_with_alpha(hex: &str, target_alpha: u8) -> Option<zenith_layout::Color> {
+        let clean = hex.trim().trim_start_matches('#');
+        if clean.len() == 6 || clean.len() == 8 {
+            let r = u8::from_str_radix(&clean[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&clean[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&clean[4..6], 16).ok()?;
+            if clean.len() == 8 {
+                let _ = u8::from_str_radix(&clean[6..8], 16).ok()?;
+            }
+            Some(zenith_layout::Color::rgba(r, g, b, target_alpha))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the dock collapsed indicator color, using primary theme color with alpha 120,
+    /// or fallback to rgba(130, 170, 255, 120).
+    pub fn get_dock_indicator_color(&self) -> zenith_layout::Color {
+        let fallback = zenith_layout::Color::rgba(130, 170, 255, 120);
+        let raw = self.runtime.storage.get("ephemeral:theme.primary")
+            .or_else(|| self.runtime.storage.get("ephemeral:theme.focus"));
+        match raw {
+            Some(serde_json::Value::String(ref s)) => {
+                Self::parse_color_with_alpha(s, 120).unwrap_or(fallback)
+            }
+            _ => fallback,
+        }
+    }
+
+    /// Synchronizes magnification configuration parameters (scale and radius) from storage.
+    pub fn sync_dock_magnification(&mut self) {
+        let default_config = zenith_core::MagnificationConfig::default();
+        let scale = self.runtime.storage.get("dock.magnification_scale")
+            .and_then(|v| {
+                v.as_f64()
+                    .or_else(|| v.as_u64().map(|n| n as f64))
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<f64>().ok()))
+            })
+            .map(|f| f as f32)
+            .unwrap_or(default_config.max_scale);
+
+        let radius = self.runtime.storage.get("dock.magnification_radius")
+            .and_then(|v| {
+                v.as_f64()
+                    .or_else(|| v.as_u64().map(|n| n as f64))
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<f64>().ok()))
+            })
+            .map(|f| f as f32)
+            .unwrap_or(default_config.influence_radius);
+
+        self.dock_magnification.config.update_clamped(scale, radius);
+    }
+
     /// Evaluates whether the top bar should automatically hide based on overlapping windows or strict mode.
     pub fn should_bar_hide(&self) -> bool {
         if !self.bar_autohide {
@@ -1924,6 +1993,7 @@ impl WaylandApp {
         if let Some(val) = self.runtime.storage.get("dock.autoHide").and_then(|v| v.as_bool()) {
             self.dock_autohide = val;
         }
+        self.sync_dock_magnification();
     }
 
     /// Updates the bar surface geometry and visibility based on intelligent auto-hide and dynamic window resizing.
@@ -2069,20 +2139,52 @@ impl WaylandApp {
         false
     }
 
-    /// Evaluates whether the dock should automatically hide based on overlapping windows.
-    pub fn should_dock_hide(&self) -> bool {
-        if !self.dock_autohide {
+    /// Pure evaluation function for whether dock should hide given its parameters.
+    pub fn eval_should_dock_hide(
+        dock_autohide: bool,
+        dock_hovered: bool,
+        dock_last_leave: Option<std::time::Instant>,
+        delay: std::time::Duration,
+        now: std::time::Instant,
+        mode: &str,
+        has_collision: bool,
+    ) -> bool {
+        if !dock_autohide {
             return false;
         }
-        if self.dock_hovered {
+        if dock_hovered {
             return false;
         }
-        if let Some(leave_time) = self.dock_last_leave {
-            if leave_time.elapsed() < self.get_autohide_delay() {
+        if let Some(leave_time) = dock_last_leave {
+            if now.duration_since(leave_time) < delay {
                 return false;
             }
         }
-        self.has_dock_window_collision()
+        if mode.eq_ignore_ascii_case("always") {
+            true
+        } else {
+            has_collision
+        }
+    }
+
+    /// Evaluates whether the dock should automatically hide based on overlapping windows or strict mode.
+    pub fn should_dock_hide(&self) -> bool {
+        let mode = self.runtime.storage.get("dock.autohide_mode")
+            .and_then(|v| match v {
+                serde_json::Value::String(ref s) => Some(s.clone()),
+                _ => None,
+            })
+            .unwrap_or_else(|| "intellihide".to_string());
+
+        Self::eval_should_dock_hide(
+            self.dock_autohide,
+            self.dock_hovered,
+            self.dock_last_leave,
+            self.get_dock_autohide_delay(),
+            std::time::Instant::now(),
+            &mode,
+            self.has_dock_window_collision(),
+        )
     }
 
     /// Updates the dock surface geometry and visibility based on intelligent auto-hide and dynamic window resizing.
@@ -2181,6 +2283,7 @@ impl WaylandApp {
         let content = script_content.ok_or("Cannot find Dock.luau overlay script")?;
         let root_ui = self.runtime.eval_ui_for_tree("dock", &content)?;
 
+        self.sync_dock_magnification();
         let width = 0u32;
         let height = self.get_dock_height();
         let margin_bottom = 0i32;
@@ -2535,6 +2638,9 @@ impl WaylandApp {
             return Ok(());
         }
         let is_hidden = self.dock_hidden;
+        // Lidos antes de emprestar `self.dock` (cor do tema e parâmetros da ampliação)
+        let indicator_color = self.get_dock_indicator_color();
+        self.sync_dock_magnification();
         let dock = match self.dock.as_mut() {
             Some(d) if d.configured => d,
             Some(d) => {
@@ -2558,7 +2664,7 @@ impl WaylandApp {
                 y: pill_y,
                 width: pill_w,
                 height: pill_h,
-                background_color: zenith_layout::Color::rgba(130, 170, 255, 120),
+                background_color: indicator_color,
                 border_radius: 1.0,
                 ..Default::default()
             });
@@ -2827,6 +2933,10 @@ impl WaylandApp {
             }
             if let Err(e) = self.runtime.trigger_click(action) {
                 error!("Error executing on_click action: {}", e);
+            }
+            // Ações pedidas pelo callback via `Zenith.action` (ex.: abrir o DockMenu a partir do Dock)
+            for requested in self.runtime.take_requested_actions() {
+                self.execute_action(&requested);
             }
             if self.runtime.check_close_requested() {
                 self.close_popup();

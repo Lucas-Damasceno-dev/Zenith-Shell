@@ -381,7 +381,10 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Launcher:** calculadora com parser próprio (`launcher.enable_calc_mode`), busca web como último item (`launcher.web_search_fallback`, `launcher.web_search_engine`), Ctrl+N/P/J/K, `launcher.tab_behavior`, zerar contadores de abertura; lista rola acima do rodapé.
 - [x] **Estética:** alturas dos overlays derivadas do conteúdo; página Barra fluida; rótulos de seção em maiúsculas (com acentos), bordas sutis, botões de perigo e cabeçalho tingido em `core/overlay`.
 - [x] **Renderer:** RUNPATH de libGL no deploy; GPU opt-in via `ZENITH_RENDERER=gpu`.
-- [ ] **Pendências de engine:** texto no pipeline GLES; cápsula central (`notch_hugger`) acima da largura da saída em telas < ~1200 px (moldura não envolve o conteúdo com `max_width`); fuzzy tolerante a typos no Launcher.
+- [ ] **Pendências de engine:** texto no pipeline GLES; cápsula central (`notch_hugger`) acima da largura da saída em telas < ~1200 px (moldura não envolve o conteúdo com `max_width`).
+- [x] **Launcher (ranking e janelas):** acrônimos ("gc" → Google Chrome) e tolerância a typos (Damerau–Levenshtein, ≥ 4 chars) em `zenith-services/src/launcher.rs`; frequência × recência pesa também com busca (`launcher.score_frequency_boost`), o engine grava `ui.launcher.last.<chave>` e envelhece os contadores (×0,9 acima de 1000); prefixo `@` e seção "Janelas" focam janelas abertas (`launcher.enable_windows_search`, `focus:` conta na seleção).
+- [x] **Dock (menu e engine):** clique direito abre `overlays/DockMenu.luau` (janelas do app, nova janela, fixar, fechar todas; `dock.enable_context_menu`), lógica de fixados em `core/dock_pins.luau`; `Zenith.action(...)` deixa callbacks Luau pedirem ações do engine (`popup:toggle:X`); `dock.autohide_mode` (`intellihide`/`always`), `dock.autohide_delay_ms`, indicador recolhido na cor `ephemeral:theme.primary`, `dock.magnification_scale`/`dock.magnification_radius`.
+- [ ] **Pendências de Dock/Launcher:** Desktop Actions XDG no Launcher; dock lateral (`dock.position`) e multi-monitor; miniaturas de janelas.
 
 ---
 
