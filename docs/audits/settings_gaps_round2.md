@@ -4,7 +4,7 @@
 > **Repositório:** Zenith-Shell (Wayland / Hyprland Desktop Shell)  
 > **Escopo:** Menu de Configurações (`config/zenith/settings/`), Barra de Status (`config/zenith/bar/`), Overlays de Janela (`config/zenith/overlays/`), Core Reativo (`config/zenith/core/`), Declaração Canônica (`config/zenith/config.json`) e Contratos do Engine Rust (`crates/`).  
 > **Data:** Novembro de 2026  
-> **Status:** Concluído / Pronto para Execução
+> **Status:** Concluído / Executado em Rodada 2
 
 ---
 
@@ -403,7 +403,8 @@ A inclusão de `C.preview` (amostra do widget na barra) e `C.overlay_preview` (a
 
 ## 8. Coerência entre Páginas, Acessibilidade e Desempenho Percebido
 
-### 8.1. Inconsistência na Ordem das Seções e Títulos de Páginas
+### 8.1. Inconsistência na Ordem das Seções e Títulos de Páginas — ✅ Concluído (`657eb2b`)
+- **Status:** ✅ Concluído no commit `657eb2b` (Tarefa 3.3; testes: `tests/test_r31_brightness_power.py`).
 - **Evidência:** Varredura estrutural em `settings/pages/*.luau`:
   - Nas páginas de widgets que abrem overlays (`battery`, `bluetooth`, `clipboard`, `clock`, `media`, `network`, `volume`), a Seção 1 é invariavelmente `"Menu ao clicar"` com a prévia do overlay no topo.
   - Em [`settings/pages/power.luau:14-25`](file:///home/lucas/.local/state/agy-delegate/worktrees/settings-gaps2/config/zenith/settings/pages/power.luau#L14-L25), a ordem foi invertida: a Seção 1 é `"Exibição na barra"`, e o `"Menu de energia"` aparece somente na Seção 2.
@@ -416,7 +417,8 @@ A inclusão de `C.preview` (amostra do widget na barra) e `C.overlay_preview` (a
 
 ---
 
-### 8.2. Acessibilidade: Contraste WCAG no Modo Claro (Light Theme)
+### 8.2. Acessibilidade: Contraste WCAG no Modo Claro (Light Theme) — ✅ Concluído (`b5114e3`)
+- **Status:** ✅ Concluído no commit `b5114e3` (Tarefa 2.2; testes: `tests/test_r13_contrast.py`).
 - **Evidência:** Cálculo de luminância relativa WCAG 2.1 em [`config/zenith/core/theme.luau:50-68`](file:///home/lucas/.local/state/agy-delegate/worktrees/settings-gaps2/config/zenith/core/theme.luau#L50-L68):
   - A cor da borda `border = "#bcc0cc"` sobre o fundo `background = "#eff1f5"` apresenta uma razão de contraste de apenas **1.61:1**. A diretriz WCAG 2.1 SC 1.4.11 exige no mínimo **3.0:1** para componentes de interface e divisórias.
   - Em telas IPS/TN ou em ambientes com luz solar direta, as bordas dos cartões e divisórias do menu de configurações ficam praticamente invisíveis no tema claro.
@@ -430,6 +432,7 @@ A inclusão de `C.preview` (amostra do widget na barra) e `C.overlay_preview` (a
 ---
 
 ### 8.3. Desempenho Percebido: Reavaliação Integral da Janela a Cada Pulso do Store
+- **Status:** ⏸️ Backlog futuro (otimização de render da janela; debounce existente agrupa histórico).
 - **Evidência:** [`config/zenith/settings/init.luau:75-100`](file:///home/lucas/.local/state/agy-delegate/worktrees/settings-gaps2/config/zenith/settings/init.luau#L75-L100).
 - **Problema:** A função principal `Settings()` reconstrói toda a hierarquia de nós da janela (sidebar completa, busca, breadcrumbs, rodapé de status, área de conteúdo e a página ativa) a cada alteração no `Store`. Em páginas com muitos controles ou arraste contínuo de sliders (ex.: sliders de geometria da barra ou opacidade), embora o debounce do store agrupe o histórico, a árvore completa de caixas do Luau é descartada e recriada 60 vezes por segundo durante o arraste.
 - **Proposta:**
@@ -478,21 +481,24 @@ flowchart TD
 
 ### Onda 1 — Correções Críticas, Persistência & Geometria
 
-#### Tarefa 1.1: Declaração canônica das 24 chaves e defaults em `config.json`
+#### Tarefa 1.1: Declaração canônica das 24 chaves e defaults em `config.json` — ✅ Concluído (`5c1cef5`)
+- **Status:** ✅ Concluído no commit `5c1cef5` (testes: `tests/test_r11_config_keys.py`).
 - **Objetivo:** Adicionar todas as 24 chaves ausentes mapeadas na Seção 3.1 com seus valores padrão canônicos; corrigir os 3 defaults divergentes (`bar.clock.click_action` = `"popup:toggle:Calendar"`, `launcher.clear_on_close` = `false`, `bar.telemetry.alert_threshold` = `85`).
 - **Arquivos:**
   - `config/zenith/config.json`
 - **Critério de Aceite:** Um boot limpo sem `storage.json` carrega todos os valores padrão sem recorrer a fallbacks não declarados; `Store.sync_to_config()` promove todas as seções sem perda de chaves.
 - **Esforço:** P
 
-#### Tarefa 1.2: Responsividade fluida das seções das configurações
+#### Tarefa 1.2: Responsividade fluida das seções das configurações — ✅ Concluído (`fcc8fca`)
+- **Status:** ✅ Concluído no commit `fcc8fca` (testes: `tests/test_r12_responsive.py`).
 - **Objetivo:** Alterar a propriedade `width = 740` em `C.section` de `settings/components.luau` para `width = "100%", max_width = 740`, eliminando o corte horizontal de controles em telas compactas (720px a 900px).
 - **Arquivos:**
   - `config/zenith/settings/components.luau`
 - **Critério de Aceite:** Em janelas redimensionadas para largura mínima (720px), nenhum controle ultrapassa a borda da janela e o padding lateral é preservado.
 - **Esforço:** P
 
-#### Tarefa 1.3: Saneamento de busca volátil no Launcher
+#### Tarefa 1.3: Saneamento de busca volátil no Launcher — ⚠️ Não aplicável
+- **Status:** ⚠️ Não aplicável / Descartado de propósito: o engine Rust depende de `search_query` e `selected_index` diretamente no Store para sincronização do foco e execução; renomear para `ephemeral:` quebraria os bindings nativos.
 - **Objetivo:** Migrar o fallback de `Store.get("search_query", ...)` e `Store.get("selected_index", ...)` em `overlays/Launcher.luau` para chaves com namespace `ephemeral:launcher.*`, impedindo que buscas inacabadas e índices de seleção persistam no arquivo `storage.json`.
 - **Arquivos:**
   - `config/zenith/overlays/Launcher.luau`
@@ -503,21 +509,24 @@ flowchart TD
 
 ### Onda 2 — Hub de Configurações, Prefixos & Busca
 
-#### Tarefa 2.1: Sincronização de `EXTRA_PREFIXES` e expansão de busca em `registry.luau`
+#### Tarefa 2.1: Sincronização de `EXTRA_PREFIXES` e expansão de busca em `registry.luau` — ✅ Concluído (`4386b6f`)
+- **Status:** ✅ Concluído no commit `4386b6f` (testes: `tests/test_r21_prefixes.py`).
 - **Objetivo:** Adicionar prefixos externos em `EXTRA_PREFIXES` para `clipboard`, `power`, `telemetry` e `notifications`; normalizar buscas com hífen (`"wi-fi"`) e adicionar termos essenciais (`"script"`, `"cabo"`, `"headphone"`, `"dormir"`, `"bloqueio"`, `"zoom"`, `"screenshot"`).
 - **Arquivos:**
   - `config/zenith/settings/registry.luau`
 - **Critério de Aceite:** As páginas Clipboard, Energia e Telemetria acendem o selo colorido na sidebar ao alterar parâmetros de overlay/serviço; "Restaurar página" reseta todas as opções; busca por "wi-fi" encontra a página Rede.
 - **Esforço:** P
 
-#### Tarefa 2.2: Calibragem de contraste WCAG 2.1 e tema claro em `theme.luau`
+#### Tarefa 2.2: Calibragem de contraste WCAG 2.1 e tema claro em `theme.luau` — ✅ Concluído (`b5114e3`)
+- **Status:** ✅ Concluído no commit `b5114e3` (testes: `tests/test_r13_contrast.py`).
 - **Objetivo:** Elevar o contraste da cor `border` do modo claro de `#bcc0cc` (1.61:1) para `#9ca0b0` (≥ 3.0:1) atendendo WCAG 2.1 SC 1.4.11; ajustar acentos mais claros do Catppuccin Latte (`lavender`, `sapphire`, `yellow`, `pink`) para tons com contraste seguro.
 - **Arquivos:**
   - `config/zenith/core/theme.luau`
 - **Critério de Aceite:** Bordas de cartões e divisórias no modo claro passam na verificação de contraste automatizada (razão ≥ 3.0:1 contra o fundo).
 - **Esforço:** P
 
-#### Tarefa 2.3: Descoberta e ponto de entrada para criação de widgets customizados
+#### Tarefa 2.3: Descoberta e ponto de entrada para criação de widgets customizados — ✅ Concluído (`74af464`)
+- **Status:** ✅ Concluído no commit `74af464` (testes: `tests/test_r22_custom_catalog.py`).
 - **Objetivo:** Permitir que `settings/pages/custom.luau` seja exibida como página de catálogo quando nenhuma instância customizada estiver selecionada, exibindo botão direto de criação com templates prontos (clima, cotações, VPN).
 - **Arquivos:**
   - `config/zenith/settings/pages/custom.luau`
@@ -528,14 +537,16 @@ flowchart TD
 
 ### Onda 3 — Prévias Faltantes & Coerência Visual
 
-#### Tarefa 3.1: Prévia da Central de Notificações
+#### Tarefa 3.1: Prévia da Central de Notificações — ✅ Concluído (`b3bd7b4`)
+- **Status:** ✅ Concluído no commit `b3bd7b4` (testes: `tests/test_r23_notifications_preview.py`).
 - **Objetivo:** Incluir `C.overlay_preview("preview_overlay_notifications", "Notifications")` na página `settings/pages/notifications.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/notifications.luau`
 - **Critério de Aceite:** A página Notificações renderiza o cartão visual do painel de notificações com amostras realistas sem abrir uma janela real.
 - **Esforço:** P
 
-#### Tarefa 3.2: Prévia de OSD e piso de segurança de brilho
+#### Tarefa 3.2: Prévia de OSD e piso de segurança de brilho — ✅ Concluído (`657eb2b`)
+- **Status:** ✅ Concluído no commit `657eb2b` (testes: `tests/test_r31_brightness_power.py`).
 - **Objetivo:** Adicionar `C.overlay_preview("preview_overlay_osd", "OSD")` e o controle `bar.brightness.min_brightness` em `settings/pages/brightness.luau` e `bar/brightness.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/brightness.luau`
@@ -543,7 +554,8 @@ flowchart TD
 - **Critério de Aceite:** O usuário visualiza o pop-up de OSD na tela de configuração; o ajuste de brilho pela barra não permite baixar abaixo do piso configurado.
 - **Esforço:** P
 
-#### Tarefa 3.3: Padronização de ordem e seções na página de Energia
+#### Tarefa 3.3: Padronização de ordem e seções na página de Energia — ✅ Concluído (`657eb2b`)
+- **Status:** ✅ Concluído no commit `657eb2b` (testes: `tests/test_r31_brightness_power.py`).
 - **Objetivo:** Inverter as seções de `settings/pages/power.luau` para que `"Menu ao clicar"` seja a Seção 1 (com `C.overlay_preview`), uniformizando com todos os demais 7 widgets modais da shell; aplicar Sentence case consistente nos rótulos.
 - **Arquivos:**
   - `config/zenith/settings/pages/power.luau`
@@ -554,7 +566,8 @@ flowchart TD
 
 ### Onda 4 — Aprofundamento de Widgets Rasos & Overlays
 
-#### Tarefa 4.1: Espaço livre (GB) e alerta visual no widget de Disco
+#### Tarefa 4.1: Espaço livre (GB) e alerta visual no widget de Disco — ⚠️ Não aplicável
+- **Status:** ⚠️ Não aplicável / Descartado de propósito: a opção `bar.disk.display = "free"` já existia previamente no código (`bar/disk.luau`, `settings/pages/disk.luau`) e em `config.json`.
 - **Objetivo:** Adicionar a opção `"free"` no seletor `bar.disk.display` de `bar/disk.luau` e `settings/pages/disk.luau`, permitindo exibir espaço disponível ("X GB livres") com dados do serviço nativo `Services.Disk()`.
 - **Arquivos:**
   - `config/zenith/settings/pages/disk.luau`
@@ -562,7 +575,8 @@ flowchart TD
 - **Critério de Aceite:** O widget de disco exibe o espaço livre em gigabytes conforme a opção escolhida nas configurações.
 - **Esforço:** P
 
-#### Tarefa 4.2: Exibição de IP e qualidade de sinal Wi-Fi
+#### Tarefa 4.2: Exibição de IP e qualidade de sinal Wi-Fi — ⚠️ Parcial (`8eb2224`)
+- **Status:** ⚠️ Parcial no commit `8eb2224` (testes: `tests/test_r32_network_signal.py`): toggle `bar.network.show_signal` implementado e integrado; exibição de IP descartada como "não aplicável" pois `bar.network.label_mode = "ip"` já existia previamente.
 - **Objetivo:** Implementar os toggles `bar.network.show_ip` e `bar.network.show_signal` em `bar/network.luau` e na página `settings/pages/network.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/network.luau`
@@ -570,7 +584,8 @@ flowchart TD
 - **Critério de Aceite:** Habilitar a opção exibe o IP da máquina ou a porcentagem do Wi-Fi na barra ao vivo.
 - **Esforço:** P
 
-#### Tarefa 4.3: Posicionamento adaptativo de dropdowns
+#### Tarefa 4.3: Posicionamento adaptativo de dropdowns — ✅ Concluído (`0fde648`)
+- **Status:** ✅ Concluído no commit `0fde648` (testes: `tests/test_r33_overlay_position.py`): `overlays.position_mode = "auto" | "fixed"`.
 - **Objetivo:** Modificar `Overlay.placement` em `core/overlay.luau` para suportar `overlays.position_mode = "auto"`, alinhando os dropdowns à esquerda, centro ou direita conforme a seção do cluster onde o widget de origem estiver posicionado.
 - **Arquivos:**
   - `config/zenith/core/overlay.luau`

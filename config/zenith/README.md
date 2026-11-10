@@ -184,7 +184,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   | `media` | `Services.Media()` (MPRIS) | `show_artist`, `max_chars`, `hide_when_idle`, `click_action` (toggle/popup) |
   | `tray` | `Services.Tray()` (SNI, `icon_path` resolvido) | `icon_size`, `max_items` |
   | `bluetooth` | `Services.Bluetooth()` | `show_device`, `hide_when_off`, `format` (icon/name/name_battery) |
-  | `brightness` | `Services.Brightness()` | `show_percent`, `scroll_step` (oculto sem backlight) |
+  | `brightness` | `Services.Brightness()` | `show_percent`, `scroll_step`, `min_brightness` (piso de segurança 0–30%, oculto sem backlight) |
   | `keyboard` | `Services.KeyboardLayout()` | `show_name`, `show_icon`, `uppercase`, `format` (iso/code/name/flag), `aliases` |
   | `notifications` | `Services.NotificationHistory()`, `IsDND()` | `show_count`, `hide_when_empty` |
   | `power` | `Services.PowerProfile()` → overlay Power | `show_profile` |
@@ -196,17 +196,19 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   | `workspaces` | `Services.Workspaces()` + `Zenith.dispatch("workspace", n)` | `style` (pills/dots/numbers), `count_mode` (fixed/dynamic), `fixed_count`, `show_occupied`, `scroll_switch` |
   | `window` | `Services.ActiveWindow()` | `max_chars`, `show_icon`, `show_class`, `empty_text` ("" oculta) |
   | `volume` | `Services.Audio()`, `SetVolume`, `ToggleMute` | `show_percent`, `scroll_step`, `max_volume` (100/150), `click_action` |
-  | `network` | `Services.Network()` | `label_mode` (name/ip/none), `max_chars` |
+  | `network` | `Services.Network()` | `label_mode` (name/ip/none), `show_signal`, `max_chars` |
   | `battery` | `Services.Battery()` | `show_percent`, `show_time`, `low_threshold`, `hide_when_absent`, `hide_when_full` |
 - **Atualização:** workspaces/janela re-renderizam nos eventos do Hyprland (inclusive `windowtitlev2`); rajadas de eventos são coalescidas em um único re-render por iteração do loop. Volume/bateria/rede via `SystemService::bar_status_fingerprint()` no tick; atalhos de volume/brilho passam por `zenith action ...` e atualizam na hora.
 - **Configurações:** páginas em `settings/pages/<id>.luau` montadas com `settings/components.luau` (a amostra renderiza o próprio widget); sem página própria o widget usa `C.auto_page`. A sidebar e a aba Clusters (agrupada por seção × vaga, com setas de ordem e ponto liga/desliga) saem do registro.
 
 ### 3.8. Configurações Modulares (`settings/registry.luau`)
-- **Registro único de categorias:** `Registry.general` (Aparência, Barra, Hora e Data, Telemetria, Dock, Launcher, Overlays, Sistema) + `Registry.widgets()` derivado de `bar/widgets`. Cada categoria declara `module`, `prefixes` e `keywords`.
-- **Busca** na sidebar (sem acento/caixa, rótulo + palavras-chave; Enter abre o 1º resultado). Estado em `ephemeral:settings.search` (não persiste).
-- **Modificado / Restaurar página:** ponto de aviso no item cuja página difere do `config.json`; "Restaurar página (N)" (2 cliques) desfaz os overrides dos `prefixes`.
+- **Registro único de categorias:** `Registry.general` (Aparência, Barra, Hora e Data, Telemetria, Dock, Launcher, Overlays, Atalhos, Sistema) + `Registry.widgets()` derivado de `bar/widgets`. Cada categoria declara `module`, `prefixes`, `exclude_prefixes` opcionais (chaves excluídas de restauração e do selo de modificado, ex.: clima e monitor em Sistema) e `keywords`.
+- **Prefixos externos (`EXTRA_PREFIXES`):** páginas de widgets cobrem suas chaves de overlays/serviços (`clipboard` → `overlays.clipboard`, `notifications` → `notifications.daemon`/`notifications.toasts`, `power` → `overlays.power`, `telemetry` → `services.systemMonitor`, `weather` → `services.weatherCity`/`services.weatherUnits`).
+- **Busca** na sidebar: normalização sem acentos, pontuação ou hífens (ex: "wi-fi" acha Rede); Enter abre o 1º resultado. Estado em `ephemeral:settings.search` (não persiste).
+- **Modificado / Restaurar página:** ponto de aviso no item cuja página difere do `config.json`; "Restaurar página (N)" (2 cliques) desfaz os overrides dos `prefixes` respeitando `exclude_prefixes`.
 - **Cartão comum de widget** (`C.widget_options`, anexado automaticamente): fundo próprio, tooltip e ações de clique / clique direito / clique do meio.
-- **Overlays:** prazo/lado do OSD e do Toast, corpo do Toast, início da semana do Calendário, confirmação/perfis/comando de bloqueio do menu de Energia.
+- **Overlays:** prazo/lado do OSD e do Toast, corpo do Toast, início da semana do Calendário, confirmação/perfis/comando de bloqueio do menu de Energia, alinhamento adaptativo (`overlays.position_mode = "auto"|"fixed"` para seguir o widget de origem na barra).
+- **Widgets personalizados:** catálogo com templates prontos (clima, IP público, cotações, VPN, memória, atualizações) exibido em `settings/pages/custom.luau` para criação direta de instâncias.
 - **Sistema:** lista dos overrides com reset por chave, atalhos para as páginas modificadas, salvar no `config.json` e descartar tudo; comandos externos (`services.*`) e cidade do clima.
 - **Isolamento:** cada página é importada sob demanda com `pcall`; erro vira `C.error_page` sem derrubar o menu.
 
@@ -216,11 +218,11 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Perfis:** salvar/aplicar/excluir conjuntos nomeados de alterações (Sistema ou `zenith settings profile ...`); aplicar é desfazível.
 - **Arrastar e soltar** na aba Clusters: fichas entre vagas, sobre outra ficha (ordem) ou em Ocultos.
 - **Teclado:** Tab/Shift+Tab/setas/Enter/Esc em todos os overlays; nas Configurações Ctrl+Z/Ctrl+Shift+Z (desfazer/refazer), Ctrl+F (busca), Ctrl+↑/↓ e PageUp/PageDown (página anterior/próxima).
-- **Prévias ao vivo** de OSD, Toast, Calendário e Energia na página Overlays (botões inertes).
+- **Prévias ao vivo** em todos os modais registrados via `Overlay.register`: Overlays (OSD, Toast, Calendário, Energia), páginas individuais de widgets (`battery`, `bluetooth`, `brightness`, `clipboard`, `clock`, `media`, `network`, `notifications`, `power`, `volume`) e superfícies (`dock`, `launcher`).
 - **Desfazer** no cabeçalho ("Desfazer: <página › opção>") e refazer.
-- **Widget personalizado** (`bar/custom`): saída de qualquer comando na barra; várias instâncias; página própria.
+- **Widget personalizado** (`bar/custom`): saída de qualquer comando na barra; várias instâncias; página própria com catálogo de modelos.
 - **Animações:** páginas entram deslizando, toggles com fade (mola no engine).
-- **Polimento:** descrições quebram linha; páginas e listas da sidebar ocupam o espaço disponível (sem 584/170/466 fixos); rolagem por container; `appearance.uiScale` escala overlays e este menu.
+- **Polimento & Acessibilidade:** descrições quebram linha; seções e cartões com responsividade fluida (`width = "100%"`, `max_width = content_width`, sem corte horizontal em 720–900px); contraste WCAG 2.1 no modo claro (bordas `#9ca0b0` com razão ≥ 3.0:1 contra `#eff1f5` e acentos Latte calibrados); rolagem por container; `appearance.uiScale` escala overlays e este menu.
 
 ---
 

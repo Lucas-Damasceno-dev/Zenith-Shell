@@ -363,13 +363,19 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
   - `keyboard`: formato do rótulo (`bar.keyboard.format`: sigla, nome ou bandeira) e tabela de apelidos customizados (`bar.keyboard.aliases`).
   - `bluetooth`: seletor de formato (`bar.bluetooth.format`: ícone, nome, nome+bateria) e alerta de bateria baixa de dispositivos.
   - `battery`: exibição opcional de tempo restante (`bar.battery.show_time`).
+  - `brightness`: piso de segurança de rolagem (`bar.brightness.min_brightness`: 0–30%, default 5).
   - `disk`: seletor de formato de exibição (`bar.disk.display`: percent/free/used).
+  - `network`: exibição opcional da intensidade do sinal Wi-Fi (`bar.network.show_signal`).
   - `weather`: toggle de exibição do nome da cidade (`bar.weather.show_city`).
 - [x] **Ondas S1–S4 das Configurações (`docs/audits/settings_gaps_2026-11.md`):**
   - *Onda S1:* Stepper de `bar.geometry.padding_vertical`, fundo assimétrico (`bar.styling_scope.asymmetric_left_bg`), `autohide` da cápsula, família tipográfica `appearance.fontUI`, consolidação declarativa do Launcher em `config.json` e geometria padrão de overlays (`overlays.geometry.{gap,margin_side}`).
   - *Onda S2:* Bluetooth com formato e alerta de bateria, Caffeine com timer e estilos, Clipboard com limites de itens/largura e limpeza de histórico (`cliphist wipe`) com confirmação.
   - *Onda S3:* Menu de Energia com seleção de botões visíveis (`overlays.power.show_*`), Logout do Hyprland e prazo de confirmação ajustável; Gravador com áudio, FPS, modo e diretório; Teclado com formatos e apelidos.
   - *Onda S4:* Busca do menu enriquecida com sinônimos e abertura imediata do primeiro resultado com Enter; prévias do Dock e Launcher registradas (`Overlay.register`); prévias dos overlays embutidas nas páginas de Volume, Rede, Mídia, Hora e Data, Bateria, Bluetooth e Clipboard.
+- [x] **Ondas R1–R3 (settings_gaps_round2):**
+  - *Onda R1 (Correções Críticas & Contraste):* Declaração canônica das 24 chaves e defaults em `config.json` (`5c1cef5`), seções com largura responsiva fluida (`width = "100%"`, `max_width = content_width` em `components.luau`, `fcc8fca`), contraste WCAG 2.1 no modo claro com bordas ≥ 3.0:1 (`#9ca0b0`) e acentos Latte calibrados em `theme.luau` (`b5114e3`). (1.3 descartado: engine depende de `search_query`/`selected_index` no Store).
+  - *Onda R2 (Hub, Prefixos & Catálogo):* Sincronização de `EXTRA_PREFIXES` (clipboard, power, telemetry, notifications), exclusões em `exclude_prefixes` (clima, monitor) e normalização de busca sem pontuação/hífen em `registry.luau` (`4386b6f`), catálogo de modelos prontos para widgets personalizados em `custom.luau` (`74af464`), prévia da central de notificações em `notifications.luau` com amostras inertes (`b3bd7b4`).
+  - *Onda R3 (Widgets, OSD & Posicionamento Adaptativo):* Prévia do OSD e piso de segurança de brilho (`bar.brightness.min_brightness` 0–30%) em `brightness.luau` + padronização de seções em `power.luau` (`657eb2b`), intensidade de sinal Wi-Fi opcional (`bar.network.show_signal`) em `network.luau` (`8eb2224`), posicionamento adaptativo de dropdowns alinhados à seção do widget de origem (`overlays.position_mode = "auto" | "fixed"`) em `core/overlay.luau` (`0fde648`). (4.1 e IP da 4.2 descartados: `bar.disk.display = "free"` e `bar.network.label_mode = "ip"` já existiam).
 - [x] **Gates rápidos e sccache:** `sccache` integrado na devShell do Nix Flake; atalhos `just gate` (validação Luau/Python em segundos) e `just gate-rust <crate>` para iteração ágil dos workers.
 
 ---

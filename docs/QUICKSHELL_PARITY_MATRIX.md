@@ -17,8 +17,8 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Material You Theme** | `core/ColorScheme.qml` | ✅ **Implemented** (`Zenith.Theme()`, Matugen JSON) | Milestone 3 |
 | **Hardware Telemetry** | `services/SystemMetricsService.qml` | ✅ **Implemented** (CPU, RAM, Battery, Clock) | Milestone 3 |
 | **Audio Service** | `services/AudioService.qml` | ✅ **Implemented** (Native `wpctl` polling) | Milestone 3 |
-| **Network Service** | `services/NetworkService.qml` | ✅ **Implemented** (NetworkManager via D-Bus + sinais) | Milestone 3 |
-| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Clean slate** (`bar/common.luau`, `core/overlay.luau`, `settings/components.luau`) | Milestone 4 |
+| **Network Service** | `services/NetworkService.qml` | ✅ **Implemented** (NetworkManager via D-Bus + sinais; intensidade de sinal Wi-Fi opcional via `bar.network.show_signal`) | Milestone 3 |
+| **Modular UI Kit** | `modules/bar/` widgets | ✅ **Clean slate** (`bar/common.luau`, `core/overlay.luau` com posicionamento adaptativo ao widget, `settings/components.luau` responsivo) | Milestone 4 |
 | **Pointer Clicks** | QML `MouseArea` | ✅ **Implemented** (Wayland seat hit-testing) | Milestone 2 |
 | **Sub-10ms Reload** | `just qs-restart` (~1.5s) | ✅ **Medido** (`bench_real_shell_bar_hot_reload`; bytecode de módulos cacheado) | Milestone 1 |
 | **Workspaces IPC** | Hyprland IPC in QML | ✅ **Implemented** (`zenith-services/hyprland.rs`) | **Milestone 5** |
@@ -31,8 +31,8 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Spring Animations** | QML NumberAnimation | ✅ **Implemented** (`zenith-core::SpringAnimation`) | **Milestone 7** |
 | **App Launcher** | `modules/launcher/` | ✅ **Implemented** (`overlays/Launcher.luau` + `launcher.rs`: busca fuzzy, contagem de uso e prévia) | **Milestone 8** |
 | **MPRIS2 Media Player** | `services/MprisService.qml` | ✅ **Clean slate** (`mpris.rs` + `bar/media.luau` + `overlays/Media.luau`: barra de progresso via `MediaPosition` e player configurável) | **Milestone 8** |
-| **Notification Center** | `modules/notifications/` | ✅ **Clean slate** (`notifications.rs` opt-in via `notifications.daemon` + `overlays/Notifications.luau`) | **Milestone 8** |
-| **OSD HUD** | `overlays/OSD.qml` | ✅ **Clean slate** (`overlays/OSD.luau`, `auto_close_ms`) | **Milestone 8** |
+| **Notification Center** | `modules/notifications/` | ✅ **Clean slate** (`notifications.rs` opt-in via `notifications.daemon` + `overlays/Notifications.luau`, prévia na página do widget) | **Milestone 8** |
+| **OSD HUD** | `overlays/OSD.qml` | ✅ **Clean slate** (`overlays/OSD.luau`, `auto_close_ms`, prévia nas páginas Overlays e Brilho) | **Milestone 8** |
 | **NixOS Flake Integration**| `default.nix` in Home Manager | ✅ **Implemented** (`flake.nix` + `home-manager.nix`) | **Milestone 9** |
 | **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Clean slate** (`overlays/Dock.luau`: `dock.enabled`, fixados + abertos, ampliação e prévia registrada) | **Milestone 10** |
 | **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
@@ -47,12 +47,12 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Raster & SVG Blitting** | QML `Image` (raster & SVG) | ✅ **Implemented** (`Zenith.Image`, tiny-skia blit, resvg + png) | **Milestone 12** |
 | **Scrollable Viewports** | QML `ScrollView` / `Flickable` | ✅ **Implemented** (`overflow = "scroll"`, pointer axis offset) | **Milestone 12** |
 | **Dynamic Layer-Shell** | QML Window anchor/margins | ✅ **Implemented** (`Zenith.Window`, dynamic Anchor/Margins/Layer) | **Milestone 12** |
-| **Brightness Telemetry** | `services/BrightnessService.qml` | ✅ **Implemented** (`brightness.rs`, `/sys/class/backlight`) | **Milestone 12** |
+| **Brightness Telemetry** | `services/BrightnessService.qml` | ✅ **Implemented** (`brightness.rs`, `/sys/class/backlight`, piso `bar.brightness.min_brightness` e prévia OSD) | **Milestone 12** |
 | **Disk Storage Service** | `services/DiskAnalyzerService.qml` | ✅ **Implemented** (`disk.rs`, libc `statvfs`) | **Milestone 12** |
 | **Power Profile Switching** | Power profiles daemon in QML | ✅ **Implemented** (`power.rs`, `powerprofilesctl`) | **Milestone 12** |
-| **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`) | **Milestone 13** |
+| **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`: seções fluidas responsivas, busca sem pontuação, catálogo de custom widgets e `exclude_prefixes`) | **Milestone 13** |
 | **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
-| **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
+| **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; contraste WCAG 2.1 em modo claro com bordas ≥ 3.0:1; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
 | **Control Center**          | `overlays/ControlCenterPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.1)** |
 | **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`: busca, limites configuráveis e limpeza via cliphist) | **Milestone 14 (Onda 2.1)** |
 | **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
