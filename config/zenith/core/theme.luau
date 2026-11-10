@@ -55,12 +55,12 @@ local BUILTIN: { [string]: Palette } = {
         surface_container_high = "#dce0e8",
         primary = "#8839ef",
         on_primary = "#eff1f5",
-        secondary = "#7287fd",
-        tertiary = "#ea76cb",
+        secondary = "#6a80fd",
+        tertiary = "#e44fbc",
         text = "#4c4f69",
         text_muted = "#51576d",
-        border = "#bcc0cc",
-        outline = "#8c92a4",
+        border = "#7c7f93",
+        outline = "#6c6f85",
         error = "#d20f39",
         warning = "#8c5600",
         success = "#1e6e18",
@@ -71,15 +71,15 @@ local BUILTIN: { [string]: Palette } = {
 -- destaque continua harmônico ao trocar de modo
 local ACCENTS: { { name: string, label: string, dark: string, light: string } } = {
     { name = "mauve", label = "Malva", dark = "#cba6f7", light = "#8839ef" },
-    { name = "lavender", label = "Lavanda", dark = "#b4befe", light = "#7287fd" },
+    { name = "lavender", label = "Lavanda", dark = "#b4befe", light = "#6a80fd" },
     { name = "blue", label = "Azul", dark = "#89b4fa", light = "#1e66f5" },
-    { name = "sapphire", label = "Safira", dark = "#74c7ec", light = "#209fb5" },
+    { name = "sapphire", label = "Safira", dark = "#74c7ec", light = "#1e98ac" },
     { name = "teal", label = "Turquesa", dark = "#94e2d5", light = "#179299" },
-    { name = "green", label = "Verde", dark = "#a6e3a1", light = "#40a02b" },
-    { name = "yellow", label = "Amarelo", dark = "#f9e2af", light = "#df8e1d" },
-    { name = "peach", label = "Pêssego", dark = "#fab387", light = "#fe640b" },
+    { name = "green", label = "Verde", dark = "#a6e3a1", light = "#3f9e2b" },
+    { name = "yellow", label = "Amarelo", dark = "#f9e2af", light = "#c27b19" },
+    { name = "peach", label = "Pêssego", dark = "#fab387", light = "#ee5a01" },
     { name = "red", label = "Vermelho", dark = "#f38ba8", light = "#d20f39" },
-    { name = "pink", label = "Rosa", dark = "#f5c2e7", light = "#ea76cb" },
+    { name = "pink", label = "Rosa", dark = "#f5c2e7", light = "#e44fbc" },
 }
 
 -- Escalas: raio e tipografia únicos para barra, overlays e Configurações
