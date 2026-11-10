@@ -46,8 +46,8 @@ class TestUX4OverlayPolish(unittest.TestCase):
         self.assertIn("function Overlay.label(text: string)", self.overlay_text)
         self.assertIn("string.upper", self.overlay_text)
         self.assertTrue(
-            re.search(r"string\.find\(\s*text\s*,\s*\"\[\\128-\\255\]\"\s*\)", self.overlay_text),
-            "Overlay.label must check ASCII/UTF-8 before uppercase",
+            "UPPER_PT" in self.overlay_text and '["ç"] = "Ç"' in self.overlay_text,
+            "Overlay.label must uppercase Portuguese accented letters (UTF-8)",
         )
         self.assertTrue(
             re.search(
