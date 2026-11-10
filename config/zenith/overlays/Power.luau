@@ -1,7 +1,8 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Energia
--- Bloquear / suspender / reiniciar / desligar com confirmação em dois cliques e perfil de energia.
+-- Bloquear / suspender / encerrar sessão / reiniciar / desligar com confirmação em dois cliques e perfil de energia.
 -- overlays.power.{confirm,lock_command,show_profiles} vêm de Configurações › Overlays.
+-- overlays.power.{show_lock,show_suspend,show_logout,show_reboot,show_poweroff,confirm_timeout_s} vêm de Configurações › Energia.
 
 local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
@@ -22,6 +23,7 @@ end)
 local ACTIONS = {
     { id = "lock", icon = "󰌾", label = "Bloquear", action = "lock", confirm = false },
     { id = "suspend", icon = "󰤄", label = "Suspender", action = "power:suspend", confirm = true },
+    { id = "logout", icon = "󰍃", label = "Encerrar sessão", action = "cmd:hyprctl dispatch exit", confirm = true },
     { id = "reboot", icon = "󰜉", label = "Reiniciar", action = "power:reboot", confirm = true },
     { id = "poweroff", icon = "󰐥", label = "Desligar", action = "power:poweroff", confirm = true },
 }
@@ -33,10 +35,16 @@ local PROFILES = {
 }
 
 local function PowerOverlay()
-    -- Ações destrutivas exigem confirmação: o 1º clique arma (expira em 5s), o 2º executa a action do engine
+    -- Ações destrutivas exigem confirmação: o 1º clique arma (expira em timeout_s), o 2º executa a action do engine
     local pending = Store.get("ui.power.confirm", "")
     local armed_at = tonumber(Store.get("ui.power.confirm_at", 0)) or 0
-    if pending ~= "" and os.time() - armed_at > 5 then
+    local timeout_s = tonumber(Store.get('overlays.power.confirm_timeout_s', 5)) or 5
+    if timeout_s < 3 then
+        timeout_s = 3
+    elseif timeout_s > 15 then
+        timeout_s = 15
+    end
+    if pending ~= "" and os.time() - armed_at > timeout_s then
         pending = ""
     end
     local require_confirm = Store.get("overlays.power.confirm", true) ~= false
@@ -46,20 +54,23 @@ local function PowerOverlay()
     end
     local buttons: { any } = {}
     for _, a in ipairs(ACTIONS) do
-        local armed = pending == a.id
-        local on_click: any = if a.id == "lock" then "cmd:" .. lock_cmd else a.action
-        if a.confirm and require_confirm and not armed then
-            on_click = function()
-                Store.set("ui.power.confirm", a.id)
-                Store.set("ui.power.confirm_at", os.time())
+        local show_action = Store.get('overlays.power.show_' .. a.id, true) ~= false
+        if show_action then
+            local armed = pending == a.id
+            local on_click: any = if a.id == "lock" then "cmd:" .. lock_cmd else a.action
+            if a.confirm and require_confirm and not armed then
+                on_click = function()
+                    Store.set("ui.power.confirm", a.id)
+                    Store.set("ui.power.confirm_at", os.time())
+                end
             end
+            -- Prévia nas Configurações: botões inertes (nada de suspender/desligar por engano)
+            if Overlay.is_preview() then
+                on_click = nil
+            end
+            table.insert(buttons, Overlay.button("power_" .. a.id, a.icon, if armed then "Confirmar " .. a.label else a.label, on_click,
+                { danger = a.confirm, accent = armed, grow = true }))
         end
-        -- Prévia nas Configurações: botões inertes (nada de suspender/desligar por engano)
-        if Overlay.is_preview() then
-            on_click = nil
-        end
-        table.insert(buttons, Overlay.button("power_" .. a.id, a.icon, if armed then "Confirmar " .. a.label else a.label, on_click,
-            { danger = a.confirm, accent = armed, grow = true }))
     end
 
     local current = Common.service("PowerProfile")
@@ -71,15 +82,27 @@ local function PowerOverlay()
     local show_profiles = Store.get("overlays.power.show_profiles", true) ~= false
     local body: { any } = {
         Overlay.title("󰐥", "Energia", if pending ~= "" then "Clique novamente para confirmar" else "Sessão e perfil de energia"),
-        Zenith.Box({ direction = "row", gap = 8, width = "100%", children = { buttons[1], buttons[2] } }),
-        Zenith.Box({ direction = "row", gap = 8, width = "100%", children = { buttons[3], buttons[4] } }),
     }
+    if #buttons == 0 then
+        table.insert(body, Overlay.empty("󰐥", "Nenhuma ação habilitada nas configurações"))
+    else
+        for i = 1, #buttons, 2 do
+            local row_children = { buttons[i] }
+            if buttons[i + 1] then
+                table.insert(row_children, buttons[i + 1])
+            end
+            table.insert(body, Zenith.Box({ direction = "row", gap = 8, width = "100%", children = row_children }))
+        end
+    end
     if show_profiles then
         table.insert(body, Overlay.label("Perfil de energia"))
         table.insert(body, Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }))
     end
-    -- Sem perfis: −(rótulo 13 + linha 34 + 2 gaps de 10)
-    return Overlay.window({ side = "right", width = 340, height = if show_profiles then 218 else 151 }, body)
+
+    local num_rows = math.ceil(#buttons / 2)
+    local base_height = 67 + (if show_profiles then 67 else 0)
+    local content_height = if #buttons == 0 then 54 else num_rows * 42
+    return Overlay.window({ side = "right", width = 340, height = base_height + content_height }, body)
 end
 
 Overlay.register("Power", PowerOverlay)
