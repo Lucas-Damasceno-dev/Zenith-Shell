@@ -1,14 +1,45 @@
 --!strict
 -- Zenith Desktop Shell — Configurações: Launcher
--- Tamanho da janela, densidade da lista, ordenação e recursos do overlays/Launcher.
+-- Tamanho da janela, densidade da lista, ordenação, modos de busca e recursos do overlays/Launcher.
 
 local Store = Zenith.import("core/store")
+local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
+
+local HISTORY_STATUS_KEY = "ephemeral:launcher.history_feedback"
+
+local function clear_history()
+    Store.set("ui.launcher.counts", {})
+    Store.reset("ui.launcher.counts")
+    Store.set(HISTORY_STATUS_KEY, "Contadores de abertura zerados com sucesso.")
+    local d = (Zenith :: any).delay and (Zenith :: any).delay(4000)
+    if d and type((d :: any).finally) == "function" then
+        (d :: any):finally(function()
+            Store.set(HISTORY_STATUS_KEY, "")
+        end)
+    end
+end
 
 local function LauncherPage()
     local function num(key: string, default: number): number
         return tonumber(Store.get(key, default)) or default
     end
+
+    local history_feedback = tostring(Store.get(HISTORY_STATUS_KEY, "") or "")
+    local history_children: { any } = {
+        C.row({
+            C.confirm_button("btn_launcher_clear_counts", "󰆴", "Zerar contadores de abertura", clear_history),
+        }),
+    }
+    if history_feedback ~= "" then
+        table.insert(history_children, Zenith.Text({
+            id = "launcher_history_feedback",
+            text = history_feedback,
+            font_size = Theme.font.caption,
+            color = Theme.primary,
+        }))
+    end
+
     return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias e modo de comandos.", {
         C.section("Janela", "Tamanho do overlay ao abrir.", {
             C.overlay_preview("preview_launcher", "Launcher"),
@@ -39,15 +70,35 @@ local function LauncherPage()
                 { value = "alphabetical", label = "A-Z", hint = "ordem alfabética" },
             }),
         }),
-        C.section("Recursos", "Categorias, comandos com \":\" e a busca ao fechar.", {
+        C.section("Navegação", "Comportamento da tecla Tab ao navegar na busca.", {
+            C.chips("chip_launcher_tab_", "launcher.tab_behavior", "categories", {
+                { id = "chip_launcher_tab_categories", value = "categories", label = "Categorias", hint = "Alterna abas" },
+                { id = "chip_launcher_tab_items", value = "items", label = "Itens da lista", hint = "Navega resultados" },
+            }),
+        }),
+        C.section("Recursos", "Categorias, calculadora, comandos e busca ao fechar.", {
             C.row({
                 C.toggle("toggle_launcher_show_categories", "launcher.show_categories", true, "󰀻", "Categorias", "Pílulas acima da lista"),
                 C.toggle("toggle_launcher_cmd_mode", "launcher.enable_cmd_mode", true, "󰞷", "Modo de comandos", "\":\" roda um comando"),
             }),
             C.row({
+                C.toggle("toggle_launcher_calc_mode", "launcher.enable_calc_mode", true, "󰪚", "Modo calculadora", "Avalia expressões matemáticas"),
                 C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
             }),
         }),
+        C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", {
+            C.row({
+                C.toggle("toggle_launcher_web_fallback", "launcher.web_search_fallback", true, "󰖟", "Busca na Web", "Pesquisa na web se não houver app correspondente"),
+            }),
+            C.chips("chip_launcher_engine_", "launcher.web_search_engine", "https://duckduckgo.com/?q=", {
+                { id = "chip_launcher_engine_ddg", value = "https://duckduckgo.com/?q=", label = "DuckDuckGo" },
+                { id = "chip_launcher_engine_google", value = "https://www.google.com/search?q=", label = "Google" },
+                { id = "chip_launcher_engine_brave", value = "https://search.brave.com/search?q=", label = "Brave" },
+                { id = "chip_launcher_engine_kagi", value = "https://kagi.com/search?q=", label = "Kagi" },
+            }),
+            C.text_field("input_launcher_web_engine", "launcher.web_search_engine", "https://duckduckgo.com/?q=", "󰖟", "URL de busca", "https://duckduckgo.com/?q="),
+        }),
+        C.section("Histórico de uso", "Frequência de abertura utilizada na ordenação por mais usados.", history_children),
     })
 end
 
