@@ -46,6 +46,8 @@ local function cycle_category(delta: number)
     end
 end
 
+local last_actionable_count = 0
+
 Keys.on("launcher", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
         local query = if type((Zenith :: any).get_search_query) == "function"
@@ -80,9 +82,45 @@ Keys.on("launcher", function(key: string, mods: any): any
 
     -- Tab / Shift+Tab (ou Ctrl+Tab / Ctrl+Shift+Tab): navegação circular entre categorias
     if (key == "Tab" or key == "tab" or key == "ISO_Left_Tab") and not (mods and mods.alt) then
-        local delta = if mods and mods.shift then -1 else 1
-        cycle_category(delta)
-        return true
+        local is_ctrl = mods and mods.ctrl == true
+        local tab_behavior = Store.get("launcher.tab_behavior", "categories")
+        if is_ctrl or tab_behavior == "categories" then
+            local delta = if mods and mods.shift then -1 else 1
+            cycle_category(delta)
+            return true
+        end
+        return nil
+    end
+
+    -- Atalhos Readline / Vim: Ctrl+N / Ctrl+J (baixo), Ctrl+P / Ctrl+K (cima)
+    if mods and mods.ctrl and not mods.alt then
+        local lkey = string.lower(key)
+        if lkey == "n" or lkey == "j" then
+            local max_count = if last_actionable_count > 0 then last_actionable_count else 30
+            local cur = if type((Zenith :: any).get_selected_index) == "function"
+                then (Zenith :: any).get_selected_index()
+                else Store.get("selected_index", 1)
+            local next_idx = math.min(cur + 1, max_count)
+            if next_idx ~= cur then
+                Store.set("selected_index", next_idx)
+                if type((Zenith :: any).set_selected_index) == "function" then
+                    (Zenith :: any).set_selected_index(next_idx)
+                end
+            end
+            return true
+        elseif lkey == "p" or lkey == "k" then
+            local cur = if type((Zenith :: any).get_selected_index) == "function"
+                then (Zenith :: any).get_selected_index()
+                else Store.get("selected_index", 1)
+            local next_idx = math.max(cur - 1, 1)
+            if next_idx ~= cur then
+                Store.set("selected_index", next_idx)
+                if type((Zenith :: any).set_selected_index) == "function" then
+                    (Zenith :: any).set_selected_index(next_idx)
+                end
+            end
+            return true
+        end
     end
 
     return nil
@@ -177,6 +215,191 @@ local function matches_category(app: any, pattern: string?): boolean
     return false
 end
 
+-- Sanitização de valor para cópia segura via wl-copy (só dígitos, ponto e sinais)
+local function sanitize_copy_val(str: string): string
+    return (string.gsub(str, "[^%d%.%-%+]", ""))
+end
+
+-- Codificação percent-encoding para URLs (RFC 3986)
+local function url_encode(str: string): string
+    return (string.gsub(str, "([^%w%-_.~])", function(c: string)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
+
+-- Avaliador seguro de expressões aritméticas com parser próprio
+-- Suporta +, -, *, /, %, ^, parênteses e vírgula decimal
+local function evaluate_calc(raw_query: string): (number?, string?)
+    local trimmed = string.match(raw_query, "^%s*(.-)%s*$") or ""
+    if #trimmed == 0 then
+        return nil, nil
+    end
+
+    local expr = trimmed
+    if string.sub(trimmed, 1, 1) == "=" then
+        expr = string.match(string.sub(trimmed, 2), "^%s*(.-)%s*$") or ""
+        if #expr == 0 then
+            return nil, nil
+        end
+    else
+        -- Modo implícito (sem '='): exige pelo menos um operador e um dígito
+        if not string.find(expr, "[%+%-*%%/%^]") or not string.find(expr, "%d") then
+            return nil, nil
+        end
+    end
+
+    -- Substitui vírgula decimal por ponto
+    local normalized = string.gsub(expr, ",", ".")
+
+    -- Validação estrita de caracteres permitidos (%% escapa % no padrão Luau)
+    if string.find(normalized, "[^%d%s%+%-*%%/%^%(%)%.]") then
+        return nil, nil
+    end
+
+    -- Tokenizer
+    local tokens: { string } = {}
+    local i = 1
+    local len = #normalized
+    local has_digit = false
+
+    while i <= len do
+        local c = string.sub(normalized, i, i)
+        if string.find(c, "%s") then
+            i += 1
+        elseif string.find(c, "[%+%-*%%/%^%(%)]") then
+            table.insert(tokens, c)
+            i += 1
+        elseif string.find(c, "[%d%.]") then
+            local num_str = string.match(normalized, "^%d*%.?%d+", i)
+            if not num_str then
+                num_str = string.match(normalized, "^%d+%.?", i)
+            end
+            if not num_str or #num_str == 0 then
+                return nil, nil
+            end
+            if string.find(num_str, "%d") then
+                has_digit = true
+            end
+            table.insert(tokens, num_str)
+            i += #num_str
+        else
+            return nil, nil
+        end
+    end
+
+    if #tokens == 0 or not has_digit then
+        return nil, nil
+    end
+
+    -- Parser recursivo descendente
+    local pos = 1
+    local function peek(): string?
+        return tokens[pos]
+    end
+    local function get(): string?
+        local t = tokens[pos]
+        pos += 1
+        return t
+    end
+
+    local parse_expr: () -> number?
+    local parse_term: () -> number?
+    local parse_power: () -> number?
+    local parse_unary: () -> number?
+    local parse_factor: () -> number?
+
+    parse_expr = function(): number?
+        local left = parse_term()
+        if left == nil then return nil end
+        while peek() == "+" or peek() == "-" do
+            local op = get()
+            local right = parse_term()
+            if right == nil then return nil end
+            if op == "+" then
+                left = left + right
+            else
+                left = left - right
+            end
+        end
+        return left
+    end
+
+    parse_term = function(): number?
+        local left = parse_power()
+        if left == nil then return nil end
+        while peek() == "*" or peek() == "/" or peek() == "%" do
+            local op = get()
+            local right = parse_power()
+            if right == nil then return nil end
+            if op == "*" then
+                left = left * right
+            elseif op == "/" then
+                if right == 0 then return nil end
+                left = left / right
+            elseif op == "%" then
+                if right == 0 then return nil end
+                left = left % right
+            end
+        end
+        return left
+    end
+
+    parse_power = function(): number?
+        local left = parse_unary()
+        if left == nil then return nil end
+        if peek() == "^" then
+            get()
+            local right = parse_power()
+            if right == nil then return nil end
+            left = left ^ right
+        end
+        return left
+    end
+
+    parse_unary = function(): number?
+        if peek() == "+" then
+            get()
+            return parse_unary()
+        elseif peek() == "-" then
+            get()
+            local sub = parse_unary()
+            return if sub ~= nil then -sub else nil
+        end
+        return parse_factor()
+    end
+
+    parse_factor = function(): number?
+        local t = get()
+        if t == nil then return nil end
+        if t == "(" then
+            local inside = parse_expr()
+            if inside == nil then return nil end
+            if get() ~= ")" then return nil end
+            return inside
+        end
+        local n = tonumber(t)
+        return n
+    end
+
+    local res = parse_expr()
+    if res == nil or pos <= #tokens then
+        return nil, nil
+    end
+
+    if res ~= res or res == math.huge or res == -math.huge then
+        return nil, nil
+    end
+
+    local formatted: string
+    if math.floor(res) == res and math.abs(res) < 1e14 then
+        formatted = string.format("%.0f", res)
+    else
+        formatted = string.format("%.10g", res)
+    end
+
+    return res, formatted
+end
+
 local SAMPLE_APPS = {
     {
         name = "Terminal",
@@ -235,11 +458,17 @@ local function Launcher()
     local sort_mode = Store.get("launcher.sort_mode", "frequent")
     local show_categories = Store.get("launcher.show_categories", true)
     local enable_cmd_mode = Store.get("launcher.enable_cmd_mode", true)
+    local enable_calc_mode = Store.get("launcher.enable_calc_mode", true)
 
     -- Detect command mode (: or > or !)
     local is_cmd_mode = not is_prev and enable_cmd_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
     local raw_cmd = if is_cmd_mode then string.sub(query, 2) else ""
     local cmd_trimmed = string.gsub(raw_cmd, "^%s+", "")
+
+    local _calc_num: number?, calc_str: string? = nil
+    if not is_prev and enable_calc_mode and not is_cmd_mode and #query > 0 then
+        _calc_num, calc_str = evaluate_calc(query)
+    end
 
     -- Obter lista de aplicativos via serviço nativo do Zenith. Sem busca (ordem por uso) ou com
     -- categoria, pede o índice inteiro e só corta em max_apps depois de filtrar/ordenar — senão os
@@ -378,8 +607,92 @@ local function Launcher()
         }))
     end
 
+    -- Se houver resultado aritmético válido, adicionar card de calculadora no topo
+    if not is_prev and calc_str ~= nil then
+        local is_selected = (selected_idx == 1)
+        local sanitized_calc = sanitize_copy_val(calc_str)
+        local copy_cmd = if string.sub(sanitized_calc, 1, 1) == "-"
+            then "cmd:wl-copy -- " .. sanitized_calc
+            else "cmd:wl-copy " .. sanitized_calc
+
+        table.insert(app_items, Zenith.Box({
+            id = "launcher_calc_result",
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            height = 52,
+            padding = { horizontal = 14, vertical = 6 },
+            background = if is_selected then Theme.primary_container else Theme.surface_variant,
+            border_width = 1,
+            border_color = if is_selected then Theme.primary else Theme.border,
+            border_radius = Theme.radius.md,
+            hover_border_color = if is_selected then nil else Theme.outline,
+            cursor = "pointer",
+            on_click = copy_cmd,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 12,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            justify_content = "center",
+                            width = 36,
+                            height = 36,
+                            flex_shrink = 0,
+                            background = Theme.primary,
+                            border_radius = Theme.radius.md,
+                            children = {
+                                Zenith.Text({ text = "󰃬", font_size = 18, color = Theme.on_primary }),
+                            },
+                        }),
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 2,
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
+                            children = {
+                                Zenith.Text({
+                                    text = "Resultado: " .. calc_str,
+                                    font_size = 13,
+                                    font_weight = "bold",
+                                    color = Theme.text,
+                                    truncate = true,
+                                }),
+                                Zenith.Text({
+                                    text = "Copiar resultado ao clipboard (wl-copy)",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    padding = { horizontal = 6, vertical = 2 },
+                    flex_shrink = 0,
+                    background = Theme.primary,
+                    border_radius = Theme.radius.xs,
+                    children = {
+                        Zenith.Text({ text = "↵ COPIAR", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
+                    },
+                }),
+            },
+        }))
+    end
+
     -- Construtor de Linhas de Aplicativos
-    local base_idx_offset = if (is_cmd_mode and #cmd_trimmed > 0) then 1 else 0
+    local has_top_card = (is_cmd_mode and #cmd_trimmed > 0) or (not is_prev and calc_str ~= nil)
+    local base_idx_offset = if has_top_card then 1 else 0
     local is_compact = (view_mode == "compact")
     local effective_item_h = if is_compact then math.min(item_h, 44) else item_h
     local icon_box_size = if is_compact then 28 else 36
@@ -518,6 +831,143 @@ local function Launcher()
             },
         }))
     end
+
+    -- Fallback de busca na web (sem resultados ou como último item da lista)
+    local enable_web_search = Store.get("launcher.web_search_fallback", true)
+    local engine_setting = tostring(Store.get("launcher.web_search_engine", "https://duckduckgo.com/?q=") or "")
+    if not is_prev and not is_cmd_mode and enable_web_search and #query > 0 and engine_setting ~= "none" then
+        local engine_url = "https://duckduckgo.com/?q="
+        local engine_name = "DuckDuckGo"
+        if engine_setting == "google" then
+            engine_url = "https://www.google.com/search?q="
+            engine_name = "Google"
+        elseif engine_setting == "duckduckgo" then
+            engine_url = "https://duckduckgo.com/?q="
+            engine_name = "DuckDuckGo"
+        elseif string.find(engine_setting, "^https?://") then
+            engine_url = engine_setting
+            if string.find(engine_setting, "google") then
+                engine_name = "Google"
+            elseif string.find(engine_setting, "duckduckgo") then
+                engine_name = "DuckDuckGo"
+            else
+                engine_name = "Web"
+            end
+        end
+
+        local search_url = string.gsub(engine_url, "'", "") .. url_encode(query)
+        local display_idx = #app_items + 1
+        local is_selected = (display_idx == selected_idx)
+        local bg_color = if is_selected
+            then Theme.primary_container
+            elseif #filtered_apps == 0 then Theme.surface_variant
+            else "transparent"
+        local border_color = if is_selected
+            then Theme.primary
+            elseif #filtered_apps == 0 then Theme.border
+            else "transparent"
+
+        table.insert(app_items, Zenith.Box({
+            id = "launcher_web_search",
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            height = effective_item_h,
+            padding = { horizontal = 14, vertical = if is_compact then 4 else 6 },
+            background = bg_color,
+            border_width = 1,
+            border_color = border_color,
+            border_radius = Theme.radius.md,
+            flex_shrink = 0,
+            gap = 8,
+            hover_background = if is_selected then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = "cmd:xdg-open '" .. search_url .. "'",
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = if is_compact then 10 else 12,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            justify_content = "center",
+                            width = icon_box_size,
+                            height = icon_box_size,
+                            flex_shrink = 0,
+                            background = if is_selected then Theme.surface else Theme.surface_variant,
+                            border_width = 1,
+                            border_color = Theme.border,
+                            border_radius = Theme.radius.md,
+                            children = {
+                                Zenith.Text({
+                                    text = "󰖟",
+                                    font_size = if is_compact then 14 else 18,
+                                    color = if is_selected then Theme.primary else Theme.text_muted,
+                                }),
+                            },
+                        }),
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 1,
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
+                            children = {
+                                Zenith.Text({
+                                    text = "Pesquisar na web: " .. query,
+                                    font_size = if is_compact then 12 else 13,
+                                    font_weight = if is_selected then "bold" else "semibold",
+                                    color = Theme.text,
+                                    truncate = true,
+                                }),
+                                if not is_compact then
+                                    Zenith.Text({
+                                        text = "Abrir busca no navegador padrão (" .. engine_name .. ")",
+                                        font_size = Theme.font.caption,
+                                        color = Theme.text_muted,
+                                        truncate = true,
+                                    })
+                                else nil,
+                            },
+                        }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    flex_shrink = 0,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            padding = { horizontal = 6, vertical = 2 },
+                            background = if is_selected then Theme.primary else Theme.surface,
+                            border_radius = Theme.radius.xs,
+                            border_width = if is_selected then 0 else 1,
+                            border_color = if is_selected then nil else Theme.border,
+                            children = {
+                                Zenith.Text({
+                                    text = "↵ PESQUISAR",
+                                    font_size = Theme.font.caption,
+                                    font_weight = "bold",
+                                    color = if is_selected then Theme.on_primary else Theme.text_muted,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+            },
+        }))
+    end
+
+    last_actionable_count = #app_items
 
     -- Pílulas de Categoria
     local category_pills = {}
