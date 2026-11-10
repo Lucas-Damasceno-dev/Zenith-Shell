@@ -8,6 +8,17 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local METER_H = 8 -- altura de Overlay.meter
+local LABEL_H = 16 -- altura de Overlay.label
+local ROW_H = 24 -- altura de cada linha em detail_row
+local PROFILES_H = 34 -- altura da linha de perfis de energia (Overlay.button)
+local EMPTY_H = 46 -- altura de Overlay.empty
+local DETAILS_CARD_H = 16 + 2 + 4 * ROW_H + 3 * 4 -- padding vertical (16) + borda (2) + 4 linhas (96) + 3 gaps (12) = 126
+
 local LEVEL_ICONS = { "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹" }
 
 local PROFILES = {
@@ -129,7 +140,8 @@ local function BatteryOverlay()
     local has_health = next(health_data) ~= nil
 
     if not is_preview and not has_snap and not has_health then
-        return Overlay.window({ side = "right", width = 340, height = 180 }, {
+        local empty_win_height = PAD_Y + TITLE_H + EMPTY_H + GAP
+        return Overlay.window({ side = "right", width = 340, height = empty_win_height }, {
             Overlay.title("󱉝", "Bateria", "Status do sistema"),
             Overlay.empty("󱉝", "Nenhuma bateria detectada"),
         })
@@ -268,7 +280,8 @@ local function BatteryOverlay()
         Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }),
     }
 
-    return Overlay.window({ side = "right", width = 340, height = 300 }, body)
+    local win_height = PAD_Y + TITLE_H + METER_H + LABEL_H + DETAILS_CARD_H + LABEL_H + PROFILES_H + 5 * GAP
+    return Overlay.window({ side = "right", width = 340, height = win_height }, body)
 end
 
 Overlay.register("Battery", BatteryOverlay)

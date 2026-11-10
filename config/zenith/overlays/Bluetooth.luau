@@ -11,6 +11,15 @@ local Keys = Zenith.import("core/keys")
 local MAX_DEVICES = 6
 local ROW_H = 36
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local BTN_H = 34 -- altura de Overlay.button (power e scan)
+local LABEL_H = 16 -- altura de Overlay.label
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 type DiscoveredDevice = { mac: string, name: string }
 
 local function parse_devices(text: string): { DiscoveredDevice }
@@ -328,16 +337,45 @@ local function BluetoothOverlay()
         table.insert(body, Overlay.label("Ligue o Bluetooth para conectar"))
     end
 
-    local total_rows = if powered then (#list + #available_list) else 0
-    local visible_rows = math.min(MAX_DEVICES, total_rows)
-    local empty_h = if powered and #list == 0 then 46 else 0
-    local avail_empty_h = if powered and #available_list == 0 and scanning then 46 else 0
-    local avail_label_h = if powered and (#available_list > 0 or scanning) then 24 else 0
-    local paired_label_h = if powered then 24 else 0
-    local scan_btn_h = if powered then 34 + 10 else 0
-    local unpowered_h = if not powered then 24 else 0
+    local win_height = 0
+    if not powered then
+        win_height = PAD_Y + TITLE_H + BTN_H + LABEL_H + 2 * GAP
+    else
+        local base_h = PAD_Y + TITLE_H + BTN_H + BTN_H + 3 * GAP
+        local num_list_items = 0
+        local list_items_h = 0
 
-    local win_height = 28 + 30 + 10 + 34 + 10 + scan_btn_h + unpowered_h + paired_label_h + avail_label_h + visible_rows * (ROW_H + 8) + empty_h + avail_empty_h + 6
+        -- Seção pareados
+        num_list_items += 1
+        list_items_h += LABEL_H
+        if #list == 0 then
+            num_list_items += 1
+            list_items_h += EMPTY_H
+        else
+            local visible_paired = math.min(#list, MAX_DEVICES)
+            num_list_items += visible_paired
+            list_items_h += visible_paired * ROW_H
+        end
+
+        -- Seção disponíveis / scan
+        if #available_list > 0 or scanning then
+            num_list_items += 1
+            list_items_h += LABEL_H
+            if #available_list == 0 and scanning then
+                num_list_items += 1
+                list_items_h += EMPTY_H
+            else
+                local visible_paired = math.min(#list, MAX_DEVICES)
+                local remaining_slots = math.max(1, MAX_DEVICES - visible_paired)
+                local visible_avail = math.min(#available_list, remaining_slots)
+                num_list_items += visible_avail
+                list_items_h += visible_avail * ROW_H
+            end
+        end
+
+        local list_gaps = if num_list_items > 1 then (num_list_items - 1) * LIST_GAP else 0
+        win_height = base_h + list_items_h + list_gaps
+    end
 
     return Overlay.window({
         side = "right",

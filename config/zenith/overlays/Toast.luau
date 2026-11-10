@@ -11,6 +11,15 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local ICON_BOX_H = 34 -- altura do badge de ícone
+local APP_NAME_H = 14 -- altura do rótulo do app (Theme.font.caption)
+local SUMMARY_H = 16 -- altura do sumário (Theme.font.body)
+local BODY_TEXT_H = 14 -- altura do corpo de texto (Theme.font.caption)
+local TEXT_GAP = 2 -- gap entre linhas na coluna de texto
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 -- Prévia nas Configurações: notificação de amostra (o histórico real pode estar vazio)
 local SAMPLE = {
     { id = 0, app_name = "Zenith", summary = "Prévia da notificação", body = "Assim as notificações aparecem na tela.", urgency = 1 },
@@ -23,9 +32,14 @@ local function Toast()
     local extra = if type(active) == "table" and #active > 1 then string.format(" • +%d", #active - 1) else ""
 
     local body: { any } = {}
+    local win_height = 0
     if n then
         local id = tonumber(n.id)
         local text = if Store.get("notifications.toast_show_body", true) ~= false then tostring(n.body or "") else ""
+        local has_body = text ~= ""
+        local text_col_h = APP_NAME_H + SUMMARY_H + (if has_body then (BODY_TEXT_H + TEXT_GAP) else 0) + TEXT_GAP
+        local card_content_h = math.max(ICON_BOX_H, text_col_h)
+        win_height = PAD_Y + card_content_h + 4
         table.insert(body, Zenith.Box({
             id = "toast_card",
             direction = "row",
@@ -73,6 +87,7 @@ local function Toast()
         }))
     else
         table.insert(body, Overlay.empty("󰂜", "Nenhuma notificação ativa"))
+        win_height = PAD_Y + EMPTY_H
     end
 
     local side = Store.get("notifications.toast_side", "right")
@@ -81,7 +96,7 @@ local function Toast()
     return Overlay.window({
         side = if side == "left" or side == "right" then side else nil,
         width = 360,
-        height = 82,
+        height = win_height,
         keyboard = "none",
         auto_close_ms = if urgent then urgent_ms else normal_ms,
     }, body)

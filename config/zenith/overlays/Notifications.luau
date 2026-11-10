@@ -9,6 +9,15 @@ local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local BTN_ROW_H = 34 -- altura da linha de botões de controle (Overlay.button)
+local ITEM_H = 62 -- altura de cada item de notificação (Overlay.item)
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 Keys.on("notifications", function(key: string): any
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.notifications.confirm_clear", false) == true then
@@ -112,14 +121,19 @@ local function NotificationsOverlay()
             on_click = if is_preview or not id then nil else "notification:invoke:" .. tostring(id),
         }))
     end
+    local base_h = PAD_Y + TITLE_H + BTN_ROW_H + 2 * GAP
+    local win_height = 0
     if #rows == 0 then
         table.insert(body, Overlay.empty("󰂜", if daemon then "Nada por aqui." else "Central desativada"))
+        win_height = base_h + EMPTY_H
     else
         table.insert(body, Overlay.list("notifications_list", rows))
+        local visible = math.min(#rows, MAX_VISIBLE)
+        local list_h = visible * ITEM_H + (visible - 1) * LIST_GAP
+        win_height = base_h + list_h
     end
 
-    local visible = math.max(1, math.min(#rows, MAX_VISIBLE))
-    return Overlay.window({ side = "right", width = 380, height = 104 + visible * 70 }, body)
+    return Overlay.window({ side = "right", width = 380, height = win_height }, body)
 end
 
 Overlay.register("Notifications", NotificationsOverlay)

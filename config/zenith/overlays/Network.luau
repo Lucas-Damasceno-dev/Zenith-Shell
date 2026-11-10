@@ -14,6 +14,17 @@ local MAX_NETWORKS = 6
 local ROW_H = 36
 local WIFI_ICONS = { "󰤯", "󰤟", "󰤢", "󰤥", "󰤨" }
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local BTN_ROW_H = 34 -- altura da linha de botões de controle (Overlay.button)
+local LABEL_H = 16 -- altura de Overlay.label
+local PASSWORD_BOX_H = 34 -- altura do campo inline de senha
+local EMPTY_H = 46 -- altura de Overlay.empty
+local RESCAN_BTN_H = 34 -- altura do botão de rescan
+
 local function signal_icon(signal: number): string
     return WIFI_ICONS[math.max(1, math.min(5, math.floor(signal / 25) + 1))]
 end
@@ -113,7 +124,6 @@ local function NetworkOverlay()
     }
 
     local rows = 0
-    local extra_h = 0
     local network_rows: { any } = {}
     if wifi_on ~= false then
         for i, n in ipairs(networks) do
@@ -143,7 +153,6 @@ local function NetworkOverlay()
             }, { height = ROW_H, on_click = on_click, highlight = if expanded then Theme.primary else nil }))
 
             if expanded then
-                extra_h += 44
                 table.insert(network_rows, Zenith.Box({
                     direction = "row",
                     align_items = "center",
@@ -177,7 +186,6 @@ local function NetworkOverlay()
             end
         end
         if rows == 0 then
-            extra_h += 80
             local rescanning = Store.get("ephemeral:network.rescanning", false) == true
             table.insert(body, Overlay.empty("󰤯", "Nenhuma rede encontrada"))
             table.insert(body, Overlay.button("network_rescan", if rescanning then "󰑮" else "󰑐",
@@ -187,12 +195,27 @@ local function NetworkOverlay()
         end
     end
 
-    local visible_rows = math.min(MAX_NETWORKS, rows)
-    -- padding 28 + título 30 + botões 34 + rótulo 13 + gaps 10 entre filhos
+    local win_height = 0
+    if wifi_on == false then
+        win_height = PAD_Y + TITLE_H + BTN_ROW_H + LABEL_H + 2 * GAP
+    else
+        local base_wifi_h = PAD_Y + TITLE_H + BTN_ROW_H + LABEL_H + 3 * GAP
+        if rows == 0 then
+            win_height = base_wifi_h + EMPTY_H + GAP + RESCAN_BTN_H
+        else
+            local visible_rows = math.min(MAX_NETWORKS, rows)
+            local num_list_items = visible_rows + (if pending ~= "" then 1 else 0)
+            local items_h = visible_rows * ROW_H + (if pending ~= "" then PASSWORD_BOX_H else 0)
+            local list_gaps = if num_list_items > 1 then (num_list_items - 1) * LIST_GAP else 0
+            local list_h = items_h + list_gaps
+            win_height = base_wifi_h + list_h
+        end
+    end
+
     return Overlay.window({
         side = "right",
         width = 360,
-        height = 28 + 30 + 10 + 34 + 10 + 13 + visible_rows * (ROW_H + 10) + extra_h + 6,
+        height = win_height,
         focus = if pending ~= "" then "network_password_input" else nil,
     }, body)
 end

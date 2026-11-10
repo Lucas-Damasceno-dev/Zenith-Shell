@@ -9,6 +9,11 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local ROW_H = 24 -- altura de cada linha de feedback (ícone + medidor + valor)
+
 local function row(id: string, icon: string, percent: number, color: string?, label: string?)
     return Zenith.Box({
         id = id,
@@ -16,6 +21,7 @@ local function row(id: string, icon: string, percent: number, color: string?, la
         align_items = "center",
         gap = 10,
         width = "100%",
+        height = ROW_H,
         children = {
             Zenith.Text({ text = icon, font_size = Theme.font.headline, color = color or Theme.primary }),
             Overlay.meter(percent, 170, color),
@@ -40,10 +46,11 @@ local function OSD()
     end
     local side = Store.get("overlays.osd.side", "center")
     local timeout = math.max(500, tonumber(Store.get("overlays.osd.timeout_ms", 1500)) or 1500)
+    local win_height = PAD_Y + #rows * ROW_H + (#rows - 1) * GAP
     local win = Overlay.window({
         side = if side == "left" or side == "right" then side else nil,
         width = 280,
-        height = 34 + #rows * 30,
+        height = win_height,
         keyboard = "none",
         auto_close_ms = timeout,
     }, rows)

@@ -8,6 +8,16 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local NAV_H = 34 -- altura da barra de navegação de mês (Overlay.button)
+local HEADER_H = 20 -- altura do cabeçalho de dias da semana
+local DAY_H = 30 -- altura da célula de cada dia
+local ROW_GAP = 2 -- gap entre linhas de semanas
+local SELECTED_LABEL_H = 16 -- altura da linha de data selecionada
+local TODAY_BTN_H = 34 -- altura do botão "Hoje" (Overlay.button)
+
 Keys.on("calendar", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
         return "close"
@@ -170,7 +180,13 @@ local function Calendar()
     end
     table.insert(win_children, Overlay.button("calendar_today", "󰃭", "Hoje", function() Store.set("ui.calendar.offset", 0) end, { accent = offset ~= 0 }))
 
-    local win_height = if selected_label ~= "" then 354 else 330
+    local num_weeks = #rows - 1
+    local grid_h = HEADER_H + num_weeks * DAY_H + num_weeks * ROW_GAP
+    local has_selected = selected_label ~= ""
+    local num_children = 3 + (if has_selected then 1 else 0)
+    local gaps_h = (num_children - 1) * GAP
+    local selected_h = if has_selected then SELECTED_LABEL_H else 0
+    local win_height = PAD_Y + NAV_H + grid_h + selected_h + TODAY_BTN_H + gaps_h + 4
     return Overlay.window({ width = 300, height = win_height }, win_children)
 end
 

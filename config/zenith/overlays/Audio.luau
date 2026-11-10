@@ -10,6 +10,16 @@ local Strings = Zenith.import("core/strings")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local SLIDER_ROW_H = 34 -- altura da linha do slider (botão mudo Overlay.button)
+local LABEL_H = 16 -- altura de Overlay.label
+local SINK_ITEM_H = 34 -- altura de cada item de saída (Overlay.button)
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 -- Lê o volume no momento do evento (rolagens consecutivas somam)
 local function step_volume(delta: number, max_volume: number)
     local current = tonumber((Common.service("Audio") or {}).volume) or 0
@@ -92,13 +102,18 @@ local function AudioOverlay()
         } }),
         Overlay.label("Dispositivo de saída"),
     }
+    local base_h = PAD_Y + TITLE_H + SLIDER_ROW_H + LABEL_H + 3 * GAP
+    local win_height = 0
     if #sink_rows == 0 then
         table.insert(body, Overlay.empty("󰓄", "Nenhuma saída detectada (wpctl status)"))
+        win_height = base_h + EMPTY_H
     else
         table.insert(body, Overlay.list("audio_sinks_list", sink_rows))
+        local visible_rows = math.min(6, #sink_rows)
+        local list_h = visible_rows * SINK_ITEM_H + (visible_rows - 1) * LIST_GAP
+        win_height = base_h + list_h
     end
-    local visible_rows = math.min(6, math.max(1, #sink_rows))
-    return Overlay.window({ side = "right", width = 360, height = 118 + visible_rows * 44 }, body)
+    return Overlay.window({ side = "right", width = 360, height = win_height }, body)
 end
 
 Overlay.register("Audio", AudioOverlay)

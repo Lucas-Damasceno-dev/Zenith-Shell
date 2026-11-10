@@ -9,6 +9,15 @@ local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local SEARCH_H = 34 -- altura do campo Overlay.search
+local ITEM_H = 34 -- altura de cada item de histórico (Overlay.item)
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 local MAX_ITEMS = 50
 local DEFAULT_MAX_ITEMS = 8
 local DEFAULT_WIDTH = 400
@@ -93,12 +102,23 @@ local function ClipboardOverlay()
     -- Altura pelo histórico (não pelo filtro): a janela não pula enquanto se digita
     local max_items = math.max(5, math.min(25, tonumber(Store.get("overlays.clipboard.max_items", DEFAULT_MAX_ITEMS)) or DEFAULT_MAX_ITEMS))
     local width = math.max(320, math.min(600, tonumber(Store.get("overlays.clipboard.width", DEFAULT_WIDTH)) or DEFAULT_WIDTH))
-    local visible = math.max(1, math.min(#items, max_items))
-    local search_h = if #items > 0 then 44 else 0
+    local win_height = 0
+    if #items == 0 then
+        win_height = PAD_Y + TITLE_H + EMPTY_H + GAP
+    else
+        local base_with_search = PAD_Y + TITLE_H + SEARCH_H + 2 * GAP
+        if #rows == 0 then
+            win_height = base_with_search + EMPTY_H
+        else
+            local visible = math.max(1, math.min(#items, max_items))
+            local list_h = visible * ITEM_H + (visible - 1) * LIST_GAP
+            win_height = base_with_search + list_h
+        end
+    end
     return Overlay.window({
         side = "right",
         width = width,
-        height = 70 + search_h + visible * 42,
+        height = win_height,
         focus = if #items > 0 then "clipboard_search_input" else nil,
     }, body)
 end

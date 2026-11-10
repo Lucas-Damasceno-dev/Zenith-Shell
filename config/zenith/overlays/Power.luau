@@ -9,6 +9,15 @@ local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local BTN_H = 34 -- altura de cada linha de botão de ação (Overlay.button)
+local LABEL_H = 16 -- altura de Overlay.label
+local PROFILES_H = 34 -- altura da linha de perfis de energia (Overlay.button)
+local EMPTY_H = 46 -- altura de Overlay.empty
+
 Keys.on("power", function(key: string): any
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.power.confirm", "") ~= "" then
@@ -99,10 +108,20 @@ local function PowerOverlay()
         table.insert(body, Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }))
     end
 
-    local num_rows = math.ceil(#buttons / 2)
-    local base_height = 67 + (if show_profiles then 67 else 0)
-    local content_height = if #buttons == 0 then 54 else num_rows * 42
-    return Overlay.window({ side = "right", width = 340, height = base_height + content_height }, body)
+    local win_height = 0
+    if #buttons == 0 then
+        local num_children = 2 + (if show_profiles then 2 else 0)
+        local children_h = TITLE_H + EMPTY_H + (if show_profiles then (LABEL_H + PROFILES_H) else 0)
+        local gaps_h = (num_children - 1) * GAP
+        win_height = PAD_Y + children_h + gaps_h
+    else
+        local num_rows = math.ceil(#buttons / 2)
+        local num_children = 1 + num_rows + (if show_profiles then 2 else 0)
+        local children_h = TITLE_H + num_rows * BTN_H + (if show_profiles then (LABEL_H + PROFILES_H) else 0)
+        local gaps_h = (num_children - 1) * GAP
+        win_height = PAD_Y + children_h + gaps_h
+    end
+    return Overlay.window({ side = "right", width = 340, height = win_height }, body)
 end
 
 Overlay.register("Power", PowerOverlay)

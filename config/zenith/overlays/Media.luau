@@ -8,6 +8,19 @@ local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 local Store = Zenith.import("core/store")
 
+-- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
+local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
+local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
+local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local EMPTY_H = 46 -- altura de Overlay.empty
+local BTN_H = 34 -- altura de Overlay.button
+local TRACK_TITLE_H = 20 -- altura da linha do título da faixa (Theme.font.headline)
+local TRACK_ARTIST_H = 16 -- altura da linha do artista (Theme.font.body)
+local TRACK_ALBUM_H = 14 -- altura da linha do álbum (Theme.font.caption)
+local TRACK_GAP = 4 -- gap entre linhas de texto da faixa
+local PROGRESS_H = 26 -- altura do bloco de progresso (meter 8 + gap 4 + texto 14)
+local CONTROLS_H = 34 -- altura da linha de controles anterior/play/próxima
+
 Keys.on("media", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
         return "close"
@@ -74,6 +87,7 @@ local function MediaOverlay()
     }
     local player_cmd = ""
     local has_progress = false
+    local info_h = 0
     if available then
         local length = tonumber(snap.length) or 0
         local raw_pos = if is_prev then 83 else tonumber(Common.service("MediaPosition"))
@@ -86,6 +100,7 @@ local function MediaOverlay()
             table.insert(parts, fmt_time(length))
         end
         local album_line = table.concat(parts, " • ")
+        info_h = TRACK_TITLE_H + TRACK_ARTIST_H + (if album_line ~= "" then (TRACK_ALBUM_H + TRACK_GAP) else 0) + TRACK_GAP
         table.insert(body, Zenith.Box({ direction = "column", gap = 4, width = "100%", children = {
             Zenith.Text({ id = "media_overlay_title", text = snap.title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text, truncate = true }),
             Zenith.Text({ text = tostring(snap.artist or ""), font_size = Theme.font.body, color = Theme.primary, truncate = true }),
@@ -122,8 +137,20 @@ local function MediaOverlay()
             table.insert(body, Overlay.button("media_open_player", "󰐊", "Abrir player", action, { grow = true }))
         end
     end
-    local height = if available then (if has_progress then 204 else 168) else (if player_cmd ~= "" then 170 else 130)
-    return Overlay.window({ width = 360, height = height }, body)
+    local win_height = 0
+    if available then
+        local num_children = 2 + (if has_progress then 1 else 0) + 1
+        local children_h = TITLE_H + info_h + (if has_progress then PROGRESS_H else 0) + CONTROLS_H
+        local gaps_h = (num_children - 1) * GAP
+        win_height = PAD_Y + children_h + gaps_h
+    else
+        local has_cmd = player_cmd ~= ""
+        local num_children = 2 + (if has_cmd then 1 else 0)
+        local children_h = TITLE_H + EMPTY_H + (if has_cmd then BTN_H else 0)
+        local gaps_h = (num_children - 1) * GAP
+        win_height = PAD_Y + children_h + gaps_h
+    end
+    return Overlay.window({ width = 360, height = win_height }, body)
 end
 
 Overlay.register("Media", MediaOverlay)
