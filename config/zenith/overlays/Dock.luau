@@ -24,7 +24,7 @@ local SAMPLE_PINNED: { PinnedApp } = {
 }
 
 local SAMPLE_RUNNING_MAP: { [string]: any } = {
-    spotify = { class = "spotify", title = "Spotify", address = "sample:1", focused = false, count = 1 },
+    spotify = { class = "spotify", title = "Spotify", address = "sample:1", addresses = { "sample:1" }, focused = false, count = 1 },
 }
 local SAMPLE_RUNNING_ORDER: { string } = { "spotify" }
 
@@ -143,11 +143,22 @@ local function running_apps(): ({ [string]: any }, { string })
             local key = string.lower(class)
             local entry = map[key]
             if not entry then
-                entry = { class = class, title = tostring(c.title or class), address = tostring(c.address or ""), focused = false, count = 0 }
+                entry = {
+                    class = class,
+                    title = tostring(c.title or class),
+                    address = tostring(c.address or ""),
+                    addresses = {},
+                    focused = false,
+                    count = 0,
+                }
                 map[key] = entry
                 table.insert(order, key)
             end
             entry.count += 1
+            local c_addr = tostring(c.address or "")
+            if c_addr ~= "" and not table.find(entry.addresses, c_addr) then
+                table.insert(entry.addresses, c_addr)
+            end
             if c.focused == true then
                 entry.focused = true
                 entry.address = tostring(c.address or entry.address)
@@ -166,6 +177,7 @@ local function Dock()
     local icon_size = math.max(28, math.min(64, tonumber(Store.get("dock.icon_size", 40)) or 40))
     local dock_h = tonumber(Store.get("dock.height", 58)) or 58
     local show_running = Store.get("dock.show_running", true) ~= false
+    local multi_window_indicator = tostring(Store.get("dock.multi_window_indicator", "dots"))
     local pinned = if is_prev then SAMPLE_PINNED else pinned_list()
     local running: { [string]: any }
     local order: { string }
@@ -178,8 +190,78 @@ local function Dock()
 
     local function app_icon(id: string, name: string, class: string, icon: string?, exec: string, run: any?, is_pinned: boolean)
         local focused = run ~= nil and run.focused
-        local on_click = if is_prev then nil elseif run and run.address ~= "" then "window:toggle_minimize:" .. run.address else "launch:" .. exec
+        local on_click: any = if is_prev then nil
+            elseif not run then "launch:" .. exec
+            elseif run.count > 1 then function()
+                local addrs: { string } = if run and type(run.addresses) == "table" and #run.addresses > 0
+                    then run.addresses
+                    else (if run and run.address ~= "" then { run.address } else {})
+                local live_clients = if type(Common.service) == "function" then Common.service("Clients") elseif Zenith.Services and type(Zenith.Services.Clients) == "function" then Zenith.Services.Clients() else nil
+                if type(live_clients) == "table" and #live_clients > 0 then
+                    local current_addrs: { string } = {}
+                    local class_key = string.lower(class)
+                    for _, c in ipairs(live_clients) do
+                        if type(c) == "table" and type(c.class) == "string" and string.lower(c.class) == class_key then
+                            local a = tostring(c.address or "")
+                            if a ~= "" and not table.find(current_addrs, a) then
+                                table.insert(current_addrs, a)
+                            end
+                        end
+                    end
+                    if #current_addrs > 0 then
+                        addrs = current_addrs
+                    end
+                end
+                if not addrs or #addrs == 0 then
+                    return
+                end
+                local cycle_key = "ephemeral:dock.cycle." .. string.lower(class)
+                local cur_idx = tonumber(Store.get(cycle_key, 0)) or 0
+                local next_idx = (cur_idx % #addrs) + 1
+                Store.set(cycle_key, next_idx)
+                local target_addr = addrs[next_idx]
+                if target_addr and target_addr ~= "" then
+                    local clean_addr = if string.sub(target_addr, 1, 8) == "address:" then string.sub(target_addr, 9) else target_addr
+                    local _action = "dispatch:focuswindow:address:" .. clean_addr
+                    if type(Zenith.dispatch) == "function" then
+                        Zenith.dispatch("focuswindow", "address:" .. clean_addr)
+                    elseif Zenith.Services and type(Zenith.Services.FocusWindow) == "function" then
+                        Zenith.Services.FocusWindow(clean_addr)
+                    end
+                end
+            end
+            elseif run.address ~= "" then "window:toggle_minimize:" .. run.address
+            else "launch:" .. exec
         local dot_w = if focused then 14 elseif run then 5 else 0
+        local indicator_color = if focused then Theme.primary elseif run then Theme.text_muted else "transparent"
+        local indicator_node: any
+        if run and run.count > 1 and multi_window_indicator == "dots" then
+            local dot_count = math.min(3, run.count)
+            local dot_nodes: { any } = {}
+            for _ = 1, dot_count do
+                table.insert(dot_nodes, Zenith.Box({
+                    width = 4,
+                    height = 4,
+                    border_radius = 2,
+                    background = indicator_color,
+                }))
+            end
+            indicator_node = Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "center",
+                gap = 2,
+                height = 4,
+                children = dot_nodes,
+            })
+        else
+            indicator_node = Zenith.Box({
+                width = math.max(dot_w, 1),
+                height = 4,
+                border_radius = 2,
+                background = indicator_color,
+            })
+        end
         local middle_click_action = tostring(Store.get("dock.middle_click_action", "new_instance"))
         local middle_click_cmd = if middle_click_action == "close_window"
             then (if run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil)
@@ -222,12 +304,7 @@ local function Dock()
             children = {
                 -- Nome do ícone XDG = classe com a caixa original (org.gnome.Nautilus), não minúsculas
                 Zenith.Image({ src = icon or class, width = icon_size, height = icon_size }),
-                Zenith.Box({
-                    width = math.max(dot_w, 1),
-                    height = 4,
-                    border_radius = 2,
-                    background = if focused then Theme.primary elseif run then Theme.text_muted else "transparent",
-                }),
+                indicator_node,
             },
         })
     end
