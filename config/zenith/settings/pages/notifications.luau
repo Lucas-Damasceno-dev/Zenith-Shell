@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function NotificationsPage()
     return C.page("settings_page_notifications", "Notificações", "Central de notificações do Zenith. O daemon só é registrado no D-Bus quando habilitado aqui (requer reiniciar a shell) — sem ele mako/swaync continuam funcionando.", {
         C.preview("notifications_showcase_banner", "notifications"),
+        C.section("Menu ao clicar", "Prévia da central de notificações aberta ao clicar no widget.", {
+            C.overlay_preview("preview_overlay_notifications", "Notifications"),
+        }),
         C.enable_card("notifications", "Habilita ou oculta o sino de notificações."),
         C.section("Daemon", "Registrar org.freedesktop.Notifications no Zenith (desative outros daemons antes).", {
             C.row({
