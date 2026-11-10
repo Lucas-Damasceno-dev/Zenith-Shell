@@ -18,6 +18,11 @@ local function NetworkPage()
                 { value = "none", label = "Só Ícone", hint = "mínimo" },
             }),
         }),
+        C.section("Intensidade do Sinal", "Exibe a porcentagem do sinal Wi-Fi junto ao texto na barra.", {
+            C.row({
+                C.toggle("toggle_network_show_signal", "bar.network.show_signal", false, "󰤨", "Sinal Wi-Fi", "Acrescenta a porcentagem do sinal quando conectado por Wi-Fi"),
+            }),
+        }),
         C.section("Comprimento Máximo do Rótulo", "Nomes de rede maiores são truncados com reticências.", {
             C.chips("chip_network_chars_", "bar.network.max_chars", 16, {
                 { value = 10, label = "10" },

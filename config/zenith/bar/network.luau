@@ -28,6 +28,7 @@ local function Network(props: any?)
 
     local compact = Common.style(props)
     local label_mode = Store.get("bar.network.label_mode", "name")
+    local show_signal = Store.get("bar.network.show_signal", false) == true
     local max_chars = math.max(6, math.min(40, tonumber(Store.get("bar.network.max_chars", 16)) or 16))
 
     local snap = Common.service("Network") or {}
@@ -45,6 +46,11 @@ local function Network(props: any?)
     local label = if label_mode == "name" then name
         elseif label_mode == "ip" then (if connected and ip ~= "" then ip else name)
         else nil
+
+    if show_signal and connected and kind == "wifi" then
+        local sig_str = string.format("%d%%", signal)
+        label = if label then label .. " " .. sig_str else sig_str
+    end
 
     local children: { any } = {
         Zenith.Text({
@@ -67,7 +73,7 @@ local function Network(props: any?)
 
     local tooltip = if connected
         then string.format("Rede: %s\nTipo: %s\nIP: %s%s", name, kind, if ip ~= "" then ip else "—",
-            if kind == "wifi" then string.format("\nSinal: %d%%", signal) else "")
+            if kind == "wifi" or signal > 0 then string.format("\nSinal: %d%%", signal) else "")
         else "Sem conexão de rede"
 
     return Common.frame("zenith_network_widget", props, {
