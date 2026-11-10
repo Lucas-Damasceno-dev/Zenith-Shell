@@ -10,7 +10,8 @@ local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
 local MAX_ITEMS = 50
-local MAX_VISIBLE = 8
+local DEFAULT_MAX_ITEMS = 8
+local DEFAULT_WIDTH = 400
 local QUERY_KEY = "ephemeral:clipboard.query"
 
 Keys.on("clipboard", function(key: string, mods: any): any
@@ -90,11 +91,13 @@ local function ClipboardOverlay()
     end
 
     -- Altura pelo histórico (não pelo filtro): a janela não pula enquanto se digita
-    local visible = math.max(1, math.min(#items, MAX_VISIBLE))
+    local max_items = math.max(5, math.min(25, tonumber(Store.get("overlays.clipboard.max_items", DEFAULT_MAX_ITEMS)) or DEFAULT_MAX_ITEMS))
+    local width = math.max(320, math.min(600, tonumber(Store.get("overlays.clipboard.width", DEFAULT_WIDTH)) or DEFAULT_WIDTH))
+    local visible = math.max(1, math.min(#items, max_items))
     local search_h = if #items > 0 then 44 else 0
     return Overlay.window({
         side = "right",
-        width = 400,
+        width = width,
         height = 70 + search_h + visible * 42,
         focus = if #items > 0 then "clipboard_search_input" else nil,
     }, body)
