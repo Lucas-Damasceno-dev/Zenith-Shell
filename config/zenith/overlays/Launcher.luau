@@ -459,6 +459,7 @@ local function Launcher()
     local show_categories = Store.get("launcher.show_categories", true)
     local enable_cmd_mode = Store.get("launcher.enable_cmd_mode", true)
     local enable_calc_mode = Store.get("launcher.enable_calc_mode", true)
+    local tab_behavior = Store.get("launcher.tab_behavior", "categories")
 
     -- Detect command mode (: or > or !)
     local is_cmd_mode = not is_prev and enable_cmd_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
@@ -1019,7 +1020,7 @@ local function Launcher()
         border_width = 1,
         border_color = Theme.border,
         border_radius = Theme.radius.xl,
-        padding = { horizontal = 16, top = 16, bottom = 12 },
+        padding = { horizontal = 16, top = 16, bottom = 16 },
         gap = 10,
         children = {
             -- Top Search Bar Header
@@ -1143,6 +1144,7 @@ local function Launcher()
 
             -- Footer de Navegação e Atalhos
             Zenith.Box({
+                id = "launcher_footer",
                 direction = "row",
                 align_items = "center",
                 justify_content = "space_between",
@@ -1150,6 +1152,8 @@ local function Launcher()
                 height = 24,
                 flex_shrink = 0,
                 border_width = 0,
+                background = Theme.background,
+                margin = { top = 6 },
                 padding = { horizontal = 4 },
                 children = {
                     Zenith.Text({
@@ -1160,9 +1164,13 @@ local function Launcher()
                     Zenith.Box({
                         direction = "row",
                         align_items = "center",
-                        gap = 12,
+                        gap = 10,
                         children = {
-                            Zenith.Text({ text = "tab categoria", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            if tab_behavior == "items" then
+                                Zenith.Text({ text = "tab itens", font_size = Theme.font.caption, color = Theme.text_muted })
+                            else
+                                Zenith.Text({ text = "tab categoria", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = "ctrl+n/p", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "↑↓ navegar", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "↵ abrir", font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Text({ text = "esc fechar", font_size = Theme.font.caption, color = Theme.text_muted }),
