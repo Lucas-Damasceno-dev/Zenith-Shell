@@ -278,8 +278,8 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             direction = "row",
             align_items = "center",
             justify_content = "center",
-            width = 28,
-            height = 28,
+            width = 32,
+            height = 32,
             background = Theme.surface,
             border_width = 1,
             border_color = Theme.border,
@@ -315,14 +315,14 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
         }))
     end
     local rows: { any } = {
-        Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", children = {
+        Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", min_height = 32, children = {
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                 Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
                 Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
             } }),
-            Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
+            Zenith.Box({ direction = "row", align_items = "center", gap = 6, height = 32, children = {
                 step_btn("_dec", "−", math.max(min_v, v - step)),
-                Zenith.Box({ width = 46, align_items = "center", justify_content = "center", children = {
+                Zenith.Box({ width = 46, height = 32, align_items = "center", justify_content = "center", children = {
                     Zenith.Text({ text = val_str, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
                 } }),
                 step_btn("_inc", "+", math.min(max_v, v + step)),
@@ -773,6 +773,8 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
     local raw = tonumber(Store.get(key, default_val)) or default_val
     local v = math.max(min_v, math.min(max_v, raw))
     local shown = if fmt then fmt(v) else tostring(v)
+    local min_str = if fmt then fmt(min_v) else tostring(min_v)
+    local max_str = if fmt then fmt(max_v) else tostring(max_v)
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -858,6 +860,16 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
                         end else nil,
                         children = { Zenith.Text({ text = "+", font_size = Theme.font.title, color = if v < max_v then Theme.text else Theme.border }) },
                     }),
+                },
+            }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                width = "100%",
+                children = {
+                    Zenith.Text({ id = id .. "_min", text = min_str, font_size = Theme.font.caption, color = Theme.text_muted }),
+                    Zenith.Text({ id = id .. "_max", text = max_str, font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
         },
