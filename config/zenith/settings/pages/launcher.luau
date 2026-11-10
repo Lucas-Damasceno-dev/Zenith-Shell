@@ -11,6 +11,7 @@ local function LauncherPage()
     end
     return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias e modo de comandos.", {
         C.section("Janela", "Tamanho do overlay ao abrir.", {
+            C.overlay_preview("preview_launcher", "Launcher"),
             C.grid({
                 C.stepper("stepper_launcher_width", "Largura (px)", "󰹑", num("launcher.width", 640), 500, 840, 20, { 560, 640, 720, 800 }, function(v: number)
                     Store.set("launcher.width", v)

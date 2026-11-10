@@ -7,6 +7,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
+local Overlay = Zenith.import("core/overlay")
 
 export type PinnedApp = { name: string, exec: string, class: string, icon: string? }
 
@@ -14,6 +15,18 @@ local DEFAULT_PINNED: { PinnedApp } = {
     { name = "Terminal", exec = "foot", class = "foot", icon = "foot" },
     { name = "Navegador", exec = "brave", class = "brave-browser", icon = "brave-browser" },
 }
+
+local SAMPLE_PINNED: { PinnedApp } = {
+    { name = "Terminal", exec = "foot", class = "foot", icon = "foot" },
+    { name = "Navegador", exec = "brave", class = "brave-browser", icon = "brave-browser" },
+    { name = "Editor", exec = "code", class = "code", icon = "code" },
+    { name = "Arquivos", exec = "nautilus", class = "org.gnome.Nautilus", icon = "org.gnome.Nautilus" },
+}
+
+local SAMPLE_RUNNING_MAP: { [string]: any } = {
+    spotify = { class = "spotify", title = "Spotify", address = "sample:1", focused = false, count = 1 },
+}
+local SAMPLE_RUNNING_ORDER: { string } = { "spotify" }
 
 local function pinned_list(): { PinnedApp }
     local stored = Store.get("dock.pinned", nil)
@@ -62,15 +75,23 @@ local function set_pinned(list: { PinnedApp })
 end
 
 local function Dock()
+    local is_prev = Overlay.is_preview()
     local icon_size = math.max(28, math.min(64, tonumber(Store.get("dock.icon_size", 40)) or 40))
     local dock_h = tonumber(Store.get("dock.height", 58)) or 58
     local show_running = Store.get("dock.show_running", true) ~= false
-    local pinned = pinned_list()
-    local running, order = running_apps()
+    local pinned = if is_prev then SAMPLE_PINNED else pinned_list()
+    local running: { [string]: any }
+    local order: { string }
+    if is_prev then
+        running = SAMPLE_RUNNING_MAP
+        order = SAMPLE_RUNNING_ORDER
+    else
+        running, order = running_apps()
+    end
 
     local function app_icon(id: string, name: string, class: string, icon: string?, exec: string, run: any?, is_pinned: boolean)
         local focused = run ~= nil and run.focused
-        local on_click = if run and run.address ~= "" then "window:toggle_minimize:" .. run.address else "launch:" .. exec
+        local on_click = if is_prev then nil elseif run and run.address ~= "" then "window:toggle_minimize:" .. run.address else "launch:" .. exec
         local dot_w = if focused then 14 elseif run then 5 else 0
         return Zenith.Box({
             id = id,
@@ -82,12 +103,12 @@ local function Dock()
             height = icon_size + 10,
             border_radius = Theme.radius.lg,
             background = if focused then Theme.primary_container else "transparent",
-            hover_background = if focused then nil else Theme.hover,
-            cursor = "pointer",
+            hover_background = if focused or is_prev then nil else Theme.hover,
+            cursor = if is_prev then "default" else "pointer",
             tooltip = name .. (if run and run.count > 1 then string.format(" • %d janelas", run.count) elseif run then " • aberto" else ""),
             on_click = on_click,
-            on_middle_click = if run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil,
-            on_right_click = function()
+            on_middle_click = if is_prev then nil elseif run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil,
+            on_right_click = if is_prev then nil else function()
                 local list = table.clone(pinned_list())
                 if is_pinned then
                     for i = #list, 1, -1 do
@@ -115,10 +136,11 @@ local function Dock()
 
     local items: { any } = {}
     local pinned_keys: { [string]: boolean } = {}
+    local id_prefix = if is_prev then "dock_preview_" else "dock_"
     for i, p in ipairs(pinned) do
         local key = string.lower(p.class)
         pinned_keys[key] = true
-        table.insert(items, app_icon("dock_pinned_" .. tostring(i), p.name, p.class, p.icon, p.exec, running[key], true))
+        table.insert(items, app_icon(id_prefix .. "pinned_" .. tostring(i), p.name, p.class, p.icon, p.exec, running[key], true))
     end
 
     if show_running then
@@ -126,7 +148,7 @@ local function Dock()
         for _, key in ipairs(order) do
             if not pinned_keys[key] then
                 local run = running[key]
-                table.insert(extra, app_icon("dock_running_" .. key, run.title, run.class, nil, run.class, run, false))
+                table.insert(extra, app_icon(id_prefix .. "running_" .. key, run.title, run.class, nil, run.class, run, false))
             end
         end
         if #extra > 0 then
@@ -135,6 +157,31 @@ local function Dock()
                 table.insert(items, node)
             end
         end
+    end
+
+    if is_prev then
+        return Zenith.Box({
+            id = "zenith_dock_preview",
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            width = "100%",
+            height = dock_h,
+            children = {
+                Zenith.Box({
+                    id = "zenith_dock_preview_capsule",
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    padding = { horizontal = 8, vertical = 1 },
+                    background = Theme.surface,
+                    border_width = 1,
+                    border_color = Theme.border,
+                    border_radius = Theme.radius.xl,
+                    children = items,
+                }),
+            },
+        })
     end
 
     return Zenith.Box({
@@ -163,4 +210,5 @@ local function Dock()
     })
 end
 
+Overlay.register("Dock", Dock)
 return Dock()

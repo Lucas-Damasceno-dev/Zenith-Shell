@@ -48,6 +48,7 @@ local function DockPage()
 
     local children: { any } = {
         C.section("Dock", "Superfície própria na base da tela, com apps fixados e abertos.", {
+            C.overlay_preview("preview_dock", "Dock"),
             C.row({
                 C.toggle("toggle_dock_enabled", "dock.enabled", false, "󱂬", "Mostrar dock", "Cria ou remove a superfície na hora"),
                 C.toggle("toggle_dock_autohide", "dock.autoHide", true, "󰘸", "Ocultar automaticamente", "Aparece ao encostar o cursor na base"),

@@ -177,15 +177,58 @@ local function matches_category(app: any, pattern: string?): boolean
     return false
 end
 
+local SAMPLE_APPS = {
+    {
+        name = "Terminal",
+        comment = "Emulador de terminal",
+        exec = "foot",
+        icon = "foot",
+        categories = { "System", "Utility" },
+    },
+    {
+        name = "Navegador Web",
+        comment = "Navegador de internet veloz e seguro",
+        exec = "brave",
+        icon = "brave-browser",
+        categories = { "Network", "WebBrowser" },
+    },
+    {
+        name = "Editor de Código",
+        comment = "Ambiente de desenvolvimento",
+        exec = "code",
+        icon = "code",
+        categories = { "Development", "IDE" },
+    },
+    {
+        name = "Gerenciador de Arquivos",
+        comment = "Acesse e organize seus arquivos",
+        exec = "nautilus",
+        icon = "org.gnome.Nautilus",
+        categories = { "System", "FileManager" },
+    },
+    {
+        name = "Reprodutor de Música",
+        comment = "Ouça suas músicas e podcasts",
+        exec = "spotify",
+        icon = "spotify",
+        categories = { "AudioVideo", "Audio", "Player" },
+    },
+}
+
 local function Launcher()
-    local query = if type((Zenith :: any).get_search_query) == "function"
+    local is_prev = Overlay.is_preview()
+    local query = if is_prev
+        then ""
+        elseif type((Zenith :: any).get_search_query) == "function"
         then (Zenith :: any).get_search_query()
         else Store.get("search_query", "")
-    local selected_idx = if type((Zenith :: any).get_selected_index) == "function"
+    local selected_idx = if is_prev
+        then 1
+        elseif type((Zenith :: any).get_selected_index) == "function"
         then (Zenith :: any).get_selected_index()
         else Store.get("selected_index", 1)
     local max_apps = math.max(1, tonumber(Store.get("launcher.max_results", 30)) or 30)
-    local active_cat = Store.get("ui.launcher.category", "all")
+    local active_cat = if is_prev then "all" else Store.get("ui.launcher.category", "all")
     local launcher_w = Store.get("launcher.width", 640)
     local item_h = Store.get("launcher.item_height", 52)
     local view_mode = Store.get("launcher.view_mode", "list")
@@ -194,58 +237,64 @@ local function Launcher()
     local enable_cmd_mode = Store.get("launcher.enable_cmd_mode", true)
 
     -- Detect command mode (: or > or !)
-    local is_cmd_mode = enable_cmd_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
+    local is_cmd_mode = not is_prev and enable_cmd_mode and (string.sub(query, 1, 1) == ":" or string.sub(query, 1, 1) == ">" or string.sub(query, 1, 1) == "!")
     local raw_cmd = if is_cmd_mode then string.sub(query, 2) else ""
     local cmd_trimmed = string.gsub(raw_cmd, "^%s+", "")
 
     -- Obter lista de aplicativos via serviço nativo do Zenith. Sem busca (ordem por uso) ou com
     -- categoria, pede o índice inteiro e só corta em max_apps depois de filtrar/ordenar — senão os
     -- apps frequentes ou da categoria além dos primeiros N (alfabéticos) nunca apareciam.
-    local apps = {}
-    local search_term = if is_cmd_mode then "" else query
-    local pattern = if active_cat == "all" then nil else category_pattern(active_cat)
-    local whole_index = search_term == "" or pattern ~= nil
-    local ok, res = pcall(function()
-        local get_apps = (Zenith :: any).Services.Launcher
-        if type(get_apps) == "function" then
-            return get_apps(search_term, if whole_index then 2000 else max_apps)
-        end
-        return {}
-    end)
-    if ok and type(res) == "table" then
-        apps = res
-    end
-
-    -- Filtrar por categoria
     local filtered_apps = {}
-    for _, app in ipairs(apps) do
-        if matches_category(app, pattern) then
+    if is_prev then
+        for _, app in ipairs(SAMPLE_APPS) do
             table.insert(filtered_apps, app)
         end
-    end
-
-    -- Ordenação da lista (com busca, vale a relevância do serviço)
-    if #search_term == 0 then
-        local counts = Store.get("ui.launcher.counts", {})
-        if sort_mode == "frequent" and type(counts) == "table" then
-            local uses: { [any]: number } = {}
-            for _, app in ipairs(filtered_apps) do
-                uses[app] = tonumber(counts[count_key(tostring(app.exec or ""))]) or 0
+    else
+        local apps = {}
+        local search_term = if is_cmd_mode then "" else query
+        local pattern = if active_cat == "all" then nil else category_pattern(active_cat)
+        local whole_index = search_term == "" or pattern ~= nil
+        local ok, res = pcall(function()
+            local get_apps = (Zenith :: any).Services.Launcher
+            if type(get_apps) == "function" then
+                return get_apps(search_term, if whole_index then 2000 else max_apps)
             end
-            table.sort(filtered_apps, function(a: any, b: any)
-                if uses[a] ~= uses[b] then
-                    return uses[a] > uses[b]
-                end
-                return string.lower(a.name or "") < string.lower(b.name or "")
-            end)
-        else
-            table.sort(filtered_apps, function(a: any, b: any)
-                return string.lower(a.name or "") < string.lower(b.name or "")
-            end)
+            return {}
+        end)
+        if ok and type(res) == "table" then
+            apps = res
         end
-    end
-    while #filtered_apps > max_apps do
-        table.remove(filtered_apps)
+
+        -- Filtrar por categoria
+        for _, app in ipairs(apps) do
+            if matches_category(app, pattern) then
+                table.insert(filtered_apps, app)
+            end
+        end
+
+        -- Ordenação da lista (com busca, vale a relevância do serviço)
+        if #search_term == 0 then
+            local counts = Store.get("ui.launcher.counts", {})
+            if sort_mode == "frequent" and type(counts) == "table" then
+                local uses: { [any]: number } = {}
+                for _, app in ipairs(filtered_apps) do
+                    uses[app] = tonumber(counts[count_key(tostring(app.exec or ""))]) or 0
+                end
+                table.sort(filtered_apps, function(a: any, b: any)
+                    if uses[a] ~= uses[b] then
+                        return uses[a] > uses[b]
+                    end
+                    return string.lower(a.name or "") < string.lower(b.name or "")
+                end)
+            else
+                table.sort(filtered_apps, function(a: any, b: any)
+                    return string.lower(a.name or "") < string.lower(b.name or "")
+                end)
+            end
+        end
+        while #filtered_apps > max_apps do
+            table.remove(filtered_apps)
+        end
     end
 
     -- Construtor de Linhas
@@ -343,7 +392,7 @@ local function Launcher()
         local border_color = if is_selected then Theme.primary else "transparent"
 
         table.insert(app_items, Zenith.Box({
-            id = "launcher_item_" .. tostring(display_idx),
+            id = (if is_prev then "launcher_preview_item_" else "launcher_item_") .. tostring(display_idx),
             direction = "row",
             align_items = "center",
             justify_content = "space_between",
@@ -356,9 +405,9 @@ local function Launcher()
             border_radius = Theme.radius.md,
             flex_shrink = 0,
             gap = 8,
-            hover_background = if is_selected then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = "launch:" .. (app.exec or ""),
+            hover_background = if is_selected or is_prev then nil else Theme.hover,
+            cursor = if is_prev then "default" else "pointer",
+            on_click = if is_prev then nil else "launch:" .. (app.exec or ""),
             children = {
                 -- Ícone + Nome + Descrição
                 Zenith.Box({
@@ -475,7 +524,7 @@ local function Launcher()
     for idx, cat in ipairs(CATEGORIES) do
         local is_active = (cat.id == active_cat)
         table.insert(category_pills, Zenith.Box({
-            id = "cat_pill_" .. cat.id,
+            id = (if is_prev then "cat_pill_preview_" else "cat_pill_") .. cat.id,
             direction = "row",
             align_items = "center",
             gap = 6,
@@ -484,10 +533,10 @@ local function Launcher()
             border_width = 1,
             border_color = if is_active then Theme.primary else Theme.border,
             border_radius = Theme.radius.full,
-            hover_border_color = if is_active then nil else Theme.outline,
-            cursor = "pointer",
+            hover_border_color = if is_active or is_prev then nil else Theme.outline,
+            cursor = if is_prev then "default" else "pointer",
             tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx),
-            on_click = function()
+            on_click = if is_prev then nil else function()
                 set_active_category(cat.id)
             end,
             children = {
@@ -512,10 +561,10 @@ local function Launcher()
     end
 
     return Zenith.Box({
-        id = "zenith_launcher_window",
+        id = if is_prev then "zenith_launcher_preview" else "zenith_launcher_window",
         direction = "column",
-        width = launcher_w,
-        height = "100%",
+        width = if is_prev then math.min(tonumber(launcher_w) or 640, 520) else launcher_w,
+        height = if is_prev then 380 else "100%",
         background = Theme.background,
         border_width = 1,
         border_color = Theme.border,
@@ -559,8 +608,8 @@ local function Launcher()
                                 accent_color = Theme.alpha(Theme.primary, 0),
                                 flex_grow = 1,
                                 height = 32,
-                                active = true,
-                                on_change = function(new_text: string)
+                                active = not is_prev,
+                                on_change = if is_prev then nil else function(new_text: string)
                                     Store.set("search_query", new_text)
                                     Store.set("selected_index", 1)
                                     if type((Zenith :: any).set_search_query) == "function" then
@@ -584,9 +633,9 @@ local function Launcher()
                             border_radius = Theme.radius.sm,
                             border_width = 1,
                             border_color = Theme.border,
-                            hover_background = Theme.surface_container_high,
-                            cursor = "pointer",
-                            on_click = "search:clear",
+                            hover_background = if is_prev then nil else Theme.surface_container_high,
+                            cursor = if is_prev then "default" else "pointer",
+                            on_click = if is_prev then nil else "search:clear",
                             children = {
                                 Zenith.Text({ text = "󰅖", font_size = Theme.font.label, color = Theme.text_muted }),
                             },
@@ -600,9 +649,9 @@ local function Launcher()
                             border_radius = Theme.radius.xs,
                             border_width = 1,
                             border_color = Theme.border,
-                            hover_background = Theme.surface_container_high,
-                            cursor = "pointer",
-                            on_click = "popup:close",
+                            hover_background = if is_prev then nil else Theme.surface_container_high,
+                            cursor = if is_prev then "default" else "pointer",
+                            on_click = if is_prev then nil else "popup:close",
                             children = {
                                 Zenith.Text({ text = "ESC", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
                             },
@@ -676,15 +725,24 @@ local function Launcher()
 end
 
 -- Janela layer-shell: teclado exclusivo e foco no campo de busca ao abrir
-local anchor, margin = Overlay.placement(nil)
-return Zenith.Window({
-    anchor = anchor,
-    margins = margin,
-    width = Store.get("launcher.width", 640),
-    height = Store.get("launcher.height", 580),
-    layer = "overlay",
-    keyboard = "exclusive",
-    focus = "launcher_search_input",
-    ui_scale = Overlay.ui_scale(),
-    children = { Launcher() },
-} :: any)
+local function LauncherOverlay()
+    local card = Launcher()
+    if Overlay.is_preview() then
+        return card
+    end
+    local anchor, margin = Overlay.placement(nil)
+    return Zenith.Window({
+        anchor = anchor,
+        margins = margin,
+        width = Store.get("launcher.width", 640),
+        height = Store.get("launcher.height", 580),
+        layer = "overlay",
+        keyboard = "exclusive",
+        focus = "launcher_search_input",
+        ui_scale = Overlay.ui_scale(),
+        children = { card },
+    } :: any)
+end
+
+Overlay.register("Launcher", LauncherOverlay)
+return LauncherOverlay()
