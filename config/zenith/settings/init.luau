@@ -48,10 +48,8 @@ local function change_label(): string?
     end
     local key = last.keys[1] or ""
     for _, c in ipairs(Registry.all()) do
-        for _, p in ipairs(c.prefixes) do
-            if key == p or string.sub(key, 1, #p + 1) == p .. "." then
-                return c.label .. " › " .. (string.match(key, "[^%.]+$") or key)
-            end
+        if Registry.matches_key(c, key) then
+            return c.label .. " › " .. (string.match(key, "[^%.]+$") or key)
         end
     end
     return key
@@ -115,7 +113,7 @@ local function Settings()
     local geom = Geometry.current()
 
     local function modified(cat: any): number
-        return Store.modified_count(cat.prefixes, overrides)
+        return Registry.modified_count(cat, overrides)
     end
 
     -- Item da sidebar: ícone + rótulo (+ • se a página difere do config.json) + selo/estado à direita
@@ -381,10 +379,12 @@ local function Settings()
                                             Store.set(SEARCH_KEY, text)
                                         end,
                                         on_submit = function(text: string)
-                                            -- Enter abre o primeiro resultado
-                                            local first = Registry.search(text)[1]
+                                            -- Enter abre o primeiro resultado e limpa a busca
+                                            local q = if text ~= "" then text else tostring(Store.get(SEARCH_KEY, "") or "")
+                                            local first = Registry.search(q)[1]
                                             if first then
                                                 Store.set("ui.settings.category", first.id)
+                                                Store.set(SEARCH_KEY, "")
                                             end
                                         end,
                                     } :: any),

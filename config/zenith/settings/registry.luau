@@ -18,6 +18,7 @@ export type Category = {
     module: string?, -- página (função sem argumentos); nil = página genérica do widget
     widget: string?, -- id do widget da barra (página ganha o cartão de estilo/ações por widget)
     prefixes: { string }, -- chaves restauradas por "Restaurar página" e contadas como modificadas
+    exclude_prefixes: { string }?, -- chaves excluídas de "Restaurar página" e contadas como modificadas
     keywords: string?, -- termos extras da busca
     badge: (() -> (string, boolean))?, -- selo da sidebar (texto, destacado)
 }
@@ -35,30 +36,31 @@ end
 -- Categorias gerais (ordem da sidebar). Hora e Data / Telemetria são widgets com destaque próprio.
 Registry.general = {
     { id = "appearance", icon = "󰏘", label = "Aparência", breadcrumb = "Aparência", module = "settings/pages/appearance",
-        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte escuro claro",
+        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI",
         badge = function() return (if Theme.is_dark then "Escuro" else "Claro"), true end },
     { id = "bar", icon = "󰘵", label = "Barra", breadcrumb = "Barra de Status", module = "settings/pages/bar",
         prefixes = { "bar.format_preset", "bar.position", "bar.layer", "bar.geometry", "bar.styling_scope", "bar.autoHide",
             "bar.autoHideDelayMs", "bar.autohide_mode", "bar.autohide_block_fullscreen", "bar.trigger_height", "bar.opacity",
             "bar.exclusive_zone", "bar.monitor_mode", "bar.cluster_left_visible", "bar.cluster_right_visible",
             "bar.border_color_type", "bar.border_color_custom" },
-        keywords = "formato preset geometria altura margem raio clusters vagas ocultar camada monitor",
+        keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda",
         badge = function() return Strings.truncate(Formats.get(Store.get("bar.format_preset", "split_islands")).name, 11), true end },
     { id = "clock", icon = "󰅐", label = "Hora e Data", breadcrumb = "Hora e Data", module = "settings/pages/clock", widget = "clock",
-        prefixes = { "bar.clock" }, keywords = "relógio 24h segundos data", badge = enabled_badge("bar.clock.enabled", true) },
+        prefixes = { "bar.clock" }, keywords = "relógio relogio 24h segundos data hora tempo calendário calendario formato", badge = enabled_badge("bar.clock.enabled", true) },
     { id = "telemetry", icon = "󰍛", label = "Telemetria", breadcrumb = "Telemetria & Recursos", module = "settings/pages/telemetry", widget = "telemetry",
-        prefixes = { "bar.telemetry" }, keywords = "cpu memória ram recursos", badge = enabled_badge("bar.telemetry.enabled", true) },
+        prefixes = { "bar.telemetry" }, keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria", badge = enabled_badge("bar.telemetry.enabled", true) },
     { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
-        prefixes = { "dock" }, keywords = "fixados ampliação apps", badge = enabled_badge("dock.enabled", false) },
+        prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
     { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher de Aplicativos", module = "settings/pages/launcher",
-        prefixes = { "launcher" }, keywords = "aplicativos busca comandos",
+        prefixes = { "launcher" }, keywords = "launcher aplicativos busca comandos super janela dimensão dimensao frequente ordenar visualização visualizacao lista grid",
         badge = function() return "Lista", false end },
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
-        prefixes = { "overlays", "notifications" }, keywords = "osd toast notificação calendário energia popup" },
+        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout" },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
-        prefixes = {}, keywords = "teclado atalho tecla hotkey keybind" },
+        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao" },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",
-        prefixes = { "services" }, keywords = "salvar sincronizar restaurar padrões backup overrides comandos" },
+        prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits" },
+        keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar limpar storage serviços servicos reset profile" },
 } :: { Category }
 
 -- Ids que já têm item geral: não se repetem na lista de widgets
@@ -70,11 +72,28 @@ local EXTRA_PREFIXES: { [string]: { string } } = {
     weather = { "services.weatherCity", "services.weatherUnits" },
 }
 
+-- Palavras-chave adicionais para widgets da barra (enriquecimento sem tocar em bar/widgets)
+local EXTRA_KEYWORDS: { [string]: string } = {
+    network = "senha password ssid nmtui ip conexao roteador",
+    bluetooth = "headset fone fones fone de ouvido parear pareamento bluetoothctl",
+    volume = "mute mudo microfone som audio áudio mixer alto-falante",
+    power = "reboot logout lock suspender desligar reiniciar sessao",
+    battery = "alerta saúde saude health limite carga",
+    brightness = "scroll backlight passo nível nivel",
+    media = "player spotify reprodutor musica música faixa artista",
+    caffeine = "tela ativa manter acesa acordada",
+    clipboard = "historico histórico cliphist copiar colar area de transferencia",
+    disk = "armazenamento livre ocupado df particao partição",
+    keyboard = "idioma abnt layout xkb bandeira troca",
+}
+
 -- Uma categoria por widget do registro da barra (página dedicada ou genérica)
 function Registry.widgets(): { Category }
     local out: { Category } = {}
     for _, def in ipairs(Widgets.all()) do
         if not PRIMARY_WIDGETS[def.id] then
+            local extra_kw = EXTRA_KEYWORDS[def.id]
+            local kw = if extra_kw then (def.keywords or "") .. " " .. extra_kw else def.keywords
             table.insert(out, {
                 id = def.id,
                 icon = def.icon,
@@ -84,7 +103,7 @@ function Registry.widgets(): { Category }
                 widget = def.id,
                 -- Personalizado: as opções só existem em overrides (restaurar apagaria o comando)
                 prefixes = if def.custom then {} else { "bar." .. def.id, table.unpack(EXTRA_PREFIXES[def.id] or {}) },
-                keywords = def.keywords,
+                keywords = kw,
                 badge = enabled_badge("bar." .. def.id .. ".enabled", true),
             })
         end
@@ -149,10 +168,68 @@ function Registry.search(query: string): { Category }
     return out
 end
 
+-- Casamento de chave contra prefixo ou folha exata
+local function key_matches(path: string, prefix: string): boolean
+    if path == prefix then
+        return true
+    end
+    -- Só limite de segmento: "bar.custom_1" não casa "bar.custom_10"
+    return string.sub(path, 1, #prefix + 1) == prefix .. "."
+end
+
+local function is_excluded(path: string, excludes: { string }?): boolean
+    if not excludes then
+        return false
+    end
+    for _, ex in ipairs(excludes) do
+        if key_matches(path, ex) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Verifica se uma chave pertence aos prefixos da categoria (respeitando exclude_prefixes)
+function Registry.matches_key(c: Category, path: string): boolean
+    local matched = false
+    for _, p in ipairs(c.prefixes) do
+        if key_matches(path, p) then
+            matched = true
+            break
+        end
+    end
+    if matched and is_excluded(path, c.exclude_prefixes) then
+        return false
+    end
+    return matched
+end
+
+-- Conta overrides de runtime sob os prefixos da categoria (respeitando exclusões)
+function Registry.modified_count(c: Category, flat: { [string]: any }?): number
+    local o = flat or Store.overrides()
+    local n = 0
+    for path in pairs(o) do
+        if Registry.matches_key(c, path) then
+            n += 1
+        end
+    end
+    return n
+end
+
 -- Restaura a página: desfaz os overrides de todos os prefixos (volta ao config.json)
 function Registry.reset(c: Category)
-    for _, p in ipairs(c.prefixes) do
-        Store.reset(p)
+    local excludes = c.exclude_prefixes
+    if excludes and #excludes > 0 then
+        local o = Store.overrides()
+        for path in pairs(o) do
+            if Registry.matches_key(c, path) then
+                Store.reset(path)
+            end
+        end
+    else
+        for _, p in ipairs(c.prefixes) do
+            Store.reset(p)
+        end
     end
 end
 
