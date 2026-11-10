@@ -19,7 +19,7 @@ local SIDES = {
 
 local function OverlaysPage()
     return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário, mídia e menu de energia. Abrem do lado da barra (Barra › Posição).", {
-        C.section("Geometria", "Espaçamento em relação à barra e às bordas da tela.", {
+        C.section("Geometria", "Espaçamento em relação à barra, bordas da tela e posição dos menus.", {
             C.grid({
                 C.stepper("stepper_overlays_gap", "Distância da barra (px)", "󰕰", tonumber(Store.get("overlays.geometry.gap", 6)) or 6, 0, 24, 1, { 0, 4, 6, 8, 12, 16 }, function(v: number)
                     Store.set("overlays.geometry.gap", v)
@@ -28,6 +28,11 @@ local function OverlaysPage()
                     Store.set("overlays.geometry.margin_side", v)
                 end),
             }, 2),
+            -- Posição dos menus: Fixo ou Seguir o widget
+            C.chips("chip_overlays_position_mode_", "overlays.position_mode", "fixed", {
+                { value = "fixed", label = "Fixo", hint = "Posição padrão dos menus" },
+                { value = "auto", label = "Seguir o widget", hint = "Alinhar ao widget de origem" },
+            }),
         }),
         C.section("OSD de Volume e Brilho", "Aparece nas teclas de mídia e some sozinho; cada tecla renova o prazo.", {
             C.overlay_preview("preview_overlay_osd", "OSD"),

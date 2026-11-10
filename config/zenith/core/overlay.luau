@@ -4,8 +4,23 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Widgets = Zenith.import("bar/widgets")
 
 local Overlay = {}
+
+-- Mapeamento de overlays de dropdown para seus widgets correspondentes na barra
+local OVERLAY_TO_WIDGET: { [string]: string } = {
+    audio = "volume",
+    network = "network",
+    bluetooth = "bluetooth",
+    media = "media",
+    calendar = "clock",
+    battery = "battery",
+    power = "power",
+    notifications = "notifications",
+    clipboard = "clipboard",
+}
+Overlay.OVERLAY_TO_WIDGET = OVERLAY_TO_WIDGET
 
 export type WindowOpts = {
     side: string?, -- nil (centro) | "left" | "right"
@@ -15,6 +30,7 @@ export type WindowOpts = {
     auto_close_ms: number?,
     gap: number?,
     focus: string?, -- id do TextInput focado ao abrir
+    overlay_name: string?, -- nome do overlay para alinhamento automático
 }
 
 -- Distância da borda da tela: altura + margens da barra (mesma conta do engine) + respiro
@@ -25,18 +41,58 @@ local function bar_offset(gap: number): number
     return h + mt + mb + gap
 end
 
+local current_overlay: string? = nil
+
+-- Resolve a seção de alinhamento quando overlays.position_mode = "auto"
+local function resolve_side(side: string?, overlay_name: string?): string?
+    local mode = tostring(Store.get("overlays.position_mode", "fixed") or "fixed")
+    if mode ~= "auto" then
+        return if side == "center" then nil else side
+    end
+
+    local target = overlay_name or current_overlay
+    if not target then
+        return if side == "center" then nil else side
+    end
+
+    local key = string.lower(target)
+    local widget_id = OVERLAY_TO_WIDGET[key] or key
+    local def = Widgets.get(widget_id)
+    if not def then
+        return if side == "center" then nil else side
+    end
+
+    local _, pos, _ = Widgets.placement(def)
+    if pos == "left" or pos == "right" then
+        return pos
+    elseif pos == "center" then
+        return nil
+    end
+
+    return if side == "center" then nil else side
+end
+
 -- Âncora + margens do lado da barra (rodapé quando bar.position = "bottom")
-function Overlay.placement(side: string?, gap: number?): (string, { [string]: number })
+-- Em overlays.position_mode = "auto", alinha à seção do widget de origem se houver
+function Overlay.placement(side: string?, gap: number?, overlay_name: string?): (string, { [string]: number })
+    local target_name = overlay_name
+    local requested_side = side
+    if target_name == nil and requested_side ~= nil and requested_side ~= "left" and requested_side ~= "center" and requested_side ~= "right" then
+        target_name = requested_side
+        requested_side = nil
+    end
+
+    local effective_side = resolve_side(requested_side, target_name)
     local is_bottom = Store.get("bar.position", "top") == "bottom"
     local edge = if is_bottom then "bottom" else "top"
     local margin: { [string]: number } = {}
     local default_gap = math.max(0, math.min(24, tonumber(Store.get("overlays.geometry.gap", 6)) or 6))
     margin[edge] = bar_offset(if gap ~= nil then gap else default_gap)
-    if side then
+    if effective_side then
         local side_margin = math.max(4, math.min(32, tonumber(Store.get("overlays.geometry.margin_side", 12)) or 12))
-        margin[side] = side_margin
+        margin[effective_side] = side_margin
     end
-    return if side then edge .. " " .. side else edge, margin
+    return if effective_side then edge .. " " .. effective_side else edge, margin
 end
 
 -- Escala de toda a interface dos overlays (appearance.uiScale, 0,75–1,5): o engine amplia a
@@ -53,7 +109,19 @@ local builders: { [string]: () -> any } = {}
 local preview_depth = 0
 
 function Overlay.register(name: string, builder: () -> any)
-    builders[string.lower(name)] = builder
+    current_overlay = name
+    local wrapped = function()
+        local prev = current_overlay
+        current_overlay = name
+        local ok, res = pcall(builder)
+        current_overlay = prev
+        if ok then
+            return res
+        else
+            error(res)
+        end
+    end
+    builders[string.lower(name)] = wrapped
 end
 
 function Overlay.is_preview(): boolean
@@ -70,7 +138,10 @@ function Overlay.preview(name: string): any
         return nil
     end
     preview_depth += 1
+    local prev = current_overlay
+    current_overlay = name
     local ok, node = pcall(builder)
+    current_overlay = prev
     preview_depth -= 1
     return if ok then node else nil
 end
@@ -91,7 +162,9 @@ function Overlay.window(opts: WindowOpts, children: { any })
     if preview_depth > 0 then
         return card
     end
-    local anchor, margin = Overlay.placement(opts.side, opts.gap)
+    local target_overlay = opts.overlay_name or current_overlay
+    current_overlay = nil
+    local anchor, margin = Overlay.placement(opts.side, opts.gap, target_overlay)
     return Zenith.Window({
         anchor = anchor,
         margins = margin,
