@@ -51,11 +51,12 @@ config/zenith/
 │   ├── Media.luau          # Controles MPRIS (anterior/play-pause/próxima), player e duração
 │   ├── Audio.luau          # Mixer: volume (slider/rolagem, teto da página Volume), mudo e saída
 │   ├── Power.luau          # Bloquear/suspender/reiniciar/desligar (confirmação em 2 cliques) + perfil
+│   ├── Battery.luau        # Detalhes de carga, saúde, ciclos e perfil de energia (aberto pelo widget)
 │   ├── Notifications.luau  # Central: histórico rolável (recente no topo), dispensar item, não perturbe, limpar
 │   ├── OSD.luau            # Volume/brilho; fecha sozinho (auto_close_ms)
 │   ├── Clipboard.luau      # Histórico do cliphist: busca sem acento, clique copia, 󰅖 exclui
 │   ├── Network.luau        # Rádio Wi-Fi, redes próximas e senha inline (mascarada); nmcli sem shell
-│   ├── Bluetooth.luau      # Liga/desliga e conecta/desconecta pareados
+│   ├── Bluetooth.luau      # Liga/desliga e conecta/desconecta pareados (pareamento via bluetoothctl)
 │   ├── Toast.luau          # Notificação na tela ao chegar (notifications.toasts; respeita não perturbe)
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
@@ -65,7 +66,7 @@ config/zenith/
     ├── components.luau     # page, section, toggle, chips, stepper, slider, text_field, color_picker,
     │                       # confirm_button, placement_card, drag_board, overlay_preview,
     │                       # widget_options (estilo/ações), auto_page, error_page
-    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, system, custom + 1 por widget
+    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, shortcuts, system, custom + 1 por widget
 ```
 
 ---
@@ -182,15 +183,15 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   |---|---|---|
   | `media` | `Services.Media()` (MPRIS) | `show_artist`, `max_chars`, `hide_when_idle`, `click_action` (toggle/popup) |
   | `tray` | `Services.Tray()` (SNI, `icon_path` resolvido) | `icon_size`, `max_items` |
-  | `bluetooth` | `Services.Bluetooth()` | `show_device`, `hide_when_off` |
+  | `bluetooth` | `Services.Bluetooth()` | `show_device`, `hide_when_off`, `format` (icon/name/name_battery) |
   | `brightness` | `Services.Brightness()` | `show_percent`, `scroll_step` (oculto sem backlight) |
-  | `keyboard` | `Services.KeyboardLayout()` | `show_name`, `show_icon`, `uppercase` |
+  | `keyboard` | `Services.KeyboardLayout()` | `show_name`, `show_icon`, `uppercase`, `format` (iso/code/name/flag), `aliases` |
   | `notifications` | `Services.NotificationHistory()`, `IsDND()` | `show_count`, `hide_when_empty` |
   | `power` | `Services.PowerProfile()` → overlay Power | `show_profile` |
   | `weather` | `Services.Weather()` (wttr.in, `services.weatherCity`) | `show_condition`, `show_city` |
   | `clipboard` | `Services.ClipboardHistory()` → overlay Clipboard | `show_count` |
-  | `recorder` | `Services.IsRecording()` | `hide_when_idle`, `show_label` |
-  | `caffeine` | `ephemeral:idle_inhibitors` (espelhado pelo engine) | `show_label` |
+  | `recorder` | `Services.IsRecording()` | `hide_when_idle`, `show_label`, `audio`, `fps` (30/60), `mode` (screen/region), `dir` |
+  | `caffeine` | `ephemeral:idle_inhibitors` (espelhado pelo engine) | `show_label`, `duration_min` (0/15/30/60/120 min), `icon_style` (coffee/eye/moon), `notify` |
   | `disk` | `Services.Disk(mount)` | `mount`, `alert_threshold`, `display` (percent/free/used) |
   | `workspaces` | `Services.Workspaces()` + `Zenith.dispatch("workspace", n)` | `style` (pills/dots/numbers), `count_mode` (fixed/dynamic), `fixed_count`, `show_occupied`, `scroll_switch` |
   | `window` | `Services.ActiveWindow()` | `max_chars`, `show_icon`, `show_class`, `empty_text` ("" oculta) |

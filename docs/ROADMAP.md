@@ -349,6 +349,31 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 23: Sincronização de Overlays, Teclado & Configurações (Novembro 2026) ✅
+**Goal:** Fechar lacunas de overlays, navegação por teclado, prévias interativas e ondas S1–S4 das Configurações com testes e gates rápidos.
+
+- [x] **Atalhos nos overlays (`core/keys.luau`):** Atalhos contextuais via `Keys.on(...)` em Audio (`m` mudo, `+/-` volume), Calendar (`Left`/`Right`/`PageUp`/`PageDown` meses, `t` hoje), Media (`Espaço`/`p` play-pause, `Left`/`Right` faixas), Clipboard (`Ctrl+F` foca busca, `Esc` limpa/fecha, `Enter` copia o primeiro item), Network (`r` rescan Wi-Fi), Bluetooth (`r` scan/parear).
+- [x] **Overlay de Bateria (`overlays/Battery.luau`):** Menu dedicado aberto pelo widget exibindo nível de carga, tempo estimado restante, estado de carregamento, saúde percentual, contagem de ciclos e seletor de perfil de energia (`power-profiles-daemon`).
+- [x] **Pareamento Bluetooth (`overlays/Bluetooth.luau`):** Busca assíncrona, pareamento, conexão e esquecimento de dispositivos via `bluetoothctl`, com alerta de bateria baixa para periféricos conectados.
+- [x] **Posição MPRIS sob demanda (`Zenith.Services.MediaPosition()`):** Progresso de reprodução sob demanda para barra interativa no overlay de Mídia (isolado no overlay para evitar bloqueio D-Bus na barra).
+- [x] **Página de Atalhos (`settings/pages/shortcuts.luau`):** Referência centralizada de navegação por teclado na shell e nos overlays (somente leitura).
+- [x] **Opções novas de widgets na barra:**
+  - `caffeine`: desligamento automático (`bar.caffeine.duration_min`), aviso de expiração (`bar.caffeine.notify`) e estilos visuais de ícone (`bar.caffeine.icon_style`).
+  - `recorder`: captura de áudio (`bar.recorder.audio`), taxa de quadros (`bar.recorder.fps`: 30/60), modo tela cheia vs seleção slurp (`bar.recorder.mode`), pasta de saída (`bar.recorder.dir`).
+  - `keyboard`: formato do rótulo (`bar.keyboard.format`: sigla, nome ou bandeira) e tabela de apelidos customizados (`bar.keyboard.aliases`).
+  - `bluetooth`: seletor de formato (`bar.bluetooth.format`: ícone, nome, nome+bateria) e alerta de bateria baixa de dispositivos.
+  - `battery`: exibição opcional de tempo restante (`bar.battery.show_time`).
+  - `disk`: seletor de formato de exibição (`bar.disk.display`: percent/free/used).
+  - `weather`: toggle de exibição do nome da cidade (`bar.weather.show_city`).
+- [x] **Ondas S1–S4 das Configurações (`docs/audits/settings_gaps_2026-11.md`):**
+  - *Onda S1:* Stepper de `bar.geometry.padding_vertical`, fundo assimétrico (`bar.styling_scope.asymmetric_left_bg`), `autohide` da cápsula, família tipográfica `appearance.fontUI`, consolidação declarativa do Launcher em `config.json` e geometria padrão de overlays (`overlays.geometry.{gap,margin_side}`).
+  - *Onda S2:* Bluetooth com formato e alerta de bateria, Caffeine com timer e estilos, Clipboard com limites de itens/largura e limpeza de histórico (`cliphist wipe`) com confirmação.
+  - *Onda S3:* Menu de Energia com seleção de botões visíveis (`overlays.power.show_*`), Logout do Hyprland e prazo de confirmação ajustável; Gravador com áudio, FPS, modo e diretório; Teclado com formatos e apelidos.
+  - *Onda S4:* Busca do menu enriquecida com sinônimos e abertura imediata do primeiro resultado com Enter; prévias do Dock e Launcher registradas (`Overlay.register`); prévias dos overlays embutidas nas páginas de Volume, Rede, Mídia, Hora e Data, Bateria, Bluetooth e Clipboard.
+- [x] **Gates rápidos e sccache:** `sccache` integrado na devShell do Nix Flake; atalhos `just gate` (validação Luau/Python em segundos) e `just gate-rust <crate>` para iteração ágil dos workers.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

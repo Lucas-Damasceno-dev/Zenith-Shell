@@ -438,7 +438,8 @@ flowchart TD
 
 ### Onda 1 — Chaves Estruturais, Defaults Declarativos & Overlays Base
 
-#### Tarefa 1.1: Suporte a `padding_vertical` e opções de estilo na barra
+#### Tarefa 1.1: Suporte a `padding_vertical` e opções de estilo na barra — ✅ Concluído (`e185601`)
+- **Status:** ✅ Concluído no commit `e185601` (testes: `tests/test_s11_bar_style.py`).
 - **Objetivo:** Adicionar stepper de padding vertical na aba Geometria e toggles de `asymmetric_left_bg` e `autohide` de cápsula na aba Estilo/Comportamento da barra; sincronizar chaves em `config.json`.
 - **Arquivos:**
   - `config/zenith/settings/pages/bar.luau`
@@ -446,7 +447,8 @@ flowchart TD
 - **Critério de Aceite:** `padding_vertical` ajustável entre 0 e 16px via stepper; presets assimétricos respondem a `asymmetric_left_bg`; `just gate` passa com 0 erros.
 - **Esforço:** P
 
-#### Tarefa 1.2: Controle de `appearance.fontUI` e consolidação declarativa do Launcher
+#### Tarefa 1.2: Controle de `appearance.fontUI` e consolidação declarativa do Launcher — ✅ Concluído (`1971e31`)
+- **Status:** ✅ Concluído no commit `1971e31` com defaults em `e185601` (testes: `tests/test_s12_font_launcher.py`).
 - **Objetivo:** Adicionar campo de texto `appearance.fontUI` na página de Aparência; incluir todas as 8 chaves consumidas pelo Launcher (`launcher.width`, `launcher.height`, etc.) com seus defaults canônicos em `config.json`.
 - **Arquivos:**
   - `config/zenith/settings/pages/appearance.luau`
@@ -454,7 +456,8 @@ flowchart TD
 - **Critério de Aceite:** `fontUI` visível e editável em Aparência; reset de defaults do Launcher restaura exatamente os valores canônicos.
 - **Esforço:** P
 
-#### Tarefa 1.3: Parametrização de Gap/Margem base em `core/overlay` e saneamento efêmero
+#### Tarefa 1.3: Parametrização de Gap/Margem base em `core/overlay` e saneamento efêmero — ⚠️ Parcial (`1971e31`)
+- **Status:** ⚠️ Parcial no commit `1971e31` (testes: `tests/test_s13_overlay_geometry.py`). Gap e margem lateral parametrizados via `overlays.geometry.gap` e `overlays.geometry.margin_side` com steppers em `settings/pages/overlays.luau`. O saneamento efêmero de `search_query` e `selected_index` em `Launcher.luau` foi retido intencionalmente sem prefixo `ephemeral:` para manter compatibilidade com a manipulação direta do engine Rust (`zenith-runtime` e `zenith-wayland`).
 - **Objetivo:** Substituir constantes fixas em `core/overlay.luau` (`gap = 6`, `margin_side = 12`) por leitura de `overlays.geometry.gap` e `overlays.geometry.margin_side`; converter `search_query` e `selected_index` em `Launcher.luau` para namespace `ephemeral:`.
 - **Arquivos:**
   - `config/zenith/core/overlay.luau`
@@ -466,7 +469,8 @@ flowchart TD
 
 ### Onda 2 — Aprofundamento de Widgets (Grupo A)
 
-#### Tarefa 2.1: Enriquecimento do Widget Bluetooth e suporte a bateria de dispositivos
+#### Tarefa 2.1: Enriquecimento do Widget Bluetooth e suporte a bateria de dispositivos — ✅ Concluído (`f9cc1a4`)
+- **Status:** ✅ Concluído no commit `f9cc1a4` (testes: `tests/test_s21_bluetooth.py`).
 - **Objetivo:** Implementar exibição de porcentagem de bateria de fones/periféricos na barra; adicionar seletor de formato do rótulo (`bar.bluetooth.format`: ícone, nome, nome+bateria) e campo de comando avançado `services.bluetoothSettings` na página de configurações.
 - **Arquivos:**
   - `config/zenith/settings/pages/bluetooth.luau`
@@ -474,7 +478,8 @@ flowchart TD
 - **Critério de Aceite:** Widget Bluetooth exibe bateria de dispositivos conectados quando habilitado; comando avançado customizável pela interface; `test_bar_widgets.py` passa.
 - **Esforço:** M
 
-#### Tarefa 2.2: Temporizador automático e estilos de ícone para Cafeína
+#### Tarefa 2.2: Temporizador automático e estilos de ícone para Cafeína — ✅ Concluído (`a9fba0b`)
+- **Status:** ✅ Concluído no commit `a9fba0b` (testes: `tests/test_s22_caffeine.py`).
 - **Objetivo:** Adicionar timer em Luau para desativação automática da cafeína após X minutos (15, 30, 60, 120 ou infinito) com cancelamento ao desativar manualmente; seletor de estilo de ícone e toggle de notificação.
 - **Arquivos:**
   - `config/zenith/settings/pages/caffeine.luau`
@@ -482,7 +487,8 @@ flowchart TD
 - **Critério de Aceite:** Ao atingir o tempo limite, cafeína desliga e notifica o usuário; opções de ícone refletem na barra.
 - **Esforço:** M
 
-#### Tarefa 2.3: Parametrização de limites, largura e limpeza do Clipboard
+#### Tarefa 2.3: Parametrização de limites, largura e limpeza do Clipboard — ✅ Concluído (`dc7ce39`)
+- **Status:** ✅ Concluído no commit `dc7ce39` (testes: `tests/test_s23_clipboard.py`).
 - **Objetivo:** Tornar configuráveis o limite de itens visíveis (`overlays.clipboard.max_items`, default 8) e a largura do overlay (`overlays.clipboard.width`, default 400); adicionar botão de expurgo com confirmação em `settings/pages/clipboard.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/clipboard.luau`
@@ -494,7 +500,8 @@ flowchart TD
 
 ### Onda 3 — Aprofundamento de Widgets (Grupo B)
 
-#### Tarefa 3.1: Menu de Energia configurável e timeout ajustável
+#### Tarefa 3.1: Menu de Energia configurável e timeout ajustável — ✅ Concluído (`7676b83`)
+- **Status:** ✅ Concluído no commit `7676b83` (testes: `tests/test_s31_power.py`).
 - **Objetivo:** Permitir ao usuário habilitar/desabilitar botões específicos no menu de energia (`overlays.power.show_*`); adicionar suporte a botão de Logout do Hyprland; stepper de timeout da confirmação armada (3s–15s); espelhar `lock_command` e `confirm` na página `power.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/power.luau`
@@ -502,7 +509,8 @@ flowchart TD
 - **Critério de Aceite:** Botões desmarcados não são renderizados no menu de energia; timeout obedece ao valor configurado; teste de overlay passa.
 - **Esforço:** M
 
-#### Tarefa 3.2: Opções de gravação no Gravador de Tela
+#### Tarefa 3.2: Opções de gravação no Gravador de Tela — ✅ Concluído (`e185e6e`)
+- **Status:** ✅ Concluído no commit `e185e6e` (testes: `tests/test_s32_recorder.py`).
 - **Objetivo:** Adicionar toggle para inclusão de áudio (`bar.recorder.audio`), chips de FPS (30/60), chips de modo (tela cheia / recorte slurp) e campo de texto de diretório destino em `settings/pages/recorder.luau` e `bar/recorder.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/recorder.luau`
@@ -510,7 +518,8 @@ flowchart TD
 - **Critério de Aceite:** Linha de comando montada para `wf-recorder` reflete flags de áudio e framerate escolhidas.
 - **Esforço:** M
 
-#### Tarefa 3.3: Formatos de layout e apelidos customizados no Teclado
+#### Tarefa 3.3: Formatos de layout e apelidos customizados no Teclado — ✅ Concluído (`5401508`)
+- **Status:** ✅ Concluído no commit `5401508` (testes: `tests/test_s33_keyboard.py`).
 - **Objetivo:** Adicionar seletor de formato do rótulo (`bar.keyboard.format`: sigla ISO maiúscula, código xkb, nome completo ou emoji de bandeira); suporte a apelidos customizados em `bar/keyboard.luau`.
 - **Arquivos:**
   - `config/zenith/settings/pages/keyboard.luau`
@@ -522,7 +531,8 @@ flowchart TD
 
 ### Onda 4 — UX do Hub, Busca & Prévias de Overlays
 
-#### Tarefa 4.1: Expansão do vocabulário de busca, atalho Enter e saneamento de prefixos
+#### Tarefa 4.1: Expansão do vocabulário de busca, atalho Enter e saneamento de prefixos — ✅ Concluído (`8df80ab`)
+- **Status:** ✅ Concluído no commit `8df80ab` (testes: `tests/test_s41_search.py`).
 - **Objetivo:** Adicionar ampla cobertura de sinônimos (`keywords`) em todas as categorias gerais e widgets em `settings/registry.luau`; permitir que pressionar Enter no campo de busca navegue imediatamente para o primeiro resultado; corrigir prefixo `services` em `system.luau` para não conflitar com `weather`.
 - **Arquivos:**
   - `config/zenith/settings/registry.luau`
@@ -530,7 +540,8 @@ flowchart TD
 - **Critério de Aceite:** Busca por "wifi", "senha", "fonte", "headset", "bateria", "mute", "reboot" encontra as páginas corretas de primeira; Enter na busca abre a página selecionada.
 - **Esforço:** M
 
-#### Tarefa 4.2: Registro de preview e inclusão de prévia no Dock e Launcher
+#### Tarefa 4.2: Registro de preview e inclusão de prévia no Dock e Launcher — ✅ Concluído (`6cb0013`)
+- **Status:** ✅ Concluído no commit `6cb0013` (testes: `tests/test_s42_previews.py`).
 - **Objetivo:** Registrar `Overlay.register("Dock", ...)` e `Overlay.register("Launcher", ...)` com suporte a flag de prévia; inserir componentes `C.overlay_preview` nas páginas `settings/pages/dock.luau` e `settings/pages/launcher.luau`.
 - **Arquivos:**
   - `config/zenith/overlays/Dock.luau`
@@ -538,7 +549,8 @@ flowchart TD
 - **Critério de Aceite:** Páginas Dock e Launcher renderizam cartões visuais com amostra real da interface sem criar janelas Wayland reais.
 - **Esforço:** M
 
-#### Tarefa 4.3: Prévias dos Overlays nas páginas de Widgets correspondentes
+#### Tarefa 4.3: Prévias dos Overlays nas páginas de Widgets correspondentes — ✅ Concluído (`63c60c6`)
+- **Status:** ✅ Concluído no commit `63c60c6` (testes: `tests/test_s43_widget_previews.py`).
 - **Objetivo:** Adicionar `C.overlay_preview` nas páginas de configuração dos widgets que abrem overlays modais: `volume.luau` (Audio), `network.luau` (Network), `media.luau` (Media), `battery.luau` (Battery), `bluetooth.luau` (Bluetooth), `clipboard.luau` (Clipboard), `clock.luau` (Calendar).
 - **Arquivos:**
   - `config/zenith/settings/pages/volume.luau`

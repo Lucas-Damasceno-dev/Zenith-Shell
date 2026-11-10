@@ -80,6 +80,7 @@ config/zenith/
 │   ├── Launcher / Settings / Calendar / Media / Audio / Power / Battery / Notifications / OSD / Clipboard
 │   │                       # OSD/Toast/Calendar/Power leem overlays.* e notifications.toast_* (página Overlays)
 │   ├── Network / Bluetooth # Menus abertos pelos widgets (rede: senha inline mascarada; nmcli sem shell; bluetooth: busca, pareamento e remoção via bluetoothctl)
+│   ├── Battery.luau        # Detalhes de carga, saúde, ciclos e perfil de energia (aberto pelo widget de bateria)
 │   ├── Toast.luau          # Notificação na tela (daemon abre se nada estiver aberto; notifications.toasts)
 │   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
@@ -91,7 +92,7 @@ config/zenith/
     │                       # text_field, action_field, color_picker, confirm_button, placement_card,
     │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
     └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, shortcuts, system, custom
-                            # + <id>.luau por widget
+                            # + <id>.luau por widget (inclui shortcuts.luau para referência de teclado)
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
@@ -138,6 +139,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida (largura medida arredondada para cima: o arredondamento do Taffy não gera "…" falso); `Strings.truncate` fica para limites de caracteres configuráveis.
 - **Componentes de página:** `C.page/section/row/grid/toggle(hint)/chips(id por opção)/stepper/button/placement_card` — páginas novas não desenham controles à mão.
 - **Transitórios:** overlay com `auto_close_ms` (OSD, Toast) não fecha por troca de foco nem com o ponteiro em cima (o prazo recomeça ao sair; `held_popup_deadline`). `TextInput.secret` mascara senha (submit recebe o texto real; copiar/recortar bloqueados).
+- **Parâmetros e Opções de Overlays:** `overlays.geometry.{gap,margin_side}` definem o respiro da barra e o recuo lateral dos overlays; `overlays.power.*` (`show_lock`, `show_suspend`, `show_reboot`, `show_poweroff`, `show_logout`, `confirm_timeout_s`, `lock_command`); `overlays.clipboard.*` (`max_items`, `width`); `overlays.media.player_command` (comando ao clicar no estado vazio). `Zenith.Services.MediaPosition()` obtém a posição de reprodução sob demanda para a barra de progresso (exclusivo do overlay de Mídia — nunca na barra, pois é chamada D-Bus bloqueante).
 - **Interação (engine):** `Slider` (`C.slider`; o valor chega como string), `drag_id`/`on_drop` (arrastar e soltar; clique sem mover executa o `on_click`), `transition = { key, kind = "fade"|"slide" }` (mola ~250 ms quando a chave muda; `C.page` já desliza ao trocar de página), `opacity` por caixa (herdada), `Text.wrap` (quebra na largura do pai, altura medida em 2 passes), `min_height = 0` e `scroll_id` (lista rolável com `flex_grow` e rolagem própria por container — o wheel rola o container sob o cursor até o conteúdo real).
 - **Teclado nos overlays:** Tab/Shift+Tab percorrem controles e campos na ordem do documento (anel na cor `ephemeral:theme.focus`, publicada por `Theme.refresh`), Enter/Espaço ativam, setas movem/ajustam slider, Esc tira o foco. Atalhos por overlay em `core/keys` (`Keys.on("settings", fn)` → true / `"focus:<input>"` / `"close"` / nil). Configurações: Ctrl+Z/Ctrl+Shift+Z, Ctrl+F, Ctrl+↑/↓ ou PageUp/PageDown. Launcher: Tab/Shift+Tab e Alt+1..6 trocam a categoria, 1º Esc limpa a busca (o engine passa ao `Keys.on` antes do próprio tratamento em todo overlay, Launcher incluso). Demais overlays: Audio (`m` mudo, `+/-` volume), Calendar (`Left`/`Right`/`PageUp`/`PageDown` meses, `t` hoje), Media (`Espaço`/`p` play-pause, `Left`/`Right` faixas), Clipboard (`Ctrl+F` foca busca, `Esc` limpa/fecha), Network (`r` rescan Wi-Fi), Bluetooth (`r` parear/scan); `Esc` fecha todos.
 - **Escala de UI:** `appearance.uiScale` (0,75–1,5) → `Zenith.Window{ ui_scale }` em todo `Overlay.window` e nas Configurações; o engine amplia a superfície e as caixas após o layout (Luau segue em px lógicos).
@@ -165,6 +167,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 ### 5.1. Fast-Path de Testes Luau / UI (Execução Instantânea)
 Para validação rápida de integridade da shell sem acionar compilação pesada do workspace:
 ```bash
+just gate        # luau-check + test-fast em segundos, sem nix develop (fast-path padrão)
 python3 tests/test_clean_shell.py
 python3 tests/test_clock_widget.py
 python3 tests/test_telemetry_widget.py

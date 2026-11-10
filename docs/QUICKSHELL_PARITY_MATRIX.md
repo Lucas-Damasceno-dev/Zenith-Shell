@@ -23,21 +23,21 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Sub-10ms Reload** | `just qs-restart` (~1.5s) | ✅ **Medido** (`bench_real_shell_bar_hot_reload`; bytecode de módulos cacheado) | Milestone 1 |
 | **Workspaces IPC** | Hyprland IPC in QML | ✅ **Implemented** (`zenith-services/hyprland.rs`) | **Milestone 5** |
 | **Window Title** | Active window QML property | ✅ **Implemented** (`hyprland.rs activewindow`) | **Milestone 5** |
-| **Audio Popup** | `overlays/AudioPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau`: volume, mudo, sinks) | **Milestone 6** |
-| **Network Popup** | `overlays/NetworkPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 6** |
-| **Calendar Popup** | `overlays/CalendarPopup.qml` | ✅ **Clean slate** (`overlays/Calendar.luau`) | **Milestone 6** |
-| **Power Menu** | `modules/dashboard/PowerMenu.qml` | ✅ **Clean slate** (`overlays/Power.luau`, confirmação em 2 cliques) | **Milestone 6** |
+| **Audio Popup** | `overlays/AudioPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau`: volume, mudo, sinks e atalhos m/+/-) | **Milestone 6** |
+| **Network Popup** | `overlays/NetworkPopup.qml` | ✅ **Clean slate** (`overlays/Network.luau`: Wi-Fi, scan de redes, senha inline mascarada e atalho 'r') | **Milestone 6** |
+| **Calendar Popup** | `overlays/CalendarPopup.qml` | ✅ **Clean slate** (`overlays/Calendar.luau`: navegação entre meses e atalhos) | **Milestone 6** |
+| **Power Menu** | `modules/dashboard/PowerMenu.qml` | ✅ **Clean slate** (`overlays/Power.luau`: botões configuráveis, logout e prazo ajustável) | **Milestone 6** |
 | **Drop Shadows & Blur** | QML RectangularGlow & Blur | ✅ **Implemented** (Tiny-Skia shadows + Hyprland blur) | **Milestone 7** |
 | **Spring Animations** | QML NumberAnimation | ✅ **Implemented** (`zenith-core::SpringAnimation`) | **Milestone 7** |
-| **App Launcher** | `modules/launcher/` | ✅ **Implemented** (`overlays/Launcher.luau` + `launcher.rs`) | **Milestone 8** |
-| **MPRIS2 Media Player** | `services/MprisService.qml` | ✅ **Clean slate** (`mpris.rs` + `bar/media.luau` + `overlays/Media.luau`) | **Milestone 8** |
+| **App Launcher** | `modules/launcher/` | ✅ **Implemented** (`overlays/Launcher.luau` + `launcher.rs`: busca fuzzy, contagem de uso e prévia) | **Milestone 8** |
+| **MPRIS2 Media Player** | `services/MprisService.qml` | ✅ **Clean slate** (`mpris.rs` + `bar/media.luau` + `overlays/Media.luau`: barra de progresso via `MediaPosition` e player configurável) | **Milestone 8** |
 | **Notification Center** | `modules/notifications/` | ✅ **Clean slate** (`notifications.rs` opt-in via `notifications.daemon` + `overlays/Notifications.luau`) | **Milestone 8** |
 | **OSD HUD** | `overlays/OSD.qml` | ✅ **Clean slate** (`overlays/OSD.luau`, `auto_close_ms`) | **Milestone 8** |
 | **NixOS Flake Integration**| `default.nix` in Home Manager | ✅ **Implemented** (`flake.nix` + `home-manager.nix`) | **Milestone 9** |
-| **Interactive Dock** | `modules/dock/Dock.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Clean slate** (`overlays/Dock.luau`: `dock.enabled`, fixados + abertos, ampliação e prévia registrada) | **Milestone 10** |
 | **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
 | **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
-| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`) | **Milestone 11** |
+| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`, bateria) | **Milestone 11** |
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
 | **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |
@@ -54,7 +54,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
 | **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
 | **Control Center**          | `overlays/ControlCenterPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.1)** |
-| **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`) | **Milestone 14 (Onda 2.1)** |
+| **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`: busca, limites configuráveis e limpeza via cliphist) | **Milestone 14 (Onda 2.1)** |
 | **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
 | **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.3)** |
 | **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | ✅ **Implemented** (`overlays/Battery.luau` com popup de saúde, ciclos e perfil de energia) | **Milestone 14 (Onda 2.3)** |
