@@ -136,6 +136,7 @@
     "styling_scope": {
       "asymmetric_left_bg": false,
       "auto_width_center": false,
+      "autohide": false,
       "compact_mode": false,
       "hide_center": false,
       "root_background": false,
@@ -207,7 +208,15 @@
     "show_running": true
   },
   "launcher": {
-    "clear_on_close": false
+    "clear_on_close": false,
+    "enable_cmd_mode": true,
+    "height": 580,
+    "item_height": 52,
+    "max_results": 30,
+    "show_categories": true,
+    "sort_mode": "frequent",
+    "view_mode": "list",
+    "width": 640
   },
   "notifications": {
     "daemon": false,

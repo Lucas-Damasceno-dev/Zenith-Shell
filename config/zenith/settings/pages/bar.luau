@@ -288,6 +288,9 @@ local function BarPage()
                     C.stepper("stepper_bar_pad_h", "Preenchimento lateral", "󰖰", Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal), 0, 32, 2, { 0, 8, 12, 16 }, function(v: number)
                         Store.set("bar.geometry.padding_horizontal", v)
                     end),
+                    C.stepper("stepper_bar_pad_v", "Preenchimento vertical", "󰘵", tonumber(Store.get("bar.geometry.padding_vertical", geom.padding_vertical)) or 0, 0, 16, 1, { 0, 2, 4, 8 }, function(v: number)
+                        Store.set("bar.geometry.padding_vertical", v)
+                    end),
                     C.stepper("stepper_bar_border_w", "Espessura da borda", "󰹑", Store.get("bar.geometry.border_width", geom.border_width), 0, 4, 1, { 0, 1, 2 }, function(v: number)
                         Store.set("bar.geometry.border_width", v)
                     end),
@@ -322,6 +325,7 @@ local function BarPage()
                     C.toggle("toggle_compact_mode", "bar.styling_scope.compact_mode", scope.compact_mode, "󰘖", "Modo compacto", "Ícones, textos e paddings menores"),
                     C.toggle("toggle_auto_width_center", "bar.styling_scope.auto_width_center", scope.auto_width_center, "󰺕", "Cápsula centralizada", "Largura pelo conteúdo, no meio da tela"),
                     C.toggle("toggle_hide_center", "bar.styling_scope.hide_center", scope.hide_center or false, "󰓡", "Ocultar centro", "Deixa o meio da tela livre (HUD)"),
+                    C.toggle("toggle_bar_asymmetric_left", "bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false, "󰘵", "Fundo assimétrico", "Aplica fundo sólido de destaque no cluster esquerdo"),
                 }, 2),
             }),
             C.section("Seções e acabamento", "Seções visíveis, opacidade e cor da borda.", {
@@ -353,6 +357,9 @@ local function BarPage()
             C.row({
                 C.toggle("toggle_bar_autohide", "bar.autoHide", false, "󱂬", "Ocultar automaticamente", "Some quando uma janela encosta na barra"),
                 C.toggle("toggle_exclusive_zone", "bar.exclusive_zone", true, "󰍹", "Reservar espaço", "Janelas não cobrem a barra visível"),
+            }),
+            C.row({
+                C.toggle("toggle_bar_capsule_autohide", "bar.styling_scope.autohide", scope.autohide or false, "󰺕", "Autohide da cápsula", "Ocultação no estilo dock para formato cápsula"),
             }),
         }
         if autohide then
