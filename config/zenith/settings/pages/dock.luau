@@ -11,16 +11,87 @@ local function pinned(): { any }
     return if type(list) == "table" then list else {}
 end
 
+local function move_pin(from_idx: number, to_idx: number)
+    local list = table.clone(pinned())
+    if from_idx < 1 or from_idx > #list or to_idx < 1 or to_idx > #list or from_idx == to_idx then
+        return
+    end
+    local item = list[from_idx]
+    list[from_idx] = list[to_idx]
+    list[to_idx] = item
+    local function apply()
+        Store.set("dock.pinned", list)
+    end
+    if type(Store.batch) == "function" then
+        Store.batch("Reordenar fixados do dock", apply)
+    else
+        apply()
+    end
+end
+
+local function unpin(idx: number)
+    local list = table.clone(pinned())
+    if idx < 1 or idx > #list then
+        return
+    end
+    table.remove(list, idx)
+    local function apply()
+        Store.set("dock.pinned", list)
+    end
+    if type(Store.batch) == "function" then
+        Store.batch("Desafixar app do dock", apply)
+    else
+        apply()
+    end
+end
+
+local function pin_action_btn(id: string, icon: string, label: string, can: boolean, on_click: () -> ())
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        gap = 4,
+        height = 32,
+        padding = { horizontal = 8, vertical = 4 },
+        background = Theme.surface,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.md,
+        hover_border_color = if can then Theme.outline else nil,
+        cursor = if can then "pointer" else nil,
+        tooltip = if can then label else nil,
+        on_click = if can then on_click else nil,
+        children = {
+            Zenith.Text({
+                text = icon,
+                font_size = Theme.font.label,
+                color = if can then Theme.primary else Theme.border,
+            }),
+            Zenith.Text({
+                text = label,
+                font_size = Theme.font.caption,
+                font_weight = "bold",
+                color = if can then Theme.text else Theme.border,
+            }),
+        },
+    })
+end
+
 local function DockPage()
     local enabled = Store.get("dock.enabled", false) == true
+    local pin_list = pinned()
+    local total = #pin_list
     local rows: { any } = {}
-    for i, p in ipairs(pinned()) do
+    for i, p in ipairs(pin_list) do
         local class = tostring(p.class or "")
+        local can_up = i > 1
+        local can_down = i < total
         table.insert(rows, Zenith.Box({
             id = "dock_pin_row_" .. tostring(i),
             direction = "row",
             align_items = "center",
-            gap = 10,
+            gap = 8,
             width = "100%",
             height = 40,
             padding = { horizontal = 10, vertical = 4 },
@@ -34,16 +105,20 @@ local function DockPage()
                     Zenith.Text({ text = tostring(p.name or class), font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
                     Zenith.Text({ text = tostring(p.exec or class), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                 } }),
+                pin_action_btn("btn_dock_pin_up_" .. tostring(i), "󰁝", "Subir", can_up, function()
+                    move_pin(i, i - 1)
+                end),
+                pin_action_btn("btn_dock_pin_down_" .. tostring(i), "󰁅", "Descer", can_down, function()
+                    move_pin(i, i + 1)
+                end),
                 C.button("dock_unpin_" .. tostring(i), "󰐃", "Desafixar", function()
-                    local list = table.clone(pinned())
-                    table.remove(list, i)
-                    Store.set("dock.pinned", list)
+                    unpin(i)
                 end),
             },
         }))
     end
     if #rows == 0 then
-        table.insert(rows, Zenith.Text({ text = "Usando os fixados padrão (Terminal, Navegador). Clique direito num ícone do dock fixa/desafixa.", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
+        table.insert(rows, Zenith.Text({ text = "Nenhum aplicativo fixado. Clique direito num ícone do dock fixa ou desafixa.", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
     end
 
     local children: { any } = {
@@ -69,6 +144,13 @@ local function DockPage()
                     Store.set("dock.height", v)
                 end),
             }, 2),
+        }))
+        table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
+            C.chips("chip_dock_middle_click_", "dock.middle_click_action", "new_instance", {
+                { value = "new_instance", label = "Nova janela", hint = "Abre nova janela" },
+                { value = "close_window", label = "Fechar janela", hint = "Fecha a janela focada" },
+                { value = "none", label = "Nada", hint = "Ignora o clique" },
+            }),
         }))
         table.insert(children, C.section("Fixados", "Ordem do dock. Clique direito num ícone do dock fixa ou desafixa o app.", rows))
     end
