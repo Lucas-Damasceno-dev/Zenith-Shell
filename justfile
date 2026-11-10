@@ -119,6 +119,7 @@ qa:
 # Recompila a engine e reinicia o serviço (a interface Luau já é lida ao vivo de config/zenith/).
 deploy:
     {{cargo_bin}} build --release -p zenith-cli
+    nix develop --command sh -c 'b=target/release/zenith; readelf -d "$b" | grep -q "$ZENITH_GL_RPATH" || { cp "$b" "$b.tmp" && patchelf --add-rpath "$ZENITH_GL_RPATH" "$b.tmp" && mv -f "$b.tmp" "$b"; }'
     systemctl --user restart zenith-shell.service
     systemctl --user is-active zenith-shell.service
 

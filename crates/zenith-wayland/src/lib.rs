@@ -499,7 +499,13 @@ impl WaylandApp {
             cursor_shape_mgr = Some(mgr);
         }
 
-        let (egl_context, gles_renderer) = unsafe {
+        // GPU é opt-in (ZENITH_RENDERER=gpu): o caminho GLES ainda não desenha texto (2026-11-10);
+        // padrão = SHM tiny-skia, que é o pipeline validado no desktop.
+        let use_gpu = std::env::var("ZENITH_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("gpu"));
+        let (egl_context, gles_renderer) = if !use_gpu {
+            info!("Renderer SHM tiny-skia (ZENITH_RENDERER=gpu ativa o pipeline EGL/GLES experimental)");
+            (None, None)
+        } else { unsafe {
             let display_ptr = conn.backend().display_ptr() as *mut std::ffi::c_void;
             match crate::egl::EglContext::new(display_ptr) {
                 Ok(ctx) => {
@@ -520,7 +526,7 @@ impl WaylandApp {
                     (None, None)
                 }
             }
-        };
+        } };
 
         let mut clipboard_manager = ClipboardManager::new();
         if let Ok(ddm) = DataDeviceManagerState::bind(&globals, &qh) {
