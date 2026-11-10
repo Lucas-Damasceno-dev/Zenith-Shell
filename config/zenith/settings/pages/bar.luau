@@ -10,12 +10,9 @@ local Formats = Zenith.import("bar/formats")
 local WidgetSettings = Zenith.import("settings/components")
 local Bar = Zenith.import("bar/init")
 local Widgets = Zenith.import("bar/widgets")
-local Geometry = Zenith.import("settings/geometry")
+local _Geometry = Zenith.import("settings/geometry")
 
 local C = WidgetSettings
-local function content_width(): number
-    return Geometry.current().content_width
-end
 
 -- Miniatura do formato derivada da forma e do escopo de estilo (não de um desenho por id)
 local function wireframe(p: any, active: boolean)
@@ -122,7 +119,7 @@ local function BarPage()
             end,
             children = {
                 Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text }),
+                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
             },
         })
     end
@@ -131,7 +128,7 @@ local function BarPage()
     local function live_preview()
         local screen = (Zenith :: any).Services and (Zenith :: any).Services.Screen and (Zenith :: any).Services.Screen()
         local screen_w = if type(screen) == "table" and tonumber(screen.width) then tonumber(screen.width) :: number else 1366
-        local max_w = content_width()
+        local max_w = C.content_width()
         local k = math.min(1, (max_w - 2) / math.max(1, screen_w))
         local function sc(v: any): number
             return math.floor((tonumber(v) or 0) * k + 0.5)
@@ -145,6 +142,7 @@ local function BarPage()
             direction = "column",
             justify_content = if position == "bottom" then "flex_end" else "flex_start",
             width = "100%",
+            max_width = C.content_width(),
             height = h + 14,
             background = Theme.surface_container_high,
             border_width = 1,
@@ -152,7 +150,7 @@ local function BarPage()
             border_radius = Theme.radius.lg,
             overflow = "hidden",
             children = {
-                if ok and bar then Zenith.Box({ direction = "column", width = "100%", height = h, children = { bar } })
+                if ok and bar then Zenith.Box({ direction = "column", width = "100%", max_width = C.content_width(), height = h, children = { bar } })
                 else Zenith.Text({ text = "Prévia indisponível", font_size = Theme.font.caption, color = Theme.text_muted }),
             },
         })
@@ -166,11 +164,13 @@ local function BarPage()
             elseif p.styling_scope.asymmetric_left_bg then "Assimétrico"
             else "Faixa"
         local badge: any = if is_active then Zenith.Box({
+            flex_shrink = 0,
             padding = { horizontal = 6, vertical = 1 },
             background = Theme.primary,
             border_radius = Theme.radius.full,
             children = { Zenith.Text({ text = "Ativo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }) },
         }) elseif experimental then Zenith.Box({
+            flex_shrink = 0,
             padding = { horizontal = 6, vertical = 1 },
             background = Theme.alpha(Theme.warning, 0.18),
             border_radius = Theme.radius.full,
@@ -207,6 +207,7 @@ local function BarPage()
                     text = string.format("%dpx • raio %s • %s", p.geometry.height, if p.geometry.radius_top >= 999 then "pílula" else tostring(p.geometry.radius_top), scope_label),
                     font_size = Theme.font.caption,
                     color = if is_active then Theme.primary else Theme.outline,
+                    truncate = true,
                 }),
             },
         })
@@ -218,6 +219,7 @@ local function BarPage()
         for _, p in ipairs(Formats.list) do
             table.insert(if p.status == "construction" then experimental else normative, preset_card(p))
         end
+        local cols = if C.content_width() >= 700 then 2 else 1
         return {
             Zenith.Box({
                 id = "bar_active_showcase",
@@ -225,6 +227,7 @@ local function BarPage()
                 align_items = "center",
                 gap = 12,
                 width = "100%",
+                max_width = C.content_width(),
                 padding = 12,
                 background = Theme.surface_variant,
                 border_width = 1,
@@ -236,19 +239,19 @@ local function BarPage()
                             Zenith.Text({ text = active_def.icon, font_size = Theme.font.display, color = Theme.primary }),
                         } }),
                     Zenith.Box({ direction = "column", gap = 2, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", children = {
-                            Zenith.Text({ text = active_def.name, font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
+                        Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", min_width = 0, children = {
+                            Zenith.Text({ text = active_def.name, font_size = Theme.font.title, font_weight = "bold", color = Theme.text, truncate = true }),
                             Zenith.Text({ text = active_def.subtitle, font_size = Theme.font.caption, color = Theme.primary, truncate = true }),
                         } }),
-                        Zenith.Text({ text = active_def.description, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                        Zenith.Text({ text = active_def.description, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
                     } }),
                 },
             }),
             C.section("Catálogo de Formatos", "Clique em um formato para aplicar geometria e estilo de uma vez; ajuste fino nas outras abas.", {
-                C.grid(normative, 2),
+                C.grid(normative, cols),
             }),
             C.section("Experimentais", "Formas côncavas em evolução — podem mudar entre versões.", {
-                C.grid(experimental, 2),
+                C.grid(experimental, cols),
             }),
         }
     end
@@ -423,6 +426,7 @@ local function BarPage()
             align_items = "center",
             gap = 10,
             width = "100%",
+            max_width = C.content_width(),
             padding = { horizontal = 14, vertical = 10 },
             background = Theme.alpha(Theme.warning, 0.12),
             border_width = 1,
@@ -462,6 +466,7 @@ local function BarPage()
             direction = "row",
             gap = 4,
             width = "100%",
+            max_width = C.content_width(),
             padding = 3,
             background = Theme.surface_variant,
             border_radius = Theme.radius.lg,
