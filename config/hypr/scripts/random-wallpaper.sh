@@ -228,7 +228,7 @@ update_hyprland_borders() {
 
     if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
         local raw_hex="${accent_hex#\#}"
-        hyprctl keyword general:col.active_border "rgba(${raw_hex}ee) rgba(${raw_hex}88) 45deg" >/dev/null 2>&1 || true
+        hyprctl eval "hl.config({ general = { col = { active_border = { colors = { \"rgba(${raw_hex}ee)\", \"rgba(${raw_hex}88)\" }, angle = 45 } } } })" >/dev/null 2>&1 || true
     fi
 }
 

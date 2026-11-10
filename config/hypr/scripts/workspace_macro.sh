@@ -14,21 +14,21 @@ macro="${1:-dev}"
 
 case "$macro" in
     dev)
-        hyprctl dispatch workspace 3 >/dev/null
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })' >/dev/null
         if ! pgrep -x kitty >/dev/null 2>&1; then kitty >/dev/null 2>&1 & fi
         ;;
     comms)
-        hyprctl dispatch workspace 2 >/dev/null
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })' >/dev/null
         if ! pgrep -x discord >/dev/null 2>&1 && ! pgrep -x vesktop >/dev/null 2>&1; then
             vesktop >/dev/null 2>&1 &
         fi
         ;;
     focus)
-        hyprctl dispatch workspace 5 >/dev/null
-        hyprctl dispatch togglespecialworkspace notes >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 5 })' >/dev/null
+        hyprctl dispatch 'hl.dsp.workspace.toggle_special("notes")' >/dev/null 2>&1 || true
         ;;
     clean)
-        hyprctl dispatch workspace 1 >/dev/null
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })' >/dev/null
         ;;
     *)
         notify-send -a "Hyprland" "Workspace macro" "Macro inválida: $macro"

@@ -24,7 +24,7 @@ local function PowerPage()
                 C.toggle("toggle_power_show_suspend", "overlays.power.show_suspend", true, "󰤄", "Suspender", "Suspender o sistema para RAM"),
             }),
             C.row({
-                C.toggle("toggle_power_show_logout", "overlays.power.show_logout", true, "󰍃", "Encerrar sessão", "Logout do Hyprland via hyprctl dispatch exit"),
+                C.toggle("toggle_power_show_logout", "overlays.power.show_logout", true, "󰍃", "Encerrar sessão", "Logout do Hyprland via hyprctl dispatch 'hl.dsp.exit()'"),
                 C.toggle("toggle_power_show_reboot", "overlays.power.show_reboot", true, "󰜉", "Reiniciar", "Reinicialização do sistema"),
             }),
             C.row({

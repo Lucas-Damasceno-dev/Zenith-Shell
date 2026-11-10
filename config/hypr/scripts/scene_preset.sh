@@ -38,38 +38,37 @@ open_if_missing() {
 
 case "$preset" in
     work)
-        hyprctl keyword general:layout master >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ general = { layout = "master" } })' >/dev/null 2>&1 || true
         "${script_dir}/monitor_profile.sh" --auto >/dev/null 2>&1 || true
-        hyprctl dispatch workspace 1 >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })' >/dev/null 2>&1 || true
         if [[ "$launch_apps" -eq 1 ]]; then
             open_if_missing brave brave
         fi
         ;;
     study)
-        hyprctl keyword general:layout dwindle >/dev/null 2>&1 || true
-        hyprctl dispatch workspace 3 >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ general = { layout = "dwindle" } })' >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })' >/dev/null 2>&1 || true
         if [[ "$launch_apps" -eq 1 ]]; then
             open_if_missing kitty kitty
         fi
         ;;
     gaming)
-        hyprctl keyword decoration:blur:enabled 0 >/dev/null 2>&1 || true
-        hyprctl keyword animations:enabled 0 >/dev/null 2>&1 || true
-        hyprctl dispatch workspace 9 >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } }, animations = { enabled = false } })' >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 9 })' >/dev/null 2>&1 || true
         if [[ "$launch_apps" -eq 1 ]]; then
             open_if_missing steam steam
         fi
         ;;
     streaming)
-        hyprctl keyword general:layout master >/dev/null 2>&1 || true
-        hyprctl dispatch workspace 8 >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ general = { layout = "master" } })' >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 8 })' >/dev/null 2>&1 || true
         if [[ "$launch_apps" -eq 1 ]]; then
             open_if_missing obs obs
         fi
         ;;
     presentation)
-        hyprctl dispatch workspace 1 >/dev/null 2>&1 || true
-        hyprctl keyword decoration:blur:enabled 0 >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })' >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } } })' >/dev/null 2>&1 || true
         ;;
     *)
         notify-send -a "Hyprland" "Scene preset" "Preset inválido: $preset"

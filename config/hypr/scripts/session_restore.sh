@@ -52,17 +52,25 @@ while IFS=$'\t' read -r addr cls floating_now; do
 
     [[ "$addr" == 0x* ]] || addr="0x${addr}"
 
-    hyprctl dispatch movetoworkspace "${target_ws},address:${addr}" >/dev/null || true
+    if [[ "$target_ws" =~ ^[0-9]+$ ]]; then
+        hyprctl dispatch "hl.dsp.window.move({ workspace = ${target_ws}, window = \"address:${addr}\" })" >/dev/null || true
+    else
+        hyprctl dispatch "hl.dsp.window.move({ workspace = \"${target_ws}\", window = \"address:${addr}\" })" >/dev/null || true
+    fi
 
     if [[ "$target_flo" == "true" && "$floating_now" != "true" ]]; then
-        hyprctl dispatch togglefloating "address:${addr}" >/dev/null || true
+        hyprctl dispatch "hl.dsp.window.float({ action = \"toggle\", window = \"address:${addr}\" })" >/dev/null || true
     fi
     moved=$((moved + 1))
 done < <(printf '%s' "$current_clients" | jq -r '.[] | [.address, (.class // ""), ((.floating // false)|tostring)] | @tsv')
 
 active_ws="$(jq -r '.activeWorkspace // empty' "$state_file")"
 if [[ -n "$active_ws" ]]; then
-    hyprctl dispatch workspace "$active_ws" >/dev/null || true
+    if [[ "$active_ws" =~ ^[0-9]+$ ]]; then
+        hyprctl dispatch "hl.dsp.focus({ workspace = ${active_ws} })" >/dev/null || true
+    else
+        hyprctl dispatch "hl.dsp.focus({ workspace = \"${active_ws}\" })" >/dev/null || true
+    fi
 fi
 
 notify-send -a "Hyprland" "Session restore" "Janelas reposicionadas: ${moved}"

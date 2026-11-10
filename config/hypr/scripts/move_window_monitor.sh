@@ -70,6 +70,7 @@ if [[ -z "$target_name" || -z "$target_ws" ]]; then
     exit 1
 fi
 
-hyprctl --batch "dispatch movetoworkspace ${target_ws},address:${addr} ; dispatch workspace ${target_ws}" >/dev/null 2>&1 || true
+hyprctl dispatch "hl.dsp.window.move({ workspace = ${target_ws}, window = \"address:${addr}\" })" >/dev/null 2>&1 || true
+hyprctl dispatch "hl.dsp.focus({ workspace = ${target_ws} })" >/dev/null 2>&1 || true
 notify-send -a "Hyprland" "Move window" "Janela enviada para ${target_name}"
 

@@ -41,6 +41,6 @@ else
 fi
 
 target="${names[$target_idx]}"
-hyprctl dispatch focusmonitor "$target" >/dev/null
+hyprctl dispatch "hl.dsp.focus({ monitor = \"${target}\" })" >/dev/null
 notify-send -a "Hyprland" "Monitor focus" "$target"
 

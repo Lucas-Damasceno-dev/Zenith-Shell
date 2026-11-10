@@ -24,9 +24,7 @@ set_state() {
 }
 
 enable_mode() {
-    hyprctl keyword animations:enabled 0 >/dev/null 2>&1
-    hyprctl keyword decoration:blur:enabled 0 >/dev/null 2>&1
-    hyprctl keyword decoration:shadow:enabled 0 >/dev/null 2>&1
+    hyprctl eval 'hl.config({ animations = { enabled = false }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })' >/dev/null 2>&1
     set_state 1
     notify-send -u low -i "input-gaming" "Game Mode" "Activated: Max Performance"
 }

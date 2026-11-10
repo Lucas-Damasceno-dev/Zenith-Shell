@@ -14,10 +14,10 @@ if [[ "${1:-}" == "--self-test" ]]; then
 fi
 
 if pgrep -f "kitty --class ${class_name}" >/dev/null 2>&1; then
-    hyprctl dispatch togglespecialworkspace "$workspace_name" >/dev/null || true
+    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"${workspace_name}\")" >/dev/null || true
     exit 0
 fi
 
 kitty --class "$class_name" --title "System Terminal" >/dev/null 2>&1 &
 sleep 0.15
-hyprctl dispatch togglespecialworkspace "$workspace_name" >/dev/null || true
+hyprctl dispatch "hl.dsp.workspace.toggle_special(\"${workspace_name}\")" >/dev/null || true

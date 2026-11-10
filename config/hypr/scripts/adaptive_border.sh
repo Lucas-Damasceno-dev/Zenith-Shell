@@ -57,7 +57,7 @@ handle_focus() {
     fi
 
     rgb="${color#\#}"
-    hyprctl keyword general:col.active_border "#${rgb}FF #${rgb}88 45deg" >/dev/null 2>&1 || true
+    hyprctl eval "hl.config({ general = { col = { active_border = { colors = { \"#${rgb}FF\", \"#${rgb}88\" }, angle = 45 } } } })" >/dev/null 2>&1 || true
 }
 
 while true; do

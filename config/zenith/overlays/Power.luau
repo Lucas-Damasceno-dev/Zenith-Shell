@@ -32,7 +32,7 @@ end)
 local ACTIONS = {
     { id = "lock", icon = "󰌾", label = "Bloquear", action = "lock", confirm = false },
     { id = "suspend", icon = "󰤄", label = "Suspender", action = "power:suspend", confirm = true },
-    { id = "logout", icon = "󰍃", label = "Encerrar sessão", action = "cmd:hyprctl dispatch exit", confirm = true },
+    { id = "logout", icon = "󰍃", label = "Encerrar sessão", action = "cmd:hyprctl dispatch 'hl.dsp.exit()'", confirm = true },
     { id = "reboot", icon = "󰜉", label = "Reiniciar", action = "power:reboot", confirm = true },
     { id = "poweroff", icon = "󰐥", label = "Desligar", action = "power:poweroff", confirm = true },
 }

@@ -22,11 +22,11 @@ if [[ ! -f "$note_file" ]]; then
 fi
 
 if pgrep -f "kitty --class scratchpad-note" >/dev/null 2>&1; then
-    hyprctl dispatch togglespecialworkspace notes >/dev/null || true
+    hyprctl dispatch 'hl.dsp.workspace.toggle_special("notes")' >/dev/null || true
     exit 0
 fi
 
 kitty --class scratchpad-note --title "Quick Note" sh -lc "nvim '$note_file'" >/dev/null 2>&1 &
 sleep 0.15
-hyprctl dispatch togglespecialworkspace notes >/dev/null || true
+hyprctl dispatch 'hl.dsp.workspace.toggle_special("notes")' >/dev/null || true
 notify-send -a "Hyprland" "Quick note" "$(basename "$note_file")"

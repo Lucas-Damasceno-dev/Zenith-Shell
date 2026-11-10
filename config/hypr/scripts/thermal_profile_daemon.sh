@@ -51,10 +51,10 @@ apply_mode() {
 
     if [[ "$mode" == "ac" ]]; then
         powerprofilesctl set "$ac_profile" >/dev/null 2>&1 || true
-        hyprctl keyword decoration:blur:enabled 1 >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ decoration = { blur = { enabled = true } } })' >/dev/null 2>&1 || true
     else
         powerprofilesctl set "$battery_profile" >/dev/null 2>&1 || true
-        hyprctl keyword decoration:blur:enabled 0 >/dev/null 2>&1 || true
+        hyprctl eval 'hl.config({ decoration = { blur = { enabled = false } } })' >/dev/null 2>&1 || true
     fi
 
     printf '%s\n' "$mode" > "$state_file"

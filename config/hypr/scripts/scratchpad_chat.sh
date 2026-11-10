@@ -34,7 +34,7 @@ launch_chat() {
 }
 
 if chat_window_exists; then
-    hyprctl dispatch togglespecialworkspace "$workspace_name" >/dev/null || true
+    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"${workspace_name}\")" >/dev/null || true
     exit 0
 fi
 
@@ -44,4 +44,4 @@ if ! launch_chat; then
 fi
 
 sleep 0.25
-hyprctl dispatch togglespecialworkspace "$workspace_name" >/dev/null || true
+hyprctl dispatch "hl.dsp.workspace.toggle_special(\"${workspace_name}\")" >/dev/null || true

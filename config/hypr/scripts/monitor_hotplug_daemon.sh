@@ -72,7 +72,7 @@ trigger_profile() {
     "${script_dir}/monitor_profile.sh" --auto >/dev/null 2>&1 || true
     local focused
     focused="$(hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.focused == true) | .name' 2>/dev/null | head -n1)" || true
-    [[ -n "$focused" ]] && hyprctl dispatch focusmonitor "$focused" >/dev/null 2>&1 || true
+    [[ -n "$focused" ]] && hyprctl dispatch "hl.dsp.focus({ monitor = \"${focused}\" })" >/dev/null 2>&1 || true
     if [[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zenith.sock" ]] || pgrep -x zenith >/dev/null 2>&1; then
         zenith reload >/dev/null 2>&1 || true
     else

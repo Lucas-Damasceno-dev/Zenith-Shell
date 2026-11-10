@@ -28,21 +28,21 @@ fi
 next_mode="dwindle"
 case "$mode" in
     dwindle)
-        hyprctl keyword general:layout master >/dev/null
+        hyprctl eval 'hl.config({ general = { layout = "master" } })' >/dev/null
         next_mode="master"
         ;;
     master)
-        hyprctl keyword general:layout dwindle >/dev/null
-        hyprctl dispatch togglefloating >/dev/null || true
-        hyprctl dispatch centerwindow >/dev/null || true
+        hyprctl eval 'hl.config({ general = { layout = "dwindle" } })' >/dev/null
+        hyprctl dispatch 'hl.dsp.window.float({ action = "toggle" })' >/dev/null || true
+        hyprctl dispatch 'hl.dsp.window.center()' >/dev/null || true
         next_mode="floating"
         ;;
     floating|*)
         is_floating="$(hyprctl -j activewindow 2>/dev/null | jq -r '.floating // false' 2>/dev/null || echo false)"
         if [[ "$is_floating" == "true" ]]; then
-            hyprctl dispatch togglefloating >/dev/null || true
+            hyprctl dispatch 'hl.dsp.window.float({ action = "toggle" })' >/dev/null || true
         fi
-        hyprctl keyword general:layout dwindle >/dev/null
+        hyprctl eval 'hl.config({ general = { layout = "dwindle" } })' >/dev/null
         next_mode="dwindle"
         ;;
 esac

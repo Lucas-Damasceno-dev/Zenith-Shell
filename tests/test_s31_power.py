@@ -4,7 +4,7 @@
 Validates:
 1. config/zenith/overlays/Power.luau and config/zenith/settings/pages/power.luau exist and are strict Luau.
 2. Power overlay defines actions: lock, suspend, logout, reboot, poweroff.
-3. Power overlay logout action is 'cmd:hyprctl dispatch exit' and requires confirmation.
+3. Power overlay logout action is 'cmd:hyprctl dispatch \'hl.dsp.exit()\'' and requires confirmation.
 4. Power overlay filters buttons via overlays.power.show_* toggles.
 5. Power overlay respects overlays.power.confirm_timeout_s with clamp (3-15) and default 5.
 6. Power overlay renders Overlay.empty when all buttons are disabled.
@@ -47,11 +47,11 @@ class TestS31PowerMenu(unittest.TestCase):
         for action_id in ["lock", "suspend", "logout", "reboot", "poweroff"]:
             self.assertIn(f'id = "{action_id}"', self.overlay_src)
 
-        # Logout specifically must run hyprctl dispatch exit and require confirmation
-        self.assertIn('"cmd:hyprctl dispatch exit"', self.overlay_src)
+        # Logout specifically must run hyprctl dispatch 'hl.dsp.exit()' and require confirmation
+        self.assertIn('"cmd:hyprctl dispatch \'hl.dsp.exit()\'"', self.overlay_src)
         self.assertRegex(
             self.overlay_src,
-            r'id\s*=\s*"logout"[^}]+action\s*=\s*"cmd:hyprctl dispatch exit"[^}]+confirm\s*=\s*true',
+            r'id\s*=\s*"logout"[^}]+action\s*=\s*"cmd:hyprctl dispatch \'hl\.dsp\.exit\(\)\'"[^}]+confirm\s*=\s*true',
         )
 
     def test_button_visibility_toggles(self):

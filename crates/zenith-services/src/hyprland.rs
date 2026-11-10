@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
+pub use crate::hypr_lua::{legacy_dispatch_to_lua, legacy_keyword_to_lua, lua_str};
+
 /// Individual monitor/output item.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorItem {
@@ -323,10 +325,14 @@ impl HyprlandService {
         };
 
         if is_hypr {
+            let lua_expr = legacy_dispatch_to_lua(dispatcher, arg).map_err(|e| {
+                warn!("Failed to translate Hyprland dispatch '{dispatcher} {arg}': {e}");
+                e
+            })?;
+            let cmd = format!("dispatch {lua_expr}");
             let mut sent = false;
             if let Some(ref dir) = socket_dir {
                 let cmd_sock = dir.join(".socket.sock");
-                let cmd = format!("dispatch {} {}", dispatcher, arg);
                 if let Ok(resp) = send_socket_command(&cmd_sock, &cmd) {
                     debug!("Hyprland dispatch socket response: {}", resp.trim());
                     sent = true;
@@ -337,7 +343,6 @@ impl HyprlandService {
                 // Direct socket rediscovery (zero-subprocess)
                 if let Some(fresh_dir) = resolve_hypr_dir() {
                     let cmd_sock = fresh_dir.join(".socket.sock");
-                    let cmd = format!("dispatch {} {}", dispatcher, arg);
                     let _ = send_socket_command(&cmd_sock, &cmd);
                 }
             }
@@ -389,10 +394,14 @@ impl HyprlandService {
         };
 
         if is_hypr {
+            let lua_code = legacy_keyword_to_lua(key, value).map_err(|e| {
+                warn!("Failed to translate Hyprland keyword '{key} {value}': {e}");
+                e
+            })?;
+            let cmd = format!("eval {}", lua_code);
             let mut sent = false;
             if let Some(ref dir) = socket_dir {
                 let cmd_sock = dir.join(".socket.sock");
-                let cmd = format!("keyword {} {}", key, value);
                 if let Ok(resp) = send_socket_command(&cmd_sock, &cmd) {
                     debug!("Hyprland keyword socket response: {}", resp.trim());
                     sent = true;
@@ -403,7 +412,6 @@ impl HyprlandService {
                 // Direct socket rediscovery (zero-subprocess)
                 if let Some(fresh_dir) = resolve_hypr_dir() {
                     let cmd_sock = fresh_dir.join(".socket.sock");
-                    let cmd = format!("keyword {} {}", key, value);
                     let _ = send_socket_command(&cmd_sock, &cmd);
                 }
             }
@@ -554,8 +562,10 @@ impl HyprlandService {
                     ("layerrule", "ignorezero, zenith-popup-.*"),
                 ];
                 for (k, v) in rules {
-                    let cmd = format!("keyword {} {}\n", k, v);
-                    let _ = send_socket_command(&cmd_sock, &cmd);
+                    if let Ok(lua_code) = legacy_keyword_to_lua(k, v) {
+                        let cmd = format!("eval {}\n", lua_code);
+                        let _ = send_socket_command(&cmd_sock, &cmd);
+                    }
                 }
 
                 state
