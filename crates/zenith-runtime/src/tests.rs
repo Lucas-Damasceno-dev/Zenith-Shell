@@ -1244,7 +1244,7 @@ fn test_all_concave_bar_presets_eval() {
                 {{ address = "0xb", title = "Doc", class = "org.gnome.Papers", workspace = 1, focused = false }},
                 {{ address = "0xc", title = "Doc 2", class = "org.gnome.Papers", workspace = 2, focused = false }},
             }} end
-            Store.set("dock.pinned", {{}})
+            Store.set("dock.pinned", nil) -- sem override: fixados do config.json
             local dock = (function() {} end)()
             local foot = find_id(dock, "dock_pinned_1")
             local papers = find_id(dock, "dock_running_org.gnome.papers")
@@ -1252,8 +1252,12 @@ fn test_all_concave_bar_presets_eval() {
             -- Clique direito fixa o app aberto; de novo desafixa
             papers.on_right_click()
             local pinned_after = #Store.get("dock.pinned", {{}})
-            return summary .. "|" .. tostring(pinned_after)"#, WIDGET_MOCKS, TREE_PROBE, src)).eval().unwrap();
-        assert_eq!(out, "window:toggle_minimize:0xa|focused|Doc • 2 janelas|3");
+            -- Lista vazia salva pelo usuário = zero fixados (não volta aos padrões)
+            Store.set("dock.pinned", {{}})
+            local empty = (function() {} end)()
+            local none = find_id(empty, "dock_pinned_1") == nil
+            return summary .. "|" .. tostring(pinned_after) .. "|" .. tostring(none)"#, WIDGET_MOCKS, TREE_PROBE, src, src)).eval().unwrap();
+        assert_eq!(out, "window:toggle_minimize:0xa|focused|Doc • 2 janelas|3|true");
     }
 
     #[test]
