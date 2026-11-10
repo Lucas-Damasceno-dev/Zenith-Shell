@@ -197,6 +197,8 @@ just gate        # luau-check + test-fast em segundos, sem nix develop: gate de 
 just gate-rust <crate> # cargo test -p <crate> com ZENITH_CONFIG_DIR do worktree: gate de worker para Rust
 just measure-rss # memória real do daemon release em sway headless isolado
 just deploy      # recompila release e reinicia zenith-shell.service (o desktop roda target/release/zenith)
+# Renderer: padrão SHM tiny-skia. ZENITH_RENDERER=gpu ativa EGL/GLES (experimental: o caminho GLES ainda não
+# desenha texto). O deploy grava o RUNPATH de libGL/vulkan ($ZENITH_GL_RPATH da devShell) no binário.
 ```
 > `cargo fmt --check` não é gate: o código anterior nunca foi formatado com rustfmt; não reformate arquivos inteiros (regra de patch cirúrgico).
 
