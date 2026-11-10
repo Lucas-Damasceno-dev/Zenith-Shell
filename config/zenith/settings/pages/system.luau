@@ -36,6 +36,113 @@ local function value_text(v: any): string
     return if #s > 34 then string.sub(s, 1, 33) .. "…" else s
 end
 
+local resolved_state_dir: string? = nil
+local resolved_downloads_dir: string? = nil
+local resolved_home_dir: string? = nil
+
+local function resolve_dirs(cb: (state_dir: string, downloads_dir: string, home_dir: string) -> ())
+    if resolved_state_dir and resolved_downloads_dir and resolved_home_dir then
+        cb(resolved_state_dir, resolved_downloads_dir, resolved_home_dir)
+        return
+    end
+    -- Resolve XDG_STATE_HOME (fallback ~/.local/state), ~/Downloads e $HOME
+    -- resolva os caminhos com Zenith.spawn("sh", {"-c", "printf %s \"${XDG_STATE_HOME:-$HOME/.local/state}\""})
+    local p = Zenith.spawn("sh", { "-c", 'printf \'%s|%s|%s\' "${XDG_STATE_HOME:-$HOME/.local/state}" "${HOME}/Downloads" "$HOME"' }, 3000)
+    p:andThen(function(res: any)
+        local out = if res and res.stdout then res.stdout else ""
+        local parts = string.split(out, "|")
+        local s = if parts[1] and parts[1] ~= "" then parts[1] else "/tmp"
+        local d = if parts[2] and parts[2] ~= "" then parts[2] else "/tmp"
+        local h = if parts[3] and parts[3] ~= "" then parts[3] else "/tmp"
+        resolved_state_dir = s
+        resolved_downloads_dir = d
+        resolved_home_dir = h
+        cb(s, d, h)
+        return nil
+    end):catch(function()
+        cb(resolved_state_dir or "/tmp", resolved_downloads_dir or "/tmp", resolved_home_dir or "/tmp")
+        return nil
+    end)
+end
+
+resolve_dirs(function() end)
+
+local function do_export(name: string)
+    Store.set("ephemeral:settings.sync_msg", "")
+    Store.set("ephemeral:system.sync_result", "")
+    local safe_name = string.gsub(name, "[^%w_%-]", "_")
+    if safe_name == "" then
+        safe_name = "perfil"
+    end
+    resolve_dirs(function(state_dir: string, downloads_dir: string, _)
+        local src = state_dir .. "/zenith/profiles/" .. name .. ".json"
+        local dest = downloads_dir .. "/zenith-profile-" .. safe_name .. ".json"
+        local p = Zenith.spawn("cp", { src, dest }, 3000)
+        p:andThen(function(res: any)
+            if res and res.code == 0 then
+                Store.set("ephemeral:settings.profile_msg", "Exportado para ~/Downloads/zenith-profile-" .. safe_name .. ".json")
+            else
+                local err_text = if res and res.stderr and res.stderr ~= "" then res.stderr else "falha ao copiar"
+                Store.set("ephemeral:settings.profile_msg", "Erro ao exportar perfil: " .. err_text)
+            end
+            return nil
+        end):catch(function(err: any)
+            Store.set("ephemeral:settings.profile_msg", "Erro ao exportar perfil: " .. tostring(err))
+            return nil
+        end)
+    end)
+end
+
+local function do_import(path_opt: string?)
+    Store.set("ephemeral:settings.sync_msg", "")
+    Store.set("ephemeral:system.sync_result", "")
+    local raw_path = if path_opt and path_opt ~= "" then path_opt else tostring(Store.get("ephemeral:settings.import_profile_path", "") or "")
+    local path = string.match(raw_path, "^%s*(.-)%s*$") or ""
+    if path == "" then
+        Store.set("ephemeral:settings.profile_msg", "Erro: informe o caminho do arquivo .json.")
+        return
+    end
+    if not string.find(path, "%.json$") then
+        Store.set("ephemeral:settings.profile_msg", "Erro: o arquivo deve terminar em .json.")
+        return
+    end
+    local filename = string.match(path, "([^/\\]+)%.json$")
+    if not filename or filename == "" then
+        Store.set("ephemeral:settings.profile_msg", "Erro: caminho de arquivo inválido.")
+        return
+    end
+    local safe_name = string.gsub(filename, "[^%w_%-]", "_")
+    if safe_name == "" then
+        safe_name = "perfil"
+    end
+    resolve_dirs(function(state_dir: string, _, home_dir: string)
+        local src = path
+        if string.sub(src, 1, 2) == "~/" then
+            src = home_dir .. string.sub(src, 2)
+        end
+        local dest_dir = state_dir .. "/zenith/profiles"
+        local dest = dest_dir .. "/" .. safe_name .. ".json"
+        local p_mkdir = Zenith.spawn("mkdir", { "-p", dest_dir }, 1000)
+        local function copy_file()
+            local p = Zenith.spawn("cp", { src, dest }, 3000)
+            p:andThen(function(res: any)
+                if res and res.code == 0 then
+                    Store.set("ephemeral:settings.profile_msg", "Perfil '" .. safe_name .. "' importado.")
+                    Store.set("ephemeral:settings.import_profile_path", "")
+                else
+                    local err_text = if res and res.stderr and res.stderr ~= "" then res.stderr else "arquivo não encontrado"
+                    Store.set("ephemeral:settings.profile_msg", "Erro ao importar perfil: " .. err_text)
+                end
+                return nil
+            end):catch(function(err: any)
+                Store.set("ephemeral:settings.profile_msg", "Erro ao importar perfil: " .. tostring(err))
+                return nil
+            end)
+        end
+        p_mkdir:finally(copy_file)
+    end)
+end
+
 local function SystemPage()
     -- Importado aqui: settings/registry importa as páginas indiretamente via settings/init
     local Registry = Zenith.import("settings/registry")
@@ -112,6 +219,7 @@ local function SystemPage()
                         tooltip = "Voltar ao valor do config.json",
                         on_click = function()
                             Store.set("ephemeral:settings.sync_msg", "")
+                            Store.set("ephemeral:system.sync_result", "")
                             Store.reset(k)
                         end,
                         children = { Zenith.Text({ text = "󰑓", font_size = Theme.font.body, color = Theme.primary }) },
@@ -135,23 +243,37 @@ local function SystemPage()
         end
     end
 
-    local sync_msg = tostring(Store.get("ephemeral:settings.sync_msg", ""))
+    local sync_res = tostring(Store.get("ephemeral:system.sync_result", "") or "")
+    local sync_msg = if sync_res ~= "" then sync_res else tostring(Store.get("ephemeral:settings.sync_msg", "") or "")
     local actions: { any } = {
         C.button("btn_system_sync", "󰆓", "Salvar no config.json", function()
             local n_keys = #keys
             Store.set("ephemeral:settings.profile_msg", "")
             local ok, err = Store.sync_to_config()
+            local msg = ""
             if ok then
-                Store.set("ephemeral:settings.sync_msg", string.format("Salvo no config.json (%d %s).", n_keys, if n_keys == 1 then "chave" else "chaves"))
+                msg = if n_keys > 0
+                    then string.format("Salvo ✓ (%d %s).", n_keys, if n_keys == 1 then "chave" else "chaves")
+                    else "Salvo ✓"
             else
-                local msg = err or "Falha ao gravar no disco"
-                Store.set("ephemeral:settings.sync_msg", "Erro ao salvar no config.json: " .. msg)
+                local msg_err = err or "Falha ao gravar no disco"
+                msg = "Erro ao salvar no config.json: " .. msg_err
+            end
+            Store.set("ephemeral:system.sync_result", msg)
+            Store.set("ephemeral:settings.sync_msg", msg)
+            local d = Zenith.delay(4000)
+            if d and type((d :: any).finally) == "function" then
+                (d :: any):finally(function()
+                    Store.set("ephemeral:system.sync_result", "")
+                    Store.set("ephemeral:settings.sync_msg", "")
+                end)
             end
         end, #keys > 0),
     }
     if #keys > 0 then
         table.insert(actions, C.confirm_button("btn_system_discard_all", "󰩺", "Descartar tudo", function()
             Store.set("ephemeral:settings.sync_msg", "")
+            Store.set("ephemeral:system.sync_result", "")
             local sections: { [string]: boolean } = {}
             for _, k in ipairs(keys) do
                 sections[string.match(k, "^[^%.]+") or k] = true
@@ -184,9 +306,24 @@ local function SystemPage()
         C.row({
             C.action_field("input_profile_name", "󰆓", "Salvar estado atual como perfil", "ex.: trabalho, jogo, notebook", function(name: string)
                 Store.set("ephemeral:settings.sync_msg", "")
+                Store.set("ephemeral:system.sync_result", "")
                 local ok, err = Store.save_profile(name)
                 Store.set("ephemeral:settings.profile_msg", if ok then "Perfil '" .. name .. "' salvo." else "Erro: " .. tostring(err))
             end),
+        }),
+        Zenith.Box({
+            direction = "row",
+            align_items = "flex_end",
+            gap = 10,
+            width = "100%",
+            children = {
+                C.text_field("input_profile_import_path", "ephemeral:settings.import_profile_path", "", "󰉍", "Importar perfil de arquivo (.json)", "ex.: ~/Downloads/zenith-profile-trabalho.json", function(path: string)
+                    do_import(path)
+                end),
+                C.button("btn_profile_import", "󰉍", "Importar", function()
+                    do_import()
+                end),
+            },
         }),
     }
     for i, name in ipairs(Store.profiles()) do
@@ -208,6 +345,9 @@ local function SystemPage()
                 Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                     Zenith.Text({ text = profile, font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
                 } }),
+                C.button("btn_profile_export_" .. tostring(i), "󰛀", "Exportar", function()
+                    do_export(profile)
+                end),
                 C.button("btn_profile_load_" .. tostring(i), "󰑐", "Aplicar", function()
                     local ok, err = Store.load_profile(profile)
                     Store.set("ephemeral:settings.profile_msg", if ok then "Perfil '" .. profile .. "' aplicado (Ctrl+Z desfaz)." else "Erro: " .. tostring(err))

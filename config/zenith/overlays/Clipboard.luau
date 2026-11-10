@@ -47,7 +47,7 @@ local function ClipboardOverlay()
     local query = fold(tostring(Store.get(QUERY_KEY, "") or ""))
 
     local rows: { any } = {}
-    local first_item_id = nil
+    local first_item_id: string? = nil
     for i, item in ipairs(items) do
         if #rows >= MAX_ITEMS then
             break
@@ -77,6 +77,7 @@ local function ClipboardOverlay()
         table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico...", function()
             if first_item_id then
                 (Zenith :: any).exec("clipboard:copy:" .. tostring(first_item_id))
+                Zenith.close()
             end
         end))
     end
