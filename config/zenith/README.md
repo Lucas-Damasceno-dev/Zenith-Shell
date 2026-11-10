@@ -208,7 +208,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Modificado / Restaurar página:** ponto de aviso no item cuja página difere do `config.json`; "Restaurar página (N)" (2 cliques) desfaz os overrides dos `prefixes` respeitando `exclude_prefixes`.
 - **Cartão comum de widget** (`C.widget_options`, anexado automaticamente): fundo próprio, tooltip e ações de clique / clique direito / clique do meio.
 - **Overlays:** prazo/lado do OSD e do Toast, corpo do Toast, início da semana do Calendário, confirmação/perfis/comando de bloqueio do menu de Energia, alinhamento adaptativo (`overlays.position_mode = "auto"|"fixed"` para seguir o widget de origem na barra).
-- **Widgets personalizados:** catálogo com templates prontos (clima, IP público, cotações, VPN, memória, atualizações) exibido em `settings/pages/custom.luau` para criação direta de instâncias.
+- **Widgets personalizados:** catálogo com templates prontos (uptime, IP público, VPN, temperatura da CPU, kernel, clima) exibido em `settings/pages/custom.luau` para criação direta de instâncias.
 - **Sistema:** lista dos overrides com reset por chave, atalhos para as páginas modificadas, salvar no `config.json` e descartar tudo; comandos externos (`services.*`) e cidade do clima.
 - **Isolamento:** cada página é importada sob demanda com `pcall`; erro vira `C.error_page` sem derrubar o menu.
 
@@ -222,7 +222,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Desfazer** no cabeçalho ("Desfazer: <página › opção>") e refazer.
 - **Widget personalizado** (`bar/custom`): saída de qualquer comando na barra; várias instâncias; página própria com catálogo de modelos.
 - **Animações:** páginas entram deslizando, toggles com fade (mola no engine).
-- **Polimento & Acessibilidade:** descrições quebram linha; seções e cartões com responsividade fluida (`width = "100%"`, `max_width = content_width`, sem corte horizontal em 720–900px); contraste WCAG 2.1 no modo claro (bordas `#9ca0b0` com razão ≥ 3.0:1 contra `#eff1f5` e acentos Latte calibrados); rolagem por container; `appearance.uiScale` escala overlays e este menu.
+- **Polimento & Acessibilidade:** descrições quebram linha; seções e cartões com responsividade fluida (`width = "100%"`, `max_width = content_width`, sem corte horizontal em 720–900px); contraste WCAG 2.1 no modo claro (bordas `#7c7f93` com razão ≥ 3.0:1 contra `#eff1f5` e acentos Latte calibrados); rolagem por container; `appearance.uiScale` escala overlays e este menu.
 
 ---
 
