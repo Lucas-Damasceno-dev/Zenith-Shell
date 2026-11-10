@@ -2,7 +2,7 @@
 -- Zenith Desktop Shell — Dock
 -- Superfície própria do engine (dock.enabled), ancorada na base. Fixados + abertos (agrupados por
 -- classe, via Hyprland), ponto de estado e ampliação gaussiana sob o cursor (engine).
--- Clique: foca/minimiza (aberto) ou abre (fixado) • meio: fecha a janela • direito: fixa/desafixa.
+-- Clique: foca/minimiza (aberto) ou abre (fixado) • meio: nova instância/fecha janela • direito: fixa/desafixa.
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -30,7 +30,10 @@ local SAMPLE_RUNNING_ORDER: { string } = { "spotify" }
 
 local function pinned_list(): { PinnedApp }
     local stored = Store.get("dock.pinned", nil)
-    if type(stored) == "table" and #stored > 0 then
+    if stored == nil then
+        return DEFAULT_PINNED
+    end
+    if type(stored) == "table" then
         local out: { PinnedApp } = {}
         for _, p in ipairs(stored) do
             if type(p) == "table" and type(p.class) == "string" and p.class ~= "" then
@@ -40,6 +43,90 @@ local function pinned_list(): { PinnedApp }
         return out
     end
     return DEFAULT_PINNED
+end
+
+local function clean_exec(raw: string): string
+    local tokens: { string } = {}
+    for part in string.gmatch(raw, "%S+") do
+        if not string.match(part, "^%%") then
+            table.insert(tokens, part)
+        end
+    end
+    local res = table.concat(tokens, " ")
+    return if res ~= "" then res else raw
+end
+
+local function get_exec_basename(exec_str: string): string
+    local first = string.match(exec_str, "^(%S+)") or exec_str
+    local base = string.match(first, "([^/]+)$") or first
+    return base
+end
+
+local function resolve_desktop_app(class: string, name: string): (string?, string?, string?)
+    local get_apps = Zenith.Services.Launcher
+    if type(get_apps) ~= "function" then
+        return nil, nil, nil
+    end
+
+    local ok, apps = pcall(function()
+        return get_apps("", 2000)
+    end)
+    if not ok or type(apps) ~= "table" then
+        return nil, nil, nil
+    end
+
+    local class_low = string.lower(class)
+    local name_low = string.lower(name)
+
+    -- Passada 1: correspondência forte por StartupWMClass / classe / id / exec basename
+    for _, app in ipairs(apps) do
+        if type(app) == "table" then
+            local wm_class = (app :: any).StartupWMClass or (app :: any).startup_wm_class or (app :: any).class
+            if type(wm_class) == "string" and string.lower(wm_class) == class_low then
+                local exec = if type(app.exec) == "string" and app.exec ~= "" then clean_exec(app.exec) else nil
+                local icon = if type(app.icon) == "string" and app.icon ~= "" then app.icon else nil
+                local resolved_name = if type(app.name) == "string" and app.name ~= "" then app.name else nil
+                return exec, icon, resolved_name
+            end
+
+            local app_id = (app :: any).id
+            if type(app_id) == "string" and app_id ~= "" then
+                local id_low = string.lower(app_id)
+                local id_stripped = string.gsub(id_low, "%.desktop$", "")
+                if id_low == class_low or id_stripped == class_low then
+                    local exec = if type(app.exec) == "string" and app.exec ~= "" then clean_exec(app.exec) else nil
+                    local icon = if type(app.icon) == "string" and app.icon ~= "" then app.icon else nil
+                    local resolved_name = if type(app.name) == "string" and app.name ~= "" then app.name else nil
+                    return exec, icon, resolved_name
+                end
+            end
+
+            if type(app.exec) == "string" and app.exec ~= "" then
+                local base_low = string.lower(get_exec_basename(app.exec))
+                if base_low == class_low then
+                    local exec = clean_exec(app.exec)
+                    local icon = if type(app.icon) == "string" and app.icon ~= "" then app.icon else nil
+                    local resolved_name = if type(app.name) == "string" and app.name ~= "" then app.name else nil
+                    return exec, icon, resolved_name
+                end
+            end
+        end
+    end
+
+    -- Passada 2: correspondência por nome
+    for _, app in ipairs(apps) do
+        if type(app) == "table" and type(app.name) == "string" and app.name ~= "" then
+            local app_name_low = string.lower(app.name)
+            if app_name_low == class_low or (name_low ~= "" and app_name_low == name_low) then
+                local exec = if type(app.exec) == "string" and app.exec ~= "" then clean_exec(app.exec) else nil
+                local icon = if type(app.icon) == "string" and app.icon ~= "" then app.icon else nil
+                local resolved_name = app.name
+                return exec, icon, resolved_name
+            end
+        end
+    end
+
+    return nil, nil, nil
 end
 
 -- Janelas abertas agrupadas por classe (minúscula): quantidade, foco e endereço mais relevante
@@ -93,6 +180,11 @@ local function Dock()
         local focused = run ~= nil and run.focused
         local on_click = if is_prev then nil elseif run and run.address ~= "" then "window:toggle_minimize:" .. run.address else "launch:" .. exec
         local dot_w = if focused then 14 elseif run then 5 else 0
+        local middle_click_action = tostring(Store.get("dock.middle_click_action", "new_instance"))
+        local middle_click_cmd = if middle_click_action == "close_window"
+            then (if run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil)
+            elseif middle_click_action == "none" then nil
+            else (if exec ~= "" then "launch:" .. exec else nil)
         return Zenith.Box({
             id = id,
             direction = "column",
@@ -107,7 +199,7 @@ local function Dock()
             cursor = if is_prev then "default" else "pointer",
             tooltip = name .. (if run and run.count > 1 then string.format(" • %d janelas", run.count) elseif run then " • aberto" else ""),
             on_click = on_click,
-            on_middle_click = if is_prev then nil elseif run and run.address ~= "" then "dispatch:closewindow:address:" .. run.address else nil,
+            on_middle_click = if is_prev then nil else middle_click_cmd,
             on_right_click = if is_prev then nil else function()
                 local list = table.clone(pinned_list())
                 if is_pinned then
@@ -117,7 +209,13 @@ local function Dock()
                         end
                     end
                 else
-                    table.insert(list, { name = name, exec = exec, class = class, icon = icon or class })
+                    local res_exec, res_icon, res_name = resolve_desktop_app(class, name)
+                    table.insert(list, {
+                        name = res_name or name,
+                        exec = res_exec or exec,
+                        class = class,
+                        icon = res_icon or icon or class,
+                    })
                 end
                 set_pinned(list)
             end,
