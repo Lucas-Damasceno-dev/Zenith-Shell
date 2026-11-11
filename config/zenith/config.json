@@ -278,6 +278,11 @@
       "show_volume": true,
       "show_wifi": true
     },
+    "desktop_canvas": {
+      "show_clock": true,
+      "show_notes": true,
+      "show_weather": true
+    },
     "dynamic_island": {
       "show_alerts": true,
       "show_media": true,
@@ -317,6 +322,9 @@
     },
     "scratchpad": {
       "toggle_command": "hyprctl dispatch togglespecialworkspace"
+    },
+    "screen_draw": {
+      "command": "gromit-mpx"
     },
     "system_monitor": {
       "cpu_danger_pct": 90,

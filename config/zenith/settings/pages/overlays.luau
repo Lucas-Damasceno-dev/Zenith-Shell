@@ -149,6 +149,22 @@ local function OverlaysPage()
                 C.text_field("field_scratchpad_cmd", "overlays.scratchpad.toggle_command", "hyprctl dispatch togglespecialworkspace", "󰖲", "Comando de alternância", "hyprctl dispatch togglespecialworkspace"),
             }),
         }),
+        C.section("Área de Trabalho (Desktop Canvas)", "Widgets em segundo plano diretamente sobre o papel de parede.", {
+            C.overlay_preview("preview_overlay_desktop_canvas", "DesktopCanvas"),
+            C.row({
+                C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "", "Relógio Gigante", "Exibir hora e data no canvas"),
+                C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "", "Previsão do Clima", "Exibir temperatura e condição"),
+            }),
+            C.row({
+                C.toggle("toggle_canvas_notes", "overlays.desktop_canvas.show_notes", true, "", "Notas Rápidas", "Exibir bloco de anotações no desktop"),
+            }),
+        }),
+        C.section("Anotações na Tela (Screen Draw)", "Ferramentas de desenho livre e marcação visual via gromit-mpx.", {
+            C.overlay_preview("preview_overlay_screen_draw", "ScreenDraw"),
+            C.row({
+                C.text_field("field_screendraw_cmd", "overlays.screen_draw.command", "gromit-mpx", "", "Utilitário de desenho", "gromit-mpx"),
+            }),
+        }),
     })
 end
 

@@ -155,6 +155,13 @@ local GROUPS: { ShortcutGroup } = {
             { key = "Esc", desc = "Fecha o monitor de recursos" },
         },
     },
+    {
+        title = "Anotações na Tela (Screen Draw)",
+        desc = "Marcações e desenho livre com gromit-mpx.",
+        items = {
+            { key = "Esc", desc = "Fecha a barra de ferramentas de anotação" },
+        },
+    },
 }
 
 local function render_shortcut_row(item: Shortcut, group_idx: number, item_idx: number): any

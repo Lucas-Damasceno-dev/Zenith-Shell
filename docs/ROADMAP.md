@@ -430,6 +430,26 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 26: Paridade 100% dos Overlays & Configurações Clean Slate (Novembro 2026) ✅
+**Goal:** Alcançar 100% de paridade com o ecossistema legado, portando os overlays restantes (`DesktopCanvas` e `ScreenDraw`), integrando-os de ponta a ponta no menu de configurações com previews inertes e testes anti-regressão, e expandindo a validação do runtime nativo para 22 overlays.
+
+- [x] **Overlay Desktop Canvas (`overlays/DesktopCanvas.luau`):**
+  - Superfície central com widgets de área de trabalho sobre o wallpaper (relógio gigante, previsão climática e notas rápidas com suporte a preview).
+  - Teste: `tests/test_desktop_canvas_overlay.py` (13 asserções automatizadas).
+- [x] **Overlay Screen Draw (`overlays/ScreenDraw.luau`):**
+  - Barra de ferramentas de anotação com integração `gromit-mpx` (pincel, limpar, desfazer, visibilidade), atalho `Esc` via `Keys.on`, preview inerte e geometria justa.
+  - Teste: `tests/test_screen_draw_overlay.py` (10 asserções automatizadas).
+- [x] **Evolução do Menu de Configurações (`settings/`):**
+  - Adicionadas seções "Área de Trabalho (Desktop Canvas)" e "Anotações na Tela (Screen Draw)" em `settings/pages/overlays.luau` com `C.overlay_preview`.
+  - Atalho `Esc` documentado no grupo Screen Draw em `settings/pages/shortcuts.luau`.
+  - Novas palavras-chave (`"canvas"`, `"desktop"`, `"desenho"`, `"screendraw"`, `"gromit"`) registradas em `settings/registry.luau`.
+  - Configurações canônicas adicionadas a `config.json` em ordem alfabética estrita.
+  - Teste: `tests/test_settings_canvas_screendraw.py` (4 asserções automatizadas).
+- [x] **Validação no Engine Rust (`crates/zenith-runtime`):**
+  - `test_overlays_evaluate_with_window_meta` cobrindo todos os 22 overlays concorrentemente no runtime Luau nativo.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

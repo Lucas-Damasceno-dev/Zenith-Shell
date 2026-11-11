@@ -36,7 +36,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **NixOS Flake Integration**| `default.nix` in Home Manager | ✅ **Implemented** (`flake.nix` + `home-manager.nix`) | **Milestone 9** |
 | **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Clean slate** (`overlays/Dock.luau`: `dock.enabled`, fixados + abertos, ampliação e prévia registrada) | **Milestone 10** |
 | **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | ✅ **Clean slate** (`overlays/DynamicIsland.luau`: ilha flutuante adaptativa, MPRIS, OSD e alertas) | **Milestone 10** |
-| **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | ✅ **Clean slate** (`overlays/DesktopCanvas.luau`: relógio gigante, previsão climática e notas rápidas com suporte a preview e menu de configurações) | **Milestone 26** |
 | **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`, bateria) | **Milestone 11** |
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
@@ -61,8 +61,8 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau` + `overlays/Media.luau`) | **Milestone 14 (Onda 2.4)** |
 | **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | ✅ **Clean slate** (`overlays/Expose.luau`: alternador global de janelas com filtro de workspace e foco) | **Milestone 15 (Onda 5.2)** |
 | **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | ✅ **Clean slate** (`overlays/Scratchpad.luau`: gaveta de janelas especiais Hyprland e toggle de workspace) | **Milestone 15 (Onda 5.3)** |
-| **Screen Draw Annotation**  | `overlays/ScreenDrawOverlay.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.4)** |
-| **Custom Luau Validation Suite** | QML lint / parity verification | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (100% Parity)** |
+| **Screen Draw Annotation**  | `overlays/ScreenDrawOverlay.qml` | ✅ **Clean slate** (`overlays/ScreenDraw.luau`: barra de ferramentas de anotação com integração `gromit-mpx`, preview inerte e atalho Esc) | **Milestone 26** |
+| **Custom Luau Validation Suite** | QML lint / parity verification | ✅ **Clean slate** (`tests/test_luau_syntax.py --all` + 67 suítes unitárias e de integração no `just test-fast`) | **Milestone 26 (100% Parity)** |
 
 ---
 
