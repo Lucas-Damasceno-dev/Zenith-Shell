@@ -99,6 +99,45 @@ pub struct PositionedGlyph {
     pub glyph: cosmic_text::LayoutGlyph,
 }
 
+/// Glifos moldados com o deslocamento a somar em `LayoutGlyph::physical((caixa_x + x, caixa_y + y))`.
+/// `physical()` já soma glyph.x/glyph.y; aqui vai só a baseline da linha (com `line_top` o glifo
+/// ficava acima da caixa, fora do recorte, e o texto sumia no GLES).
+pub fn positioned_glyphs(buffer: &Buffer) -> Vec<PositionedGlyph> {
+    let mut glyphs = Vec::new();
+    for run in buffer.layout_runs() {
+        for glyph in run.glyphs {
+            glyphs.push(PositionedGlyph { x: 0.0, y: run.line_y, glyph: glyph.clone() });
+        }
+    }
+    glyphs
+}
+
+#[cfg(test)]
+mod glyph_position_tests {
+    use super::*;
+
+    #[test]
+    fn test_gles_glyphs_sit_on_baseline_inside_box() {
+        let mut fs = FontSystem::new();
+        let mut buf = Buffer::new(&mut fs, Metrics::new(14.0, 18.0));
+        buf.set_text("Ab", &cosmic_text::Attrs::new(), Shaping::Basic, None);
+        buf.shape_until_scroll(&mut fs, false);
+        let glyphs = positioned_glyphs(&buf);
+        if glyphs.is_empty() {
+            return; // sem fontes no ambiente de teste
+        }
+        let (box_x, box_y) = (100.0, 50.0);
+        let first = &glyphs[0];
+        let p0 = first.glyph.physical((box_x + first.x, box_y + first.y), 1.0);
+        // x do 1º glifo = início da caixa (não dobrado); baseline dentro da linha, abaixo do topo
+        assert!((p0.x as f32 - box_x).abs() <= 1.0, "x={} esperado ~{}", p0.x, box_x);
+        assert!(p0.y as f32 > box_y && (p0.y as f32) <= box_y + 18.0, "baseline y={}", p0.y);
+        let second = &glyphs[1];
+        let p1 = second.glyph.physical((box_x + second.x, box_y + second.y), 1.0);
+        assert!((p1.x as f32 - (box_x + second.glyph.x)).abs() <= 1.0);
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct CachedTextLayout {
     pub line_height: f32,
@@ -302,19 +341,9 @@ impl GlesRenderer {
         );
         self.text_buffer.shape_until_scroll(font_system, false);
 
-        let mut glyphs = Vec::new();
-        for run in self.text_buffer.layout_runs() {
-            for glyph in run.glyphs {
-                glyphs.push(PositionedGlyph {
-                    x: glyph.x,
-                    y: run.line_top + glyph.y,
-                    glyph: glyph.clone(),
-                });
-            }
-        }
         let layout = CachedTextLayout {
             line_height,
-            glyphs: glyphs.into(),
+            glyphs: positioned_glyphs(&self.text_buffer).into(),
         };
         self.text_shaping_cache.insert(key, (text.to_string(), font_family.to_string(), font_weight, layout.clone(), current_access));
         layout
