@@ -15,7 +15,7 @@ macro="${1:-dev}"
 case "$macro" in
     dev)
         hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })' >/dev/null
-        if ! pgrep -x kitty >/dev/null 2>&1; then kitty >/dev/null 2>&1 & fi
+        if ! pgrep -x foot >/dev/null 2>&1; then foot >/dev/null 2>&1 & fi
         ;;
     comms)
         hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })' >/dev/null

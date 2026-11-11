@@ -21,12 +21,12 @@ if [[ ! -f "$note_file" ]]; then
     } > "$note_file"
 fi
 
-if pgrep -f "kitty --class scratchpad-note" >/dev/null 2>&1; then
+if pgrep -f "foot --app-id scratchpad-note" >/dev/null 2>&1; then
     hyprctl dispatch 'hl.dsp.workspace.toggle_special("notes")' >/dev/null || true
     exit 0
 fi
 
-kitty --class scratchpad-note --title "Quick Note" sh -lc "nvim '$note_file'" >/dev/null 2>&1 &
+foot --app-id scratchpad-note --title "Quick Note" sh -lc "nvim '$note_file'" >/dev/null 2>&1 &
 sleep 0.15
 hyprctl dispatch 'hl.dsp.workspace.toggle_special("notes")' >/dev/null || true
 notify-send -a "Hyprland" "Quick note" "$(basename "$note_file")"

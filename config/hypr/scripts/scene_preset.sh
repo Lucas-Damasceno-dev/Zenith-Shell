@@ -49,7 +49,7 @@ case "$preset" in
         hyprctl eval 'hl.config({ general = { layout = "dwindle" } })' >/dev/null 2>&1 || true
         hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })' >/dev/null 2>&1 || true
         if [[ "$launch_apps" -eq 1 ]]; then
-            open_if_missing kitty kitty
+            open_if_missing foot foot
         fi
         ;;
     gaming)

@@ -254,7 +254,7 @@
     "width": 640
   },
   "notifications": {
-    "daemon": false,
+    "daemon": true,
     "toast_show_body": true,
     "toast_side": "right",
     "toast_timeout_ms": 6000,
