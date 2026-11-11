@@ -219,10 +219,7 @@ pub fn legacy_dispatch_to_lua(dispatcher: &str, arg: &str) -> Result<String, Str
         }
         "togglegroup" => Ok("hl.dsp.group.toggle()".to_string()),
         "changegroupactive" => {
-            let next = match arg_trimmed.to_ascii_lowercase().as_str() {
-                "b" | "prev" | "previous" | "backward" => false,
-                _ => true,
-            };
+            let next = !matches!(arg_trimmed.to_ascii_lowercase().as_str(), "b" | "prev" | "previous" | "backward");
             if next {
                 Ok("hl.dsp.group.next()".to_string())
             } else {
@@ -253,19 +250,10 @@ fn parse_gradient(value: &str) -> Option<String> {
         return None;
     }
 
-    let (colors, angle) = if let Some(last) = tokens.last() {
-        if last.ends_with("deg") {
-            let deg_str = last.trim_end_matches("deg");
-            if let Ok(angle_val) = deg_str.parse::<i64>() {
-                (&tokens[..tokens.len() - 1], Some(angle_val))
-            } else {
-                (&tokens[..], None)
-            }
-        } else {
-            (&tokens[..], None)
-        }
-    } else {
-        return None;
+    let last = tokens.last()?;
+    let (colors, angle) = match last.strip_suffix("deg").and_then(|d| d.parse::<i64>().ok()) {
+        Some(angle_val) => (&tokens[..tokens.len() - 1], Some(angle_val)),
+        None => (&tokens[..], None),
     };
 
     if colors.is_empty() {
@@ -305,14 +293,13 @@ fn format_lua_value(value: &str) -> String {
     if value == "true" || value == "false" {
         return value.to_string();
     }
-    if value.parse::<i64>().is_ok() || value.parse::<f64>().is_ok() {
-        if !value.eq_ignore_ascii_case("nan")
-            && !value.eq_ignore_ascii_case("inf")
-            && !value.eq_ignore_ascii_case("+inf")
-            && !value.eq_ignore_ascii_case("-inf")
-        {
-            return value.to_string();
-        }
+    if (value.parse::<i64>().is_ok() || value.parse::<f64>().is_ok())
+        && !value.eq_ignore_ascii_case("nan")
+        && !value.eq_ignore_ascii_case("inf")
+        && !value.eq_ignore_ascii_case("+inf")
+        && !value.eq_ignore_ascii_case("-inf")
+    {
+        return value.to_string();
     }
     lua_str(value)
 }
