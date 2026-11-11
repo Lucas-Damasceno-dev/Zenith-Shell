@@ -28,6 +28,7 @@ import unittest
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LAUNCHER_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "overlays", "Launcher.luau")
+LAUNCHER_VIEW_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "launcher", "view.luau")
 
 
 def read_file(path: str) -> str:
@@ -38,7 +39,9 @@ def read_file(path: str) -> str:
 class TestD13LauncherModes(unittest.TestCase):
     def setUp(self):
         self.assertTrue(os.path.isfile(LAUNCHER_PATH), f"Arquivo não encontrado: {LAUNCHER_PATH}")
+        self.assertTrue(os.path.isfile(LAUNCHER_VIEW_PATH), f"Arquivo não encontrado: {LAUNCHER_VIEW_PATH}")
         self.src = read_file(LAUNCHER_PATH)
+        self.view_src = read_file(LAUNCHER_VIEW_PATH)
 
     def test_strict_mode(self):
         """Garante que Launcher.luau mantém a diretiva --!strict no topo."""
@@ -63,18 +66,18 @@ class TestD13LauncherModes(unittest.TestCase):
 
     def test_calculator_card_element(self):
         """Verifica a presença do card de calculadora com id launcher_calc_result e ação cmd:wl-copy."""
-        self.assertIn('"launcher_calc_result"', self.src, "ID launcher_calc_result ausente")
-        self.assertIn("cmd:wl-copy", self.src, "Ação cmd:wl-copy ausente no card de calculadora")
-        self.assertIn("sanitize_copy_val", self.src, "Função sanitize_copy_val ausente")
-        self.assertIn("Resultado: ", self.src, "Texto de resultado ausente no card")
-        self.assertIn("↵ COPIAR", self.src, "Selo ↵ COPIAR ausente no card de calculadora")
+        self.assertIn('"launcher_calc_result"', self.view_src, "ID launcher_calc_result ausente")
+        self.assertIn("cmd:wl-copy", self.view_src, "Ação cmd:wl-copy ausente no card de calculadora")
+        self.assertIn("sanitize_copy_val", self.view_src, "Função sanitize_copy_val ausente")
+        self.assertIn("Resultado: ", self.view_src, "Texto de resultado ausente no card")
+        self.assertIn("↵ COPIAR", self.view_src, "Selo ↵ COPIAR ausente no card de calculadora")
 
     def test_calculator_actionable_indices_contract(self):
         """Garante que a ação do card de calculadora usa o prefixo cmd: (regra actionable_indices do AGENTS.md)."""
         calc_action_pattern = r'on_click\s*=\s*copy_cmd'
-        self.assertRegex(self.src, calc_action_pattern, "on_click do card de calculadora deve apontar para copy_cmd")
-        self.assertIn('then "cmd:wl-copy -- "', self.src, "copy_cmd deve usar cmd:wl-copy -- para valores negativos")
-        self.assertIn('else "cmd:wl-copy "', self.src, "copy_cmd deve usar cmd:wl-copy para valores positivos")
+        self.assertRegex(self.view_src, calc_action_pattern, "on_click do card de calculadora deve apontar para copy_cmd")
+        self.assertIn('then "cmd:wl-copy -- "', self.view_src, "copy_cmd deve usar cmd:wl-copy -- para valores negativos")
+        self.assertIn('else "cmd:wl-copy "', self.view_src, "copy_cmd deve usar cmd:wl-copy para valores positivos")
 
     def test_web_search_configuration_and_keys(self):
         """Verifica chaves launcher.web_search_fallback e launcher.web_search_engine."""
@@ -90,11 +93,11 @@ class TestD13LauncherModes(unittest.TestCase):
 
     def test_web_search_card_element(self):
         """Verifica o card de busca web com id launcher_web_search e ação cmd:xdg-open."""
-        self.assertIn('"launcher_web_search"', self.src, "ID launcher_web_search ausente")
-        self.assertIn("\"cmd:xdg-open '\"", self.src, "Ação cmd:xdg-open ausente")
+        self.assertIn('"launcher_web_search"', self.view_src, "ID launcher_web_search ausente")
+        self.assertIn("\"cmd:xdg-open '\"", self.view_src, "Ação cmd:xdg-open ausente")
         self.assertIn("url_encode", self.src, "Função url_encode ausente")
-        self.assertIn("Pesquisar na web: ", self.src, "Texto 'Pesquisar na web:' ausente")
-        self.assertIn("↵ PESQUISAR", self.src, "Selo ↵ PESQUISAR ausente no card")
+        self.assertIn("Pesquisar na web: ", self.view_src, "Texto 'Pesquisar na web:' ausente")
+        self.assertIn("↵ PESQUISAR", self.view_src, "Selo ↵ PESQUISAR ausente no card")
 
     def test_readline_vim_navigation_shortcuts(self):
         """Verifica atalhos Ctrl+N/Ctrl+J (baixo) e Ctrl+P/Ctrl+K (cima) em Keys.on('launcher')."""

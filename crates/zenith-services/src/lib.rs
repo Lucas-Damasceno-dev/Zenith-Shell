@@ -33,7 +33,7 @@ pub mod hypr_lua;
 pub use hypr_lua::{legacy_dispatch_to_lua, legacy_keyword_to_lua, lua_str};
 
 pub mod launcher;
-pub use launcher::{AppEntry, LauncherService};
+pub use launcher::{AppEntry, DesktopAction, LauncherService};
 
 pub mod mpris;
 pub use mpris::{MediaSnapshot, MprisController, MprisService};

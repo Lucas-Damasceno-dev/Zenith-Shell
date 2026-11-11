@@ -45,7 +45,7 @@ def test_file_structure():
         print(f"  ✓ Found: {rf}")
 
     # Ensure no monolithic widget folders remain
-    forbidden_dirs = ["canvas", "dock", "launcher", "osd", "widgets"]
+    forbidden_dirs = ["canvas", "dock", "osd", "widgets"]
     for fd in forbidden_dirs:
         p = os.path.join(CONFIG_DIR, fd)
         assert not os.path.exists(p), f"Directory {fd} should have been removed for clean slate"

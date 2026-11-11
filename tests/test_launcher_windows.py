@@ -19,6 +19,7 @@ import unittest
 
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LAUNCHER_OVERLAY_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "overlays", "Launcher.luau")
+LAUNCHER_WINDOWS_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "launcher", "windows.luau")
 LAUNCHER_PAGE_PATH = os.path.join(WORKSPACE_ROOT, "config", "zenith", "settings", "pages", "launcher.luau")
 
 
@@ -30,8 +31,10 @@ def read_file(path: str) -> str:
 class TestLauncherWindows(unittest.TestCase):
     def setUp(self):
         self.assertTrue(os.path.isfile(LAUNCHER_OVERLAY_PATH), f"Arquivo ausente: {LAUNCHER_OVERLAY_PATH}")
+        self.assertTrue(os.path.isfile(LAUNCHER_WINDOWS_PATH), f"Arquivo ausente: {LAUNCHER_WINDOWS_PATH}")
         self.assertTrue(os.path.isfile(LAUNCHER_PAGE_PATH), f"Arquivo ausente: {LAUNCHER_PAGE_PATH}")
         self.launcher_src = read_file(LAUNCHER_OVERLAY_PATH)
+        self.windows_src = read_file(LAUNCHER_WINDOWS_PATH)
         self.page_src = read_file(LAUNCHER_PAGE_PATH)
 
     def test_strict_mode(self):
@@ -94,17 +97,17 @@ class TestLauncherWindows(unittest.TestCase):
         """Verifica se a ação gerada ao clicar em uma janela usa o prefixo focus:<address>."""
         focus_pattern = r'on_click\s*=\s*if\s+is_prev\s+then\s+nil\s+else\s*"focus:"\s*\.\.\s*\(?win\.address'
         self.assertRegex(
-            self.launcher_src,
+            self.windows_src,
             focus_pattern,
             "on_click do item de janela deve usar focus:<address> (e nil em preview)",
         )
 
     def test_window_item_ids(self):
         """Verifica se os itens de janela utilizam IDs no formato launcher_window_<n>."""
-        self.assertIn('"launcher_window_"', self.launcher_src, "Prefixo de id 'launcher_window_' ausente")
+        self.assertIn('"launcher_window_"', self.windows_src, "Prefixo de id 'launcher_window_' ausente")
         id_pattern = r'id\s*=\s*"launcher_window_"\s*\.\.\s*tostring\('
         self.assertRegex(
-            self.launcher_src,
+            self.windows_src,
             id_pattern,
             "Itens de janela devem ter ID launcher_window_<n>",
         )
@@ -115,7 +118,7 @@ class TestLauncherWindows(unittest.TestCase):
         self.assertIn('"launcher_section_windows"', self.launcher_src, "ID launcher_section_windows ausente")
         ws_badge_pattern = r'string\.format\(\s*"WS %d"'
         self.assertRegex(
-            self.launcher_src,
+            self.windows_src,
             ws_badge_pattern,
             "Selo com formato 'WS %d' ausente nos itens de janela",
         )
@@ -161,21 +164,21 @@ class TestLauncherWindows(unittest.TestCase):
     def test_window_filter_zenith_and_empty_address(self):
         """Verifica filtro que descarta janelas do próprio zenith e entradas sem address."""
         # Ignora class contendo 'zenith'
-        self.assertIn('"zenith"', self.launcher_src, "Checagem de class contendo 'zenith' ausente")
+        self.assertIn('"zenith"', self.windows_src, "Checagem de class contendo 'zenith' ausente")
         # Checa address válido
-        self.assertIn("#addr > 0", self.launcher_src, "Checagem de address não-vazio ausente")
+        self.assertIn("#addr > 0", self.windows_src, "Checagem de address não-vazio ausente")
 
     def test_window_sorting_logic(self):
         """Verifica ordenação: janela focada por último; demais por workspace e título."""
-        self.assertIn("a_focused ~= b_focused", self.launcher_src, "Comparador de janela focada ausente")
-        self.assertIn("return not a_focused", self.launcher_src, "Janela focada deve ir por último")
-        self.assertIn("ws_a ~= ws_b", self.launcher_src, "Comparador de workspace ausente")
-        self.assertIn("return ws_a < ws_b", self.launcher_src, "Workspace deve ordenar crescente")
+        self.assertIn("a_focused ~= b_focused", self.windows_src, "Comparador de janela focada ausente")
+        self.assertIn("return not a_focused", self.windows_src, "Janela focada deve ir por último")
+        self.assertIn("ws_a ~= ws_b", self.windows_src, "Comparador de workspace ausente")
+        self.assertIn("return ws_a < ws_b", self.windows_src, "Workspace deve ordenar crescente")
 
     def test_preview_sample_windows(self):
         """Verifica 2 janelas de amostra para modo preview (Overlay.is_preview())."""
-        self.assertIn("SAMPLE_WINDOWS", self.launcher_src, "SAMPLE_WINDOWS ausente em Launcher.luau")
-        sample_windows_match = re.search(r"local SAMPLE_WINDOWS\s*=\s*\{.*?\n\}", self.launcher_src, re.DOTALL)
+        self.assertIn("SAMPLE_WINDOWS", self.windows_src, "SAMPLE_WINDOWS ausente em Launcher.luau")
+        sample_windows_match = re.search(r"local SAMPLE_WINDOWS\s*=\s*\{.*?\n\}", self.windows_src, re.DOTALL)
         self.assertIsNotNone(sample_windows_match, "Bloco SAMPLE_WINDOWS não encontrado")
         addresses = re.findall(r'address\s*=\s*"([^"]+)"', sample_windows_match.group(0))
         self.assertEqual(len(addresses), 2, f"Esperado exatamente 2 janelas de amostra, encontrados: {addresses}")
@@ -184,7 +187,7 @@ class TestLauncherWindows(unittest.TestCase):
         """Garante truncamento de texto longo e ausência de cores hex fixas nos componentes de janela."""
         build_fn_match = re.search(
             r"local function build_window_item[\s\S]*?^end",
-            self.launcher_src,
+            self.windows_src,
             re.MULTILINE,
         )
         self.assertIsNotNone(build_fn_match, "Função build_window_item não encontrada")

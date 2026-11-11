@@ -3,11 +3,20 @@
 //! Indexes installed applications across standard XDG directories and NixOS
 //! system profiles, providing fast search/fuzzy ranking and sub-process execution.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 use tracing::{debug, info};
+
+/// Metadata representation of a desktop action inside a desktop application.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct DesktopAction {
+    pub id: String,
+    pub name: String,
+    pub exec: String,
+    pub icon: String,
+}
 
 /// Metadata representation of an indexed desktop application.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
@@ -19,6 +28,8 @@ pub struct AppEntry {
     pub icon: String,
     pub categories: Vec<String>,
     pub keywords: Vec<String>,
+    #[serde(default)]
+    pub actions: Vec<DesktopAction>,
 }
 
 /// In-memory cache for fast launcher queries.
@@ -466,15 +477,31 @@ impl LauncherService {
 
     /// Parse content string from a desktop file.
     pub fn parse_desktop_content(content: &str, id: &str) -> Option<AppEntry> {
-        let mut in_desktop_entry = false;
+        #[derive(Default)]
+        struct RawAction {
+            name: String,
+            exec: String,
+            icon: String,
+        }
+
+        enum Section {
+            None,
+            DesktopEntry,
+            DesktopAction(String),
+            Other,
+        }
+
+        let mut current_section = Section::None;
         let mut name = String::new();
         let mut comment = String::new();
         let mut exec = String::new();
         let mut icon = String::new();
         let mut categories = Vec::new();
         let mut keywords = Vec::new();
+        let mut actions_list: Vec<String> = Vec::new();
         let mut no_display = false;
         let mut is_application = false;
+        let mut raw_actions: HashMap<String, RawAction> = HashMap::new();
 
         for line in content.lines() {
             let trimmed = line.trim();
@@ -483,62 +510,101 @@ impl LauncherService {
             }
 
             if trimmed.starts_with('[') {
-                if trimmed == "[Desktop Entry]" {
-                    in_desktop_entry = true;
-                } else if in_desktop_entry {
-                    // Entered another group (e.g. [Desktop Action ...])
-                    break;
+                let header = trimmed
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .map(str::trim)
+                    .unwrap_or("");
+                if header == "Desktop Entry" {
+                    current_section = Section::DesktopEntry;
+                } else if let Some(action_id) = header.strip_prefix("Desktop Action ") {
+                    let aid = action_id.trim();
+                    if !aid.is_empty() {
+                        current_section = Section::DesktopAction(aid.to_string());
+                    } else {
+                        current_section = Section::Other;
+                    }
+                } else {
+                    current_section = Section::Other;
                 }
                 continue;
             }
 
-            if !in_desktop_entry {
-                continue;
-            }
+            match &current_section {
+                Section::DesktopEntry => {
+                    if let Some((key, val)) = trimmed.split_once('=') {
+                        let key = key.trim();
+                        let val = val.trim();
 
-            if let Some((key, val)) = trimmed.split_once('=') {
-                let key = key.trim();
-                let val = val.trim();
-
-                match key {
-                    "Type" => {
-                        if val == "Application" {
-                            is_application = true;
+                        match key {
+                            "Type" => {
+                                if val == "Application" {
+                                    is_application = true;
+                                }
+                            }
+                            "Name" if name.is_empty() => {
+                                name = val.to_string();
+                            }
+                            "Comment" if comment.is_empty() => {
+                                comment = val.to_string();
+                            }
+                            "Exec" if exec.is_empty() => {
+                                exec = val.to_string();
+                            }
+                            "Icon" if icon.is_empty() => {
+                                icon = val.to_string();
+                            }
+                            "NoDisplay" | "Hidden" => {
+                                if val.eq_ignore_ascii_case("true") {
+                                    no_display = true;
+                                }
+                            }
+                            "Categories" => {
+                                categories = val
+                                    .split(';')
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                                    .collect();
+                            }
+                            "Keywords" => {
+                                keywords = val
+                                    .split(';')
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                                    .collect();
+                            }
+                            "Actions" => {
+                                actions_list = val
+                                    .split(';')
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                                    .collect();
+                            }
+                            _ => {}
                         }
                     }
-                    "Name" if name.is_empty() => {
-                        name = val.to_string();
-                    }
-                    "Comment" if comment.is_empty() => {
-                        comment = val.to_string();
-                    }
-                    "Exec" if exec.is_empty() => {
-                        exec = val.to_string();
-                    }
-                    "Icon" if icon.is_empty() => {
-                        icon = val.to_string();
-                    }
-                    "NoDisplay" | "Hidden" => {
-                        if val.eq_ignore_ascii_case("true") {
-                            no_display = true;
-                        }
-                    }
-                    "Categories" => {
-                        categories = val
-                            .split(';')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                    }
-                    "Keywords" => {
-                        keywords = val
-                            .split(';')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                    }
-                    _ => {}
                 }
+                Section::DesktopAction(action_id) => {
+                    if let Some((key, val)) = trimmed.split_once('=') {
+                        let key = key.trim();
+                        let val = val.trim();
+
+                        let action_entry = raw_actions.entry(action_id.clone()).or_default();
+                        match key {
+                            "Name" if action_entry.name.is_empty() => {
+                                action_entry.name = val.to_string();
+                            }
+                            "Exec" if action_entry.exec.is_empty() => {
+                                action_entry.exec = val.to_string();
+                            }
+                            "Icon" if action_entry.icon.is_empty() => {
+                                action_entry.icon = val.to_string();
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -548,6 +614,34 @@ impl LauncherService {
 
         let clean_exec_str = Self::clean_exec(&exec);
 
+        let mut actions = Vec::new();
+        let mut seen_actions = HashSet::new();
+        for act_id in actions_list {
+            if !seen_actions.insert(act_id.clone()) {
+                continue;
+            }
+            if let Some(raw) = raw_actions.get(&act_id) {
+                if raw.name.is_empty() || raw.exec.is_empty() {
+                    continue;
+                }
+                let clean_action_exec = Self::clean_exec(&raw.exec);
+                if clean_action_exec.is_empty() {
+                    continue;
+                }
+                let action_icon = if raw.icon.is_empty() {
+                    icon.clone()
+                } else {
+                    raw.icon.clone()
+                };
+                actions.push(DesktopAction {
+                    id: act_id,
+                    name: raw.name.clone(),
+                    exec: clean_action_exec,
+                    icon: action_icon,
+                });
+            }
+        }
+
         Some(AppEntry {
             id: id.to_string(),
             name,
@@ -556,6 +650,7 @@ impl LauncherService {
             icon,
             categories,
             keywords,
+            actions,
         })
     }
 }
@@ -563,6 +658,21 @@ impl LauncherService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_desktop_actions_follow_actions_key_order() {
+        let content = "[Desktop Action stray]\nName=Fora do Actions\nExec=x --stray\n\n[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox %u\nIcon=firefox\nActions=new-private-window;new-window;broken;\n\n[Desktop Action new-window]\nName=Nova janela\nExec=firefox --new-window %u\n\n[Desktop Action new-private-window]\nName=Nova janela anônima\nExec=firefox --private-window %U\nIcon=firefox-private\n\n[Desktop Action broken]\nName=Sem exec\n";
+        let app = LauncherService::parse_desktop_content(content, "firefox.desktop").expect("entrada principal");
+        assert_eq!(app.name, "Firefox", "grupo de ação antes da entrada não quebra o parse");
+        let got: Vec<(&str, &str, &str)> = app.actions.iter().map(|a| (a.name.as_str(), a.exec.as_str(), a.icon.as_str())).collect();
+        assert_eq!(
+            got,
+            vec![("Nova janela anônima", "firefox --private-window", "firefox-private"), ("Nova janela", "firefox --new-window", "firefox")],
+            "ordem de Actions=, sem field codes, ícone herdado; sem Exec e fora da lista são descartadas"
+        );
+        let plain = LauncherService::parse_desktop_content("[Desktop Entry]\nType=Application\nName=Foot\nExec=foot\n", "foot.desktop").unwrap();
+        assert!(plain.actions.is_empty());
+    }
 
     #[test]
     fn test_parse_desktop_content() {
@@ -609,6 +719,7 @@ NoDisplay=true
             icon: "code".into(),
             categories: vec!["Development".into()],
             keywords: vec!["editor".into(), "ide".into()],
+            actions: Vec::new(),
         };
 
         let app2 = AppEntry {
@@ -619,6 +730,7 @@ NoDisplay=true
             icon: "firefox".into(),
             categories: vec!["Network".into()],
             keywords: vec!["web".into()],
+            actions: Vec::new(),
         };
 
         let score_code = LauncherService::calculate_score(&app1, "code");
@@ -641,6 +753,7 @@ NoDisplay=true
             icon: "google-chrome".into(),
             categories: vec!["Network".into()],
             keywords: vec![],
+            actions: Vec::new(),
         };
 
         let magic_cards = AppEntry {
@@ -651,6 +764,7 @@ NoDisplay=true
             icon: "magic-cards".into(),
             categories: vec!["Game".into()],
             keywords: vec![],
+            actions: Vec::new(),
         };
 
         let vsc = AppEntry {
@@ -661,6 +775,7 @@ NoDisplay=true
             icon: "code".into(),
             categories: vec!["Development".into()],
             keywords: vec![],
+            actions: Vec::new(),
         };
 
         let libreoffice = AppEntry {
@@ -671,6 +786,7 @@ NoDisplay=true
             icon: "libreoffice".into(),
             categories: vec!["Office".into()],
             keywords: vec![],
+            actions: Vec::new(),
         };
 
         // "gc" -> Google Chrome > 0 and > Magic Cards
@@ -709,6 +825,7 @@ NoDisplay=true
             icon: "firefox".into(),
             categories: vec!["Network".into()],
             keywords: vec!["web".into()],
+            actions: Vec::new(),
         };
 
         let abd_app = AppEntry {
@@ -719,6 +836,7 @@ NoDisplay=true
             icon: "abd".into(),
             categories: vec![],
             keywords: vec![],
+            actions: Vec::new(),
         };
 
         // "firfox", "fierfox" (transposition), "frefox" find Firefox
@@ -747,5 +865,116 @@ NoDisplay=true
         // "firefooxx" (len 9) vs "firefox" -> dist 2
         let score_dist2 = LauncherService::calculate_score(&firefox, "firefoxx");
         assert!(score_dist2 > 0, "len >= 7 should accept distance 2");
+    }
+
+    #[test]
+    fn test_desktop_actions_firefox_sample() {
+        let sample = r#"
+[Desktop Entry]
+Name=Firefox Web Browser
+Comment=Browse the World Wide Web
+Exec=firefox %u
+Icon=firefox
+Type=Application
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=Open a New Window
+Exec=firefox --new-window %u
+
+[Desktop Action new-private-window]
+Name=Open a New Private Window
+Exec=firefox --private-window %u
+Icon=firefox-private
+
+[Desktop Action unlisted-action]
+Name=Unlisted Action
+Exec=firefox --unlisted
+"#;
+
+        let entry = LauncherService::parse_desktop_content(sample, "firefox")
+            .expect("Expected entry to parse");
+        assert_eq!(entry.actions.len(), 2);
+        assert_eq!(entry.actions[0].id, "new-window");
+        assert_eq!(entry.actions[0].name, "Open a New Window");
+        assert_eq!(entry.actions[0].exec, "firefox --new-window");
+        assert_eq!(entry.actions[0].icon, "firefox");
+
+        assert_eq!(entry.actions[1].id, "new-private-window");
+        assert_eq!(entry.actions[1].name, "Open a New Private Window");
+        assert_eq!(entry.actions[1].exec, "firefox --private-window");
+        assert_eq!(entry.actions[1].icon, "firefox-private");
+    }
+
+    #[test]
+    fn test_desktop_action_missing_exec_discarded() {
+        let sample = r#"
+[Desktop Entry]
+Name=Test App
+Exec=testapp
+Type=Application
+Actions=act-valid;act-no-exec;act-no-name;
+
+[Desktop Action act-valid]
+Name=Valid Action
+Exec=testapp --valid
+
+[Desktop Action act-no-exec]
+Name=No Exec Action
+
+[Desktop Action act-no-name]
+Exec=testapp --no-name
+"#;
+
+        let entry = LauncherService::parse_desktop_content(sample, "testapp")
+            .expect("Expected entry to parse");
+        assert_eq!(entry.actions.len(), 1);
+        assert_eq!(entry.actions[0].id, "act-valid");
+        assert_eq!(entry.actions[0].name, "Valid Action");
+        assert_eq!(entry.actions[0].exec, "testapp --valid");
+    }
+
+    #[test]
+    fn test_desktop_entry_without_actions() {
+        let sample = r#"
+[Desktop Entry]
+Name=Simple App
+Exec=simpleapp
+Type=Application
+
+[Desktop Action orphaned]
+Name=Orphaned Action
+Exec=simpleapp --orphan
+"#;
+
+        let entry = LauncherService::parse_desktop_content(sample, "simpleapp")
+            .expect("Expected entry to parse");
+        assert!(entry.actions.is_empty());
+    }
+
+    #[test]
+    fn test_desktop_action_before_desktop_entry() {
+        let sample = r#"
+[Desktop Action pre-action]
+Name=Pre Action
+Exec=app --pre %U
+
+[Desktop Entry]
+Name=App With Pre Group
+Exec=app %f
+Icon=app-icon
+Type=Application
+Actions=pre-action;
+"#;
+
+        let entry = LauncherService::parse_desktop_content(sample, "preapp")
+            .expect("Expected entry to parse");
+        assert_eq!(entry.name, "App With Pre Group");
+        assert_eq!(entry.exec, "app");
+        assert_eq!(entry.actions.len(), 1);
+        assert_eq!(entry.actions[0].id, "pre-action");
+        assert_eq!(entry.actions[0].name, "Pre Action");
+        assert_eq!(entry.actions[0].exec, "app --pre");
+        assert_eq!(entry.actions[0].icon, "app-icon");
     }
 }

@@ -17,6 +17,7 @@ WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CONFIG_DIR = os.path.join(WORKSPACE_ROOT, "config", "zenith")
 DOCK_OVERLAY_PATH = os.path.join(CONFIG_DIR, "overlays", "Dock.luau")
 LAUNCHER_OVERLAY_PATH = os.path.join(CONFIG_DIR, "overlays", "Launcher.luau")
+LAUNCHER_VIEW_PATH = os.path.join(CONFIG_DIR, "launcher", "view.luau")
 DOCK_PAGE_PATH = os.path.join(CONFIG_DIR, "settings", "pages", "dock.luau")
 LAUNCHER_PAGE_PATH = os.path.join(CONFIG_DIR, "settings", "pages", "launcher.luau")
 
@@ -30,11 +31,13 @@ class TestS42Previews(unittest.TestCase):
     def setUp(self):
         self.assertTrue(os.path.isfile(DOCK_OVERLAY_PATH), f"Arquivo inexistente: {DOCK_OVERLAY_PATH}")
         self.assertTrue(os.path.isfile(LAUNCHER_OVERLAY_PATH), f"Arquivo inexistente: {LAUNCHER_OVERLAY_PATH}")
+        self.assertTrue(os.path.isfile(LAUNCHER_VIEW_PATH), f"Arquivo inexistente: {LAUNCHER_VIEW_PATH}")
         self.assertTrue(os.path.isfile(DOCK_PAGE_PATH), f"Arquivo inexistente: {DOCK_PAGE_PATH}")
         self.assertTrue(os.path.isfile(LAUNCHER_PAGE_PATH), f"Arquivo inexistente: {LAUNCHER_PAGE_PATH}")
 
         self.dock_overlay_src = read_file(DOCK_OVERLAY_PATH)
         self.launcher_overlay_src = read_file(LAUNCHER_OVERLAY_PATH)
+        self.launcher_view_src = read_file(LAUNCHER_VIEW_PATH)
         self.dock_page_src = read_file(DOCK_PAGE_PATH)
         self.launcher_page_src = read_file(LAUNCHER_PAGE_PATH)
 
@@ -98,7 +101,7 @@ class TestS42Previews(unittest.TestCase):
     def test_launcher_preview_inert_actions_and_no_storage_mutation(self):
         """Launcher em preview deve ter ações inertes, input inativo e não mutar storage."""
         # App item on_click inerte
-        self.assertRegex(self.launcher_overlay_src, r'on_click\s*=\s*if is_prev then nil else "launch:"')
+        self.assertRegex(self.launcher_view_src, r'on_click\s*=\s*if is_prev then nil else "launch:"')
         # Category pills on_click inerte
         self.assertRegex(self.launcher_overlay_src, r'on_click\s*=\s*if is_prev then nil else function\(\)')
         # TextInput active = not is_prev e on_change inerte

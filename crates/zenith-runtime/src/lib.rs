@@ -956,6 +956,18 @@ impl LuauRuntime {
                     cat_tbl.set(c_idx + 1, cat)?;
                 }
                 app_tbl.set("categories", cat_tbl)?;
+
+                let act_tbl = lua.create_table()?;
+                for (a_idx, act) in app.actions.into_iter().enumerate() {
+                    let a_entry = lua.create_table()?;
+                    a_entry.set("id", act.id)?;
+                    a_entry.set("name", act.name)?;
+                    a_entry.set("exec", act.exec)?;
+                    a_entry.set("icon", act.icon)?;
+                    act_tbl.set(a_idx + 1, a_entry)?;
+                }
+                app_tbl.set("actions", act_tbl)?;
+
                 tbl.set(idx + 1, app_tbl)?;
             }
             Ok(tbl)

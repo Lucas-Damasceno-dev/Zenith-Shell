@@ -99,6 +99,7 @@ local function LauncherPage()
             }),
             C.row({
                 C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
+                C.toggle("toggle_launcher_show_actions", "launcher.show_actions", true, "󰘍", "Ações do aplicativo", "Ex.: nova janela anônima no 1º resultado"),
             }),
         }),
         C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", {
