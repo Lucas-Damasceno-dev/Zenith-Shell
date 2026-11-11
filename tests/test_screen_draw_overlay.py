@@ -72,19 +72,35 @@ class TestScreenDrawOverlay(unittest.TestCase):
         """Toolbar buttons must configure toggle, clear, undo, and visibility gromit-mpx commands."""
         self.assertIn("draw_toggle", self.overlay_text)
         self.assertIn("Pincel", self.overlay_text)
-        self.assertIn("cmd:gromit-mpx --toggle", self.overlay_text)
+        self.assertTrue(
+            "cmd:gromit-mpx --toggle" in self.overlay_text
+            or 'draw_cmd .. " --toggle"' in self.overlay_text,
+            "Toolbar button draw_toggle must invoke --toggle"
+        )
 
         self.assertIn("draw_clear", self.overlay_text)
         self.assertIn("Limpar", self.overlay_text)
-        self.assertIn("cmd:gromit-mpx --clear", self.overlay_text)
+        self.assertTrue(
+            "cmd:gromit-mpx --clear" in self.overlay_text
+            or 'draw_cmd .. " --clear"' in self.overlay_text,
+            "Toolbar button draw_clear must invoke --clear"
+        )
 
         self.assertIn("draw_undo", self.overlay_text)
         self.assertIn("Desfazer", self.overlay_text)
-        self.assertIn("cmd:gromit-mpx --undo", self.overlay_text)
+        self.assertTrue(
+            "cmd:gromit-mpx --undo" in self.overlay_text
+            or 'draw_cmd .. " --undo"' in self.overlay_text,
+            "Toolbar button draw_undo must invoke --undo"
+        )
 
         self.assertIn("draw_vis", self.overlay_text)
         self.assertIn("Visibilidade", self.overlay_text)
-        self.assertIn("cmd:gromit-mpx --visibility", self.overlay_text)
+        self.assertTrue(
+            "cmd:gromit-mpx --visibility" in self.overlay_text
+            or 'draw_cmd .. " --visibility"' in self.overlay_text,
+            "Toolbar button draw_vis must invoke --visibility"
+        )
 
     def test_preview_mode_handling(self):
         """In Overlay.is_preview(), actions must be inert (not trigger actual terminal commands)."""

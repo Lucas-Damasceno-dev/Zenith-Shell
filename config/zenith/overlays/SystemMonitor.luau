@@ -29,9 +29,11 @@ local BTN_H = 34 -- altura do botão de ação Overlay.button
 
 -- Cor semântica baseada na porcentagem de uso
 local function usage_color(pct: number): string
-    if pct >= 90 then
+    local warn_pct = tonumber(Store.get("overlays.system_monitor.cpu_warning_pct", 75)) or 75
+    local danger_pct = tonumber(Store.get("overlays.system_monitor.cpu_danger_pct", 90)) or 90
+    if pct >= danger_pct then
         return Theme.error
-    elseif pct >= 75 then
+    elseif pct >= warn_pct then
         return Theme.warning
     else
         return Theme.primary
@@ -102,6 +104,7 @@ local function SystemMonitorOverlay()
     disk_pct = math.max(0, math.min(100, math.floor(disk_pct + 0.5)))
     local disk_color = usage_color(disk_pct)
     local disk_text = string.format("%.0f GB / %.0f GB - %d%%", disk_used_gb, disk_total_gb, disk_pct)
+    local term_cmd = tostring(Store.get("overlays.system_monitor.terminal_command", "foot -e htop"))
 
     local body: { any } = {
         Overlay.title("", "Monitor do Sistema", "Telemetria de hardware"),
@@ -192,7 +195,7 @@ local function SystemMonitorOverlay()
                 Overlay.meter(disk_pct, 320, disk_color),
             },
         }),
-        Overlay.button("sysmon_htop", "", "Abrir Monitor Completo (htop)", "cmd:foot -e htop"),
+        Overlay.button("sysmon_htop", "", "Abrir Monitor Completo (htop)", "cmd:" .. term_cmd),
     }
 
     -- Cálculo de altura exata: padding vertical + cabeçalho + botão + 3 seções métricas + 4 gaps

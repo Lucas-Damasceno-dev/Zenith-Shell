@@ -22,7 +22,15 @@ Keys.on("usb", function(key: string): any
     return nil
 end)
 
-local PREVIEW_DEVICES = {
+type Device = {
+    name: string,
+    device: string,
+    mount_point: string?,
+    mounted: boolean,
+    size: string,
+}
+
+local PREVIEW_DEVICES: { Device } = {
     {
         name = "Kingston DataTraveler",
         device = "/dev/sdb1",
@@ -137,7 +145,8 @@ local function USBOverlay()
                 truncate = true,
             }),
         }
-        if size ~= "" then
+        local show_size = Store.get("overlays.usb.show_size", true)
+        if show_size and size ~= "" then
             table.insert(left_info, Zenith.Text({
                 text = size,
                 font_size = Theme.font.caption,

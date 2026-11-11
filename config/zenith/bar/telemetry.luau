@@ -31,7 +31,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
     local show_icons = Store.get("bar.telemetry.show_icons", true)
     local memory_format = Store.get("bar.telemetry.memory_format", "percent")
     local alert_threshold = math.max(50, math.min(99, Store.get("bar.telemetry.alert_threshold", 90)))
-    local click_action = Store.get("bar.telemetry.click_action", "popup:toggle:Settings")
+    local click_action = Store.get("bar.telemetry.click_action", "popup:toggle:SystemMonitor")
 
     -- Fallback static queries
     local raw_cpu_pct = 15

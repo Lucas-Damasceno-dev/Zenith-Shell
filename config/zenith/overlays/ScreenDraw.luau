@@ -23,6 +23,7 @@ end)
 
 local function ScreenDrawOverlay()
     local is_preview = Overlay.is_preview()
+    local draw_cmd = tostring(Store.get("overlays.screen_draw.command", "gromit-mpx"))
 
     local toolbar = Zenith.Box({
         direction = "row",
@@ -33,28 +34,28 @@ local function ScreenDrawOverlay()
                 "draw_toggle",
                 "",
                 "Pincel",
-                if is_preview then nil else "cmd:gromit-mpx --toggle",
+                if is_preview then nil else "cmd:" .. draw_cmd .. " --toggle",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_clear",
                 "",
                 "Limpar",
-                if is_preview then nil else "cmd:gromit-mpx --clear",
+                if is_preview then nil else "cmd:" .. draw_cmd .. " --clear",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_undo",
                 "",
                 "Desfazer",
-                if is_preview then nil else "cmd:gromit-mpx --undo",
+                if is_preview then nil else "cmd:" .. draw_cmd .. " --undo",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_vis",
                 "",
                 "Visibilidade",
-                if is_preview then nil else "cmd:gromit-mpx --visibility",
+                if is_preview then nil else "cmd:" .. draw_cmd .. " --visibility",
                 { grow = true }
             ),
         },
@@ -73,7 +74,7 @@ local function ScreenDrawOverlay()
         border_radius = Theme.radius.md,
         children = {
             Zenith.Text({
-                text = "gromit-mpx",
+                text = draw_cmd,
                 font_size = Theme.font.caption,
                 font_weight = "bold",
                 color = Theme.text,

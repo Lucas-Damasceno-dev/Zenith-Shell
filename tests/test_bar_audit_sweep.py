@@ -95,10 +95,10 @@ def test_item_5_clock_telemetry_click_defaults():
     )
 
     telem_src = read_bar("telemetry.luau")
-    assert 'Store.get("bar.telemetry.click_action", "popup:toggle:Settings")' in telem_src, (
-        "telemetry.luau default deve ser popup:toggle:Settings"
+    assert 'Store.get("bar.telemetry.click_action", "popup:toggle:SystemMonitor")' in telem_src, (
+        "telemetry.luau default deve ser popup:toggle:SystemMonitor"
     )
-    print("  ✓ Item 5 validado: clock -> Calendar e telemetry -> popup:toggle:Settings.")
+    print("  ✓ Item 5 validado: clock -> Calendar e telemetry -> popup:toggle:SystemMonitor.")
 
 
 def test_item_7_static_widgets_primary_clicks():

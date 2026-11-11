@@ -95,6 +95,11 @@ local function OverlaysPage()
         C.section("Central de Controle", "Painel agregado com alternâncias rápidas e sliders unificados.", {
             C.overlay_preview("preview_overlay_control_center", "ControlCenter"),
             C.row({
+                C.button("btn_open_control_center", "󱗼", "Abrir Central de Controle", function()
+                    Zenith.action("popup:toggle:ControlCenter")
+                end),
+            }),
+            C.row({
                 C.toggle("toggle_cc_wifi", "overlays.control_center.show_wifi", true, "󰤨", "Botão Wi-Fi"),
                 C.toggle("toggle_cc_bluetooth", "overlays.control_center.show_bluetooth", true, "󰂯", "Botão Bluetooth"),
             }),
@@ -110,6 +115,11 @@ local function OverlaysPage()
         C.section("Ilha Dinâmica (Dynamic Island)", "Pílula expansível no topo central da tela para mídia, alertas e OSD.", {
             C.overlay_preview("preview_overlay_dynamic_island", "DynamicIsland"),
             C.row({
+                C.button("btn_open_dynamic_island", "󰘵", "Abrir Ilha Dinâmica", function()
+                    Zenith.action("popup:toggle:DynamicIsland")
+                end),
+            }),
+            C.row({
                 C.stepper("stepper_dynamic_island_width", "Largura base (px)", "󰘵", tonumber(Store.get("overlays.dynamic_island.width", 380)) or 380, 320, 520, 10, { 340, 380, 420, 460 }, function(v: number)
                     Store.set("overlays.dynamic_island.width", v)
                 end),
@@ -122,6 +132,11 @@ local function OverlaysPage()
         C.section("Monitor do Sistema", "Telemetria de recursos em tempo real e atalho para monitor no terminal.", {
             C.overlay_preview("preview_overlay_system_monitor", "SystemMonitor"),
             C.row({
+                C.button("btn_open_system_monitor", "󰍛", "Abrir Monitor do Sistema", function()
+                    Zenith.action("popup:toggle:SystemMonitor")
+                end),
+            }),
+            C.row({
                 C.text_field("field_sysmon_cmd", "overlays.system_monitor.terminal_command", "foot -e htop", "󰄛", "Comando do terminal", "foot -e htop"),
             }),
             C.row({
@@ -132,12 +147,22 @@ local function OverlaysPage()
         C.section("Dispositivos USB", "Gerenciamento de pendrives e mídias de armazenamento removíveis.", {
             C.overlay_preview("preview_overlay_usb", "USB"),
             C.row({
+                C.button("btn_open_usb", "󱊞", "Abrir Dispositivos USB", function()
+                    Zenith.action("popup:toggle:USB")
+                end),
+            }),
+            C.row({
                 C.toggle("toggle_usb_auto_mount", "overlays.usb.auto_mount", false, "󰐕", "Montar automaticamente", "Monta pendrives ao conectar"),
                 C.toggle("toggle_usb_show_size", "overlays.usb.show_size", true, "󰋊", "Exibir capacidade", "Mostra o tamanho em GB"),
             }),
         }),
         C.section("Exposé (Alternador de Janelas)", "Visão geral e foco rápido em janelas abertas no Hyprland.", {
             C.overlay_preview("preview_overlay_expose", "Expose"),
+            C.row({
+                C.button("btn_open_expose", "󱂬", "Abrir Exposé", function()
+                    Zenith.action("popup:toggle:Expose")
+                end),
+            }),
             C.chips("chip_expose_filter_", "overlays.expose.default_filter", "all", {
                 { value = "all", label = "Todas as Janelas", hint = "Todos os workspaces" },
                 { value = "current", label = "Workspace Atual", hint = "Somente a tela ativa" },
@@ -146,11 +171,21 @@ local function OverlaysPage()
         C.section("Área Especial (Scratchpad)", "Janelas minimizadas em segundo plano nos workspaces especiais.", {
             C.overlay_preview("preview_overlay_scratchpad", "Scratchpad"),
             C.row({
+                C.button("btn_open_scratchpad", "󰖯", "Abrir Scratchpad", function()
+                    Zenith.action("popup:toggle:Scratchpad")
+                end),
+            }),
+            C.row({
                 C.text_field("field_scratchpad_cmd", "overlays.scratchpad.toggle_command", "hyprctl dispatch togglespecialworkspace", "󰖲", "Comando de alternância", "hyprctl dispatch togglespecialworkspace"),
             }),
         }),
         C.section("Área de Trabalho (Desktop Canvas)", "Widgets em segundo plano diretamente sobre o papel de parede.", {
             C.overlay_preview("preview_overlay_desktop_canvas", "DesktopCanvas"),
+            C.row({
+                C.button("btn_open_desktop_canvas", "󰹑", "Abrir Área de Trabalho", function()
+                    Zenith.action("popup:toggle:DesktopCanvas")
+                end),
+            }),
             C.row({
                 C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "", "Relógio Gigante", "Exibir hora e data no canvas"),
                 C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "", "Previsão do Clima", "Exibir temperatura e condição"),
@@ -161,6 +196,11 @@ local function OverlaysPage()
         }),
         C.section("Anotações na Tela (Screen Draw)", "Ferramentas de desenho livre e marcação visual via gromit-mpx.", {
             C.overlay_preview("preview_overlay_screen_draw", "ScreenDraw"),
+            C.row({
+                C.button("btn_open_screen_draw", "󰏤", "Abrir Anotações na Tela", function()
+                    Zenith.action("popup:toggle:ScreenDraw")
+                end),
+            }),
             C.row({
                 C.text_field("field_screendraw_cmd", "overlays.screen_draw.command", "gromit-mpx", "", "Utilitário de desenho", "gromit-mpx"),
             }),
