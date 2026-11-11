@@ -263,6 +263,47 @@ function Theme.glass(opacity: number?): string
     return alpha(Theme.surface, opacity or 0.75)
 end
 
+export type Elevation = {
+    background: string,
+    border_color: string,
+    shadow: { color: string, blur: number, offset_y: number }?,
+}
+
+-- 4 níveis de elevação (0–3) para cartões, overlays e seções
+function Theme.elevation(level: number): Elevation
+    local l = tonumber(level) or 0
+    local lvl = math.max(0, math.min(3, math.floor(l + 0.5)))
+    if lvl == 0 then
+        return {
+            background = Theme.background,
+            border_color = Theme.alpha(Theme.outline, 0),
+            shadow = nil,
+        }
+    elseif lvl == 1 then
+        return {
+            background = Theme.surface_container_low,
+            border_color = Theme.alpha(Theme.outline, 0.18),
+            shadow = nil,
+        }
+    elseif lvl == 2 then
+        return {
+            background = Theme.surface_variant,
+            border_color = Theme.alpha(Theme.outline, 0.28),
+            shadow = nil,
+        }
+    else
+        return {
+            background = Theme.surface_container_high,
+            border_color = Theme.alpha(Theme.outline, 0.40),
+            shadow = {
+                color = Theme.alpha("#000000", 0.28),
+                blur = 10,
+                offset_y = 3,
+            },
+        }
+    end
+end
+
 -- Cópia plana dos papéis (amostras na página Aparência, depuração)
 function Theme.tokens(): { [string]: string }
     local out: { [string]: string } = {}

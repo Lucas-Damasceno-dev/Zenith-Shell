@@ -121,15 +121,16 @@ function C.section(title: string, desc: string, children: { any })
     for _, child in ipairs(children) do
         table.insert(content, child)
     end
+    local elev = Theme.elevation(2)
     return Zenith.Box({
         direction = "column",
         gap = 8,
         width = "100%",
         max_width = content_width(),
         padding = { horizontal = 14, vertical = 10 },
-        background = Theme.surface_variant,
+        background = elev.background,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = elev.border_color,
         border_radius = Theme.radius.lg,
         children = content,
     })

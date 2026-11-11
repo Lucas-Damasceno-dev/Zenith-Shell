@@ -117,7 +117,7 @@ class TestUX4OverlayPolish(unittest.TestCase):
         )
         self.assertTrue(
             re.search(
-                r"background\s*=\s*if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary_container\s+else\s+Theme\.surface_variant",
+                r"background\s*=\s*if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary_container\s+else\s+elev\.background",
                 self.overlay_text,
             ),
             "Overlay.item background must switch to Theme.primary_container when selected",

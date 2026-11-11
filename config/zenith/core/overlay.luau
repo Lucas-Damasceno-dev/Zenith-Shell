@@ -240,6 +240,7 @@ export type ItemOpts = { on_click: any?, highlight: string?, height: number?, se
 function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
     local o: ItemOpts = opts or ({} :: any)
     local is_selected = o.selected == true
+    local elev = Theme.elevation(2)
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -249,9 +250,9 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         height = o.height,
         flex_shrink = 0,
         padding = { horizontal = 12, vertical = 6 },
-        background = if is_selected then Theme.primary_container else Theme.surface_variant,
+        background = if is_selected then Theme.primary_container else elev.background,
         border_width = 1,
-        border_color = o.highlight or (if is_selected then Theme.primary else Theme.border),
+        border_color = o.highlight or (if is_selected then Theme.primary else elev.border_color),
         border_radius = Theme.radius.md,
         hover_background = if is_selected then nil elseif o.on_click then Theme.hover else nil,
         cursor = if o.on_click then "pointer" else nil,

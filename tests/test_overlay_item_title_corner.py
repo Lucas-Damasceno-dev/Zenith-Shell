@@ -38,9 +38,11 @@ class TestOverlayItemTitleCorner(unittest.TestCase):
         self.assertIn("Theme.primary_container", self.overlay_text)
         # Background selected branch
         self.assertTrue(
-            re.search(r"background\s*=\s*if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary_container\s+else\s+Theme\.surface_variant", self.overlay_text),
+            re.search(r"background\s*=\s*if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary_container\s+else\s+elev\.background", self.overlay_text),
             "Overlay.item background must switch to Theme.primary_container when selected"
         )
+        # Fora da seleção: cartão de elevação 2 do tema
+        self.assertRegex(self.overlay_text, r"local\s+elev\s*=\s*Theme\.elevation\(2\)")
         # Hover background disabled when selected
         self.assertTrue(
             re.search(r"hover_background\s*=\s*if\s+(?:is_selected|o\.selected)\s+then\s+nil", self.overlay_text),
@@ -48,7 +50,7 @@ class TestOverlayItemTitleCorner(unittest.TestCase):
         )
         # Border color adapts to selection if not overridden by highlight
         self.assertTrue(
-            re.search(r"border_color\s*=\s*o\.highlight\s+or\s+\(if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary\s+else\s+Theme\.border\)", self.overlay_text),
+            re.search(r"border_color\s*=\s*o\.highlight\s+or\s+\(if\s+(?:is_selected|o\.selected)\s+then\s+Theme\.primary\s+else\s+elev\.border_color\)", self.overlay_text),
             "Overlay.item border_color must use Theme.primary when selected and highlight is absent"
         )
 
