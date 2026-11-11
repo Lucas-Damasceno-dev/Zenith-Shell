@@ -158,6 +158,8 @@ type BoxProps = {
     drag_id: string?,
     on_drop: (((draggedId: string) -> ()) | string)?,
     transition: (TransitionSpec | "fade" | "slide")?,
+    -- Posição/tamanho seguem uma mola (~250 ms) quando o layout muda; exige `id` estável
+    animate: boolean?,
     transition_key: any?,
     on_pointer_enter: ((event: PointerEvent?) -> ())?,
     on_pointer_leave: ((event: PointerEvent?) -> ())?,
@@ -581,8 +583,8 @@ type ZenithStatic = {
         clear_notification_history: () -> (),
 
         -- Launcher & Execution
-        Launcher: (query: string, limit: number?) -> { { name: string, exec: string, icon: string, description: string, score: number } },
-        launcher: (query: string, limit: number?) -> { { name: string, exec: string, icon: string, description: string, score: number } },
+        Launcher: (query: string, limit: number?) -> { { name: string, exec: string, icon: string, description: string, score: number, actions: { { id: string, name: string, exec: string, icon: string } }? } },
+        launcher: (query: string, limit: number?) -> { { name: string, exec: string, icon: string, description: string, score: number, actions: { { id: string, name: string, exec: string, icon: string } }? } },
         Launch: (exec: string) -> (),
         launch: (exec: string) -> (),
 

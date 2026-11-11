@@ -42,6 +42,7 @@ fn make_box(x: f32, y: f32, size: f32) -> ComputedBox {
         on_drop: None,
         focused: false,
         transition: None,
+        anim: None,
     }
 }
 

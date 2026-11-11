@@ -39,6 +39,8 @@ impl HeadlessEngine {
         width: u32,
         height: u32,
     ) -> Result<Vec<ComputedBox>, Box<dyn std::error::Error>> {
+        // Como o daemon antes de avaliar a barra: Services.Screen() = largura da saída
+        self.runtime.set_current_output_geometry("headless", width, height);
         let root_ui = self.runtime.eval_ui(script)?;
         // Mede texto com a fonte real, como o daemon (a estimativa por caractere divergia do render)
         let mut boxes = Vec::with_capacity(64);

@@ -105,6 +105,71 @@ pub struct SessionLockSurface {
     pub layout_engine: LayoutEngine,
 }
 
+/// Borda da tela onde o dock fica (`dock.position`): a espessura é o eixo perpendicular à borda.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockEdge {
+    Bottom,
+    Left,
+    Right,
+}
+
+impl DockEdge {
+    pub fn parse(s: Option<&str>) -> Self {
+        match s.map(|s| s.to_ascii_lowercase()).as_deref() {
+            Some("left") => DockEdge::Left,
+            Some("right") => DockEdge::Right,
+            _ => DockEdge::Bottom,
+        }
+    }
+
+    pub fn is_vertical(self) -> bool {
+        self != DockEdge::Bottom
+    }
+
+    pub fn anchor(self) -> Anchor {
+        match self {
+            DockEdge::Bottom => Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+            DockEdge::Left => Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
+            DockEdge::Right => Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM,
+        }
+    }
+
+    /// (largura, altura) pedidas à layer surface para a espessura `t` (0 = estica no eixo livre)
+    pub fn size(self, t: u32) -> (u32, u32) {
+        if self.is_vertical() { (t, 0) } else { (0, t) }
+    }
+
+    /// Faixa sensível do dock recolhido (16 px): os 3 px colados à borda da tela
+    pub fn reveal_strip(self, len: i32) -> (i32, i32, i32, i32) {
+        match self {
+            DockEdge::Bottom => (0, 13, len, 3),
+            DockEdge::Left => (0, 0, 3, len),
+            DockEdge::Right => (13, 0, 3, len),
+        }
+    }
+}
+
+/// Leva as caixas do dock lateral para o "espaço de fileira" do algoritmo de ampliação horizontal
+/// (borda da tela = base): Right só troca x↔y; Left também espelha, para crescer para a direita.
+/// `to_row = false` desfaz. `surface_w` = largura da superfície do dock.
+pub fn dock_row_space(boxes: &mut [zenith_layout::ComputedBox], edge: DockEdge, surface_w: f32, to_row: bool) {
+    let mirror = edge == DockEdge::Left;
+    let map = |x: f32, y: f32, w: f32, h: f32| -> [f32; 4] {
+        if to_row {
+            [y, if mirror { surface_w - x - w } else { x }, h, w]
+        } else {
+            [if mirror { surface_w - y - h } else { y }, x, h, w]
+        }
+    };
+    for b in boxes {
+        let [x, y, w, h] = map(b.x, b.y, b.width, b.height);
+        (b.x, b.y, b.width, b.height) = (x, y, w, h);
+        if let Some([cx, cy, cw, ch]) = b.clip_rect {
+            b.clip_rect = Some(map(cx, cy, cw, ch));
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct SessionLockState {
     pub manager: Option<ExtSessionLockManagerV1>,
@@ -317,6 +382,8 @@ pub struct PopupWindow {
     pub focus_box: Option<usize>,
     /// Transições de entrada: ordem do container → (hash da chave, início)
     pub transitions: std::collections::HashMap<u32, (u64, std::time::Instant)>,
+    /// Caixas com `animate = true` em curso (zenith_layout::apply_layout_animations)
+    pub layout_anims: std::collections::HashMap<u64, zenith_layout::LayoutAnim>,
     /// Primeiro layout já registrou as chaves (abrir o overlay não anima a página de novo)
     pub transitions_primed: bool,
     /// Arraste em curso (botão pressionado sobre caixa com `drag_id`)
@@ -361,6 +428,8 @@ pub struct BarInstance {
     /// Árvore Luau desta barra: "bar" na primeira, "bar@<saída>" nas demais (cada uma avaliada com
     /// `Zenith.current_output()` da própria saída: workspaces por monitor)
     pub tree_id: String,
+    /// Caixas com `animate = true` em curso (zenith_layout::apply_layout_animations)
+    pub layout_anims: std::collections::HashMap<u64, zenith_layout::LayoutAnim>,
 }
 
 impl Drop for BarInstance {
@@ -399,6 +468,8 @@ pub struct WaylandApp {
     pub dock_hovered: bool,
     pub dock_hidden: bool,
     pub dock_last_leave: Option<std::time::Instant>,
+    /// Saída e borda com que a superfície atual do dock foi criada (mudou → recria)
+    pub dock_placement: (Option<String>, DockEdge),
     pub bar_autohide: bool,
     pub bar_hovered: bool,
     pub bar_hidden: bool,
@@ -562,6 +633,7 @@ impl WaylandApp {
             dock_hovered: false,
             dock_hidden: false,
             dock_last_leave: None,
+            dock_placement: (None, DockEdge::Bottom),
             bar_autohide: false,
             bar_hovered: false,
             bar_hidden: false,
@@ -676,6 +748,7 @@ impl WaylandApp {
     /// falling back to exclusive overlay popup.
     pub fn lock_session(&mut self) {
         self.clipboard_manager.set_locked(true);
+        self.set_lock_auth_state(false, true);
         self.runtime.set_focused_input(None);
         self.destroy_popup_immediately();
 
@@ -780,6 +853,7 @@ impl WaylandApp {
         let tree_id = if self.bars.is_empty() { "bar".to_string() } else { format!("bar@{}", output_name) };
         self.bars.push(BarInstance {
             tree_id,
+            layout_anims: std::collections::HashMap::new(),
             output: output.cloned(),
             output_name: output_name.to_string(),
             surface: layer_surface,
@@ -894,6 +968,7 @@ impl WaylandApp {
         if let Some(ref rx) = self.pam_auth_rx {
             if let Ok(success) = rx.try_recv() {
                 self.pam_auth_rx = None;
+                self.set_lock_auth_state(false, success);
                 if success {
                     self.runtime.record_lock_success();
                     self.runtime.clear_lock_password();
@@ -921,12 +996,31 @@ impl WaylandApp {
         let mut pwd = password.as_bytes().to_vec();
         let (tx, rx) = std::sync::mpsc::channel();
         self.pam_auth_rx = Some(rx);
+        self.set_lock_auth_state(true, false);
+        if self.session_lock.locked {
+            let _ = self.draw_lock_surfaces();
+        }
         std::thread::spawn(move || {
             let pwd_str = String::from_utf8_lossy(&pwd);
             let res = verify_pam_password_sync(&pwd_str);
             pwd.fill(0);
             let _ = tx.send(res);
         });
+    }
+
+    /// Estado da autenticação para a LockScreen.luau: `ephemeral:lock.authenticating` (PAM em
+    /// andamento) e `ephemeral:lock.failures` (falhas seguidas; zera no sucesso e a cada bloqueio).
+    pub fn set_lock_auth_state(&mut self, authenticating: bool, success: bool) {
+        let s = &self.runtime.storage;
+        let _ = s.set("ephemeral:lock.authenticating", serde_json::Value::Bool(authenticating));
+        if !authenticating {
+            let failures = if success {
+                0
+            } else {
+                s.get("ephemeral:lock.failures").and_then(|v| v.as_u64()).unwrap_or(0) + 1
+            };
+            let _ = s.set("ephemeral:lock.failures", serde_json::Value::from(failures));
+        }
     }
 
     /// Evaluates arbitrary Luau code via the embedded runtime (used by REPL).
@@ -1642,6 +1736,7 @@ impl WaylandApp {
             ui_scale,
             focus_box: None,
             transitions: std::collections::HashMap::new(),
+            layout_anims: std::collections::HashMap::new(),
             transitions_primed: false,
             drag: None,
         });
@@ -1840,6 +1935,36 @@ impl WaylandApp {
             .and_then(|v| v.as_u64())
             .unwrap_or(450);
         std::time::Duration::from_millis(ms)
+    }
+
+    /// Borda configurada do dock (`dock.position`: bottom | left | right)
+    pub fn dock_edge(&self) -> DockEdge {
+        DockEdge::parse(self.runtime.storage.get("dock.position").as_ref().and_then(|v| v.as_str()))
+    }
+
+    /// Saída do dock (`dock.monitor`): "" = escolha do compositor, "focused" = monitor focado, ou nome
+    pub fn dock_target_output(&self) -> Option<String> {
+        let mode = self.runtime.storage.get("dock.monitor").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        match mode.as_str() {
+            "" | "auto" => None,
+            "focused" => zenith_services::HyprlandService::monitors().into_iter().find(|m| m.focused).map(|m| m.name),
+            name => Some(name.to_string()),
+        }
+    }
+
+    /// Ajusta a espessura do dock na borda dada (campo da superfície + tamanho pedido ao compositor)
+    fn set_dock_thickness(dock: &mut PopupWindow, edge: DockEdge, t: u32) {
+        if edge.is_vertical() {
+            dock.width = t;
+        } else {
+            dock.height = t;
+        }
+        let (w, h) = edge.size(t);
+        dock.surface.set_size(w, h);
+    }
+
+    fn dock_thickness(dock: &PopupWindow, edge: DockEdge) -> u32 {
+        if edge.is_vertical() { dock.width } else { dock.height }
     }
 
     /// Returns the dock auto-hide delay duration from storage or default 350ms, clamped to 0..=3000ms.
@@ -2090,7 +2215,11 @@ impl WaylandApp {
     /// Evaluates whether any window on the active workspace collides with the bottom dock area.
     pub fn has_dock_window_collision(&self) -> bool {
         let monitors = zenith_services::HyprlandService::monitors();
-        let mon = monitors.iter().find(|m| m.focused).or_else(|| monitors.first());
+        let dock_mon = self.dock_placement.0.as_deref();
+        let mon = dock_mon
+            .and_then(|name| monitors.iter().find(|m| m.name == name))
+            .or_else(|| monitors.iter().find(|m| m.focused))
+            .or_else(|| monitors.first());
         let (mon_x, mon_y, mon_w, mon_h) = if let Some(m) = mon {
             (m.x, m.y, m.width as i32, m.height as i32)
         } else {
@@ -2105,7 +2234,9 @@ impl WaylandApp {
 
         let dock_h = self.get_dock_height() as i32;
         let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        let dock_top = mon_h.saturating_sub(dock_h + gaps + 16);
+        let edge = self.dock_edge();
+        let reach = dock_h + gaps + 16;
+        let dock_top = mon_h.saturating_sub(reach);
 
         for c in clients {
             if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
@@ -2132,7 +2263,12 @@ impl WaylandApp {
                 return true;
             }
 
-            if win_bottom >= dock_top && win_top < mon_h {
+            let hits = match edge {
+                DockEdge::Bottom => win_bottom >= dock_top && win_top < mon_h,
+                DockEdge::Left => win_left < reach && win_bottom > 0 && win_top < mon_h,
+                DockEdge::Right => win_right > mon_w - reach && win_bottom > 0 && win_top < mon_h,
+            };
+            if hits {
                 return true;
             }
         }
@@ -2198,6 +2334,11 @@ impl WaylandApp {
         } else if self.dock.is_none() {
             return self.open_dock();
         }
+        let edge = self.dock_edge();
+        if self.dock_placement != (self.dock_target_output(), edge) {
+            self.destroy_dock();
+            return self.open_dock();
+        }
 
         self.sync_autohide_settings();
         let target_dock_h = self.get_dock_height();
@@ -2207,13 +2348,12 @@ impl WaylandApp {
 
         if !autohide {
             self.dock_last_leave = None;
-            if is_hidden || self.dock.as_ref().is_some_and(|d| d.height != target_dock_h) {
+            if is_hidden || self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h) {
                 self.dock_hidden = false;
                 if let Some(ref mut dock) = self.dock {
-                    dock.height = target_dock_h;
+                    Self::set_dock_thickness(dock, edge, target_dock_h);
                     dock.computed_boxes.clear();
                     dock.damage_ring.reset();
-                    dock.surface.set_size(0, target_dock_h);
                     dock.surface.set_margin(0, 0, 0, 0);
                     dock.surface.set_exclusive_zone(target_dock_h as i32);
                     dock.surface.wl_surface().set_input_region(None);
@@ -2227,15 +2367,16 @@ impl WaylandApp {
         if should_hide && !is_hidden {
             self.dock_hidden = true;
             if let Some(ref mut dock) = self.dock {
-                dock.height = 16;
+                Self::set_dock_thickness(dock, edge, 16);
                 dock.computed_boxes.clear();
                 dock.damage_ring.reset();
-                dock.surface.set_size(0, 16);
                 dock.surface.set_margin(0, 0, 0, 0);
                 dock.surface.set_exclusive_zone(0);
 
                 let region = self.compositor_state.wl_compositor().create_region(&self.qh, ());
-                region.add(0, 13, dock.width.max(self.screen_width).max(1920) as i32, 3);
+                let len = dock.width.max(dock.height).max(self.screen_width).max(self.screen_height).max(1920) as i32;
+                let (rx, ry, rw, rh) = edge.reveal_strip(len);
+                region.add(rx, ry, rw, rh);
                 dock.surface.wl_surface().set_input_region(Some(&region));
                 region.destroy();
                 dock.surface.commit();
@@ -2244,10 +2385,9 @@ impl WaylandApp {
         } else if !should_hide && is_hidden {
             self.dock_hidden = false;
             if let Some(ref mut dock) = self.dock {
-                dock.height = target_dock_h;
+                Self::set_dock_thickness(dock, edge, target_dock_h);
                 dock.computed_boxes.clear();
                 dock.damage_ring.reset();
-                dock.surface.set_size(0, target_dock_h);
                 dock.surface.set_margin(0, 0, 0, 0);
                 // Reserva exclusive_zone dinamicamente para redimensionar as janelas tile ao revelar a dock
                 dock.surface.set_exclusive_zone(target_dock_h as i32);
@@ -2255,12 +2395,11 @@ impl WaylandApp {
                 dock.surface.commit();
             }
             self.draw_dock()?;
-        } else if !should_hide && !is_hidden && self.dock.as_ref().is_some_and(|d| d.height != target_dock_h) {
+        } else if !should_hide && !is_hidden && self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h) {
             if let Some(ref mut dock) = self.dock {
-                dock.height = target_dock_h;
+                Self::set_dock_thickness(dock, edge, target_dock_h);
                 dock.computed_boxes.clear();
                 dock.damage_ring.reset();
-                dock.surface.set_size(0, target_dock_h);
                 dock.surface.set_margin(0, 0, 0, 0);
                 dock.surface.set_exclusive_zone(target_dock_h as i32);
                 dock.surface.wl_surface().set_input_region(None);
@@ -2284,8 +2423,7 @@ impl WaylandApp {
         let root_ui = self.runtime.eval_ui_for_tree("dock", &content)?;
 
         self.sync_dock_magnification();
-        let width = 0u32;
-        let height = self.get_dock_height();
+        let thickness = self.get_dock_height();
         let margin_bottom = 0i32;
 
         let autohide = self.runtime.storage.get("dock.autoHide")
@@ -2296,19 +2434,28 @@ impl WaylandApp {
         self.dock_hidden = false;
         self.dock_last_leave = None;
 
+        let edge = self.dock_edge();
+        let target = self.dock_target_output();
+        let output = target.as_deref().and_then(|name| {
+            self.output_state.outputs().find(|o| self.output_state.info(o).and_then(|i| i.name).as_deref() == Some(name))
+        });
+        // Saída pedida e ainda não anunciada: fica na do compositor e tenta de novo na próxima atualização
+        self.dock_placement = (if output.is_some() { target } else { None }, edge);
+
         let wl_surface = self.compositor_state.create_surface(&self.qh);
         let layer_surface = self.layer_shell.create_layer_surface(
             &self.qh,
             wl_surface,
             Layer::Top,
             Some("zenith-dock"),
-            None,
+            output.as_ref(),
         );
 
-        layer_surface.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+        layer_surface.set_anchor(edge.anchor());
         layer_surface.set_margin(0, 0, margin_bottom, 0);
+        let (width, height) = edge.size(thickness);
         layer_surface.set_size(width, height);
-        layer_surface.set_exclusive_zone(height as i32);
+        layer_surface.set_exclusive_zone(thickness as i32);
         layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer_surface.commit();
 
@@ -2341,6 +2488,7 @@ impl WaylandApp {
             ui_scale: 1.0,
             focus_box: None,
             transitions: std::collections::HashMap::new(),
+            layout_anims: std::collections::HashMap::new(),
             transitions_primed: false,
             drag: None,
         });
@@ -2640,6 +2788,7 @@ impl WaylandApp {
         let is_hidden = self.dock_hidden;
         // Lidos antes de emprestar `self.dock` (cor do tema e parâmetros da ampliação)
         let indicator_color = self.get_dock_indicator_color();
+        let edge = self.dock_edge();
         self.sync_dock_magnification();
         let dock = match self.dock.as_mut() {
             Some(d) if d.configured => d,
@@ -2654,10 +2803,18 @@ impl WaylandApp {
         let height = dock.height.max(1);
 
         if is_hidden {
-            let pill_w = (width as f32 * 0.18).clamp(80.0, 240.0);
-            let pill_h = 2.0f32;
-            let pill_x = (width as f32 - pill_w) * 0.5;
-            let pill_y = (height as f32 - pill_h).max(0.0);
+            // Traço de 2 px colado à borda da tela, centrado ao longo dela
+            let (pill_x, pill_y, pill_w, pill_h) = match edge {
+                DockEdge::Bottom => {
+                    let len = (width as f32 * 0.18).clamp(80.0, 240.0);
+                    ((width as f32 - len) * 0.5, (height as f32 - 2.0).max(0.0), len, 2.0f32)
+                }
+                DockEdge::Left | DockEdge::Right => {
+                    let len = (height as f32 * 0.18).clamp(80.0, 240.0);
+                    let x = if edge == DockEdge::Left { 0.0 } else { (width as f32 - 2.0).max(0.0) };
+                    (x, (height as f32 - len) * 0.5, 2.0f32, len)
+                }
+            };
             dock.scratch_boxes.clear();
             dock.scratch_boxes.push(zenith_layout::ComputedBox {
                 x: pill_x,
@@ -2716,8 +2873,9 @@ impl WaylandApp {
             Some(&mut self.font_system),
         );
         let mag_enabled = self.runtime.storage.get("dock.magnification").and_then(|v| v.as_bool()).unwrap_or(true);
+        // Dock lateral: a ampliação corre ao longo de y (caixas transpostas durante o cálculo)
         let pointer_x = if self.dock_hovered && mag_enabled {
-            Some(self.pointer_pos.0 as f32)
+            Some(if edge.is_vertical() { self.pointer_pos.1 } else { self.pointer_pos.0 } as f32)
         } else {
             None
         };
@@ -2728,6 +2886,9 @@ impl WaylandApp {
         let pointer = (self.pointer_surface.as_ref() == Some(dock.surface.wl_surface()))
             .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
         zenith_layout::apply_hover(&mut dock.scratch_boxes, pointer);
+        if edge.is_vertical() {
+            dock_row_space(&mut dock.scratch_boxes, edge, width as f32, true);
+        }
         let is_mag_animating = zenith_layout::apply_dock_magnification_with_tracker(
             &mut dock.scratch_boxes,
             &self.dock_magnification,
@@ -2736,6 +2897,9 @@ impl WaylandApp {
             dt,
             true,
         );
+        if edge.is_vertical() {
+            dock_row_space(&mut dock.scratch_boxes, edge, width as f32, false);
+        }
         let damage = if is_mag_animating {
             Some((0, 0, width as i32, height as i32))
         } else {
@@ -2968,6 +3132,7 @@ impl WaylandApp {
         let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
         let hover_surface = self.pointer_surface.clone();
         let hover_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let mut bars_animating = false;
         for bar in &mut self.bars {
             if !bar.configured {
                 bar.frame_callback_pending = false;
@@ -3066,7 +3231,13 @@ impl WaylandApp {
             }
             let pointer = (hover_surface.as_ref() == Some(bar.surface.wl_surface())).then_some(hover_pos);
             zenith_layout::apply_hover(&mut bar.scratch_boxes, pointer);
-            let damage = Self::compute_damage_rect(&bar.computed_boxes, &bar.scratch_boxes, width, height);
+            let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, std::time::Instant::now());
+            bars_animating |= layout_animating;
+            let damage = if layout_animating {
+                Some((0, 0, width as i32, height as i32))
+            } else {
+                Self::compute_damage_rect(&bar.computed_boxes, &bar.scratch_boxes, width, height)
+            };
 
             // Frame-skip optimization: if nothing changed in the computed boxes, avoid redrawing and committing!
             if damage.is_none() && !bar.computed_boxes.is_empty() {
@@ -3085,6 +3256,9 @@ impl WaylandApp {
             let egl_surf = &mut bar.egl_surface;
             let damage_ring = &mut bar.damage_ring;
             let canvas_cache = &mut bar.canvas_cache;
+            if layout_animating {
+                bar.frame_callback_pending = true;
+            }
             let attach_frame = bar.frame_callback_pending;
 
             Self::render_surface_pipeline_helper(
@@ -3109,6 +3283,10 @@ impl WaylandApp {
         }
 
         self.runtime.mark_tree_clean("bar");
+        // Mola de layout em curso: o próximo frame callback redesenha
+        if bars_animating {
+            self.needs_redraw_bars = true;
+        }
         Ok(())
     }
 
@@ -3198,6 +3376,7 @@ impl WaylandApp {
             let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
                 .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
             zenith_layout::apply_hover(&mut popup.scratch_boxes, pointer);
+            transition_animating |= zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
             let is_animating = is_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))

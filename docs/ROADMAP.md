@@ -381,10 +381,21 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Launcher:** calculadora com parser próprio (`launcher.enable_calc_mode`), busca web como último item (`launcher.web_search_fallback`, `launcher.web_search_engine`), Ctrl+N/P/J/K, `launcher.tab_behavior`, zerar contadores de abertura; lista rola acima do rodapé.
 - [x] **Estética:** alturas dos overlays derivadas do conteúdo; página Barra fluida; rótulos de seção em maiúsculas (com acentos), bordas sutis, botões de perigo e cabeçalho tingido em `core/overlay`.
 - [x] **Renderer:** RUNPATH de libGL no deploy; GPU opt-in via `ZENITH_RENDERER=gpu`.
-- [ ] **Pendências de engine:** texto no pipeline GLES; cápsula central (`notch_hugger`) acima da largura da saída em telas < ~1200 px (moldura não envolve o conteúdo com `max_width`).
+- [x] **Pendências de engine:** texto no pipeline GLES e cápsula do `notch_hugger` em telas estreitas (ver Milestone 24).
 - [x] **Launcher (ranking e janelas):** acrônimos ("gc" → Google Chrome) e tolerância a typos (Damerau–Levenshtein, ≥ 4 chars) em `zenith-services/src/launcher.rs`; frequência × recência pesa também com busca (`launcher.score_frequency_boost`), o engine grava `ui.launcher.last.<chave>` e envelhece os contadores (×0,9 acima de 1000); prefixo `@` e seção "Janelas" focam janelas abertas (`launcher.enable_windows_search`, `focus:` conta na seleção).
 - [x] **Dock (menu e engine):** clique direito abre `overlays/DockMenu.luau` (janelas do app, nova janela, fixar, fechar todas; `dock.enable_context_menu`), lógica de fixados em `core/dock_pins.luau`; `Zenith.action(...)` deixa callbacks Luau pedirem ações do engine (`popup:toggle:X`); `dock.autohide_mode` (`intellihide`/`always`), `dock.autohide_delay_ms`, indicador recolhido na cor `ephemeral:theme.primary`, `dock.magnification_scale`/`dock.magnification_radius`.
-- [ ] **Pendências de Dock/Launcher:** Desktop Actions XDG no Launcher; dock lateral (`dock.position`) e multi-monitor; miniaturas de janelas.
+- [x] **Pendências de Dock/Launcher:** Desktop Actions XDG, dock lateral e multi-monitor (ver Milestone 24). Miniaturas de janelas seguem no backlog (exigem captura `hyprland-toplevel-export`).
+
+### Milestone 24: Movimento & Paridade (Novembro 2026) ✅
+**Goal:** Fechar as pendências de engine e de paridade com o Quickshell: GPU com texto, animação de layout, tela de bloqueio própria e dock em qualquer borda/monitor.
+
+- [x] **Texto no GLES:** glifos posicionados na baseline (`gles::positioned_glyphs`; antes `line_top` + x somado duas vezes punham o texto fora do recorte). Teste `test_gles_glyphs_sit_on_baseline_inside_box`. GPU segue opt-in (`ZENITH_RENDERER=gpu`) até validação visual no desktop.
+- [x] **`animate = true`:** Box com `id` anima posição/tamanho com mola entre layouts (`zenith_layout::apply_layout_animations`, barra e popups); pílulas de workspace e cápsula central usam.
+- [x] **Notch em telas estreitas:** base flex = min(46% da saída, 680) sem `max_width`; `test_notch_capsule_wraps_content_on_narrow_outputs` (1024 e 1366 px).
+- [x] **Tela de bloqueio (`overlays/LockScreen.luau`):** relógio, data, pontos da senha, "Verificando…", falhas e lockout; engine publica `ephemeral:lock.{authenticating,failures}`. `overlays.power.lock_mode = "zenith"` usa a tela da Zenith no menu de Energia (padrão segue `lock_command`).
+- [x] **Dock:** `dock.position` (bottom|left|right; lateral em coluna, ampliação em y por transposição, faixa de revelar e colisão por borda) e `dock.monitor` ("" | "focused" | saída), recriando a superfície quando muda.
+- [x] **Launcher:** dividido em `launcher/{apps,calc,windows,view}.luau` (overlay 1551 → ~630 linhas); Desktop Actions XDG indexadas (`AppEntry.actions`).
+- [x] **Tema:** `Theme.elevation(0..3)` em `Overlay.item` e `C.section`; seção "Experimentais" da página Barra recolhível (`ui.settings.bar.show_experimental`).
 
 ---
 

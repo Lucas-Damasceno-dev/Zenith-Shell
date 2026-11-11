@@ -316,8 +316,15 @@ local function build(props: { preset_id: string?, scale: number? }?)
     if auto_width_center then
         -- Cápsula central (island, autohide_dock) ou notch colado à borda (notch_hugger)
         local is_notch = shape == "notch"
-        local capsule_width = if is_notch then "46%" else nil
-        local capsule_max_width = if is_notch then sc(680) else nil
+        -- Notch: 46% da tela como base flex (não largura fixa) — o mínimo automático do item é o
+        -- conteúdo, então em telas estreitas a moldura cresce até envolver os widgets em vez de vazar
+        -- Base = min(46% da saída, 680) sem max_width: o teto só limita a base, nunca o conteúdo
+        local screen = (Zenith :: any).Services and (Zenith :: any).Services.Screen and (Zenith :: any).Services.Screen()
+        local screen_w = if type(screen) == "table" then tonumber(screen.width) or 0 else 0
+        local capsule_basis: any = if not is_notch then nil
+            elseif screen_w > 0 then math.min(math.floor(screen_w * 0.46), sc(680))
+            else "46%"
+        local capsule_max_width = if is_notch and screen_w <= 0 then sc(680) else nil
         local is_flush_capsule = is_notch or is_autohide_capsule
         local capsule_radius: any = if is_flush_capsule then flush_radius(root_radius) else root_radius
         local capsule_pad_h = if pad_h > 0 then pad_h else sc(12)
@@ -341,11 +348,12 @@ local function build(props: { preset_id: string?, scale: number? }?)
             children = {
                 Zenith.Box({
                     id = "zenith_bar_inner_capsule",
+                    animate = true,
                     direction = "row",
                     align_items = "center",
                     justify_content = "space_between",
                     gap = module_gap,
-                    width = capsule_width,
+                    flex_basis = capsule_basis,
                     max_width = capsule_max_width,
                     height = height,
                     background = root_background_color,

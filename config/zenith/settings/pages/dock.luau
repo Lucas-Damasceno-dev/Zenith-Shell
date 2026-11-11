@@ -121,6 +121,25 @@ local function DockPage()
         table.insert(rows, Zenith.Text({ text = "Nenhum aplicativo fixado. Clique direito num ícone do dock fixa ou desafixa.", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
     end
 
+    -- Saída do dock: escolha do compositor, monitor focado (acompanha o foco) ou uma saída fixa
+    local function monitor_options(): { any }
+        local opts: { any } = {
+            { value = "", label = "Automático", hint = "Saída escolhida pelo compositor" },
+            { value = "focused", label = "Monitor focado", hint = "Acompanha o foco entre monitores" },
+        }
+        local ok, outs = pcall(function()
+            return (Zenith :: any).Services.outputs()
+        end)
+        if ok and type(outs) == "table" then
+            for _, o in ipairs(outs) do
+                if type(o.name) == "string" and o.name ~= "" then
+                    table.insert(opts, { value = o.name, label = o.name })
+                end
+            end
+        end
+        return opts
+    end
+
     local children: { any } = {
         C.section("Dock", "Superfície própria na base da tela, com apps fixados e abertos.", {
             C.overlay_preview("preview_dock", "Dock"),
@@ -132,6 +151,12 @@ local function DockPage()
                 { value = "intellihide", label = "Com janelas", hint = "Oculta se houver janela sob o dock" },
                 { value = "always", label = "Sempre", hint = "Oculta sempre que o cursor sair" },
             }),
+            C.chips("chip_dock_position_", "dock.position", "bottom", {
+                { value = "bottom", label = "󱔓  Base" },
+                { value = "left", label = "󱂪  Esquerda" },
+                { value = "right", label = "󱂫  Direita" },
+            }),
+            C.chips("chip_dock_monitor_", "dock.monitor", "", monitor_options()),
             C.stepper("stepper_dock_autohide_delay", "Atraso para ocultar (ms)", "󱫡", tonumber(Store.get("dock.autohide_delay_ms", 350)) or 350, 0, 2000, 50, { 150, 350, 600, 1000 }, function(v: number)
                 Store.set("dock.autohide_delay_ms", v)
             end, function(v: number)

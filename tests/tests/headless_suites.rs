@@ -372,10 +372,41 @@ fn test_flush_edge_presets_clip_screen_side_corners() {
         assert_eq!(flush.corner_radii, Some([0.0, 0.0, 16.0, 16.0]), "{}: topo reto, base 16", preset);
         assert!(flush.y >= 0.0, "{}: nada fora da superfície (y={})", preset, flush.y);
         if let Some(ratio) = width_ratio {
-            // 46% da tela, limitado a 680px (clamp para ultra-wide/4K)
-            assert!((flush.width - (1920.0 * ratio).min(680.0)).abs() < 2.0, "{}: largura {}", preset, flush.width);
+            // Base de 46% da tela limitada a 680px (ultra-wide/4K); cresce além só para envolver o conteúdo
+            assert!(flush.width >= (1920.0 * ratio).min(680.0) - 2.0, "{}: largura {}", preset, flush.width);
+            assert!(flush.width <= 1920.0, "{}: largura {}", preset, flush.width);
         }
         assert!(flush.y + flush.height > 30.0, "{}: conteúdo visível deve ocupar a altura da barra", preset);
+    }
+}
+
+#[test]
+fn test_notch_capsule_wraps_content_on_narrow_outputs() {
+    // Telas < ~1200 px: 46% da largura não cabia o conteúdo e os widgets vazavam da moldura
+    let _lock = SUITE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    use_repo_config();
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = r#"
+        local Store = Zenith.import("core/store")
+        Zenith.import("bar/formats").apply(Store, "notch_hugger")
+        Store.set("bar.position", "top")
+        return Zenith.import("bar/init")()
+    "#;
+    for width in [1024u32, 1366] {
+        let boxes = engine.compute_layout(script, width, 36).expect("layout notch");
+        let cap = boxes
+            .iter()
+            .find(|b| b.corner_radii.is_some())
+            .unwrap_or_else(|| panic!("{width}: cápsula do notch"))
+            .clone();
+        assert!(cap.x >= -0.5 && cap.x + cap.width <= width as f32 + 0.5, "{width}: cápsula fora da saída x={} w={}", cap.x, cap.width);
+        for b in boxes.iter().filter(|b| b.text.is_some() && b.width > 0.0) {
+            assert!(
+                b.x >= cap.x - 0.5 && b.x + b.width <= cap.x + cap.width + 0.5,
+                "{width}: texto {:?} fora da cápsula ({}..{}) em x={} w={}",
+                b.text.as_ref().map(|t| t.0.clone()), cap.x, cap.x + cap.width, b.x, b.width
+            );
+        }
     }
 }
 

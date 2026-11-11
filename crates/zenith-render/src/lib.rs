@@ -109,6 +109,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let switch_box = ComputedBox {
@@ -158,6 +159,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let res = ShmFallbackRenderer::render_boxes(

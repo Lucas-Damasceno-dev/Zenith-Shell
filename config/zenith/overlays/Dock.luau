@@ -67,6 +67,9 @@ local function Dock()
     local is_prev = Overlay.is_preview()
     local icon_size = math.max(28, math.min(64, tonumber(Store.get("dock.icon_size", 40)) or 40))
     local dock_h = tonumber(Store.get("dock.height", 58)) or 58
+    -- dock.position: bottom (padrão) | left | right — lateral empilha os ícones em coluna
+    local position = tostring(Store.get("dock.position", "bottom"))
+    local vertical = (position == "left" or position == "right") and not is_prev
     local show_running = Store.get("dock.show_running", true) ~= false
     local enable_context_menu = Store.get("dock.enable_context_menu", true) ~= false
     local multi_window_indicator = tostring(Store.get("dock.multi_window_indicator", "dots"))
@@ -214,7 +217,8 @@ local function Dock()
             end
         end
         if #extra > 0 then
-            table.insert(items, Zenith.Box({ width = 1, height = math.floor(icon_size * 0.7), background = Theme.border }))
+            local sep = math.floor(icon_size * 0.7)
+            table.insert(items, Zenith.Box({ width = if vertical then sep else 1, height = if vertical then 1 else sep, background = Theme.border }))
             for _, node in ipairs(extra) do
                 table.insert(items, node)
             end
@@ -248,12 +252,12 @@ local function Dock()
 
     return Zenith.Box({
         id = "zenith_dock",
-        direction = "row",
-        align_items = "flex_end",
+        direction = if vertical then "column" else "row",
+        align_items = if position == "left" then "flex_start" else "flex_end",
         justify_content = "center",
-        width = "100%",
-        height = dock_h,
-        padding = { bottom = 4 },
+        width = if vertical then dock_h else "100%",
+        height = if vertical then "100%" else dock_h,
+        padding = if position == "left" then { left = 4 } elseif position == "right" then { right = 4 } else { bottom = 4 },
         on_right_click = if enable_context_menu then function()
             Store.set("ephemeral:dock.menu", nil)
             Zenith.action("popup:toggle:DockMenu")
@@ -261,10 +265,10 @@ local function Dock()
         children = {
             Zenith.Box({
                 id = "zenith_dock_capsule",
-                direction = "row",
+                direction = if vertical then "column" else "row",
                 align_items = "center",
                 gap = 4,
-                padding = { horizontal = 8, vertical = 1 },
+                padding = if vertical then { vertical = 8, horizontal = 1 } else { horizontal = 8, vertical = 1 },
                 background = Theme.surface,
                 border_width = 1,
                 border_color = Theme.border,

@@ -221,6 +221,7 @@
     "magnification": true,
     "magnification_radius": 130,
     "magnification_scale": 1.55,
+    "monitor": "",
     "pinned": [
       {
         "class": "foot",
@@ -235,6 +236,7 @@
         "name": "Navegador"
       }
     ],
+    "position": "bottom",
     "show_running": true
   },
   "launcher": {
@@ -245,6 +247,7 @@
     "item_height": 52,
     "max_results": 30,
     "score_frequency_boost": true,
+    "show_actions": true,
     "show_categories": true,
     "sort_mode": "frequent",
     "view_mode": "list",
@@ -271,6 +274,10 @@
       "gap": 6,
       "margin_side": 12
     },
+    "lock": {
+      "show_date": true,
+      "show_hint": true
+    },
     "media": {
       "player_command": "spotify"
     },
@@ -283,6 +290,7 @@
       "confirm": true,
       "confirm_timeout_s": 5,
       "lock_command": "loginctl lock-session",
+      "lock_mode": "command",
       "show_lock": true,
       "show_logout": true,
       "show_poweroff": true,

@@ -41,7 +41,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
 | **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |
-| **Lock Screen Overlay** | `hyprlock` / lock session | 🟡 **Parcial** (`ext-session-lock` com tela embutida; sem LockScreen.luau → `loginctl lock-session`/hyprlock) | **Milestone 11** |
+| **Lock Screen Overlay** | `hyprlock` / lock session | ✅ **Clean slate** (`overlays/LockScreen.luau` em cada superfície `ext-session-lock`, PAM no engine, estado `ephemeral:lock.*`; Energia usa com `overlays.power.lock_mode = "zenith"`) | **Milestone 24** |
 | **Multi-Output Cloning** | Quickshell Multi-Screen Bar | 🟡 **Parcial** (uma barra por monitor ou só no primário via `bar.monitor_mode`; workspaces ainda não filtram por monitor) | **Milestone 11** |
 | **Generic Text Input** | QML `TextField` / `TextInput` | ✅ **Implemented** (`Zenith.TextInput`, Wayland seat focus, utf8) | **Milestone 12** |
 | **Raster & SVG Blitting** | QML `Image` (raster & SVG) | ✅ **Implemented** (`Zenith.Image`, tiny-skia blit, resvg + png) | **Milestone 12** |

@@ -4,7 +4,7 @@ Validação estática da varredura do backlog de auditoria da barra (audit_bar_u
 Verifica os 11 itens permitidos da auditoria em config/zenith/bar/:
 1. Truncate nos textos de widgets com truncamento (window, media, network, bluetooth, custom)
 2. Truncamento de clima (20 chars) e layout de teclado (16 chars)
-3. Limite de largura máx. no notch (capsule_max_width = 680)
+3. Base do notch limitada a 680px (min(46% da saída, 680))
 4. Preservação do contrato de centralização das laterais (flex_grow=1, flex_basis=0 conforme AGENTS.md §4.2)
 5. Defaults de clique do relógio (Calendar) e telemetria (popup:toggle:Settings)
 7. Ações de clique primário em widgets estáticos (battery, weather, disk)
@@ -69,11 +69,14 @@ def test_item_2_weather_keyboard_truncate():
 def test_item_3_notch_max_width():
     print("[Item 3] Largura máx. do notch_hugger...")
     init_src = read_bar("init.luau")
-    assert "local capsule_max_width = if is_notch then sc(680) else nil" in init_src, (
-        "init.luau deve limitar largura máxima do notch a 680px"
+    # O teto de 680px limita a BASE (min(46% da saída, 680)); o conteúdo pode alargar a moldura
+    # (telas estreitas: o max_width fixo fazia os widgets vazarem — test_notch_capsule_wraps_content...)
+    assert "math.min(math.floor(screen_w * 0.46), sc(680))" in init_src, (
+        "init.luau deve limitar a base do notch a 680px"
     )
+    assert "flex_basis = capsule_basis" in init_src
     assert "max_width = capsule_max_width" in init_src
-    print("  ✓ Item 3 validado: clamp max_width = 680 no notch.")
+    print("  ✓ Item 3 validado: base do notch limitada a 680px.")
 
 
 def test_item_4_island_flexbox_contract():

@@ -644,3 +644,46 @@ use super::*;
         assert_eq!(clamp_delay(0), 0);
         assert_eq!(clamp_delay(5000), 3000);
     }
+
+    #[test]
+    fn test_dock_edge_geometry_follows_position() {
+        assert_eq!(DockEdge::parse(None), DockEdge::Bottom);
+        assert_eq!(DockEdge::parse(Some("LEFT")), DockEdge::Left);
+        assert_eq!(DockEdge::parse(Some("right")), DockEdge::Right);
+        assert_eq!(DockEdge::parse(Some("top")), DockEdge::Bottom, "borda desconhecida cai no rodapé");
+        // Espessura no eixo perpendicular à borda; o outro eixo estica (0)
+        assert_eq!(DockEdge::Bottom.size(58), (0, 58));
+        assert_eq!(DockEdge::Left.size(58), (58, 0));
+        assert!(DockEdge::Right.anchor().contains(Anchor::RIGHT | Anchor::TOP | Anchor::BOTTOM));
+        assert!(!DockEdge::Left.anchor().contains(Anchor::RIGHT));
+        // Faixa de revelar: 3 px colados à borda da tela
+        assert_eq!(DockEdge::Bottom.reveal_strip(1920), (0, 13, 1920, 3));
+        assert_eq!(DockEdge::Left.reveal_strip(1080), (0, 0, 3, 1080));
+        assert_eq!(DockEdge::Right.reveal_strip(1080), (13, 0, 3, 1080));
+    }
+
+    #[test]
+    fn test_side_dock_magnifies_along_vertical_axis() {
+        // Três ícones empilhados num dock à esquerda; ponteiro na altura do do meio
+        let icon = |y: f32| ComputedBox { x: 4.0, y, width: 40.0, height: 40.0, ..Default::default() };
+        let mut boxes = vec![
+            ComputedBox { x: 0.0, y: 0.0, width: 58.0, height: 300.0, ..Default::default() },
+            icon(50.0),
+            icon(130.0),
+            icon(210.0),
+        ];
+        let model = zenith_core::MagnificationModel::new(zenith_core::MagnificationConfig::default());
+        dock_row_space(&mut boxes, DockEdge::Left, 58.0, true);
+        zenith_layout::apply_dock_magnification(&mut boxes, &model, Some(150.0), true);
+        dock_row_space(&mut boxes, DockEdge::Left, 58.0, false);
+        let mid = &boxes[2];
+        assert!(mid.height > 40.0 && mid.width > 40.0, "ícone sob o ponteiro amplia: {}x{}", mid.width, mid.height);
+        assert!(mid.height >= boxes[1].height && mid.height >= boxes[3].height, "o do meio é o maior");
+        // Cresce para longe da borda esquerda: x mantém-se colado ao lado da tela
+        assert!((mid.x - 4.0).abs() < 0.5, "x={} (ancorado à esquerda)", mid.x);
+        // Ida e volta sem ampliação é identidade (Right: só troca de eixos)
+        let mut rt = vec![icon(50.0)];
+        dock_row_space(&mut rt, DockEdge::Right, 58.0, true);
+        dock_row_space(&mut rt, DockEdge::Right, 58.0, false);
+        assert_eq!((rt[0].x, rt[0].y, rt[0].width, rt[0].height), (4.0, 50.0, 40.0, 40.0));
+    }

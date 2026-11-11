@@ -91,12 +91,14 @@ local function Workspaces(props: any?)
             })
         else
             local width = if style == "pills" and is_active then dot * 2.5 else dot
-            indicator = Zenith.Box({ width = width, height = dot, background = color, border_radius = dot / 2 })
+            -- animate: a pílula ativa estica com mola e as vizinhas deslizam (engine, sem reavaliar Luau)
+            indicator = Zenith.Box({ id = "workspace_dot_" .. tostring(ws.id), animate = true, width = width, height = dot, background = color, border_radius = dot / 2 })
         end
 
         local target = ws.id
         table.insert(children, Zenith.Box({
             id = "workspace_btn_" .. tostring(ws.id),
+            animate = true,
             direction = "row",
             align_items = "center",
             justify_content = "center",

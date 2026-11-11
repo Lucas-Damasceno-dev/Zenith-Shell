@@ -183,6 +183,8 @@ pub struct NodeStyle {
     pub on_drop: Option<Arc<str>>,
     /// Transição de entrada quando `chave` muda entre renders (página nova, estado do toggle)
     pub transition: Option<(Arc<str>, TransitionKind)>,
+    /// `animate = true` (chave = `id` da Box): posição/tamanho seguem uma mola quando o layout muda
+    pub animate: Option<Arc<str>>,
 }
 
 /// Animação de entrada de uma subárvore (mola criticamente amortecida, ~250 ms)
@@ -255,6 +257,7 @@ impl Default for NodeStyle {
             drag_id: None,
             on_drop: None,
             transition: None,
+            animate: None,
         }
     }
 }
@@ -393,6 +396,8 @@ pub struct ComputedBox {
     pub focused: bool,
     /// Subárvore com transição: (ordem do container, hash da chave, tipo)
     pub transition: Option<(u32, u64, TransitionKind)>,
+    /// Animação de layout: (hash do id, índice final exclusivo da subárvore em `boxes`)
+    pub anim: Option<(u64, u32)>,
 }
 
 /// Texto exibido de um campo de senha: um • por caractere
@@ -515,6 +520,7 @@ impl Default for ComputedBox {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         }
     }
 }
@@ -1409,6 +1415,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
 
                 let my_clip = if style.overflow == Overflow::Scroll || style.overflow == Overflow::Hidden {
@@ -1522,6 +1529,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
             UiNode::TextInput {
@@ -1631,6 +1639,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
             UiNode::Image { style, src } => {
@@ -1674,6 +1683,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
             UiNode::Shader { style, fragment, uniforms } => {
@@ -1720,6 +1730,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
             UiNode::Slider {
@@ -1786,6 +1797,7 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
             UiNode::Switch {
@@ -1844,12 +1856,15 @@ impl LayoutEngine {
                     on_drop: None,
                     focused: false,
                     transition: None,
+                    anim: None,
                 });
             }
         }
 
         // Propriedades comuns a todo tipo de nó (a caixa do próprio nó é a primeira empurrada)
+        let subtree_end = out.len() as u32;
         if let Some(b) = out.get_mut(own_index) {
+            b.anim = node_style.animate.as_deref().map(|id| (hash_str(id), subtree_end));
             b.opacity = own.opacity;
             b.transition = own.transition;
             b.drag_id = node_style.drag_id.clone();
@@ -2108,6 +2123,62 @@ pub fn apply_focus(boxes: &mut [ComputedBox], index: Option<usize>, ring: Color)
     }
 }
 
+/// Estado de uma caixa com `animate = true`: retângulo de partida, alvo e início da mola
+#[derive(Debug, Clone, Copy)]
+pub struct LayoutAnim {
+    pub from: [f32; 4],
+    pub to: [f32; 4],
+    pub start: std::time::Instant,
+}
+
+/// Anima caixas com `animate = true` entre layouts: quando o alvo (x, y, w, h) muda, parte do
+/// retângulo exibido agora e segue `spring_progress`; a subárvore acompanha o deslocamento.
+/// Em ordem reversa, para que uma caixa animada dentro de outra componha os dois deslocamentos.
+/// Retorna true enquanto alguma mola não assentou (o chamador pede outro frame).
+pub fn apply_layout_animations(
+    boxes: &mut [ComputedBox],
+    state: &mut std::collections::HashMap<u64, LayoutAnim>,
+    now: std::time::Instant,
+) -> bool {
+    let settled = now - std::time::Duration::from_secs_f32(TRANSITION_SECS);
+    let lerp = |a: [f32; 4], b: [f32; 4], p: f32| -> [f32; 4] {
+        [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p, a[2] + (b[2] - a[2]) * p, a[3] + (b[3] - a[3]) * p]
+    };
+    let mut seen: Vec<u64> = Vec::new();
+    let mut animating = false;
+    for i in (0..boxes.len()).rev() {
+        let Some((key, end)) = boxes[i].anim else { continue };
+        seen.push(key);
+        let b = &boxes[i];
+        let target = [b.x, b.y, b.width, b.height];
+        let entry = state.entry(key).or_insert(LayoutAnim { from: target, to: target, start: settled });
+        let changed = entry.to.iter().zip(target.iter()).any(|(a, b)| (a - b).abs() > 0.5);
+        if changed {
+            let p = spring_progress(now.duration_since(entry.start).as_secs_f32());
+            entry.from = lerp(entry.from, entry.to, p);
+            entry.to = target;
+            entry.start = now;
+        }
+        let elapsed = now.duration_since(entry.start).as_secs_f32();
+        if elapsed >= TRANSITION_SECS {
+            continue;
+        }
+        let p = spring_progress(elapsed);
+        animating = true;
+        let shown = lerp(entry.from, entry.to, p);
+        let (dx, dy) = (shown[0] - target[0], shown[1] - target[1]);
+        let b = &mut boxes[i];
+        (b.x, b.y, b.width, b.height) = (shown[0], shown[1], shown[2], shown[3]);
+        let end = (end as usize).min(boxes.len());
+        for c in boxes.iter_mut().take(end).skip(i + 1) {
+            c.x += dx;
+            c.y += dy;
+        }
+    }
+    state.retain(|k, _| seen.contains(k));
+    animating
+}
+
 /// Aplica as transições em curso: `progress(ordem, hash)` devolve o avanço da mola (1 = assentada)
 pub fn apply_transitions(boxes: &mut [ComputedBox], progress: impl Fn(u32, u64) -> f32) {
     for b in boxes.iter_mut() {
@@ -2126,6 +2197,33 @@ pub fn apply_transitions(boxes: &mut [ComputedBox], progress: impl Fn(u32, u64) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_layout_animation_springs_box_and_carries_subtree() {
+        use std::time::{Duration, Instant};
+        let mk = |x: f32, w: f32, anim: Option<(u64, u32)>| ComputedBox { x, y: 0.0, width: w, height: 20.0, anim, ..Default::default() };
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        // 1º layout: só registra (nada anima ao abrir)
+        let mut boxes = vec![mk(100.0, 200.0, Some((7, 2))), mk(110.0, 50.0, None)];
+        assert!(!apply_layout_animations(&mut boxes, &mut state, t0));
+        assert_eq!(boxes[0].x, 100.0);
+        // Alvo muda: no instante da troca a caixa ainda está no lugar antigo e o filho acompanha
+        let mut boxes = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        assert!(apply_layout_animations(&mut boxes, &mut state, t0 + Duration::from_millis(1)));
+        assert!((boxes[0].x - 100.0).abs() < 1.0 && (boxes[0].width - 200.0).abs() < 2.0, "{:?}", (boxes[0].x, boxes[0].width));
+        assert!((boxes[1].x - (60.0 + boxes[0].x - 50.0)).abs() < 0.01, "filho desloca junto");
+        // Meio do caminho e depois assentado no alvo
+        let mut mid = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        apply_layout_animations(&mut mid, &mut state, t0 + Duration::from_millis(60));
+        assert!(mid[0].x < 100.0 && mid[0].x > 50.0, "x={}", mid[0].x);
+        let mut end = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        assert!(!apply_layout_animations(&mut end, &mut state, t0 + Duration::from_secs(1)));
+        assert_eq!((end[0].x, end[0].width, end[1].x), (50.0, 300.0, 60.0));
+        // Caixa que sumiu do layout sai do estado
+        apply_layout_animations(&mut [mk(0.0, 1.0, None)], &mut state, t0 + Duration::from_secs(2));
+        assert!(state.is_empty());
+    }
 
     #[test]
     fn test_secret_mask_maps_byte_indices_both_ways() {

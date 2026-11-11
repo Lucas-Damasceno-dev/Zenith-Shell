@@ -616,6 +616,11 @@ impl LuauRuntime {
             ..Default::default()
         };
 
+        // animate = true: posição/tamanho com mola entre layouts; a chave é o id da Box
+        if tbl.get::<bool>("animate").unwrap_or(false) {
+            style.animate = tbl.get::<String>("id").ok().map(Into::into);
+        }
+
         // transition = "fade"|"slide" + transition_key, ou { key = ..., kind = ... }
         if let Ok(t) = tbl.get::<LuaTable>("transition") {
             let kind = t.get::<String>("kind").ok().and_then(|k| zenith_layout::TransitionKind::parse(&k)).unwrap_or(zenith_layout::TransitionKind::Fade);

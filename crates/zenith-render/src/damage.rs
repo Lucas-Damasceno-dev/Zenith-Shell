@@ -503,6 +503,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let old = vec![b1.clone()];
@@ -553,6 +554,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let mut b2 = b1.clone();
@@ -611,6 +613,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let rect_outside = DamageRect::new(200, 200, 50, 50);
@@ -722,6 +725,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let mut b2 = b1.clone();
@@ -774,6 +778,7 @@ mod tests {
             on_drop: None,
             focused: false,
             transition: None,
+            anim: None,
         };
 
         let mut b2 = b1.clone();

@@ -75,6 +75,9 @@ config/zenith/
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
 │   └── strings.luau        # Truncamento UTF-8 (texto não quebra linha no engine: trunque)
 │
+├── launcher/               # Lógica do overlays/Launcher.luau: apps (categorias, frecência), calc
+│                           # (calculadora, url_encode), windows (busca "@" de janelas), view (cartões)
+│
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
 │                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
 │   ├── Launcher / Settings / Calendar / Media / Audio / Power / Battery / Notifications / OSD / Clipboard
@@ -82,7 +85,12 @@ config/zenith/
 │   ├── Network / Bluetooth # Menus abertos pelos widgets (rede: senha inline mascarada; nmcli sem shell; bluetooth: busca, pareamento e remoção via bluetoothctl)
 │   ├── Battery.luau        # Detalhes de carga, saúde, ciclos e perfil de energia (aberto pelo widget de bateria)
 │   ├── Toast.luau          # Notificação na tela (daemon abre se nada estiver aberto; notifications.toasts)
-│   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine
+│   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine;
+│   │                       # dock.position (bottom|left|right: lateral = coluna, ampliação em y) e
+│   │                       # dock.monitor ("" compositor | "focused" acompanha o foco | nome da saída)
+│   ├── LockScreen.luau     # Tela de bloqueio (ext-session-lock, uma por monitor): relógio, data, pontos da
+│   │                       # senha (o Luau só vê o tamanho), ephemeral:lock.{authenticating,failures};
+│   │                       # Energia usa quando overlays.power.lock_mode = "zenith" (padrão: lock_command)
 │   ├── DockMenu.luau       # Menu de contexto do dock (ephemeral:dock.menu); fixados em core/dock_pins.luau
 │   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
 │
@@ -105,7 +113,7 @@ Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. N
 5. `split_islands` (bar): 3 ilhas isoladas sem barra conectora.
 6. `segmented` (bar): fundo individual por widget (bento).
 7. `corner_hud` (bar): âncoras nos cantos, centro oculto.
-8. `notch_hugger` (notch): cápsula central com topo reto colado à tela, base em U.
+8. `notch_hugger` (notch): cápsula central com topo reto colado à tela, base em U. Base flex = min(46% da saída, 680) via `Services.Screen()`, sem `max_width`: em telas estreitas a moldura cresce até envolver os widgets.
 9. `asymmetric` (bar): bloco sólido à esquerda (`asymmetric_left_bg`), direita leve.
 10. `autohide_dock` (capsule): cápsula com `bar.autoHide`.
 
@@ -137,12 +145,13 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
 - **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
 - **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
+- **Elevação:** `Theme.elevation(0..3)` → `{ background, border_color, shadow? }` (0 fundo, 1 painel, 2 cartão, 3 flutuante com sombra). `Overlay.item` e `C.section` usam o nível 2; sombra só no 3 (custo no SHM).
 - **Hover:** `hover_background`/`hover_border_color` em qualquer Box; o engine troca a cor da caixa mais ao topo sob o cursor sem reavaliar Luau (`zenith_layout::apply_hover` após o layout). Use `Theme.hover` em fundo transparente e `Theme.surface_container_high` em cartões; selecionado não muda no hover.
 - **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida (largura medida arredondada para cima: o arredondamento do Taffy não gera "…" falso); `Strings.truncate` fica para limites de caracteres configuráveis.
 - **Componentes de página:** `C.page/section/row/grid/toggle(hint)/chips(id por opção)/stepper/button/placement_card` — páginas novas não desenham controles à mão.
 - **Transitórios:** overlay com `auto_close_ms` (OSD, Toast) não fecha por troca de foco nem com o ponteiro em cima (o prazo recomeça ao sair; `held_popup_deadline`). `TextInput.secret` mascara senha (submit recebe o texto real; copiar/recortar bloqueados).
 - **Parâmetros e Opções de Overlays:** `overlays.geometry.{gap,margin_side}` definem o respiro da barra e o recuo lateral dos overlays; `overlays.position_mode` (`"fixed"` ou `"auto"`: em `"auto"`, o menu alinha à seção do widget de origem na barra); `overlays.power.*` (`show_lock`, `show_suspend`, `show_reboot`, `show_poweroff`, `show_logout`, `confirm_timeout_s`, `lock_command`); `overlays.clipboard.*` (`max_items`, `width`); `overlays.media.player_command` (comando ao clicar no estado vazio). `Zenith.Services.MediaPosition()` obtém a posição de reprodução sob demanda para a barra de progresso (exclusivo do overlay de Mídia — nunca na barra, pois é chamada D-Bus bloqueante).
-- **Interação (engine):** `Slider` (`C.slider`; o valor chega como string), `drag_id`/`on_drop` (arrastar e soltar; clique sem mover executa o `on_click`), `transition = { key, kind = "fade"|"slide" }` (mola ~250 ms quando a chave muda; `C.page` já desliza ao trocar de página), `opacity` por caixa (herdada), `Text.wrap` (quebra na largura do pai, altura medida em 2 passes), `min_height = 0` e `scroll_id` (lista rolável com `flex_grow` e rolagem própria por container — o wheel rola o container sob o cursor até o conteúdo real).
+- **Interação (engine):** `Slider` (`C.slider`; o valor chega como string), `drag_id`/`on_drop` (arrastar e soltar; clique sem mover executa o `on_click`), `transition = { key, kind = "fade"|"slide" }` (mola ~250 ms quando a chave muda; `C.page` já desliza ao trocar de página), `opacity` por caixa (herdada), `animate = true` (Box com `id` estável: posição/tamanho seguem mola ~250 ms quando o layout muda e a subárvore acompanha; `zenith_layout::apply_layout_animations` na barra e nos popups, sem reavaliar Luau — pílulas de workspace e cápsula central usam), `Text.wrap` (quebra na largura do pai, altura medida em 2 passes), `min_height = 0` e `scroll_id` (lista rolável com `flex_grow` e rolagem própria por container — o wheel rola o container sob o cursor até o conteúdo real).
 - **Teclado nos overlays:** Tab/Shift+Tab percorrem controles e campos na ordem do documento (anel na cor `ephemeral:theme.focus`, publicada por `Theme.refresh`), Enter/Espaço ativam, setas movem/ajustam slider, Esc tira o foco. Atalhos por overlay em `core/keys` (`Keys.on("settings", fn)` → true / `"focus:<input>"` / `"close"` / nil). Configurações: Ctrl+Z/Ctrl+Shift+Z, Ctrl+F, Ctrl+↑/↓ ou PageUp/PageDown. Launcher: Tab/Shift+Tab e Alt+1..6 trocam a categoria, `@` busca janelas abertas (`focus:` conta na seleção), 1º Esc limpa a busca (o engine passa ao `Keys.on` antes do próprio tratamento em todo overlay, Launcher incluso). Demais overlays: Audio (`m` mudo, `+/-` volume), Calendar (`Left`/`Right`/`PageUp`/`PageDown` meses, `t` hoje), Media (`Espaço`/`p` play-pause, `Left`/`Right` faixas), Clipboard (`Ctrl+F` foca busca, `Esc` limpa/fecha), Network (`r` rescan Wi-Fi), Bluetooth (`r` parear/scan); `Esc` fecha todos.
 - **Escala de UI:** `appearance.uiScale` (0,75–1,5) → `Zenith.Window{ ui_scale }` em todo `Overlay.window` e nas Configurações; o engine amplia a superfície e as caixas após o layout (Luau segue em px lógicos).
 - **Geometria Responsiva das Configurações (`settings/geometry.luau`):** A janela de Configurações adapta suas dimensões ao monitor focado (`Zenith.outputs`): largura = `min(1040, 92% da largura lógica)`, altura = `min(660, 88% da altura lógica)`, mínimos `720×480`. A resolução lógica é obtida dividindo a resolução da saída pelo `appearance.uiScale`. Abaixo de 900px (`is_compact`), a sidebar entra no modo compacto (`sidebar_width = 180`, ícones e rótulos reduzidos, badges pontuais de 6px) e `content_width = width - sidebar_width - 80` consome a largura restante. Sem saídas utilizáveis (headless/testes), cai deterministamente no tamanho padrão 1040×660 (content_width = 740). Seções e cartões em `settings/components.luau` usam `max_width = content_width` fluido para evitar overflow em larguras compactas.
@@ -199,8 +208,8 @@ just gate        # luau-check + test-fast em segundos, sem nix develop: gate de 
 just gate-rust <crate> # cargo test -p <crate> com ZENITH_CONFIG_DIR do worktree: gate de worker para Rust
 just measure-rss # memória real do daemon release em sway headless isolado
 just deploy      # recompila release e reinicia zenith-shell.service (o desktop roda target/release/zenith)
-# Renderer: padrão SHM tiny-skia. ZENITH_RENDERER=gpu ativa EGL/GLES (experimental: o caminho GLES ainda não
-# desenha texto). O deploy grava o RUNPATH de libGL/vulkan ($ZENITH_GL_RPATH da devShell) no binário.
+# Renderer: padrão SHM tiny-skia. ZENITH_RENDERER=gpu ativa EGL/GLES (experimental; texto no GLES corrigido
+# — glifos na baseline, `gles::positioned_glyphs`). O deploy grava o RUNPATH de libGL/vulkan ($ZENITH_GL_RPATH da devShell) no binário.
 ```
 > `cargo fmt --check` não é gate: o código anterior nunca foi formatado com rustfmt; não reformate arquivos inteiros (regra de patch cirúrgico).
 

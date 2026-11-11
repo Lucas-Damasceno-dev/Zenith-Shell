@@ -81,7 +81,14 @@ local function OverlaysPage()
                 C.toggle("toggle_power_confirm", "overlays.power.confirm", true, "󰀦", "Confirmar ações", "Suspender/reiniciar/desligar pedem 2º clique"),
                 C.toggle("toggle_power_profiles", "overlays.power.show_profiles", true, "󰾅", "Perfis de energia", "power-profiles-daemon"),
             }),
-            C.row({
+            C.chips("chip_power_lock_mode_", "overlays.power.lock_mode", "command", {
+                { value = "command", label = "󰌾  Comando externo" },
+                { value = "zenith", label = "󰍁  Tela da Zenith" },
+            }),
+            if Store.get("overlays.power.lock_mode", "command") == "zenith" then C.row({
+                C.toggle("toggle_lock_show_date", "overlays.lock.show_date", true, "󰃭", "Data na tela de bloqueio"),
+                C.toggle("toggle_lock_show_hint", "overlays.lock.show_hint", true, "󰌌", "Dica de teclas", "Enter desbloqueia · Esc limpa"),
+            }) else C.row({
                 C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
             }),
         }),

@@ -66,7 +66,9 @@ local function PowerOverlay()
         local show_action = Store.get('overlays.power.show_' .. a.id, true) ~= false
         if show_action then
             local armed = pending == a.id
-            local on_click: any = if a.id == "lock" then "cmd:" .. lock_cmd else a.action
+            -- lock_mode "zenith": ext-session-lock com overlays/LockScreen.luau (PAM no engine)
+            local lock_action = if Store.get("overlays.power.lock_mode", "command") == "zenith" then "lock" else "cmd:" .. lock_cmd
+            local on_click: any = if a.id == "lock" then lock_action else a.action
             if a.confirm and require_confirm and not armed then
                 on_click = function()
                     Store.set("ui.power.confirm", a.id)

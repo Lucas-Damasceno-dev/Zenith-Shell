@@ -1190,7 +1190,7 @@ fn test_all_concave_bar_presets_eval() {
     fn collect_texts(node: &UiNode, out: &mut Vec<String>) {
         match node {
             UiNode::Text { text, .. } => out.push(text.to_string()),
-            UiNode::Box { children, .. } => children.iter().for_each(|c| collect_texts(c, out)),
+            UiNode::Box { children, .. } | UiNode::Window { children, .. } => children.iter().for_each(|c| collect_texts(c, out)),
             _ => {}
         }
     }
@@ -1575,6 +1575,29 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_lockscreen_shows_auth_state_and_never_the_password() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/LockScreen.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let eval = |setup: &str| {
+            let node = runtime.eval_ui(&format!("{}\n{}\n{}", WIDGET_MOCKS, setup, src)).expect("LockScreen avalia");
+            let meta = node.window_meta().expect("LockScreen declara Zenith.Window").clone();
+            assert!(meta.anchor_top && meta.anchor_bottom && meta.anchor_left && meta.anchor_right, "tela cheia");
+            assert_eq!(meta.keyboard_mode.as_deref(), Some("exclusive"));
+            texts_of(&node)
+        };
+        let idle = eval("");
+        assert!(idle.iter().any(|t| t == "Digite a senha"), "{:?}", idle);
+        runtime.push_lock_password("segredo");
+        let typing = eval("");
+        assert!(!typing.iter().any(|t| t.contains("segredo")), "senha nunca vira texto: {:?}", typing);
+        runtime.clear_lock_password();
+        let busy = eval("Zenith.Storage.set('ephemeral:lock.authenticating', true)");
+        assert!(busy.iter().any(|t| t == "Verificando…"), "{:?}", busy);
+        let failed = eval("Zenith.Storage.set('ephemeral:lock.authenticating', false); Zenith.Storage.set('ephemeral:lock.failures', 2)");
+        assert!(failed.iter().any(|t| t.contains("Senha incorreta (2")), "{:?}", failed);
+    }
+
+    #[test]
     fn test_overlays_follow_bar_position() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Calendar.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -1680,6 +1703,40 @@ fn test_all_concave_bar_presets_eval() {
             .eval()
             .expect("launcher");
         assert_eq!(summary, "launch:zed --new %U|launch:alpha|true|true|Utilitário", "{}", summary);
+    }
+
+    #[test]
+    fn test_launcher_lists_desktop_actions_of_top_result() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Launcher.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Zenith.Services.Launcher = function(q, limit)
+                    return {{
+                        {{ name = "Firefox", exec = "firefox", categories = {{ "Network" }}, actions = {{
+                            {{ id = "new-private-window", name = "Nova janela anônima", exec = "firefox --private-window", icon = "firefox" }},
+                        }} }},
+                        {{ name = "Fire Tool", exec = "firetool", categories = {{ "Utility" }}, actions = {{
+                            {{ id = "x", name = "Não aparece", exec = "firetool --x", icon = "" }},
+                        }} }},
+                    }}
+                end
+                Zenith.set_search_query("fire")
+                local win = (function() {} end)()
+                local texts = {{}}
+                walk(win, function(n) if n.text then table.insert(texts, n.text) end end)
+                local act = find_id(win, "launcher_action_2")
+                local joined = table.concat(texts, ";")
+                return table.concat({{ act and act.on_click or "nil", tostring(string.find(joined, "Não aparece", 1, true) == nil),
+                    find_id(win, "launcher_item_3") and find_id(win, "launcher_item_3").on_click or "nil" }}, "|")"#,
+                WIDGET_MOCKS, TREE_PROBE, src
+            ))
+            .eval()
+            .expect("launcher");
+        // Ação do 1º resultado ocupa a 2ª posição selecionável; o 2º app vem depois, sem as próprias ações
+        assert_eq!(summary, "launch:firefox --private-window|true|launch:firetool", "{}", summary);
     }
 
     #[test]
