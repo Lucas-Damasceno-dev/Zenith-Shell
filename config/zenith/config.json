@@ -270,6 +270,23 @@
       "max_items": 8,
       "width": 400
     },
+    "control_center": {
+      "show_bluetooth": true,
+      "show_brightness": true,
+      "show_dark_mode": true,
+      "show_dnd": true,
+      "show_volume": true,
+      "show_wifi": true
+    },
+    "dynamic_island": {
+      "show_alerts": true,
+      "show_media": true,
+      "width": 380
+    },
+    "expose": {
+      "default_filter": "all",
+      "grid_columns": 3
+    },
     "geometry": {
       "gap": 6,
       "margin_side": 12
@@ -297,6 +314,18 @@
       "show_profiles": true,
       "show_reboot": true,
       "show_suspend": true
+    },
+    "scratchpad": {
+      "toggle_command": "hyprctl dispatch togglespecialworkspace"
+    },
+    "system_monitor": {
+      "cpu_danger_pct": 90,
+      "cpu_warning_pct": 75,
+      "terminal_command": "foot -e htop"
+    },
+    "usb": {
+      "auto_mount": false,
+      "show_size": true
     }
   },
   "services": {

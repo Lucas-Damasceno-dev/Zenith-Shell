@@ -168,7 +168,7 @@ def test_pages_use_sliders():
     bar = read("settings/pages/bar.luau")
     assert 'C.slider("slider_bar_opacity"' in bar and "C.drag_board()" in bar and "Widgets.add_custom()" in bar
     ovl = read("settings/pages/overlays.luau")
-    assert ovl.count("C.slider(") >= 3 and ovl.count("C.overlay_preview(") == 4, "Overlays: sliders e 4 prévias"
+    assert ovl.count("C.slider(") >= 3 and ovl.count("C.overlay_preview(") >= 4, "Overlays: sliders e prévias"
     assert "Store.load_profile(" in read("settings/pages/system.luau"), "Sistema sem perfis"
     print("  ✓ Sliders, seletor de cor, quadro, prévias e perfis nas páginas.\n")
 

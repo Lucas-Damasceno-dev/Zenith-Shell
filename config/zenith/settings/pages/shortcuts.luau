@@ -119,6 +119,42 @@ local GROUPS: { ShortcutGroup } = {
             { key = "Esc", desc = "Cancela confirmação de limpeza ou fecha o painel" },
         },
     },
+    {
+        title = "Exposé (Janelas)",
+        desc = "Visão geral e alternância entre janelas abertas.",
+        items = {
+            { key = "Ctrl+F", desc = "Foca o campo de busca de janelas" },
+            { key = "Esc", desc = "Limpa a busca ativa ou fecha o visualizador" },
+        },
+    },
+    {
+        title = "Scratchpad",
+        desc = "Gerenciamento de janelas na área especial minimizada.",
+        items = {
+            { key = "Esc", desc = "Fecha a gaveta de scratchpad" },
+        },
+    },
+    {
+        title = "Central de Controle",
+        desc = "Ajustes rápidos de conectividade, tema e sliders.",
+        items = {
+            { key = "Esc", desc = "Fecha a central de controle" },
+        },
+    },
+    {
+        title = "Dispositivos USB",
+        desc = "Montagem, desmontagem e ejeção de mídias removíveis.",
+        items = {
+            { key = "Esc", desc = "Fecha o menu de dispositivos USB" },
+        },
+    },
+    {
+        title = "Monitor do Sistema",
+        desc = "Visualização de telemetria de hardware e recursos.",
+        items = {
+            { key = "Esc", desc = "Fecha o monitor de recursos" },
+        },
+    },
 }
 
 local function render_shortcut_row(item: Shortcut, group_idx: number, item_idx: number): any

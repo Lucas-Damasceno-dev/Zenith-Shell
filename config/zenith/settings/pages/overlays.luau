@@ -92,6 +92,63 @@ local function OverlaysPage()
                 C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
             }),
         }),
+        C.section("Central de Controle", "Painel agregado com alternâncias rápidas e sliders unificados.", {
+            C.overlay_preview("preview_overlay_control_center", "ControlCenter"),
+            C.row({
+                C.toggle("toggle_cc_wifi", "overlays.control_center.show_wifi", true, "󰤨", "Botão Wi-Fi"),
+                C.toggle("toggle_cc_bluetooth", "overlays.control_center.show_bluetooth", true, "󰂯", "Botão Bluetooth"),
+            }),
+            C.row({
+                C.toggle("toggle_cc_dark_mode", "overlays.control_center.show_dark_mode", true, "󰔎", "Botão Modo Escuro"),
+                C.toggle("toggle_cc_dnd", "overlays.control_center.show_dnd", true, "󰂛", "Botão Não Perturbe"),
+            }),
+            C.row({
+                C.toggle("toggle_cc_volume", "overlays.control_center.show_volume", true, "󰕾", "Controle de Volume"),
+                C.toggle("toggle_cc_brightness", "overlays.control_center.show_brightness", true, "󰃠", "Controle de Brilho"),
+            }),
+        }),
+        C.section("Ilha Dinâmica (Dynamic Island)", "Pílula expansível no topo central da tela para mídia, alertas e OSD.", {
+            C.overlay_preview("preview_overlay_dynamic_island", "DynamicIsland"),
+            C.row({
+                C.stepper("stepper_dynamic_island_width", "Largura base (px)", "󰘵", tonumber(Store.get("overlays.dynamic_island.width", 380)) or 380, 320, 520, 10, { 340, 380, 420, 460 }, function(v: number)
+                    Store.set("overlays.dynamic_island.width", v)
+                end),
+            }),
+            C.row({
+                C.toggle("toggle_di_media", "overlays.dynamic_island.show_media", true, "󰝚", "Estado de Mídia MPRIS", "Controles de reprodução automáticos"),
+                C.toggle("toggle_di_alerts", "overlays.dynamic_island.show_alerts", true, "󰂚", "Alertas e Notificações", "Expansão para eventos"),
+            }),
+        }),
+        C.section("Monitor do Sistema", "Telemetria de recursos em tempo real e atalho para monitor no terminal.", {
+            C.overlay_preview("preview_overlay_system_monitor", "SystemMonitor"),
+            C.row({
+                C.text_field("field_sysmon_cmd", "overlays.system_monitor.terminal_command", "foot -e htop", "󰄛", "Comando do terminal", "foot -e htop"),
+            }),
+            C.row({
+                C.slider("slider_sysmon_warn", "overlays.system_monitor.cpu_warning_pct", 75, 50, 95, 5, "󰀦", "Alerta amarelo (%)", function(v) return string.format("%d%%", v) end),
+                C.slider("slider_sysmon_danger", "overlays.system_monitor.cpu_danger_pct", 90, 80, 100, 5, "󰅚", "Alerta vermelho (%)", function(v) return string.format("%d%%", v) end),
+            }),
+        }),
+        C.section("Dispositivos USB", "Gerenciamento de pendrives e mídias de armazenamento removíveis.", {
+            C.overlay_preview("preview_overlay_usb", "USB"),
+            C.row({
+                C.toggle("toggle_usb_auto_mount", "overlays.usb.auto_mount", false, "󰐕", "Montar automaticamente", "Monta pendrives ao conectar"),
+                C.toggle("toggle_usb_show_size", "overlays.usb.show_size", true, "󰋊", "Exibir capacidade", "Mostra o tamanho em GB"),
+            }),
+        }),
+        C.section("Exposé (Alternador de Janelas)", "Visão geral e foco rápido em janelas abertas no Hyprland.", {
+            C.overlay_preview("preview_overlay_expose", "Expose"),
+            C.chips("chip_expose_filter_", "overlays.expose.default_filter", "all", {
+                { value = "all", label = "Todas as Janelas", hint = "Todos os workspaces" },
+                { value = "current", label = "Workspace Atual", hint = "Somente a tela ativa" },
+            }),
+        }),
+        C.section("Área Especial (Scratchpad)", "Janelas minimizadas em segundo plano nos workspaces especiais.", {
+            C.overlay_preview("preview_overlay_scratchpad", "Scratchpad"),
+            C.row({
+                C.text_field("field_scratchpad_cmd", "overlays.scratchpad.toggle_command", "hyprctl dispatch togglespecialworkspace", "󰖲", "Comando de alternância", "hyprctl dispatch togglespecialworkspace"),
+            }),
+        }),
     })
 end
 

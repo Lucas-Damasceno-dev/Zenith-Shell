@@ -1546,7 +1546,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery", "DockMenu"] {
+        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery", "DockMenu", "USB", "SystemMonitor", "ControlCenter", "DynamicIsland", "Expose", "Scratchpad"] {
             let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
             let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
             let node = runtime

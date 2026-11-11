@@ -16,23 +16,23 @@ dev config="config/zenith/bar.luau":
 
 # Trigger sub-10ms instant hot-reload via UNIX socket
 reload:
-    cargo run -q -p zenith-cli -- reload
+    {{cargo_bin}} run -q -p zenith-cli -- reload
 
 # Toggle an overlay widget (Launcher, Settings, ScreenFrame)
 toggle popup="Launcher":
-    cargo run -q -p zenith-cli -- toggle {{popup}}
+    {{cargo_bin}} run -q -p zenith-cli -- toggle {{popup}}
 
 # Open an overlay widget
 open popup="Launcher":
-    cargo run -q -p zenith-cli -- open {{popup}}
+    {{cargo_bin}} run -q -p zenith-cli -- open {{popup}}
 
 # Dismiss current overlay
 close:
-    cargo run -q -p zenith-cli -- close
+    {{cargo_bin}} run -q -p zenith-cli -- close
 
 # Inspect live daemon metrics (VmRSS, Luau Heap, Window state)
 inspect:
-    cargo run -q -p zenith-cli -- inspect
+    {{cargo_bin}} run -q -p zenith-cli -- inspect
 
 # Single Compiler Gatekeeper: serialized cargo check via file lock to avoid lock contention
 gate-check:

@@ -55,7 +55,7 @@ Registry.general = {
         prefixes = { "launcher" }, keywords = "launcher aplicativos busca comandos super janela dimensão dimensao frequente ordenar visualização visualizacao lista grid",
         badge = function() return "Lista", false end },
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
-        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout" },
+        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor" },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
         prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura", },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",

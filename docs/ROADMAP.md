@@ -399,6 +399,37 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 25: Paridade de Overlays Avançados Clean Slate (Novembro 2026) ✅
+**Goal:** Portar os overlays avançados remanescentes do ecossistema para a arquitetura limpa (*Clean Slate*), operando com tokens semânticos de tema, cálculo dinâmico de altura sem faixas vazias, atalhos via `Keys.on`, suporte a preview e 100% de cobertura com testes anti-regressão.
+
+- [x] **Overlay USB & Mídias Removíveis (`overlays/USB.luau`):**
+  - Listagem de pendrives e discos de bloco via `udisks2` / `Zenith.Storage.get("usb_devices")`.
+  - Ações de montagem, desmontagem e ejeção segura (`udisksctl mount/unmount/power-off -b`).
+  - Amostras em preview inerte e tratamento de estado vazio.
+  - Teste: `tests/test_usb_overlay.py` (10 asserções automatizadas).
+- [x] **Overlay Monitor do Sistema (`overlays/SystemMonitor.luau`):**
+  - Telemetria de hardware em tempo real (CPU, RAM, Armazenamento raiz `/`) com barras de progresso `Overlay.meter`.
+  - Atalho tátil para lançar utilitário completo no terminal `foot -e htop`.
+  - Teste: `tests/test_system_monitor_overlay.py` (10 asserções automatizadas).
+- [x] **Overlay Central de Controle (`overlays/ControlCenter.luau`):**
+  - Grade unificada de toggles rápidos táteis: Wi-Fi, Bluetooth, Modo Escuro (`Store`) e Não Perturbe (`Store`).
+  - Sliders compactos interativos para Volume do Sistema e Brilho da Tela.
+  - Teste: `tests/test_control_center_overlay.py` (11 asserções automatizadas).
+- [x] **Overlay Dynamic Island HUD (`overlays/DynamicIsland.luau`):**
+  - Pílula flutuante de topo central com largura adaptativa (380-420 px) e altura derivada do conteúdo.
+  - Alternância contextual entre estado de mídia MPRIS (controles de reprodução), alertas/OSD e repouso.
+  - Teste: `tests/test_dynamic_island_overlay.py` (11 asserções automatizadas).
+- [x] **Overlay Exposé / Window Switcher (`overlays/Expose.luau`):**
+  - Visão geral de janelas abertas do Hyprland com filtro por workspace, busca rápida em tempo real e foco por clique (`focus:<address>`).
+  - Teste: `tests/test_expose_overlay.py` (13 asserções automatizadas).
+- [x] **Overlay Scratchpad Drawer (`overlays/Scratchpad.luau`):**
+  - Gerenciador de janelas em workspaces especiais do Hyprland (`togglespecialworkspace`, mover de volta para workspace ativo, foco direto).
+  - Teste: `tests/test_scratchpad_overlay.py` (8 asserções automatizadas).
+- [x] **Validação no Engine Rust (`crates/zenith-runtime`):**
+  - `test_overlays_evaluate_with_window_meta` cobrindo todos os 20 overlays simultaneamente no runtime Luau nativo com âncoras e dimensões válidas.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

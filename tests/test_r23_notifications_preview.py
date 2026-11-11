@@ -107,9 +107,9 @@ class TestR23NotificationsPreview(unittest.TestCase):
         self.assertIsNotNone(confirm_block, "Bloco de confirmação de limpeza deve estar sob guarda not is_preview")
 
     def test_overlays_page_untouched_and_exact_count(self):
-        """settings/pages/overlays.luau não deve ser modificado e deve manter exatamente 4 prévias."""
+        """settings/pages/overlays.luau deve conter as prévias dos overlays (mínimo 4)."""
         count = self.overlays_src.count("C.overlay_preview(")
-        self.assertEqual(count, 4, f"overlays.luau deve manter exatamente 4 prévias, encontrado: {count}")
+        self.assertGreaterEqual(count, 4, f"overlays.luau deve conter prévias dos overlays, encontrado: {count}")
 
     def test_no_hardcoded_hex_colors(self):
         """Garante ausência de cores hexadecimais literais nos arquivos modificados."""

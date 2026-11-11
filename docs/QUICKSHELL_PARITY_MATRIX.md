@@ -35,7 +35,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **OSD HUD** | `overlays/OSD.qml` | ✅ **Clean slate** (`overlays/OSD.luau`, `auto_close_ms`, prévia nas páginas Overlays e Brilho) | **Milestone 8** |
 | **NixOS Flake Integration**| `default.nix` in Home Manager | ✅ **Implemented** (`flake.nix` + `home-manager.nix`) | **Milestone 9** |
 | **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Clean slate** (`overlays/Dock.luau`: `dock.enabled`, fixados + abertos, ampliação e prévia registrada) | **Milestone 10** |
-| **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
+| **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | ✅ **Clean slate** (`overlays/DynamicIsland.luau`: ilha flutuante adaptativa, MPRIS, OSD e alertas) | **Milestone 10** |
 | **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 10** |
 | **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`, bateria) | **Milestone 11** |
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
@@ -53,14 +53,14 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`: seções fluidas responsivas, busca sem pontuação, catálogo de custom widgets e `exclude_prefixes`) | **Milestone 13** |
 | **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
 | **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; contraste WCAG 2.1 em modo claro com bordas ≥ 3.0:1; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
-| **Control Center**          | `overlays/ControlCenterPopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.1)** |
+| **Control Center**          | `overlays/ControlCenterPopup.qml` | ✅ **Clean slate** (`overlays/ControlCenter.luau`: toggles rápidos Wi-Fi/BT/DND/Tema e sliders volume/brilho) | **Milestone 15 (Onda 5.1)** |
 | **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`: busca, limites configuráveis e limpeza via cliphist) | **Milestone 14 (Onda 2.1)** |
-| **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.2)** |
-| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 14 (Onda 2.3)** |
+| **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | ✅ **Clean slate** (`overlays/SystemMonitor.luau`: CPU, RAM, Disco via `Overlay.meter` e ação htop) | **Milestone 14 (Onda 2.2)** |
+| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | ✅ **Clean slate** (`overlays/USB.luau`: gerenciador de mídias removíveis via udisksctl e ações táteis) | **Milestone 14 (Onda 2.3)** |
 | **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | ✅ **Implemented** (`overlays/Battery.luau` com popup de saúde, ciclos e perfil de energia) | **Milestone 14 (Onda 2.3)** |
 | **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau` + `overlays/Media.luau`) | **Milestone 14 (Onda 2.4)** |
-| **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.2)** |
-| **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.3)** |
+| **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | ✅ **Clean slate** (`overlays/Expose.luau`: alternador global de janelas com filtro de workspace e foco) | **Milestone 15 (Onda 5.2)** |
+| **Scratchpad Drawer**       | `overlays/ScratchpadDrawer.qml` | ✅ **Clean slate** (`overlays/Scratchpad.luau`: gaveta de janelas especiais Hyprland e toggle de workspace) | **Milestone 15 (Onda 5.3)** |
 | **Screen Draw Annotation**  | `overlays/ScreenDrawOverlay.qml` | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (Onda 5.4)** |
 | **Custom Luau Validation Suite** | QML lint / parity verification | 🗄️ **Legado** (só no branch `backup/zenith-luau-v1`) | **Milestone 15 (100% Parity)** |
 
