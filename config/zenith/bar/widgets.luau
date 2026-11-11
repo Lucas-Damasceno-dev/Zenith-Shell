@@ -51,6 +51,7 @@ Registry.list = {
     { id = "recorder", label = "Gravação", icon = "󰑊", default_position = "right", default_slot = 1, module = "bar/recorder", deps = { "IsRecording" }, keywords = "gravação gravar tela vídeo captura wf-recorder" },
     { id = "caffeine", label = "Cafeína", icon = "󰅶", default_position = "right", default_slot = 1, module = "bar/caffeine", deps = {}, keywords = "cafeína ociosidade suspensão tela ligada swayidle" },
     { id = "disk", label = "Disco", icon = "󰋊", default_position = "right", default_slot = 1, module = "bar/disk", deps = { "Disk" }, keywords = "disco armazenamento hd ssd espaço partição" },
+    { id = "control_center", label = "Central de Controle", icon = "󰕮", default_position = "right", default_slot = 3, module = "bar/control_center", deps = {}, keywords = "central controle atalhos painel quick toggles switches" },
 } :: { WidgetDef }
 
 local components: { [string]: any } = {}

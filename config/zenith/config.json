@@ -67,6 +67,22 @@
     },
     "cluster_left_visible": true,
     "cluster_right_visible": true,
+    "control_center": {
+      "actions": {
+        "click": "default",
+        "middle_click": "default",
+        "right_click": "default"
+      },
+      "enabled": true,
+      "order": 1,
+      "position": "right",
+      "show_label": false,
+      "slot": 3,
+      "style": {
+        "background": "auto",
+        "tooltip": true
+      }
+    },
     "custom_widgets": [],
     "disk": {
       "alert_threshold": 90,

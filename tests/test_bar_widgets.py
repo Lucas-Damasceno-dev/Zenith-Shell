@@ -20,7 +20,7 @@ CONFIG_DIR = os.path.join(WORKSPACE_ROOT, "config", "zenith")
 WIDGETS = [
     "workspaces", "window", "volume", "network", "battery",
     "media", "tray", "bluetooth", "brightness", "keyboard", "notifications", "power",
-    "weather", "clipboard", "recorder", "caffeine", "disk",
+    "weather", "clipboard", "recorder", "caffeine", "disk", "control_center",
 ]
 
 
