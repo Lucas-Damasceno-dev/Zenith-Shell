@@ -189,6 +189,23 @@
       "slot": 1
     },
     "trigger_height": 3,
+    "usb": {
+      "actions": {
+        "click": "default",
+        "middle_click": "default",
+        "right_click": "default"
+      },
+      "enabled": true,
+      "hide_when_empty": true,
+      "order": 2,
+      "position": "right",
+      "show_count": false,
+      "slot": 1,
+      "style": {
+        "background": "auto",
+        "tooltip": true
+      }
+    },
     "volume": {
       "click_action": "mute",
       "enabled": true,
