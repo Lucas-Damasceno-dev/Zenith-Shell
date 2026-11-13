@@ -450,6 +450,67 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 ---
 
+### Milestone 27: Ações de Overlays, Polimento de Telemetria e Tipagem Estrita Luau (Novembro 2026) ✅
+**Goal:** Expandir o catálogo unificado de ações do usuário (`core/actions.luau`), unificar os botões táteis de alternância de overlays nas configurações, refinar limiares configuráveis de telemetria e aplicar tipagem estrita com testes de anti-regressão.
+
+- [x] **Catálogo Unificado de Ações (`core/actions.luau` & `settings/pages/overlays.luau`):**
+  - Registro de ações `popup:toggle:<Overlay>` para todos os novos overlays (`ControlCenter`, `SystemMonitor`, `USB`, `Expose`, `Scratchpad`, `DesktopCanvas`, `ScreenDraw`).
+  - Adição de botões táteis dedicados "Abrir <Overlay>" em cada seção de `settings/pages/overlays.luau` utilizando `Zenith.action("popup:toggle:...")`.
+- [x] **Polimento de Telemetria & Monitor do Sistema (`overlays/SystemMonitor.luau` & `bar/telemetry.luau`):**
+  - Limiares dinâmicos de alerta (`cpu_warning_pct` / `cpu_danger_pct`) e comando customizável de terminal (`overlays.system_monitor.terminal_command`, padrão `foot -e htop`).
+  - Ação de clique padrão do widget `bar/telemetry.luau` atualizada para abrir `popup:toggle:SystemMonitor`.
+- [x] **Tipagem Estrita e Parâmetros (`overlays/USB.luau` & `overlays/ScreenDraw.luau`):**
+  - Tipagem estrita com contrato de tipo `Device` e toggle `overlays.usb.show_size` em `USB.luau`.
+  - Comando configurável de utilitário de desenho (`overlays.screen_draw.command`) em `ScreenDraw.luau`.
+- [x] **Validação & Testes:**
+  - Teste: `tests/test_ui_actions_and_typecheck.py` (8 asserções automatizadas) e regressões validadas em `tests/test_screen_draw_overlay.py` e `tests/test_bar_audit_sweep.py`.
+
+---
+
+### Milestone 28: Widget da Central de Controle na Barra e Página Dedicada (Novembro 2026) ✅
+**Goal:** Introduzir o widget dedicado da Central de Controle na barra de status com alternância tátil rápida, integração no registro modular, defaults canônicos e página dedicada de configurações.
+
+- [x] **Widget da Barra (`bar/control_center.luau`):**
+  - Componente de barra com `--!strict`, moldura `Common.frame`, ícone temático (`󰕮`), tooltip descritivo e alternância direta via `popup:toggle:ControlCenter`.
+  - Suporte a rótulo textual opcional ("Controles") controlado por `bar.control_center.show_label`.
+- [x] **Registro e Defaults Canônicos:**
+  - Registrado em `bar/widgets.luau` (seção `right`, vaga 3, ordem 1).
+  - Defaults canônicos declarados em `config.json` em ordem alfabética estrita (`bar.control_center`).
+- [x] **Página Dedicada de Configurações (`settings/pages/control_center.luau`):**
+  - Página com `C.preview`, cartão de ativação `C.enable_card` e toggle para `bar.control_center.show_label`.
+- [x] **Validação & Testes:**
+  - Teste: `tests/test_control_center_widget.py` (5 asserções automatizadas) e validação de contagem em `tests/test_bar_widgets.py`.
+
+---
+
+### Milestone 29: Widget de Dispositivos USB na Barra e Página Dedicada (Novembro 2026) ✅
+**Goal:** Disponibilizar acesso visual e status imediato de dispositivos USB e pendrives diretamente na barra de status, com reatividade fina e página dedicada de configurações.
+
+- [x] **Widget da Barra (`bar/usb.luau`):**
+  - Componente de barra com `--!strict`, consulta reativa de dispositivos conectados via `Zenith.Storage.get("usb_devices")` com fallback para `Common.service("Usb")`.
+  - Ícone dinâmico por estado (montado `󰚞` vs não montado `󰌹`), opção de ocultar quando vazio (`bar.usb.hide_when_empty`), contador opcional de unidades (`bar.usb.show_count`), tooltip contextual com quantidade/estado e clique para `popup:toggle:USB`.
+- [x] **Registro e Reatividade:**
+  - Registrado em `bar/widgets.luau` com dependência de serviço `deps = { "Usb" }` (seção `right`, vaga 1, ordem 2), elevando o total para 21 widgets integrados.
+  - Defaults canônicos declarados em `config.json` em ordem alfabética estrita (`bar.usb`).
+- [x] **Página Dedicada de Configurações (`settings/pages/usb.luau`):**
+  - Página com `C.preview`, cartão de ativação `C.enable_card` e controles para `hide_when_empty` e `show_count`.
+- [x] **Validação & Testes:**
+  - Teste: `tests/test_bar_usb_widget.py` (6 asserções automatizadas) e atualização da lista em `tests/test_bar_widgets.py`.
+
+---
+
+### Milestone 30: Serviço Nativo de Dispositivos USB no Engine Rust (Novembro 2026) ✅
+**Goal:** Implementar o serviço nativo de telemetria e gerenciamento assíncrono de dispositivos USB e blocos removíveis no engine base Rust (`crates/zenith-services`), eliminando processos auxiliares de shell e garantindo segurança estrita nas chamadas de sistema.
+
+- [x] **Serviço Nativo `Zenith.Services.Usb()` no Engine:**
+  - Varredura síncrona e barata de `/sys/block` (removível ou link `/usb`; ignora loop/ram/zram/sr) e `/proc/mounts` (sem spawn de shell; `crates/zenith-services/src/usb.rs`), expondo a lista de dispositivos com metadados (nome, dispositivo, ponto de montagem, status montado e capacidade) diretamente à VM Luau.
+  - Alimentação reativa em tempo real para o widget `bar/usb.luau` e o overlay `overlays/USB.luau`.
+- [x] **Execução Segura de Operações de Disco via `udisksctl`:**
+  - Ações de montagem (`mount`), desmontagem (`unmount`) e ejeção segura (`power-off`) despachadas pelo engine através de `Zenith.spawn` utilizando vetor estrito de argumentos (`argv`, sem interpolação em shell string), com `device` validado por `^/dev/[%w%-_]+$`.
+- [x] **Testes:** unitários em `usb.rs` (árvore sysfs fake) e `test_widget_usb_service_mounted_count_and_empty` / `test_widget_control_center_toggle_label_and_disabled` no runtime.
+
+---
+
 ## 📊 Acceptance Criteria & Benchmark Gates
 
 | Metric | Target | Current Status | Gate Status |

@@ -40,8 +40,8 @@ class TestBarUsbWidget(unittest.TestCase):
         self.assertIn('Store.get("bar.usb.enabled", true)', src)
         self.assertIn('Common.hidden("zenith_usb_widget")', src)
 
-        # Devices retrieval from Zenith.Storage.get and Common.service("Usb")
-        self.assertIn('Zenith.Storage.get("usb_devices"', src)
+        # Devices retrieval from Common.service("Usb") without Storage usb_devices
+        self.assertNotIn("usb_devices", src)
         self.assertIn('Common.service("Usb")', src)
 
         # Options: hide_when_empty and show_count

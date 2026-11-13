@@ -14,10 +14,7 @@ local function USB(props: any?)
         return Common.hidden("zenith_usb_widget")
     end
 
-    local raw_devices = Zenith.Storage.get("usb_devices", nil)
-    if raw_devices == nil then
-        raw_devices = Common.service("Usb")
-    end
+    local raw_devices = Common.service("Usb")
     local devices: { any } = if type(raw_devices) == "table" then raw_devices else {}
 
     local hide_when_empty = Store.get("bar.usb.hide_when_empty", true) == true

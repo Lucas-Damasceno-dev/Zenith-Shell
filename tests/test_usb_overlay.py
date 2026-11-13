@@ -9,9 +9,10 @@ Validates:
 5. USB overlay handles empty state via Overlay.empty with "Nenhum dispositivo USB detectado".
 6. Absence of hardcoded font sizes (font_size = <digits>) and hex colors (#[0-9a-fA-F]{6}).
 7. Keyboard navigation handles Escape / Esc via Keys.on("usb", ...).
-8. Udisksctl actions for mounting (udisksctl mount -b) and unmounting/ejecting (udisksctl unmount -b / udisksctl power-off -b) via Zenith.exec.
+8. Udisksctl actions for mounting, unmounting, and ejecting via Zenith.spawn with argv list and device regex validation.
 9. Layout constants (PAD_Y, GAP, TITLE_H, EMPTY_H, ITEM_H) and dynamic height calculation.
 10. Header with Dispositivos USB and Armazenamento removível.
+11. Retrieval of USB devices via Common.service("Usb") without Storage usb_devices.
 """
 
 import re
@@ -74,13 +75,24 @@ class TestUSBOverlay(unittest.TestCase):
         self.assertIn('"Esc"', self.overlay_text)
         self.assertIn('"close"', self.overlay_text)
 
-    def test_udisksctl_commands_via_zenith_exec(self):
-        """Overlay must configure mount, unmount, and eject actions using udisksctl via Zenith.exec."""
-        self.assertIn("udisksctl mount -b", self.overlay_text)
-        self.assertIn("udisksctl unmount -b", self.overlay_text)
-        self.assertIn("udisksctl power-off -b", self.overlay_text)
-        self.assertIn("Zenith", self.overlay_text)
-        self.assertIn("exec", self.overlay_text)
+    def test_udisksctl_actions_via_zenith_spawn(self):
+        """Overlay must configure mount, unmount, and eject actions using udisksctl via Zenith.spawn with argv."""
+        self.assertIn('Zenith.spawn("udisksctl", { "mount", "-b", dev }, 10000)', self.overlay_text)
+        self.assertIn('Zenith.spawn("udisksctl", { "unmount", "-b", dev }, 10000)', self.overlay_text)
+        self.assertIn('Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)', self.overlay_text)
+        self.assertIn('^/dev/[%w%-_]+$', self.overlay_text)
+        self.assertNotIn('exec("udisksctl', self.overlay_text)
+
+    def test_device_regex_validation(self):
+        """Device path must strictly match ^/dev/[%w%-_]+$ pattern to prevent shell injection or traversal."""
+        dev_pattern = re.compile(r"^/dev/[\w\-_]+$")
+        valid_devices = ["/dev/sdb1", "/dev/sdc", "/dev/nvme0n1p1", "/dev/mmcblk0p1", "/dev/sda-part2"]
+        for dev in valid_devices:
+            self.assertTrue(dev_pattern.match(dev), f"Device {dev} should be valid")
+
+        invalid_devices = ["/dev/sdb; rm -rf /", "/dev/sdb && ls", "/dev/../etc/passwd", "/dev/", "sdb1", ""]
+        for dev in invalid_devices:
+            self.assertFalse(dev_pattern.match(dev), f"Device {dev} should be invalid")
 
     def test_header_and_item_details(self):
         """Overlay must declare header with Dispositivos USB and Armazenamento removível, and items."""
@@ -99,9 +111,12 @@ class TestUSBOverlay(unittest.TestCase):
         self.assertIn("local ITEM_H =", self.overlay_text)
         self.assertIn("win_height", self.overlay_text)
 
-    def test_storage_devices_lookup(self):
-        """Overlay must query Zenith.Storage.get for usb_devices."""
-        self.assertIn('Zenith.Storage.get("usb_devices"', self.overlay_text)
+    def test_service_devices_lookup(self):
+        """Overlay must query Common.service('Usb') and never read usb_devices from Storage."""
+        self.assertNotIn('"usb_devices"', self.overlay_text)
+        self.assertNotIn("Zenith.Storage.get", self.overlay_text)
+        self.assertIn('Common.service("Usb")', self.overlay_text)
+        self.assertIn("PREVIEW_DEVICES", self.overlay_text)
 
 
 if __name__ == "__main__":

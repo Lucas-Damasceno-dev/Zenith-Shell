@@ -559,6 +559,8 @@ type ZenithStatic = {
         memory: () -> { total_mb: number, used_mb: number, free_mb: number, percent: number },
         Disk: () -> { total_gb: number, used_gb: number, free_gb: number, percent: number },
         disk: () -> { total_gb: number, used_gb: number, free_gb: number, percent: number },
+        Usb: () -> { { name: string, device: string, size: string, mounted: boolean, mount_point: string? } },
+        usb: () -> { { name: string, device: string, size: string, mounted: boolean, mount_point: string? } },
 
         -- Screen & Outputs
         Screen: () -> { width: number, height: number, scale: number },

@@ -1461,6 +1461,26 @@ impl LuauRuntime {
         services_table.set("Disk", disk_fn.clone())?;
         services_table.set("disk", disk_fn)?;
 
+        // USB storage devices service
+        let usb_fn = lua.create_function(|lua, ()| {
+            let devices = zenith_services::list_usb_devices();
+            let tbl = lua.create_table()?;
+            for (i, dev) in devices.into_iter().enumerate() {
+                let item = lua.create_table()?;
+                item.set("name", dev.name)?;
+                item.set("device", dev.device)?;
+                item.set("size", dev.size)?;
+                item.set("mounted", dev.mounted)?;
+                if let Some(mp) = dev.mount_point {
+                    item.set("mount_point", mp)?;
+                }
+                tbl.raw_set(i + 1, item)?;
+            }
+            Ok(tbl)
+        })?;
+        services_table.set("Usb", usb_fn.clone())?;
+        services_table.set("usb", usb_fn)?;
+
         // Power profile service
         let power_fn = lua.create_function(|_, ()| {
             Ok(zenith_services::PowerProfileService::get_profile())

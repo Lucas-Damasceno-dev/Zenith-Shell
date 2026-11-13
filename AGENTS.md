@@ -62,7 +62,7 @@ config/zenith/
 │   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
 │   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
-│                           # recorder, caffeine, disk (19 widgets)
+│                           # recorder, caffeine, disk, control_center, usb (21 widgets)
 │
 ├── core/
 │   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe;
@@ -79,20 +79,32 @@ config/zenith/
 │                           # (calculadora, url_encode), windows (busca "@" de janelas), view (cartões)
 │
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
-│                           # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay.
-│   ├── Launcher / Settings / Calendar / Media / Audio / Power / Battery / Notifications / OSD / Clipboard
-│   │                       # OSD/Toast/Calendar/Power leem overlays.* e notifications.toast_* (página Overlays)
-│   ├── Network / Bluetooth # Menus abertos pelos widgets (rede: senha inline mascarada; nmcli sem shell; bluetooth: busca, pareamento e remoção via bluetoothctl)
-│   ├── Battery.luau        # Detalhes de carga, saúde, ciclos e perfil de energia (aberto pelo widget de bateria)
-│   ├── Toast.luau          # Notificação na tela (daemon abre se nada estiver aberto; notifications.toasts)
-│   ├── Dock.luau           # Superfície própria (dock.enabled): fixados + abertos, ampliação no engine;
-│   │                       # dock.position (bottom|left|right: lateral = coluna, ampliação em y) e
-│   │                       # dock.monitor ("" compositor | "focused" acompanha o foco | nome da saída)
-│   ├── LockScreen.luau     # Tela de bloqueio (ext-session-lock, uma por monitor): relógio, data, pontos da
-│   │                       # senha (o Luau só vê o tamanho), ephemeral:lock.{authenticating,failures};
-│   │                       # Energia usa quando overlays.power.lock_mode = "zenith" (padrão: lock_command)
-│   ├── DockMenu.luau       # Menu de contexto do dock (ephemeral:dock.menu); fixados em core/dock_pins.luau
-│   └── ScreenFrame.luau    # Moldura perimetral (shape bezel_rails)
+│   │                       # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay (25 overlays):
+│   ├── Audio.luau          # Mixer de áudio: volume do sink padrão, mudo e troca de saída (PipeWire/WirePlumber)
+│   ├── Battery.luau        # Detalhes de carga, saúde, ciclos, capacidade projetada e perfil de energia
+│   ├── Bluetooth.luau      # Adaptador Bluetooth: pareamento, conexão e remoção de dispositivos via bluetoothctl
+│   ├── Calendar.luau       # Calendário mensal com destaque da data atual e navegação entre meses
+│   ├── Clipboard.luau      # Histórico da área de transferência (cliphist) com busca e remoção
+│   ├── ControlCenter.luau  # Central de controle com toggles rápidos (Wi-Fi, BT, DND, tema) e sliders de hardware
+│   ├── DesktopCanvas.luau  # Widgets de área de trabalho sobre o papel de parede: relógio gigante, clima e notas
+│   ├── Dock.luau           # Dock flutuante layer-shell (dock.enabled): fixados + abertos com ampliação sob o cursor
+│   ├── DockMenu.luau       # Menu de contexto do dock: focar, abrir nova janela, fixar/desafixar e fechar
+│   ├── DynamicIsland.luau  # Ilha flutuante adaptativa de topo para alertas, status de mídia MPRIS e OSD
+│   ├── Expose.luau         # Visão geral de janelas do Hyprland com filtro por workspace, busca rápida e foco
+│   ├── Launcher.luau       # Lançador de apps em cápsula flutuante: busca fuzzy, categorias, calculadora e filtro "@"
+│   ├── LockScreen.luau     # Tela de bloqueio (ext-session-lock/PAM): relógio, pontos de senha e lockout contra falhas
+│   ├── Media.luau          # Controles de mídia MPRIS2 com metadados, botões de transporte e scrubber sob demanda
+│   ├── Network.luau        # Redes Wi-Fi/Ethernet: varredura, conexão com senha mascarada via nmcli sem shell
+│   ├── Notifications.luau  # Central e histórico de notificações (mais recentes primeiro, DND e limpeza em lote)
+│   ├── OSD.luau            # HUD visual transitório para alterações de volume e brilho (auto_close_ms)
+│   ├── Power.luau          # Menu de energia: bloqueio, suspensão, logout, reboot e desligamento com confirmação
+│   ├── Scratchpad.luau     # Gaveta de gerenciamento e restauração de janelas em workspaces especiais do Hyprland
+│   ├── ScreenDraw.luau     # Barra de ferramentas para anotação e marcação livre na tela via gromit-mpx
+│   ├── ScreenFrame.luau    # Moldura perimetral contínua e trilhos laterais estilo cockpit (bezel rails)
+│   ├── Settings.luau       # Janela centralizada de configurações com navegação lateral modular e busca
+│   ├── SystemMonitor.luau  # Monitor de telemetria em tempo real (CPU, RAM, disco) com barras e atalho htop
+│   ├── Toast.luau          # Notificação flutuante transitória na tela quando nenhum outro overlay está aberto
+│   └── USB.luau            # Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem via udisksctl)
 │
 └── settings/
     ├── registry.luau       # FONTE ÚNICA da navegação: categorias gerais + uma por widget de bar/widgets
@@ -100,8 +112,10 @@ config/zenith/
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # text_field, action_field, color_picker, confirm_button, placement_card,
     │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # appearance, bar, clock, telemetry, dock, launcher, overlays, shortcuts, system, custom
-                            # + <id>.luau por widget (inclui shortcuts.luau para referência de teclado)
+    └── pages/              # 29 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
+                            # clipboard, clock, control_center, custom, disk, dock, keyboard, launcher, media,
+                            # network, notifications, overlays, power, recorder, shortcuts, system, telemetry,
+                            # tray, usb, volume, weather, window, workspaces
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)

@@ -1,5 +1,7 @@
 # Auditoria de Lacunas do Menu de Configurações — Rodada 2 (Zenith Shell)
 
+> Status: auditoria histórica (Novembro 2026). Itens resolvidos desde então: limiares de aviso e perigo de CPU (`cpu_warning_pct`, `cpu_danger_pct`) e comando de terminal em `SystemMonitor.luau`, páginas dedicadas de configurações e widgets de barra para Central de Controle (`bar/control_center.luau` e `settings/pages/control_center.luau`) e Dispositivos USB (`bar/usb.luau` e `settings/pages/usb.luau`), ordenação alfabética estrita em `config.json` e normalização canônica de chaves legadas no StorageEngine.
+
 > **Documento de Auditoria Técnica, Mapeamento de Gaps e Backlog Normativo — Rodada 2**  
 > **Repositório:** Zenith-Shell (Wayland / Hyprland Desktop Shell)  
 > **Escopo:** Menu de Configurações (`config/zenith/settings/`), Barra de Status (`config/zenith/bar/`), Overlays de Janela (`config/zenith/overlays/`), Core Reativo (`config/zenith/core/`), Declaração Canônica (`config/zenith/config.json`) e Contratos do Engine Rust (`crates/`).  

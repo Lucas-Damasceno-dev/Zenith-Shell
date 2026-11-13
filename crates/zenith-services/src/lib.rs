@@ -78,6 +78,9 @@ pub use brightness::{BrightnessService, BrightnessSnapshot};
 pub mod disk;
 pub use disk::{DiskService, DiskSnapshot};
 
+pub mod usb;
+pub use usb::{list_usb_devices, list_usb_devices_at, UsbDevice, UsbService};
+
 pub mod clipboard;
 pub use clipboard::{ClipboardItem, ClipboardService};
 

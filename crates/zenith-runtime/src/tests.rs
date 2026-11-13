@@ -1544,6 +1544,48 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_widget_control_center_toggle_label_and_disabled() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let base = r#"Store.set("bar.control_center.enabled", true)"#;
+
+        let cc = eval_widget(&runtime, base, "bar/control_center");
+        assert_eq!(texts_of(&cc), vec!["󰕮".to_string()], "sem rótulo por padrão");
+        match &cc {
+            UiNode::Box { on_click, .. } => assert_eq!(on_click.as_deref(), Some("popup:toggle:ControlCenter")),
+            _ => panic!("esperado Box"),
+        }
+
+        let labeled = eval_widget(&runtime, &format!(r#"{base} Store.set("bar.control_center.show_label", true)"#), "bar/control_center");
+        assert!(texts_of(&labeled).contains(&"Controles".to_string()));
+
+        let off = eval_widget(&runtime, r#"Store.set("bar.control_center.enabled", false)"#, "bar/control_center");
+        assert_eq!(box_children_len(&off), 0, "desabilitado: oculto");
+    }
+
+    #[test]
+    fn test_widget_usb_service_mounted_count_and_empty() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let base = r#"Store.set("bar.usb.enabled", true)"#;
+        let mock = |devs: &str| format!(r#"{base} Zenith.Services.Usb = function() return {devs} end"#);
+
+        let empty = eval_widget(&runtime, &mock("{}"), "bar/usb");
+        assert_eq!(box_children_len(&empty), 0, "sem dispositivo: oculto por padrão");
+
+        let two = r#"{ { name = "A", device = "/dev/sdb1", size = "32 GB", mounted = true, mount_point = "/run/media/a" }, { name = "B", device = "/dev/sdc", size = "8 GB", mounted = false } }"#;
+        let w = eval_widget(&runtime, &format!(r#"{} Store.set("bar.usb.show_count", true)"#, mock(two)), "bar/usb");
+        let texts = texts_of(&w);
+        assert!(texts.contains(&"󰚞".to_string()), "montado: ícone de montado {:?}", texts);
+        assert!(texts.contains(&"2".to_string()), "contagem {:?}", texts);
+        match &w {
+            UiNode::Box { on_click, .. } => assert_eq!(on_click.as_deref(), Some("popup:toggle:USB")),
+            _ => panic!("esperado Box"),
+        }
+
+        let broken = eval_widget(&runtime, &format!(r#"{base} Zenith.Services.Usb = function() error("x") end"#), "bar/usb");
+        assert_eq!(box_children_len(&broken), 0, "serviço com erro: lista vazia, sem crash");
+    }
+
+    #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery", "DockMenu", "USB", "SystemMonitor", "ControlCenter", "DynamicIsland", "Expose", "Scratchpad", "DesktopCanvas", "ScreenDraw"] {

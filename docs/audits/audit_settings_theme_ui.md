@@ -1,5 +1,7 @@
 # Auditoria de Interface — Menu de Configurações & Design System (Zenith Shell)
 
+> Status: auditoria histórica (Novembro 2026). Itens resolvidos desde então: geometria responsiva da janela de configurações (`settings/geometry.luau`) com layout fluido e modo compacto para resoluções abaixo de 900px, contraste WCAG 2.1 em modo claro com bordas reforçadas (≥ 3.0:1), componentes semânticos unificados (`C.slider`, `C.stepper`, `C.color_picker`), navegação modular com 29 páginas dedicadas isoladas por `pcall`, e persistência canônica em duas camadas (`config.json` ⊕ `storage.json`) com sincronização e descarte de overrides limpos.
+
 > **Documento de Auditoria Técnica e Avaliação Heurística de UI/UX**  
 > **Repositório:** Zenith-Shell (Wayland / Hyprland Desktop Shell)  
 > **Escopo:** Central de Configurações (`settings/`), Design System (`core/theme.luau`), Componentes Modulares (`settings/components.luau`), Store Reativo (`core/store.luau`) e Páginas Dedicadas (`settings/pages/*.luau`).  

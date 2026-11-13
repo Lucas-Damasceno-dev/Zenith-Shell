@@ -1,5 +1,7 @@
 # Relatório de Auditoria de Interface — Barra & Widgets (Zenith Shell)
 
+> Status: auditoria histórica (08/11/2026). Itens resolvidos desde então: integração dos widgets `control_center` e `usb` na barra (totalizando 21 widgets integrados em `bar/widgets.luau`), tipagem estrita `--!strict` e moldura unificada `Common.frame` em todos os widgets, notch_hugger adaptativo para telas estreitas (base min(46%, 680) sem `max_width`), reatividade fina com `deps` em `bar/widgets.luau`, e ação de clique padrão em telemetria abrindo `popup:toggle:SystemMonitor`.
+
 > **Data:** 08/11/2026  
 > **Escopo:** `config/zenith/bar/` (10 presets de formato + 4 experimentais, 19 widgets nativos + custom, sistema de vagas 3×3 e moldura `Common.frame`)  
 > **Status:** Concluído / Diagnóstico Técnico & Ergonômico

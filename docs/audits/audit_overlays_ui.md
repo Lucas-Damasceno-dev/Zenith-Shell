@@ -1,5 +1,7 @@
 # Relatório de Auditoria de Interface — Overlays & Interação (Zenith Shell)
 
+> Status: auditoria histórica (Novembro 2026). Itens resolvidos desde então: expansão para 25 overlays ativos com declaração de `Zenith.Window` e tipagem `--!strict`, sistema de atalhos de teclado via `core/keys.luau` implementado para múltiplos overlays (Launcher, Audio, Calendar, Media, Clipboard, Network, Bluetooth, ScreenDraw), catálogo completo de ações `popup:toggle:<Overlay>` em `core/actions.luau`, e suporte a preview inerte (`C.overlay_preview`) para todos os overlays.
+
 > **Data da Auditoria:** Novembro 2026  
 > **Status:** Concluído / Normativo  
 > **Escopo:** Todos os 14 overlays (`config/zenith/overlays/`), infraestrutura de janelas (`core/overlay.luau`), sistema de atalhos (`core/keys.luau`), catálogo de ações (`core/actions.luau`) e engine Wayland de foco/teclado (`crates/zenith-wayland/src/keyboard.rs`, `crates/zenith-layout/src/lib.rs`).

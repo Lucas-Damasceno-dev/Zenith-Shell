@@ -1,5 +1,7 @@
 # Auditoria de Lacunas do Dock e do Launcher (Zenith Shell)
 
+> Status: auditoria histórica (Novembro 2026). Itens resolvidos desde então: chaves canônicas `launcher.*` e `dock.*` declaradas em `config/zenith/config.json`, Dock fixa com resolução de executáveis desktop via `core/dock_pins.luau` (`resolve_desktop_app`), menu de contexto do dock (`overlays/DockMenu.luau`), dock lateral e multi-monitor (`dock.position`, `dock.monitor`) com ampliação por eixo, Launcher modularizado (`launcher/{apps,calc,windows,view}.luau`) com calculadora integrada (`launcher/calc.luau`), busca de janelas com prefixo `@` (`launcher/windows.luau`), suporte a Desktop Actions XDG e ranking por frequência (`ui.launcher.counts.<key>`).
+
 > **Documento de Auditoria Técnica, Mapeamento de Gaps e Backlog Normativo**  
 > **Repositório:** Zenith-Shell (Wayland / Hyprland Desktop Shell)  
 > **Escopo:** Componentes de Dock (`config/zenith/overlays/Dock.luau`, `config/zenith/settings/pages/dock.luau`), Launcher de Aplicativos (`config/zenith/overlays/Launcher.luau`, `config/zenith/settings/pages/launcher.luau`), Core Reativo (`config/zenith/core/`), serviços nativos em Rust (`crates/zenith-services/src/launcher.rs`, `crates/zenith-wayland/src/lib.rs`, `crates/zenith-wayland/src/keyboard.rs`) e declarações em `config/zenith/config.json`.  

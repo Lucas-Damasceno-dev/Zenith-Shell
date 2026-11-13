@@ -42,7 +42,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
 | **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |
 | **Lock Screen Overlay** | `hyprlock` / lock session | ✅ **Clean slate** (`overlays/LockScreen.luau` em cada superfície `ext-session-lock`, PAM no engine, estado `ephemeral:lock.*`; Energia usa com `overlays.power.lock_mode = "zenith"`) | **Milestone 24** |
-| **Multi-Output Cloning** | Quickshell Multi-Screen Bar | 🟡 **Parcial** (uma barra por monitor ou só no primário via `bar.monitor_mode`; workspaces ainda não filtram por monitor) | **Milestone 11** |
+| **Multi-Output Cloning** | Quickshell Multi-Screen Bar | ✅ **Clean slate** (uma barra por monitor ou só no primário via `bar.monitor_mode`; workspaces filtram por monitor via `bar.workspaces.per_monitor` e `Services.Workspaces()`) | **Milestone 11** |
 | **Generic Text Input** | QML `TextField` / `TextInput` | ✅ **Implemented** (`Zenith.TextInput`, Wayland seat focus, utf8) | **Milestone 12** |
 | **Raster & SVG Blitting** | QML `Image` (raster & SVG) | ✅ **Implemented** (`Zenith.Image`, tiny-skia blit, resvg + png) | **Milestone 12** |
 | **Scrollable Viewports** | QML `ScrollView` / `Flickable` | ✅ **Implemented** (`overflow = "scroll"`, pointer axis offset) | **Milestone 12** |
@@ -51,12 +51,12 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Disk Storage Service** | `services/DiskAnalyzerService.qml` | ✅ **Implemented** (`disk.rs`, libc `statvfs`) | **Milestone 12** |
 | **Power Profile Switching** | Power profiles daemon in QML | ✅ **Implemented** (`power.rs`, `powerprofilesctl`) | **Milestone 12** |
 | **Settings Hub & Center** | `modules/settings/` | ✅ **Clean slate** (`overlays/Settings.luau` + `settings/`: seções fluidas responsivas, busca sem pontuação, catálogo de custom widgets e `exclude_prefixes`) | **Milestone 13** |
-| **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 19 widgets `bar/<id>.luau`) | **Milestone 13** |
+| **Modular Bar Architecture**| `Bar.qml` + `RightBarModules.qml` | ✅ **Clean slate** (`bar/widgets.luau` + 21 widgets `bar/<id>.luau`) | **Milestone 13** |
 | **UI Kit & Design System** | Reusable QML Controls | ✅ **Implemented** (`core/theme.luau`: papéis de cor + escalas; contraste WCAG 2.1 em modo claro com bordas ≥ 3.0:1; primitivas em `core/overlay`, `bar/common`, `settings/components`) | **Milestone 13** |
-| **Control Center**          | `overlays/ControlCenterPopup.qml` | ✅ **Clean slate** (`overlays/ControlCenter.luau`: toggles rápidos Wi-Fi/BT/DND/Tema e sliders volume/brilho) | **Milestone 15 (Onda 5.1)** |
+| **Control Center**          | `overlays/ControlCenterPopup.qml` | ✅ **Clean slate** (`overlays/ControlCenter.luau` + `bar/control_center.luau`: toggles rápidos Wi-Fi/BT/DND/Tema e sliders volume/brilho) | **Milestone 28** |
 | **Clipboard Popup (Cliphist)**| `overlays/ClipboardPopup.qml` | ✅ **Clean slate** (`overlays/Clipboard.luau` + `bar/clipboard.luau`: busca, limites configuráveis e limpeza via cliphist) | **Milestone 14 (Onda 2.1)** |
 | **System Monitor Popup**    | `modules/system_monitor/` / `SystemMonitorUtils.js` | ✅ **Clean slate** (`overlays/SystemMonitor.luau`: CPU, RAM, Disco via `Overlay.meter` e ação htop) | **Milestone 14 (Onda 2.2)** |
-| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | ✅ **Clean slate** (`overlays/USB.luau`: gerenciador de mídias removíveis via udisksctl e ações táteis) | **Milestone 14 (Onda 2.3)** |
+| **USB & Removable Media**   | `modules/usb/` / `UsbService.qml` | ✅ **Clean slate** (`overlays/USB.luau` + `bar/usb.luau`: gerenciador de mídias removíveis via udisksctl e ações táteis) | **Milestone 29** |
 | **Battery Health & Profiles**| `overlays/BatteryPopup.qml` | ✅ **Implemented** (`overlays/Battery.luau` com popup de saúde, ciclos e perfil de energia) | **Milestone 14 (Onda 2.3)** |
 | **Audio & Media Mixer**     | `overlays/AudioPopup.qml` & `MediaPopup.qml` | ✅ **Clean slate** (`overlays/Audio.luau` + `overlays/Media.luau`) | **Milestone 14 (Onda 2.4)** |
 | **Window Exposé / Switcher**| `overlays/ExposePopup.qml` | ✅ **Clean slate** (`overlays/Expose.luau`: alternador global de janelas com filtro de workspace e foco) | **Milestone 15 (Onda 5.2)** |

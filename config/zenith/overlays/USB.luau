@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
@@ -51,21 +52,30 @@ local function mount_device(dev: string)
     if Overlay.is_preview() then
         return
     end
-    (Zenith :: any).exec("udisksctl mount -b " .. dev)
+    if not string.match(dev, "^/dev/[%w%-_]+$") then
+        return
+    end
+    Zenith.spawn("udisksctl", { "mount", "-b", dev }, 10000)
 end
 
 local function unmount_device(dev: string)
     if Overlay.is_preview() then
         return
     end
-    (Zenith :: any).exec("udisksctl unmount -b " .. dev)
+    if not string.match(dev, "^/dev/[%w%-_]+$") then
+        return
+    end
+    Zenith.spawn("udisksctl", { "unmount", "-b", dev }, 10000)
 end
 
 local function eject_device(dev: string)
     if Overlay.is_preview() then
         return
     end
-    (Zenith :: any).exec("udisksctl power-off -b " .. dev)
+    if not string.match(dev, "^/dev/[%w%-_]+$") then
+        return
+    end
+    Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)
 end
 
 local function action_button(id: string, icon: string, label: string, on_click: any, danger: boolean?)
@@ -105,7 +115,7 @@ local function USBOverlay()
     local is_preview = Overlay.is_preview()
     local raw_devices = if is_preview
         then PREVIEW_DEVICES
-        else (Zenith.Storage.get("usb_devices", nil) or {})
+        else Common.service("Usb")
     local devices: { any } = if type(raw_devices) == "table" then raw_devices else {}
 
     local device_rows: { any } = {}

@@ -1,5 +1,7 @@
 # Auditoria de Lacunas do Menu de Configurações (Zenith Shell)
 
+> Status: auditoria histórica (Novembro 2026). Itens resolvidos desde então: controles de UI adicionados para `bar.geometry.padding_vertical`, `bar.brightness.min_brightness` e `bar.network.show_signal`, parâmetros configuráveis para overlays em `overlays.power.*`, `overlays.clipboard.*` e `overlays.media.*`, prévias interativas via `C.preview` e `C.overlay_preview`, e sincronização determinística de configurações com `sync_to_config()`.
+
 > **Documento de Auditoria Técnica, Mapeamento de Gaps e Backlog Normativo**  
 > **Repositório:** Zenith-Shell (Wayland / Hyprland Desktop Shell)  
 > **Escopo:** Menu de Configurações (`config/zenith/settings/`), Barra de Status (`config/zenith/bar/`), Overlays de Janela (`config/zenith/overlays/`), Core Reativo (`config/zenith/core/`) e Declaração de Defaults (`config/zenith/config.json`).  

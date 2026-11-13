@@ -11,7 +11,7 @@
 [![Memory](https://img.shields.io/badge/Memory-~21_MB_RSS_(SHM)-brightgreen.svg)](#-desempenho-medido)
 [![Luau](https://img.shields.io/badge/Luau-strict_0_erros-blue.svg)](#-testes--verificação-contínua)
 
-**Zenith-Shell** é uma engine e shell de desktop para Wayland (otimizada para Hyprland), em Rust com UI declarativa em Luau. A shell clean slate traz barra com 14 formatos e 19 widgets, launcher, menu de configurações e 9 overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard...), com hot-reload, aceleração GLES 3.0 (fallback SHM) e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
+**Zenith-Shell** é uma engine e shell de desktop para Wayland (otimizada para Hyprland), em Rust com UI declarativa em Luau. A shell clean slate traz barra com 14 formatos e 21 widgets, launcher, menu de configurações e 25 overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard, central de controle, monitor do sistema, dispositivos USB, exposé, scratchpad...), com hot-reload, aceleração GLES 3.0 (fallback SHM) e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
 
 </div>
 
@@ -22,7 +22,7 @@
 - ⚡ **Engine Rust (v3) & Luau:** hot-reload por inotify/IPC, sinais reativos (`Zenith.signal`, `Zenith.effect`) e persistência em duas camadas (`config.json` declarativo + overrides de runtime em `storage.json`).
 - 🛡️ **VM Luau com limites:** heap limitado (128 MB) e orçamento de execução por entrada (1 s): um loop infinito num widget é interrompido em vez de congelar a shell (`pcall` não suprime). A stdlib Luau não tem `io`/`os.execute`; `Zenith.exec` é a capacidade explícita de spawn.
 - 📐 **14 Formatos da Barra:** 10 normativos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + 4 experimentais (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` (`CONCAVE_BEZEL_SPEC.md`).
-- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 19 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco) cada um com página própria de configurações e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca, restauração por página e página Sistema (overrides × `config.json`), perfis nomeados, desfazer/refazer, navegação completa por teclado, sliders, seletor de cor, arrastar-e-soltar na alocação, prévias de overlays e widgets personalizados por comando.
+- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 21 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco, central de controle, usb) cada um com página própria de configurações e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca, restauração por página e página Sistema (overrides × `config.json`), perfis nomeados, desfazer/refazer, navegação completa por teclado, sliders, seletor de cor, arrastar-e-soltar na alocação, prévias de overlays e widgets personalizados por comando.
 - 🪟 **Overlays declarativos:** cada overlay declara sua `Zenith.Window` (âncora, tamanho, teclado, foco, `auto_close_ms`) — o engine não tem geometria de overlay hardcoded.
 - 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Renderizador acelerado por hardware via Wayland EGL + OpenGL ES 3.0 com shader Dual-Pass Kawase Blur, Texture Atlas para `cosmic-text` e partial damage tracking por monitor (`eglSwapBuffersWithDamageEXT/KHR`), com fallback eficiente em memória compartilhada via `tiny-skia`.
 - 🎨 **Sincronização Dinâmica de Cores (Material You):** Integração com **Matugen** e Stylix gerando paletas tonais em tempo real com recarga automática via `theme_watcher`.
@@ -50,15 +50,15 @@ Zenith-Shell/
 │   ├── zenith/                 # Nova Arquitetura Limpa Luau (Clean Slate / Settings-First)
 │   │   ├── bar.luau            # Entrypoint direto da barra de status
 │   │   ├── settings.luau       # Entrypoint direto para a janela de configurações
-│   │   ├── bar/                # Orquestrador (shape do preset), catálogo de 14 formatos e 19 widgets
+│   │   ├── bar/                # Orquestrador (shape do preset), catálogo de 14 formatos e 21 widgets
 │   │   │   ├── init.luau       # Montagem dos clusters (3 seções × 3 vagas)
 │   │   │   ├── formats.luau    # 10 presets normativos + 4 experimentais; Formats.apply em lote
 │   │   │   ├── widgets.luau    # Registro único de widgets (id, módulo, seção/vaga padrão)
 │   │   │   └── <widget>.luau   # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │   │   │                       # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
-│   │   │                       # recorder, caffeine, disk
-│   │   ├── overlays/           # Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD,
-│   │   │                       # Clipboard, ScreenFrame — cada um declara sua Zenith.Window
+│   │   │                       # recorder, caffeine, disk, control_center, usb
+│   │   ├── overlays/           # 25 overlays (Launcher, Settings, Calendar, Media, Audio, Power, Notifications, OSD,
+│   │   │                       # Clipboard, ControlCenter, SystemMonitor, USB, DynamicIsland, Expose, Scratchpad...)
 │   │   ├── settings/           # registry (navegação única) + hub + components + pages/ (overlays, system, <widget>)
 │   │   ├── core/               # Store, tema, overlay (janelas/botões) e primitivas UI
 │   │   ├── config.json         # Configuração declarativa (overrides de runtime ficam em storage.json)
