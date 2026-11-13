@@ -515,6 +515,14 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Locks resistentes a envenenamento:** `.read()/.write()/.lock().unwrap()` e `expect("...poisoned")` do código de produção de `zenith-runtime` (`lib.rs`, `storage.rs`, `reactive.rs`), `zenith-services` (`hyprland.rs`, `hypr_lua.rs`, `clipboard.rs`, `launcher.rs`, `network.rs`, `tray.rs`, `weather.rs`, `bluetooth.rs`) e `zenith-core/src/sync.rs` recuperam com `PoisonError::into_inner`. Testes: `test_poisoned_lock_recovery` (storage), `test_hyprland_state_poison_recovery` e testes de `sync.rs`.
 - [x] **Teste de vazamento (checklist 10.3 automatizado):** `crates/zenith-runtime/tests/overlay_leak.rs` avalia todos os overlays (exceto Dock, LockScreen e ScreenFrame, que exigem superfícies próprias) + barra por 20 ciclos de aquecimento e 300 medidos, com Store reativo alternando; exige ΔVmRSS < 4 MB e sem crescimento linear entre janelas de 100 ciclos.
 
+### Milestone 32: Cobertura de Módulos sem Testes (Novembro 2026) ✅
+**Goal:** Fechar os módulos centrais que não tinham nenhum teste unitário.
+
+- [x] **IPC (`zenith-cli/src/ipc.rs`):** roundtrip real de todos os `ShellCommand` por socket temporário, comandos malformados, stop/Drop removem o socket, permissão 0600; parse de `/proc` extraído para funções puras (`parse_vmrss_kb_from_status`, `parse_statm_heap_mb`).
+- [x] **Renderer SHM (`zenith-render/src/shm.rs`):** bounds de paths (raios por canto, raios excedentes, dimensões ≤ 0) e pixels reais de `render_boxes` (cor, opacidade 0, `scale_factor`, `damage_rect`, cantos arredondados, buffer inválido → `Err`).
+- [x] **Parser Luau→UiNode (`zenith-runtime/src/parser.rs`):** cores, dimensões, estilos, nós (Box/Text/TextInput/widgets/tipo desconhecido) e `WindowMeta`.
+- [x] **`overlay_leak`:** removido o assert de tempo de parede (< 60 s), que falhava sob carga do host (83 s) sem relação com vazamento; asserts de memória mantidos.
+
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

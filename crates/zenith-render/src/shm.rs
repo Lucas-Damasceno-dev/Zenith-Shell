@@ -532,3 +532,499 @@ impl ShmFallbackRenderer {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::damage::DamageRect;
+    use cosmic_text::{FontSystem, SwashCache};
+    use zenith_layout::{Color, ComputedBox};
+
+    fn make_test_context() -> (FontSystem, SwashCache) {
+        (FontSystem::new(), SwashCache::new())
+    }
+
+    #[test]
+    fn test_path_geometry_valid_and_bounds() {
+        // Uniform rounded rect path
+        let path = ShmFallbackRenderer::build_rounded_rect_path(10.0, 20.0, 100.0, 50.0, 8.0);
+        assert!(path.is_some(), "Path with valid dimensions should return Some");
+        let bounds = path.unwrap().bounds();
+        assert!((bounds.x() - 10.0).abs() < 1e-3);
+        assert!((bounds.y() - 20.0).abs() < 1e-3);
+        assert!((bounds.width() - 100.0).abs() < 1e-3);
+        assert!((bounds.height() - 50.0).abs() < 1e-3);
+
+        // Path with zero radius (sharp rectangle)
+        let path_sharp = ShmFallbackRenderer::build_rounded_rect_path(5.0, 15.0, 60.0, 40.0, 0.0);
+        assert!(path_sharp.is_some());
+        let bounds_sharp = path_sharp.unwrap().bounds();
+        assert!((bounds_sharp.x() - 5.0).abs() < 1e-3);
+        assert!((bounds_sharp.y() - 15.0).abs() < 1e-3);
+        assert!((bounds_sharp.width() - 60.0).abs() < 1e-3);
+        assert!((bounds_sharp.height() - 40.0).abs() < 1e-3);
+
+        // Specific corner radii
+        let path_radii = ShmFallbackRenderer::build_rect_path_radii(0.0, 0.0, 80.0, 40.0, 2.0, 4.0, 6.0, 8.0);
+        assert!(path_radii.is_some());
+        let bounds_radii = path_radii.unwrap().bounds();
+        assert!((bounds_radii.x() - 0.0).abs() < 1e-3);
+        assert!((bounds_radii.y() - 0.0).abs() < 1e-3);
+        assert!((bounds_radii.width() - 80.0).abs() < 1e-3);
+        assert!((bounds_radii.height() - 40.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_path_radii_larger_than_half_dimension_no_panic() {
+        // Radii larger than half dimensions are clamped to max_r without panicking
+        let path_oversized = ShmFallbackRenderer::build_rounded_rect_path(10.0, 10.0, 40.0, 20.0, 100.0);
+        assert!(path_oversized.is_some());
+        let bounds = path_oversized.unwrap().bounds();
+        assert!((bounds.x() - 10.0).abs() < 1e-3);
+        assert!((bounds.y() - 10.0).abs() < 1e-3);
+        assert!((bounds.width() - 40.0).abs() < 1e-3);
+        assert!((bounds.height() - 20.0).abs() < 1e-3);
+
+        // Per-corner oversized radii
+        let path_oversized_corners = ShmFallbackRenderer::build_rect_path_radii(
+            0.0, 0.0, 50.0, 30.0, 999.0, 500.0, 200.0, 1000.0,
+        );
+        assert!(path_oversized_corners.is_some());
+        let bounds_corners = path_oversized_corners.unwrap().bounds();
+        assert!((bounds_corners.x() - 0.0).abs() < 1e-3);
+        assert!((bounds_corners.y() - 0.0).abs() < 1e-3);
+        assert!((bounds_corners.width() - 50.0).abs() < 1e-3);
+        assert!((bounds_corners.height() - 30.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_path_zero_or_negative_dimensions_no_panic() {
+        // Zero or negative width / height must not panic
+        let _ = ShmFallbackRenderer::build_rounded_rect_path(0.0, 0.0, 0.0, 40.0, 5.0);
+        let _ = ShmFallbackRenderer::build_rounded_rect_path(0.0, 0.0, 40.0, 0.0, 5.0);
+        let _ = ShmFallbackRenderer::build_rounded_rect_path(0.0, 0.0, -10.0, 40.0, 5.0);
+        let _ = ShmFallbackRenderer::build_rounded_rect_path(0.0, 0.0, 40.0, -20.0, 5.0);
+        let _ = ShmFallbackRenderer::build_rect_path_radii(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        let _ = ShmFallbackRenderer::build_rect_path_radii(0.0, 0.0, -50.0, -50.0, 10.0, 10.0, 10.0, 10.0);
+    }
+
+    #[test]
+    fn test_render_boxes_solid_opaque_box_pixels() {
+        let width = 100;
+        let height = 100;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![ComputedBox {
+            x: 20.0,
+            y: 20.0,
+            width: 40.0,
+            height: 40.0,
+            background_color: Color::rgba(210, 115, 65, 255),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res.is_ok());
+
+        // Center pixel at (40, 40): inside the box
+        let center_idx = ((40 * width + 40) * 4) as usize;
+        assert_eq!(canvas[center_idx], 210, "Red channel at center");
+        assert_eq!(canvas[center_idx + 1], 115, "Green channel at center");
+        assert_eq!(canvas[center_idx + 2], 65, "Blue channel at center");
+        assert_eq!(canvas[center_idx + 3], 255, "Alpha channel at center");
+
+        // Pixels outside the box: (5, 5) and (80, 80)
+        let out_idx_1 = ((5 * width + 5) * 4) as usize;
+        assert_eq!(&canvas[out_idx_1..out_idx_1 + 4], &[0, 0, 0, 0], "Pixel (5,5) should be untouched");
+
+        let out_idx_2 = ((80 * width + 80) * 4) as usize;
+        assert_eq!(&canvas[out_idx_2..out_idx_2 + 4], &[0, 0, 0, 0], "Pixel (80,80) should be untouched");
+    }
+
+    #[test]
+    fn test_render_boxes_zero_opacity_or_invalid_dimensions() {
+        let width = 60;
+        let height = 60;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // Opacity 0 should not paint anything
+        let boxes_zero_opacity = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 40.0,
+            height: 40.0,
+            background_color: Color::rgb(255, 0, 0),
+            opacity: 0.0,
+            ..Default::default()
+        }];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes_zero_opacity,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res.is_ok());
+        assert!(canvas.iter().all(|&b| b == 0), "Zero opacity must not paint any pixels");
+
+        // Width <= 0 or Height <= 0 should not paint anything
+        let boxes_zero_dim = vec![
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 0.0,
+                height: 40.0,
+                background_color: Color::rgb(0, 255, 0),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: -20.0,
+                height: 40.0,
+                background_color: Color::rgb(0, 0, 255),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 40.0,
+                height: 0.0,
+                background_color: Color::rgb(255, 255, 0),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 40.0,
+                height: -15.0,
+                background_color: Color::rgb(255, 0, 255),
+                opacity: 1.0,
+                ..Default::default()
+            },
+        ];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes_zero_dim,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res.is_ok());
+        assert!(canvas.iter().all(|&b| b == 0), "Non-positive width/height must not paint any pixels");
+    }
+
+    #[test]
+    fn test_render_boxes_scale_factor() {
+        let width = 100;
+        let height = 100;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // Box: x=10, y=10, w=20, h=20.
+        // At scale_factor = 2.0:
+        // Scaled bounds: x=20, y=20, w=40, h=40 (spans [20..60, 20..60]).
+        let boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+            background_color: Color::rgba(180, 90, 45, 255),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            2.0,
+        );
+        assert!(res.is_ok());
+
+        // Under 2x scale, original center (20, 20) scales to (40, 40): inside!
+        let center_idx = ((40 * width + 40) * 4) as usize;
+        assert_eq!(canvas[center_idx], 180, "Red channel at scaled center (2x, 2y)");
+        assert_eq!(canvas[center_idx + 3], 255, "Alpha at scaled center (2x, 2y)");
+
+        // Pixel at (24, 24) = (2*12, 2*12): inside the scaled box
+        let inner_idx = ((24 * width + 24) * 4) as usize;
+        assert_eq!(canvas[inner_idx], 180);
+        assert_eq!(canvas[inner_idx + 3], 255);
+
+        // Pixel at (56, 56) = (2*28, 2*28): inside the scaled box [20..60]
+        let inner_far_idx = ((56 * width + 56) * 4) as usize;
+        assert_eq!(canvas[inner_far_idx], 180);
+        assert_eq!(canvas[inner_far_idx + 3], 255);
+
+        // Pixel at (10, 10): was in unscaled box, but outside scaled box [20..60]
+        let out_idx = ((10 * width + 10) * 4) as usize;
+        assert_eq!(&canvas[out_idx..out_idx + 4], &[0, 0, 0, 0], "Pixel (10,10) is outside the 2x scaled bounds");
+    }
+
+    #[test]
+    fn test_render_boxes_damage_rect_culling() {
+        let width = 100;
+        let height = 100;
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![ComputedBox {
+            x: 20.0,
+            y: 20.0,
+            width: 30.0,
+            height: 30.0,
+            background_color: Color::rgb(100, 150, 200),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        // Case 1: Damage rect does NOT intersect the box
+        let mut canvas_culled = vec![0u8; (width * height * 4) as usize];
+        let non_intersecting_damage = Some(DamageRect::new(80, 80, 15, 15));
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas_culled,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            non_intersecting_damage,
+            1.0,
+        );
+        assert!(res.is_ok());
+        assert!(canvas_culled.iter().all(|&b| b == 0), "Box outside damage rect must not be rendered");
+
+        // Case 2: Damage rect DOES intersect the box
+        let mut canvas_damaged = vec![0u8; (width * height * 4) as usize];
+        let intersecting_damage = Some(DamageRect::new(25, 25, 15, 15));
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas_damaged,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            intersecting_damage,
+            1.0,
+        );
+        assert!(res.is_ok());
+
+        // Center pixel at (35, 35) must be painted
+        let center_idx = ((35 * width + 35) * 4) as usize;
+        assert_eq!(canvas_damaged[center_idx], 100, "Red channel of damaged box");
+        assert_eq!(canvas_damaged[center_idx + 1], 150, "Green channel of damaged box");
+        assert_eq!(canvas_damaged[center_idx + 2], 200, "Blue channel of damaged box");
+        assert_eq!(canvas_damaged[center_idx + 3], 255, "Alpha channel of damaged box");
+    }
+
+    #[test]
+    fn test_render_boxes_rounded_corners_pixel_transparency() {
+        let width = 100;
+        let height = 100;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // 80x80 box at (10, 10) with large border_radius = 35.0
+        let boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 80.0,
+            height: 80.0,
+            background_color: Color::rgba(255, 0, 0, 255),
+            border_radius: 35.0,
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res.is_ok());
+
+        // Center at (50, 50): fully interior, full opacity
+        let center_idx = ((50 * width + 50) * 4) as usize;
+        let center_alpha = canvas[center_idx + 3];
+        assert_eq!(center_alpha, 255, "Center of rounded box must be fully opaque");
+
+        // Extreme top-left corner of bounding box at (10, 10):
+        // Distance to arc center (45, 45) is sqrt(35^2 + 35^2) = 49.5 > 35,
+        // so it must be outside the curved corner.
+        let corner_idx = ((10 * width + 10) * 4) as usize;
+        let corner_alpha = canvas[corner_idx + 3];
+        assert!(corner_alpha < center_alpha, "Extreme corner must be less opaque than center");
+        assert_eq!(corner_alpha, 0, "Extreme corner must remain completely transparent");
+    }
+
+    #[test]
+    fn test_render_boxes_per_corner_radii() {
+        let width = 80;
+        let height = 80;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 60.0,
+            height: 60.0,
+            background_color: Color::rgb(50, 150, 250),
+            corner_radii: Some([20.0, 0.0, 20.0, 0.0]),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        let res = ShmFallbackRenderer::render_boxes(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res.is_ok());
+
+        // Center must be painted
+        let center_idx = ((40 * width + 40) * 4) as usize;
+        assert_eq!(canvas[center_idx + 3], 255);
+
+        // Top-left (with radius 20) corner at (10, 10): outside curve
+        let tl_idx = ((10 * width + 10) * 4) as usize;
+        assert_eq!(canvas[tl_idx + 3], 0);
+
+        // Top-right (with radius 0) corner at (69, 10): inside square corner
+        let tr_idx = ((10 * width + 69) * 4) as usize;
+        assert_eq!(canvas[tr_idx + 3], 255);
+    }
+
+    #[test]
+    fn test_render_boxes_invalid_buffer_size_returns_error_without_panic() {
+        let (mut font_system, mut swash_cache) = make_test_context();
+        let boxes = vec![ComputedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 50.0,
+            height: 50.0,
+            background_color: Color::rgb(255, 255, 255),
+            ..Default::default()
+        }];
+
+        // Expected buffer size: 100 * 100 * 4 = 40000
+        // Undersized buffer
+        let mut undersized = vec![0u8; 100];
+        let res_under = ShmFallbackRenderer::render_boxes(
+            &mut undersized,
+            &boxes,
+            100,
+            100,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res_under.is_err(), "Undersized canvas buffer must return Err");
+
+        // Zero-length buffer
+        let mut empty_canvas = vec![0u8; 0];
+        let res_empty = ShmFallbackRenderer::render_boxes(
+            &mut empty_canvas,
+            &boxes,
+            100,
+            100,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res_empty.is_err(), "Zero-sized canvas buffer must return Err");
+
+        // Near-boundary undersized buffer (40000 - 1)
+        let mut boundary_undersized = vec![0u8; 39999];
+        let res_boundary = ShmFallbackRenderer::render_boxes(
+            &mut boundary_undersized,
+            &boxes,
+            100,
+            100,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res_boundary.is_err(), "Buffer with (width * height * 4 - 1) bytes must return Err");
+
+        // Zero width or zero height with arbitrary buffer
+        let mut any_canvas = vec![0u8; 400];
+        let res_zero_w = ShmFallbackRenderer::render_boxes(
+            &mut any_canvas,
+            &boxes,
+            0,
+            100,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res_zero_w.is_err(), "Zero width must return Err");
+
+        let res_zero_h = ShmFallbackRenderer::render_boxes(
+            &mut any_canvas,
+            &boxes,
+            100,
+            0,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        );
+        assert!(res_zero_h.is_err(), "Zero height must return Err");
+    }
+}
+

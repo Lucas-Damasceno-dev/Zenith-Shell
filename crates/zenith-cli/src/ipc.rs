@@ -92,40 +92,7 @@ pub fn resolve_socket_path() -> PathBuf {
 }
 
 
-/// Reads current process memory metrics from Linux `/proc/self/status` and `/proc/self/statm`.
-///
-/// Returns `(vmrss_mb, heap_mb)`.
-pub fn read_self_memory() -> (f64, f64) {
-    let mut vmrss_mb = 0.0;
-    if let Ok(status) = fs::read_to_string("/proc/self/status") {
-        for line in status.lines() {
-            if line.starts_with("VmRSS:") {
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 2 {
-                    if let Ok(kb) = parts[1].parse::<f64>() {
-                        vmrss_mb = kb / 1024.0;
-                    }
-                }
-            }
-        }
-    }
-
-    let mut heap_mb = 0.0;
-    if let Ok(statm) = fs::read_to_string("/proc/self/statm") {
-        let parts: Vec<&str> = statm.split_whitespace().collect();
-        if parts.len() >= 6 {
-            if let Ok(pages) = parts[5].parse::<f64>() {
-                heap_mb = (pages * 4096.0) / (1024.0 * 1024.0);
-            }
-        }
-    }
-
-    (vmrss_mb, heap_mb)
-}
-
-/// Reads current VmRSS in kilobytes directly from `/proc/self/status`.
-pub fn read_vmrss_kb() -> Option<u64> {
-    let status = fs::read_to_string("/proc/self/status").ok()?;
+fn parse_vmrss_kb_from_status(status: &str) -> Option<u64> {
     for line in status.lines() {
         if line.starts_with("VmRSS:") {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -135,6 +102,43 @@ pub fn read_vmrss_kb() -> Option<u64> {
         }
     }
     None
+}
+
+fn parse_statm_heap_mb(statm: &str) -> Option<f64> {
+    let parts: Vec<&str> = statm.split_whitespace().collect();
+    if parts.len() >= 6 {
+        if let Ok(pages) = parts[5].parse::<f64>() {
+            return Some((pages * 4096.0) / (1024.0 * 1024.0));
+        }
+    }
+    None
+}
+
+/// Reads current process memory metrics from Linux `/proc/self/status` and `/proc/self/statm`.
+///
+/// Returns `(vmrss_mb, heap_mb)`.
+pub fn read_self_memory() -> (f64, f64) {
+    let mut vmrss_mb = 0.0;
+    if let Ok(status) = fs::read_to_string("/proc/self/status") {
+        if let Some(kb) = parse_vmrss_kb_from_status(&status) {
+            vmrss_mb = kb as f64 / 1024.0;
+        }
+    }
+
+    let mut heap_mb = 0.0;
+    if let Ok(statm) = fs::read_to_string("/proc/self/statm") {
+        if let Some(heap) = parse_statm_heap_mb(&statm) {
+            heap_mb = heap;
+        }
+    }
+
+    (vmrss_mb, heap_mb)
+}
+
+/// Reads current VmRSS in kilobytes directly from `/proc/self/status`.
+pub fn read_vmrss_kb() -> Option<u64> {
+    let status = fs::read_to_string("/proc/self/status").ok()?;
+    parse_vmrss_kb_from_status(&status)
 }
 
 #[cfg(target_os = "linux")]
@@ -453,4 +457,374 @@ where
         running,
         thread: Some(thread),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::mpsc;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    static ENV_MUTEX: Mutex<()> = Mutex::new(());
+
+    struct EnvGuard {
+        key: &'static str,
+        original: Option<String>,
+    }
+
+    impl EnvGuard {
+        fn set(key: &'static str, val: &str) -> Self {
+            let original = std::env::var(key).ok();
+            std::env::set_var(key, val);
+            Self { key, original }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match &self.original {
+                Some(v) => std::env::set_var(self.key, v),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
+    fn unique_test_socket_path() -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let count = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let pid = std::process::id();
+        std::env::temp_dir().join(format!("zenith_test_{}_{}.sock", pid, count))
+    }
+
+    #[test]
+    fn test_ipc_server_stop_and_drop_cleanup() {
+        let sock_path1 = unique_test_socket_path();
+        let mut server1 = start_ipc_server(sock_path1.clone(), |_| None).unwrap();
+        assert_eq!(server1.socket_path(), &sock_path1);
+        assert!(sock_path1.exists());
+        server1.stop();
+        assert!(!sock_path1.exists());
+        // Second stop call must be idempotent and safe
+        server1.stop();
+        assert!(!sock_path1.exists());
+
+        let sock_path2 = unique_test_socket_path();
+        {
+            let _server2 = start_ipc_server(sock_path2.clone(), |_| None).unwrap();
+            assert!(sock_path2.exists());
+        }
+        assert!(!sock_path2.exists());
+
+        // Stale socket cleanup on bind
+        let sock_path3 = unique_test_socket_path();
+        fs::write(&sock_path3, b"stale socket").unwrap();
+        assert!(sock_path3.exists());
+        let mut server3 = start_ipc_server(sock_path3.clone(), |_| None).unwrap();
+        assert!(sock_path3.exists());
+        server3.stop();
+        assert!(!sock_path3.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_ipc_socket_file_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let sock_path = unique_test_socket_path();
+        let mut server = start_ipc_server(sock_path.clone(), |_| None).unwrap();
+        let meta = fs::metadata(&sock_path).unwrap();
+        let mode = meta.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "socket permissions must be 0600");
+        server.stop();
+    }
+
+    #[test]
+    fn test_ipc_roundtrip_all_commands() {
+        let sock_path = unique_test_socket_path();
+        let (tx_cmd, rx_cmd) = mpsc::channel();
+
+        let mut server = start_ipc_server(sock_path.clone(), move |cmd| {
+            match &cmd {
+                ShellCommand::Eval(expr, tx) => {
+                    let _ = tx.send(format!("EVAL: {}\n", expr));
+                }
+                ShellCommand::SettingsGet(key, tx) => {
+                    let _ = tx.send(format!("GET: {}\n", key));
+                }
+                ShellCommand::SettingsSet(key, val, tx) => {
+                    let _ = tx.send(format!("SET: {}={}\n", key, val));
+                }
+                ShellCommand::SettingsList(tx) => {
+                    let _ = tx.send("LIST: ok\n".to_string());
+                }
+                ShellCommand::SettingsSync(tx) => {
+                    let _ = tx.send("SYNC: ok\n".to_string());
+                }
+                ShellCommand::SettingsReload(tx) => {
+                    let _ = tx.send("RELOAD: ok\n".to_string());
+                }
+                ShellCommand::SettingsResetDefaults(tx) => {
+                    let _ = tx.send("RESET: ok\n".to_string());
+                }
+                ShellCommand::SettingsProfile(op, name, tx) => {
+                    let _ = tx.send(format!("PROFILE: {}:{:?}\n", op, name));
+                }
+                _ => {}
+            }
+            let _ = tx_cmd.send(cmd);
+            None
+        })
+        .unwrap();
+
+        let timeout = Duration::from_millis(500);
+
+        // 1. reload
+        let resp = send_socket_command_to(&sock_path, "reload").unwrap();
+        assert_eq!(resp, "OK: reload scheduled");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::Reload));
+
+        // 2. toggle
+        let resp = send_socket_command_to(&sock_path, "toggle my_overlay").unwrap();
+        assert_eq!(resp, "OK: toggle dispatched");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::Toggle(id) => assert_eq!(id, "my_overlay"),
+            other => panic!("expected Toggle, got {:?}", other),
+        }
+
+        // 3. open
+        let resp = send_socket_command_to(&sock_path, "open launcher").unwrap();
+        assert_eq!(resp, "OK: open dispatched");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::Open(id) => assert_eq!(id, "launcher"),
+            other => panic!("expected Open, got {:?}", other),
+        }
+
+        // 4. close
+        let resp = send_socket_command_to(&sock_path, "close").unwrap();
+        assert_eq!(resp, "OK: close dispatched");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::Close));
+
+        // 5. lock
+        let resp = send_socket_command_to(&sock_path, "lock").unwrap();
+        assert_eq!(resp, "OK: native lock screen activated");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::Lock));
+
+        // 6. action
+        let resp = send_socket_command_to(&sock_path, "action popup:toggle:audio").unwrap();
+        assert_eq!(resp, "OK: action dispatched");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::Action(act) => assert_eq!(act, "popup:toggle:audio"),
+            other => panic!("expected Action, got {:?}", other),
+        }
+
+        // 7. inspect:toggle
+        let resp = send_socket_command_to(&sock_path, "inspect:toggle").unwrap();
+        assert_eq!(resp, "OK: inspect mode toggled");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::ToggleInspect));
+
+        // 8. inspect-toggle (alias)
+        let resp = send_socket_command_to(&sock_path, "inspect-toggle").unwrap();
+        assert_eq!(resp, "OK: inspect mode toggled");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::ToggleInspect));
+
+        // 9. eval
+        let resp = send_socket_command_to(&sock_path, "eval 40 + 2").unwrap();
+        assert_eq!(resp, "EVAL: 40 + 2");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::Eval(expr, _) => assert_eq!(expr, "40 + 2"),
+            other => panic!("expected Eval, got {:?}", other),
+        }
+
+        // 10. settings:get
+        let resp = send_socket_command_to(&sock_path, "settings:get appearance.dark_mode").unwrap();
+        assert_eq!(resp, "GET: appearance.dark_mode");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::SettingsGet(key, _) => assert_eq!(key, "appearance.dark_mode"),
+            other => panic!("expected SettingsGet, got {:?}", other),
+        }
+
+        // 11. settings:set
+        let resp = send_socket_command_to(&sock_path, "settings:set appearance.dark_mode true").unwrap();
+        assert_eq!(resp, "SET: appearance.dark_mode=true");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::SettingsSet(key, val, _) => {
+                assert_eq!(key, "appearance.dark_mode");
+                assert_eq!(val, "true");
+            }
+            other => panic!("expected SettingsSet, got {:?}", other),
+        }
+
+        // 12. settings:list
+        let resp = send_socket_command_to(&sock_path, "settings:list").unwrap();
+        assert_eq!(resp, "LIST: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsList(_)));
+
+        // 13. settings:all (alias)
+        let resp = send_socket_command_to(&sock_path, "settings:all").unwrap();
+        assert_eq!(resp, "LIST: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsList(_)));
+
+        // 14. settings:sync
+        let resp = send_socket_command_to(&sock_path, "settings:sync").unwrap();
+        assert_eq!(resp, "SYNC: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsSync(_)));
+
+        // 15. settings:reload
+        let resp = send_socket_command_to(&sock_path, "settings:reload").unwrap();
+        assert_eq!(resp, "RELOAD: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsReload(_)));
+
+        // 16. settings:reset_defaults
+        let resp = send_socket_command_to(&sock_path, "settings:reset_defaults").unwrap();
+        assert_eq!(resp, "RESET: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsResetDefaults(_)));
+
+        // 17. settings:reset-defaults (alias)
+        let resp = send_socket_command_to(&sock_path, "settings:reset-defaults").unwrap();
+        assert_eq!(resp, "RESET: ok");
+        assert!(matches!(rx_cmd.recv_timeout(timeout).unwrap(), ShellCommand::SettingsResetDefaults(_)));
+
+        // 18. settings:profile with name
+        let resp = send_socket_command_to(&sock_path, "settings:profile save work").unwrap();
+        assert_eq!(resp, "PROFILE: save:Some(\"work\")");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::SettingsProfile(op, name, _) => {
+                assert_eq!(op, "save");
+                assert_eq!(name, Some("work".to_string()));
+            }
+            other => panic!("expected SettingsProfile, got {:?}", other),
+        }
+
+        // 19. settings:profile without name
+        let resp = send_socket_command_to(&sock_path, "settings:profile list").unwrap();
+        assert_eq!(resp, "PROFILE: list:None");
+        match rx_cmd.recv_timeout(timeout).unwrap() {
+            ShellCommand::SettingsProfile(op, name, _) => {
+                assert_eq!(op, "list");
+                assert_eq!(name, None);
+            }
+            other => panic!("expected SettingsProfile, got {:?}", other),
+        }
+
+        server.stop();
+    }
+
+    #[test]
+    fn test_ipc_inspect_command() {
+        let sock_path = unique_test_socket_path();
+        let (tx_cmd, rx_cmd) = mpsc::channel();
+        let mut server = start_ipc_server(sock_path.clone(), move |cmd| {
+            let _ = tx_cmd.send(cmd);
+            None
+        })
+        .unwrap();
+
+        let resp = send_socket_command_to(&sock_path, "inspect").unwrap();
+        assert!(resp.starts_with('{') && resp.ends_with('}'));
+        assert!(resp.contains("\"status\":\"running\""));
+        assert!(resp.contains("\"vmrss_mb\":"));
+        assert!(resp.contains("\"heap_mb\":"));
+        assert!(resp.contains(&format!("\"socket\":\"{}\"", sock_path.display())));
+
+        // Inspect does not dispatch to ShellCommand handler
+        assert!(rx_cmd.recv_timeout(Duration::from_millis(50)).is_err());
+
+        server.stop();
+    }
+
+    #[test]
+    fn test_ipc_unknown_and_malformed_commands() {
+        let sock_path = unique_test_socket_path();
+        let mut server = start_ipc_server(sock_path.clone(), |_| None).unwrap();
+
+        // 1. Unknown command
+        let resp = send_socket_command_to(&sock_path, "unknown_action").unwrap();
+        assert_eq!(resp, "ERR: unknown command");
+
+        // 2. Malformed settings:set (missing value)
+        let resp = send_socket_command_to(&sock_path, "settings:set missing_val").unwrap();
+        assert_eq!(
+            resp,
+            "ERR: invalid settings:set format (expected: settings:set <key> <val>)"
+        );
+
+        // 3. Payload exceeding 64KB limit
+        let oversized = "a".repeat(70000);
+        let resp = send_socket_command_to(&sock_path, &oversized).unwrap();
+        assert_eq!(resp, "ERR: payload exceeds 64KB limit");
+
+        // 4. Nonexistent socket path returns friendly error
+        let bad_path = std::env::temp_dir().join(format!("zenith_nonexistent_{}.sock", std::process::id()));
+        let _ = fs::remove_file(&bad_path);
+        let result = send_socket_command_to(&bad_path, "reload");
+        assert!(result.is_err());
+        let err_msg = result.unwrap_err().to_string();
+        assert!(err_msg.contains("Zenith daemon is not running"));
+
+        server.stop();
+    }
+
+    #[test]
+    fn test_proc_status_and_statm_parsing() {
+        let status_sample = "Name:\tzenith\nState:\tS (sleeping)\nVmRSS:\t   16384 kB\nThreads:\t8\n";
+        assert_eq!(parse_vmrss_kb_from_status(status_sample), Some(16384));
+
+        let status_no_vmrss = "Name:\tzenith\nState:\tS (sleeping)\nThreads:\t8\n";
+        assert_eq!(parse_vmrss_kb_from_status(status_no_vmrss), None);
+
+        let status_malformed = "VmRSS:\ninvalid\nkB\n";
+        assert_eq!(parse_vmrss_kb_from_status(status_malformed), None);
+
+        assert_eq!(parse_vmrss_kb_from_status(""), None);
+
+        let statm_sample = "1000 500 200 100 0 256 0\n";
+        assert_eq!(parse_statm_heap_mb(statm_sample), Some(1.0));
+
+        let statm_truncated = "1000 500 200\n";
+        assert_eq!(parse_statm_heap_mb(statm_truncated), None);
+
+        let statm_malformed = "1000 500 200 100 0 not_a_number 0\n";
+        assert_eq!(parse_statm_heap_mb(statm_malformed), None);
+
+        assert_eq!(parse_statm_heap_mb(""), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_linux_read_self_memory_and_vmrss() {
+        let vmrss = read_vmrss_kb();
+        assert!(vmrss.is_some(), "read_vmrss_kb must return Some on Linux");
+        assert!(vmrss.unwrap() > 0, "VmRSS must be greater than 0");
+
+        let (vmrss_mb, heap_mb) = read_self_memory();
+        assert!(vmrss_mb > 0.0, "vmrss_mb must be positive on Linux");
+        assert!(heap_mb >= 0.0, "heap_mb must be non-negative on Linux");
+    }
+
+    #[test]
+    fn test_resolve_socket_path_and_send_default() {
+        let _lock = ENV_MUTEX.lock().unwrap();
+
+        // 1. Explicit ZENITH_SOCKET_PATH takes absolute precedence
+        let custom_path = unique_test_socket_path();
+        {
+            let _guard = EnvGuard::set("ZENITH_SOCKET_PATH", custom_path.to_str().unwrap());
+            assert_eq!(resolve_socket_path(), custom_path);
+
+            // Verify send_socket_command resolves this path and connects successfully
+            let mut server = start_ipc_server(custom_path.clone(), |_| None).unwrap();
+            let resp = send_socket_command("reload").unwrap();
+            assert_eq!(resp, "OK: reload scheduled");
+            server.stop();
+        }
+
+        // 2. Whitespace in ZENITH_SOCKET_PATH is ignored and falls back
+        {
+            let _guard = EnvGuard::set("ZENITH_SOCKET_PATH", "   ");
+            let fallback = resolve_socket_path();
+            assert_ne!(fallback, PathBuf::from("   "));
+            assert!(fallback.to_string_lossy().ends_with(".sock"));
+        }
+    }
 }
