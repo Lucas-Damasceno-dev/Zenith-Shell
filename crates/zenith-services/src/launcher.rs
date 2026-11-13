@@ -46,14 +46,14 @@ impl LauncherService {
             info!("LauncherService indexed {} desktop applications", apps.len());
             Arc::new(RwLock::new(apps))
         });
-        cache.read().unwrap().clone()
+        cache.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     /// Refresh the cached applications index.
     pub fn reload() {
         let apps = Self::scan_all_desktop_entries();
         if let Some(cache) = APPS_CACHE.get() {
-            let mut w = cache.write().unwrap();
+            let mut w = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             *w = apps;
         } else {
             let _ = APPS_CACHE.set(Arc::new(RwLock::new(apps)));
@@ -67,7 +67,7 @@ impl LauncherService {
             info!("LauncherService indexed {} desktop applications", apps.len());
             Arc::new(RwLock::new(apps))
         });
-        let apps_guard = cache.read().unwrap();
+        let apps_guard = cache.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let q = query.trim().to_lowercase();
 
         if q.is_empty() {

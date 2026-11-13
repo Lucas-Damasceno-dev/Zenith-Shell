@@ -509,6 +509,12 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
   - Ações de montagem (`mount`), desmontagem (`unmount`) e ejeção segura (`power-off`) despachadas pelo engine através de `Zenith.spawn` utilizando vetor estrito de argumentos (`argv`, sem interpolação em shell string), com `device` validado por `^/dev/[%w%-_]+$`.
 - [x] **Testes:** unitários em `usb.rs` (árvore sysfs fake) e `test_widget_usb_service_mounted_count_and_empty` / `test_widget_control_center_toggle_label_and_disabled` no runtime.
 
+### Milestone 31: Resiliência a Panic & Teste de Vazamento (Novembro 2026) ✅
+**Goal:** Um panic isolado numa thread não pode derrubar o daemon em cascata, e o ciclo abrir/fechar overlays deve ter prova automatizada de ausência de vazamento.
+
+- [x] **Locks resistentes a envenenamento:** `.read()/.write()/.lock().unwrap()` e `expect("...poisoned")` do código de produção de `zenith-runtime` (`lib.rs`, `storage.rs`, `reactive.rs`), `zenith-services` (`hyprland.rs`, `hypr_lua.rs`, `clipboard.rs`, `launcher.rs`, `network.rs`, `tray.rs`, `weather.rs`, `bluetooth.rs`) e `zenith-core/src/sync.rs` recuperam com `PoisonError::into_inner`. Testes: `test_poisoned_lock_recovery` (storage), `test_hyprland_state_poison_recovery` e testes de `sync.rs`.
+- [x] **Teste de vazamento (checklist 10.3 automatizado):** `crates/zenith-runtime/tests/overlay_leak.rs` avalia todos os overlays (exceto Dock, LockScreen e ScreenFrame, que exigem superfícies próprias) + barra por 20 ciclos de aquecimento e 300 medidos, com Store reativo alternando; exige ΔVmRSS < 4 MB e sem crescimento linear entre janelas de 100 ciclos.
+
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

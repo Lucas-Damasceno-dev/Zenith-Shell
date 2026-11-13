@@ -210,7 +210,7 @@ Objetivo: Comprovar a estabilidade do runtime em uso contínuo e a eficácia do 
   - **Critério de Sucesso:** A barra atualiza visualmente em menos de 10ms mantendo todas as conexões Wayland abertas.
 - [ ] **10.2 Cache de Bytecode no Hot-Reload**
   - **Critério de Sucesso:** O log em modo debug confirma `Hot-reload event received! Recomputing Luau UI tree...` e purga do cache de módulos sem vazamentos.
-- [ ] **10.3 Teste de Estresse de Abertura/Fechamento (Ciclo Rápido)**
+- [ ] **10.3 Teste de Estresse de Abertura/Fechamento (Ciclo Rápido)** — nível runtime automatizado em `crates/zenith-runtime/tests/overlay_leak.rs`; falta a verificação com superfícies Wayland reais
   - **Comando:** Abrir e fechar repetidamente todos os popups (Launcher, Audio, Network, Notifications, Calendar, PowerMenu).
   - **Critério de Sucesso:** Memória VmRSS estabiliza em torno de 13 MB - 16 MB sem crescimento linear (zero memory leak).
 - [ ] **10.4 Desligamento Limpo**

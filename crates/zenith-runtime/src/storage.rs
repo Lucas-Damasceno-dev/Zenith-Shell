@@ -15,7 +15,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -332,7 +332,7 @@ impl StorageEngine {
 
     /// Poda overrides iguais ao config.json; persiste se algo saiu.
     fn prune_redundant(&self) {
-        let pruned = prune_matching(&mut self.overrides.write().unwrap(), &self.config_root.read().unwrap());
+        let pruned = prune_matching(&mut self.overrides.write().unwrap_or_else(PoisonError::into_inner), &self.config_root.read().unwrap_or_else(PoisonError::into_inner));
         if pruned {
             self.rebuild_all();
             let _ = self.tx.send(StorageMsg::Dirty);
@@ -365,7 +365,7 @@ impl StorageEngine {
     fn start_worker(overrides: Arc<RwLock<JsonTree>>, file_path: PathBuf) -> (Sender<StorageMsg>, JoinHandle<()>) {
         let (tx, rx) = channel();
         let write = move |overrides: &Arc<RwLock<JsonTree>>| {
-            let snapshot = overrides.read().unwrap().clone();
+            let snapshot = overrides.read().unwrap_or_else(PoisonError::into_inner).clone();
             let doc = serde_json::json!({ "version": STORAGE_VERSION, "overrides": snapshot });
             if let Err(e) = atomic_write_json(&file_path, &doc) {
                 error!("Zenith.Storage: falha ao gravar overrides: {}", e);
@@ -424,9 +424,9 @@ impl StorageEngine {
 
     /// Recalcula o cache inteiro: `flatten(config ⊕ overrides)`.
     fn rebuild_all(&self) {
-        let mut merged = self.config_root.read().unwrap().clone();
-        deep_merge(&mut merged, &self.overrides.read().unwrap());
-        let mut cache = self.cache.write().unwrap();
+        let mut merged = self.config_root.read().unwrap_or_else(PoisonError::into_inner).clone();
+        deep_merge(&mut merged, &self.overrides.read().unwrap_or_else(PoisonError::into_inner));
+        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
         cache.clear();
         flatten_into("", &JsonValue::Object(merged), &mut cache);
     }
@@ -434,8 +434,8 @@ impl StorageEngine {
     /// Recalcula só a seção raiz afetada (`bar` para `bar.geometry.height`).
     fn rebuild_section(&self, section: &str) {
         let merged = {
-            let cfg = self.config_root.read().unwrap();
-            let ov = self.overrides.read().unwrap();
+            let cfg = self.config_root.read().unwrap_or_else(PoisonError::into_inner);
+            let ov = self.overrides.read().unwrap_or_else(PoisonError::into_inner);
             match (cfg.get(section), ov.get(section)) {
                 (Some(JsonValue::Object(c)), Some(JsonValue::Object(o))) => {
                     let mut m = c.clone();
@@ -448,7 +448,7 @@ impl StorageEngine {
             }
         };
         let prefix = format!("{}.", section);
-        let mut cache = self.cache.write().unwrap();
+        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
         cache.retain(|k, _| k != section && !k.starts_with(&prefix));
         if let Some(v) = merged {
             flatten_into(section, &v, &mut cache);
@@ -459,39 +459,39 @@ impl StorageEngine {
     pub fn get(&self, key: &str) -> Option<JsonValue> {
         let key = Self::canonical_key(key);
         if Self::is_ephemeral_key(key) {
-            return self.ephemeral.read().unwrap().get(key).cloned();
+            return self.ephemeral.read().unwrap_or_else(PoisonError::into_inner).get(key).cloned();
         }
-        self.cache.read().unwrap().get(key).cloned()
+        self.cache.read().unwrap_or_else(PoisonError::into_inner).get(key).cloned()
     }
 
     /// Define um override (objeto sobre objeto faz merge profundo) e persiste com debounce de 100ms.
     pub fn set(&self, key: &str, val: JsonValue) -> Result<(), std::io::Error> {
         let key = Self::canonical_key(key);
         if Self::is_ephemeral_key(key) {
-            self.ephemeral.write().unwrap().insert(key.to_string(), val);
+            self.ephemeral.write().unwrap_or_else(PoisonError::into_inner).insert(key.to_string(), val);
             return Ok(());
         }
         let parts = split_path(key);
         let Some(section) = parts.first().copied() else {
             return Ok(());
         };
-        if self.cache.read().unwrap().get(key) == Some(&val) {
+        if self.cache.read().unwrap_or_else(PoisonError::into_inner).get(key) == Some(&val) {
             return Ok(());
         }
         // Voltar ao valor do config.json desfaz o override (página deixa de contar como modificada)
-        if !val.is_object() && tree_get(&self.config_root.read().unwrap(), &parts) == Some(&val) {
-            tree_remove(&mut self.overrides.write().unwrap(), &parts);
+        if !val.is_object() && tree_get(&self.config_root.read().unwrap_or_else(PoisonError::into_inner), &parts) == Some(&val) {
+            tree_remove(&mut self.overrides.write().unwrap_or_else(PoisonError::into_inner), &parts);
             self.rebuild_section(section);
             let _ = self.tx.send(StorageMsg::Dirty);
             return Ok(());
         }
         let is_object = val.is_object();
-        tree_set(&mut self.overrides.write().unwrap(), &parts, val);
+        tree_set(&mut self.overrides.write().unwrap_or_else(PoisonError::into_inner), &parts, val);
         // Objeto (formato aplicado, restaurar geometria): só as folhas que diferem do config ficam
         if is_object {
-            let mut ovr = self.overrides.write().unwrap();
+            let mut ovr = self.overrides.write().unwrap_or_else(PoisonError::into_inner);
             if let (Some(JsonValue::Object(o)), Some(JsonValue::Object(c))) =
-                (ovr.get_mut(section), self.config_root.read().unwrap().get(section))
+                (ovr.get_mut(section), self.config_root.read().unwrap_or_else(PoisonError::into_inner).get(section))
             {
                 prune_matching(o, c);
                 if o.is_empty() {
@@ -508,7 +508,7 @@ impl StorageEngine {
     pub fn reload_from_config(&self) -> Result<(), std::io::Error> {
         if let Some(ref cp) = self.config_path {
             match read_json_object(cp) {
-                Some(root) => *self.config_root.write().unwrap() = root,
+                Some(root) => *self.config_root.write().unwrap_or_else(PoisonError::into_inner) = root,
                 None => {
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::InvalidData,
@@ -535,7 +535,7 @@ impl StorageEngine {
         let promoted: JsonTree = self
             .overrides
             .read()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|(k, _)| k.as_str() != STATE_ONLY_SECTION && root.contains_key(k.as_str()))
             .map(|(k, v)| (k.clone(), v.clone()))
@@ -545,8 +545,8 @@ impl StorageEngine {
         }
         deep_merge(&mut root, &promoted);
         atomic_write_json(cp, &JsonValue::Object(root.clone()))?;
-        *self.config_root.write().unwrap() = root;
-        self.overrides.write().unwrap().retain(|k, _| !promoted.contains_key(k));
+        *self.config_root.write().unwrap_or_else(PoisonError::into_inner) = root;
+        self.overrides.write().unwrap_or_else(PoisonError::into_inner).retain(|k, _| !promoted.contains_key(k));
         self.rebuild_all();
         self.flush()
     }
@@ -560,10 +560,10 @@ impl StorageEngine {
     pub fn remove(&self, key: &str) -> Result<bool, std::io::Error> {
         let key = Self::canonical_key(key);
         if Self::is_ephemeral_key(key) {
-            return Ok(self.ephemeral.write().unwrap().remove(key).is_some());
+            return Ok(self.ephemeral.write().unwrap_or_else(PoisonError::into_inner).remove(key).is_some());
         }
         let parts = split_path(key);
-        let removed = tree_remove(&mut self.overrides.write().unwrap(), &parts);
+        let removed = tree_remove(&mut self.overrides.write().unwrap_or_else(PoisonError::into_inner), &parts);
         if removed {
             if let Some(section) = parts.first() {
                 self.rebuild_section(section);
@@ -575,22 +575,22 @@ impl StorageEngine {
 
     /// Descarta todos os overrides: o estado volta exatamente ao `config.json` (reset real).
     pub fn clear(&self) -> Result<(), std::io::Error> {
-        self.overrides.write().unwrap().clear();
-        self.ephemeral.write().unwrap().clear();
+        self.overrides.write().unwrap_or_else(PoisonError::into_inner).clear();
+        self.ephemeral.write().unwrap_or_else(PoisonError::into_inner).clear();
         self.rebuild_all();
         self.flush()
     }
 
     /// Returns a copy of all stored key-value pairs.
     pub fn all(&self) -> HashMap<String, JsonValue> {
-        let mut all = self.cache.read().unwrap().clone();
-        all.extend(self.ephemeral.read().unwrap().iter().map(|(k, v)| (k.clone(), v.clone())));
+        let mut all = self.cache.read().unwrap_or_else(PoisonError::into_inner).clone();
+        all.extend(self.ephemeral.read().unwrap_or_else(PoisonError::into_inner).iter().map(|(k, v)| (k.clone(), v.clone())));
         all
     }
 
     /// Overrides atuais (o que difere do `config.json`), como árvore.
     pub fn overrides(&self) -> JsonValue {
-        JsonValue::Object(self.overrides.read().unwrap().clone())
+        JsonValue::Object(self.overrides.read().unwrap_or_else(PoisonError::into_inner).clone())
     }
 
     /// Pasta dos perfis: ao lado do `storage.json` ($XDG_STATE_HOME/zenith/profiles)
@@ -609,7 +609,7 @@ impl StorageEngine {
     pub fn save_profile(&self, name: &str) -> Result<(), std::io::Error> {
         let path = self.profile_path(name)?;
         fs::create_dir_all(self.profiles_dir())?;
-        let mut tree = self.overrides.read().unwrap().clone();
+        let mut tree = self.overrides.read().unwrap_or_else(PoisonError::into_inner).clone();
         tree.remove(STATE_ONLY_SECTION);
         atomic_write_json(&path, &serde_json::json!({ "version": 1, "overrides": JsonValue::Object(tree) }))
     }
@@ -625,12 +625,12 @@ impl StorageEngine {
         };
         tree.remove(STATE_ONLY_SECTION);
         {
-            let mut ovr = self.overrides.write().unwrap();
+            let mut ovr = self.overrides.write().unwrap_or_else(PoisonError::into_inner);
             if let Some(ui) = ovr.get(STATE_ONLY_SECTION).cloned() {
                 tree.insert(STATE_ONLY_SECTION.to_string(), ui);
             }
             Self::migrate_legacy_keys(&mut tree);
-            prune_matching(&mut tree, &self.config_root.read().unwrap());
+            prune_matching(&mut tree, &self.config_root.read().unwrap_or_else(PoisonError::into_inner));
             *ovr = tree;
         }
         self.rebuild_all();
@@ -1218,5 +1218,38 @@ mod tests {
         if let Some(ref cp) = engine.config_path {
             assert!(cp.starts_with(&tmp));
         }
+    }
+
+    #[test]
+    fn test_poisoned_lock_recovery() {
+        let engine = StorageEngine::new_isolated();
+
+        let overrides = engine.overrides.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = overrides.write().unwrap();
+            panic!("force poison overrides write lock");
+        }).join();
+
+        let cache = engine.cache.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = cache.write().unwrap();
+            panic!("force poison cache write lock");
+        }).join();
+
+        let config_root = engine.config_root.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = config_root.write().unwrap();
+            panic!("force poison config_root write lock");
+        }).join();
+
+        assert!(engine.overrides.write().is_err());
+        assert!(engine.cache.write().is_err());
+        assert!(engine.config_root.write().is_err());
+
+        engine.set("bar.poison_test_key", JsonValue::from("survived")).unwrap();
+        assert_eq!(engine.get("bar.poison_test_key").unwrap(), "survived");
+        assert!(engine.has("bar.poison_test_key"));
+        assert!(engine.remove("bar.poison_test_key").unwrap());
+        assert!(!engine.has("bar.poison_test_key"));
     }
 }

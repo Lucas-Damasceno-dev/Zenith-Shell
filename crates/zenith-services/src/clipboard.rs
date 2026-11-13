@@ -38,7 +38,7 @@ impl ClipboardService {
     /// Retrieve clipboard history items non-blockingly with in-memory caching.
     pub fn get_history() -> Vec<ClipboardItem> {
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         // Refresh cache if stale (> 2 seconds) and not already fetching
         if guard.last_fetch.elapsed() > Duration::from_secs(2) && !guard.is_fetching {
@@ -48,7 +48,7 @@ impl ClipboardService {
                 .name("cliphist-fetch".into())
                 .spawn(move || {
                     let items = Self::fetch_history_native();
-                    let mut g = c_clone.lock().unwrap();
+                    let mut g = c_clone.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     g.items = items;
                     g.last_fetch = Instant::now();
                     g.is_fetching = false;
@@ -117,7 +117,7 @@ impl ClipboardService {
     pub fn delete(id: &str) -> std::io::Result<()> {
         let cache_arc = Self::cache();
         let payload = {
-            let mut guard = cache_arc.lock().unwrap();
+            let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let payload = if let Some(item) = guard.items.iter().find(|i| i.id == id) {
                 format!("{}\t{}\n", item.id, item.text)
             } else {

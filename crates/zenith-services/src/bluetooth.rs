@@ -109,7 +109,7 @@ impl BluetoothService {
         Self::ensure_signal_monitor_spawned();
         static IS_UPDATING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if guard.last_update.elapsed() > Duration::from_secs(30) {
             guard.last_update = Instant::now();

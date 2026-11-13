@@ -106,7 +106,7 @@ impl HyprlandService {
     /// Retrieve current workspaces snapshot.
     pub fn workspaces_snapshot() -> WorkspacesSnapshot {
         let state = Self::get_state();
-        let r = state.read().unwrap();
+        let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         WorkspacesSnapshot {
             active: r.active_workspace,
             workspaces: r.workspaces.clone(),
@@ -117,19 +117,19 @@ impl HyprlandService {
     /// Retrieve current active window snapshot.
     pub fn active_window_snapshot() -> ActiveWindowSnapshot {
         let state = Self::get_state();
-        let r = state.read().unwrap();
+        let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         r.active_window.clone()
     }
 
     /// Nome completo do layout de teclado ativo (ex.: "Portuguese (Brazil)").
     pub fn active_layout_name() -> String {
-        Self::get_state().read().unwrap().active_layout.clone()
+        Self::get_state().read().unwrap_or_else(std::sync::PoisonError::into_inner).active_layout.clone()
     }
 
     /// Retrieve active keyboard layout abbreviated to 2-letter ISO code.
     pub fn active_layout() -> String {
         let state = Self::get_state();
-        let r = state.read().unwrap();
+        let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let raw = &r.active_layout;
         let lower = raw.to_ascii_lowercase();
         if lower.contains("brazil") || lower.contains("abnt") || lower.contains("portuguese") {
@@ -159,14 +159,14 @@ impl HyprlandService {
     /// Retrieve current client windows snapshot without synchronous socket blocks.
     pub fn clients_snapshot() -> Vec<ClientItem> {
         let state = Self::get_state();
-        let r = state.read().unwrap();
+        let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         r.clients.clone()
     }
 
     /// Retrieve dynamic gaps_out configured in Hyprland.
     pub fn gaps_out() -> u32 {
         let state = Self::get_state();
-        let r = state.read().unwrap();
+        let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         r.gaps_out
     }
 
@@ -231,7 +231,7 @@ impl HyprlandService {
     /// Retrieve current monitors snapshot from non-blocking Hyprland state cache.
     pub fn monitors() -> Vec<MonitorItem> {
         let state_arc = Self::get_state();
-        let r = state_arc.read().unwrap();
+        let r = state_arc.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !r.monitors.is_empty() {
             r.monitors.clone()
         } else {
@@ -269,7 +269,7 @@ impl HyprlandService {
 
         let state_arc = Self::get_state();
         let (active_ws, client_ws, is_focused) = {
-            let r = state_arc.read().unwrap();
+            let r = state_arc.read().unwrap_or_else(std::sync::PoisonError::into_inner);
             let active_ws = r.active_workspace;
             let client = r.clients.iter().find(|c| {
                 let a1 = c.address.trim_start_matches("0x");
@@ -320,7 +320,7 @@ impl HyprlandService {
     pub fn dispatch(dispatcher: &str, arg: &str) -> Result<(), String> {
         let state_arc = Self::get_state();
         let (is_hypr, socket_dir) = {
-            let r = state_arc.read().unwrap();
+            let r = state_arc.read().unwrap_or_else(std::sync::PoisonError::into_inner);
             (r.is_hyprland, r.socket_dir.clone())
         };
 
@@ -357,7 +357,7 @@ impl HyprlandService {
             // Fallback / mock mode: update internal state so UI responds reactively
             if dispatcher == "workspace" {
                 if let Ok(id) = arg.parse::<i32>() {
-                    let mut w = state_arc.write().unwrap();
+                    let mut w = state_arc.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                     w.active_workspace = id;
                     for item in &mut w.workspaces {
                         item.active = item.id == id;
@@ -365,7 +365,7 @@ impl HyprlandService {
                 }
             } else if dispatcher == "focuswindow" {
                 let addr = arg.strip_prefix("address:").unwrap_or(arg);
-                let mut w = state_arc.write().unwrap();
+                let mut w = state_arc.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Some(target) = w.clients.iter().find(|c| c.address == addr).cloned() {
                     w.active_window = ActiveWindowSnapshot {
                         title: target.title,
@@ -389,7 +389,7 @@ impl HyprlandService {
     pub fn keyword(key: &str, value: &str) -> Result<(), String> {
         let state_arc = Self::get_state();
         let (is_hypr, socket_dir) = {
-            let r = state_arc.read().unwrap();
+            let r = state_arc.read().unwrap_or_else(std::sync::PoisonError::into_inner);
             (r.is_hyprland, r.socket_dir.clone())
         };
 
@@ -454,7 +454,7 @@ impl HyprlandService {
     /// Returns whether the service is actively connected to a real Hyprland instance.
     pub fn is_hyprland() -> bool {
         let state = Self::get_state();
-        state.read().unwrap().is_hyprland
+        state.read().unwrap_or_else(std::sync::PoisonError::into_inner).is_hyprland
     }
 
     fn get_state() -> &'static Arc<RwLock<HyprlandState>> {
@@ -924,7 +924,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     data.trim()
                 };
                 let ws_id = ws_str.parse::<i32>().unwrap_or_else(|_| {
-                    let r = state.read().unwrap();
+                    let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
                     r.workspaces
                         .iter()
                         .find(|w| w.name == ws_str)
@@ -933,7 +933,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 });
 
                 {
-                    let mut w = state.write().unwrap();
+                    let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                     w.active_workspace = ws_id;
                     for item in &mut w.workspaces {
                         item.active = item.id == ws_id || item.name == ws_str;
@@ -959,7 +959,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     let ws_name = ws_name.trim();
                     let ws_id = ws_name.parse::<i32>().unwrap_or(1);
                     {
-                        let mut w = state.write().unwrap();
+                        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                         w.active_workspace = ws_id;
                         for item in &mut w.workspaces {
                             item.active = item.id == ws_id || item.name == ws_name;
@@ -977,7 +977,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 if let Ok(resp) = send_socket_command(cmd_sock, "j/monitors") {
                     let new_mons = HyprlandService::parse_monitors_json(&resp);
                     if !new_mons.is_empty() {
-                        let mut w = state.write().unwrap();
+                        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                         w.monitors = new_mons;
                         w.visible_by_monitor = HyprlandService::parse_monitor_active_workspaces(&resp);
                     }
@@ -987,7 +987,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
             "activewindowv2" => {
                 let addr = data.split(',').next().unwrap_or("").trim().to_string();
                 let has_focused_client = !addr.is_empty() && addr != ",";
-                let mut w = state.write().unwrap();
+                let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                 w.active_window.address = addr.clone();
                 let client_info = w.clients.iter().find(|c| {
                     let a1 = c.address.trim_start_matches("0x");
@@ -1003,7 +1003,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     drop(w);
                     if has_focused_client {
                         resync_clients(cmd_sock, state);
-                        let mut w = state.write().unwrap();
+                        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                         let client_info = w.clients.iter().find(|c| {
                             let a1 = c.address.trim_start_matches("0x");
                             let a2 = addr.trim_start_matches("0x");
@@ -1028,7 +1028,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     (data.trim().to_string(), String::new())
                 };
 
-                let mut w = state.write().unwrap();
+                let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                 w.active_window.class = class.clone();
                 w.active_window.title = title.clone();
                 if let Some(c) = w.clients.iter().find(|c| c.class == class && c.title == title) {
@@ -1041,7 +1041,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
             "windowtitlev2" => {
                 if let Some((addr, title)) = data.split_once(',') {
                     let addr = normalize_address(addr);
-                    let mut w = state.write().unwrap();
+                    let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                     for c in w.clients.iter_mut().filter(|c| normalize_address(&c.address) == addr) {
                         c.title = title.to_string();
                     }
@@ -1057,7 +1057,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 } else {
                     data.trim().to_string()
                 };
-                let mut w = state.write().unwrap();
+                let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                 w.active_layout = layout;
                 changed = true;
             }
@@ -1069,7 +1069,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 };
                 if let Ok(id) = ws_str.parse::<i32>() {
                     if id > 0 && !data.contains("special") {
-                        let mut w = state.write().unwrap();
+                        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                         if !w.workspaces.iter().any(|item| item.id == id) {
                             let active_id = w.active_workspace;
                             w.workspaces.push(WorkspaceItem {
@@ -1094,7 +1094,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                 };
                 // Sempre remove: o modo "fixed" da barra já completa 1..N; manter destruídos criava fantasmas.
                 if let Ok(id) = ws_str.parse::<i32>() {
-                    state.write().unwrap().workspaces.retain(|item| item.id != id);
+                    state.write().unwrap_or_else(std::sync::PoisonError::into_inner).workspaces.retain(|item| item.id != id);
                 }
                 changed = true;
             }
@@ -1106,7 +1106,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
             "configreloaded" => {
                 let gaps = query_gaps_out(cmd_sock);
                 {
-                    let mut w = state.write().unwrap();
+                    let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
                     w.gaps_out = gaps;
                 }
                 resync_workspaces(cmd_sock, state);
@@ -1252,7 +1252,7 @@ pub fn parse_clients_json(json_str: &str) -> Vec<ClientItem> {
 fn resync_clients(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
     if let Ok(resp) = send_socket_command(cmd_sock, "j/clients") {
         let clients = parse_clients_json(&resp);
-        let mut w = state.write().unwrap();
+        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
         w.clients = clients;
     }
 }
@@ -1261,7 +1261,7 @@ fn resync_clients(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
 fn resync_workspaces(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
     if let Ok(resp) = send_socket_command(cmd_sock, "j/workspaces") {
         if let Ok(items) = serde_json::from_str::<Vec<RawWorkspaceJson>>(&resp) {
-            let active_id = state.read().unwrap().active_workspace;
+            let active_id = state.read().unwrap_or_else(std::sync::PoisonError::into_inner).active_workspace;
             let mut list = Vec::new();
             for item in items {
                 if item.id < 0 || item.name.starts_with("special") {
@@ -1280,7 +1280,7 @@ fn resync_workspaces(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
 
             ensure_minimum_workspaces(&mut list, active_id, 4);
 
-            let mut w = state.write().unwrap();
+            let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             w.workspaces = list;
         }
     }
@@ -1526,5 +1526,40 @@ mod tests {
         assert_eq!(mons[0].refresh_rate, 144.0);
         assert_eq!(mons[0].scale, 1.25);
         assert!(mons[0].focused);
+    }
+
+    #[test]
+    fn test_hyprland_state_poison_recovery() {
+        let state = Arc::new(RwLock::new(HyprlandState {
+            is_hyprland: false,
+            active_workspace: 1,
+            workspaces: vec![
+                WorkspaceItem { id: 1, name: "1".into(), monitor: "DP-1".into(), active: true, urgent: false, windows: 1 },
+            ],
+            active_window: ActiveWindowSnapshot::default(),
+            clients: vec![],
+            monitors: vec![],
+            gaps_out: 0,
+            active_layout: "English (US)".to_string(),
+            socket_dir: None,
+            visible_by_monitor: std::collections::HashMap::new(),
+        }));
+        let s_clone = state.clone();
+        let handle = std::thread::spawn(move || {
+            let _guard = s_clone.write().unwrap();
+            panic!("intentional panic to poison hyprland state");
+        });
+        assert!(handle.join().is_err());
+        assert!(state.is_poisoned());
+
+        // Event dispatcher and state handlers must recover from poison without panic
+        handle_event_line("workspace>>2", Path::new("/dev/null"), &state);
+        handle_event_line("activewindow>>kitty,title", Path::new("/dev/null"), &state);
+        handle_event_line("activelayout>>Portuguese (Brazil)", Path::new("/dev/null"), &state);
+        handle_event_line("destroyworkspace>>1", Path::new("/dev/null"), &state);
+
+        let guard = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(guard.active_workspace, 2);
+        assert_eq!(guard.active_layout, "Portuguese (Brazil)");
     }
 }

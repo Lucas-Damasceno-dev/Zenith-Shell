@@ -88,7 +88,7 @@ impl WeatherService {
     /// Retrieve current weather conditions with 10-minute cache TTL.
     pub fn snapshot() -> WeatherSnapshot {
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if guard.force_refresh || guard.last_fetch.elapsed() > Duration::from_secs(600) {
             guard.force_refresh = false;
@@ -96,7 +96,7 @@ impl WeatherService {
             let c_clone = cache_arc.clone();
             std::thread::spawn(move || {
                 if let Some(snap) = Self::fetch_remote() {
-                    let mut g = c_clone.lock().unwrap();
+                    let mut g = c_clone.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     g.snapshot = snap;
                 }
             });

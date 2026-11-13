@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use mlua::{Function, Lua, RegistryKey, Result as LuaResult};
 use zenith_layout::UiNode;
 
@@ -145,7 +145,7 @@ impl ReactiveGraph {
     pub fn track_access(&self, signal_id: SignalId) {
         ACTIVE_EFFECT.with(|eff| {
             if let Some(effect_id) = *eff.borrow() {
-                let mut subs = self.subscribers.write().unwrap();
+                let mut subs = self.subscribers.write().unwrap_or_else(PoisonError::into_inner);
                 let list = subs.entry(signal_id).or_default();
                 if !list.contains(&effect_id) {
                     list.push(effect_id);
@@ -159,11 +159,11 @@ impl ReactiveGraph {
         let effect_id = Self::next_effect_id();
         let key = lua.create_registry_value(callback.clone())?;
 
-        self.effects.write().unwrap().insert(effect_id, Arc::new(key));
+        self.effects.write().unwrap_or_else(PoisonError::into_inner).insert(effect_id, Arc::new(key));
 
         CURRENT_MOUNTING_TREE.with(|tree| {
             if let Some(ref t) = *tree.borrow() {
-                self.tree_effects.write().unwrap().entry(t.clone()).or_default().push(effect_id);
+                self.tree_effects.write().unwrap_or_else(PoisonError::into_inner).entry(t.clone()).or_default().push(effect_id);
             }
         });
 
@@ -185,7 +185,7 @@ impl ReactiveGraph {
     /// Runs a subscriber effect by its ID safely in the Lua context.
     fn run_effect(&self, lua: &Lua, effect_id: EffectId) {
         let maybe_key = {
-            let effs = self.effects.read().unwrap();
+            let effs = self.effects.read().unwrap_or_else(PoisonError::into_inner);
             effs.get(&effect_id).cloned()
         };
 
@@ -208,7 +208,7 @@ impl ReactiveGraph {
 
     /// Binds a specific node in a mounted UI tree to a signal.
     pub fn bind_node(&self, signal_id: SignalId, binding: NodeBinding) {
-        let mut bindings = self.node_bindings.write().unwrap();
+        let mut bindings = self.node_bindings.write().unwrap_or_else(PoisonError::into_inner);
         bindings.entry(signal_id).or_default().push(binding);
     }
 
@@ -217,17 +217,17 @@ impl ReactiveGraph {
     pub fn clear_tree(&self, tree_id: &str) {
         // 1. Clean stale node bindings
         {
-            let mut bindings = self.node_bindings.write().unwrap();
+            let mut bindings = self.node_bindings.write().unwrap_or_else(PoisonError::into_inner);
             for list in bindings.values_mut() {
                 list.retain(|b| b.tree_id != tree_id);
             }
         }
         // 2. Clean stale effects
         {
-            let mut tree_effs = self.tree_effects.write().unwrap();
+            let mut tree_effs = self.tree_effects.write().unwrap_or_else(PoisonError::into_inner);
             if let Some(eff_ids) = tree_effs.remove(tree_id) {
-                let mut effects = self.effects.write().unwrap();
-                let mut subs = self.subscribers.write().unwrap();
+                let mut effects = self.effects.write().unwrap_or_else(PoisonError::into_inner);
+                let mut subs = self.subscribers.write().unwrap_or_else(PoisonError::into_inner);
                 for id in &eff_ids {
                     effects.remove(id);
                 }
@@ -240,7 +240,7 @@ impl ReactiveGraph {
 
     /// Stores current tree under tree_id and sets dirty flag.
     pub fn mount_tree(&self, tree_id: &str, root: UiNode) {
-        let mut trees = self.mounted_trees.write().unwrap();
+        let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
         trees.insert(
             tree_id.to_string(),
             MountedTree {
@@ -253,7 +253,7 @@ impl ReactiveGraph {
 
     /// Retrieves the current mounted tree root, if present.
     pub fn get_tree(&self, tree_id: &str) -> Option<UiNode> {
-        let trees = self.mounted_trees.read().unwrap();
+        let trees = self.mounted_trees.read().unwrap_or_else(PoisonError::into_inner);
         trees.get(tree_id).map(|t| t.root.clone())
     }
 
@@ -262,19 +262,19 @@ impl ReactiveGraph {
     where
         F: FnOnce(&UiNode) -> R,
     {
-        let trees = self.mounted_trees.read().unwrap();
+        let trees = self.mounted_trees.read().unwrap_or_else(PoisonError::into_inner);
         trees.get(tree_id).map(|t| f(&t.root))
     }
 
     /// Checks whether a tree has been marked dirty by signal mutations.
     pub fn is_tree_dirty(&self, tree_id: &str) -> bool {
-        let trees = self.mounted_trees.read().unwrap();
+        let trees = self.mounted_trees.read().unwrap_or_else(PoisonError::into_inner);
         trees.get(tree_id).map(|t| t.is_dirty).unwrap_or(true)
     }
 
     /// Clears the dirty flag after rendering a frame.
     pub fn mark_tree_clean(&self, tree_id: &str) {
-        let mut trees = self.mounted_trees.write().unwrap();
+        let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
         if let Some(t) = trees.get_mut(tree_id) {
             t.is_dirty = false;
         }
@@ -282,7 +282,7 @@ impl ReactiveGraph {
 
     /// Marks the tree as dirty, forcing re-evaluation or re-render on the next frame.
     pub fn mark_tree_dirty(&self, tree_id: &str) {
-        let mut trees = self.mounted_trees.write().unwrap();
+        let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
         if let Some(t) = trees.get_mut(tree_id) {
             t.is_dirty = true;
         }
@@ -319,15 +319,15 @@ impl ReactiveGraph {
                 let mut affected_effects = std::collections::HashSet::new();
 
                 for (&sig_id, val) in &latest_by_signal {
-                    self.signal_values.write().unwrap().insert(sig_id, val.clone());
+                    self.signal_values.write().unwrap_or_else(PoisonError::into_inner).insert(sig_id, val.clone());
 
                     let bindings = {
-                        let b = self.node_bindings.read().unwrap();
+                        let b = self.node_bindings.read().unwrap_or_else(PoisonError::into_inner);
                         b.get(&sig_id).cloned().unwrap_or_default()
                     };
 
                     if !bindings.is_empty() {
-                        let mut trees = self.mounted_trees.write().unwrap();
+                        let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
                         for binding in bindings {
                             if let Some(tree) = trees.get_mut(&binding.tree_id) {
                                 Self::update_node_at_path(&mut tree.root, &binding.node_path, &binding.property, val);
@@ -337,7 +337,7 @@ impl ReactiveGraph {
                         }
                     }
 
-                    let subs = self.subscribers.read().unwrap();
+                    let subs = self.subscribers.read().unwrap_or_else(PoisonError::into_inner);
                     if let Some(effects) = subs.get(&sig_id) {
                         for &eff_id in effects {
                             affected_effects.insert(eff_id);
@@ -357,12 +357,12 @@ impl ReactiveGraph {
 
     /// Retrieves the current cached value for a signal ID.
     pub fn get_signal_value(&self, signal_id: SignalId) -> Option<SignalValue> {
-        self.signal_values.read().unwrap().get(&signal_id).cloned()
+        self.signal_values.read().unwrap_or_else(PoisonError::into_inner).get(&signal_id).cloned()
     }
 
     /// Sets or initializes the cached value for a signal ID without firing triggers.
     pub fn set_signal_value(&self, signal_id: SignalId, val: SignalValue) {
-        self.signal_values.write().unwrap().insert(signal_id, val);
+        self.signal_values.write().unwrap_or_else(PoisonError::into_inner).insert(signal_id, val);
     }
 
     /// Notifies the graph that a signal value has changed.
@@ -386,21 +386,21 @@ impl ReactiveGraph {
     }
 
     fn apply_signal_value_change(&self, lua: &Lua, signal_id: SignalId, val: SignalValue) {
-        if self.signal_values.read().unwrap().get(&signal_id) == Some(&val) {
+        if self.signal_values.read().unwrap_or_else(PoisonError::into_inner).get(&signal_id) == Some(&val) {
             return;
         }
 
         // 1. Update cached value in Rust
-        self.signal_values.write().unwrap().insert(signal_id, val.clone());
+        self.signal_values.write().unwrap_or_else(PoisonError::into_inner).insert(signal_id, val.clone());
 
         // 2. Update bound nodes in mounted trees in-place
         let bindings = {
-            let b = self.node_bindings.read().unwrap();
+            let b = self.node_bindings.read().unwrap_or_else(PoisonError::into_inner);
             b.get(&signal_id).cloned().unwrap_or_default()
         };
 
         if !bindings.is_empty() {
-            let mut trees = self.mounted_trees.write().unwrap();
+            let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
             for binding in bindings {
                 if let Some(tree) = trees.get_mut(&binding.tree_id) {
                     Self::update_node_at_path(&mut tree.root, &binding.node_path, &binding.property, &val);
@@ -412,7 +412,7 @@ impl ReactiveGraph {
 
         // 3. Trigger subscriber effects
         let effect_ids = {
-            let subs = self.subscribers.read().unwrap();
+            let subs = self.subscribers.read().unwrap_or_else(PoisonError::into_inner);
             subs.get(&signal_id).cloned().unwrap_or_default()
         };
 

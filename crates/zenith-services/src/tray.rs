@@ -130,7 +130,7 @@ impl TrayService {
     /// Retrieve list of registered StatusNotifierItem tray icons with non-blocking cache.
     pub fn list() -> Vec<TrayItem> {
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         // Asynchronously refresh items if stale (> 3s)
         if guard.last_query.elapsed() >= Duration::from_millis(3000) {

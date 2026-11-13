@@ -98,7 +98,7 @@ impl NetworkService {
         Self::ensure_signal_monitor_spawned();
         static IS_UPDATING_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if guard.last_status_scan.elapsed() > Duration::from_secs(30) {
             guard.last_status_scan = Instant::now();
             if !IS_UPDATING_STATUS.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -124,7 +124,7 @@ impl NetworkService {
         Self::ensure_signal_monitor_spawned();
         static IS_UPDATING_WIFI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let cache_arc = Self::cache();
-        let mut guard = cache_arc.lock().unwrap();
+        let mut guard = cache_arc.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if guard.last_wifi_scan.elapsed() > Duration::from_secs(30) {
             guard.last_wifi_scan = Instant::now();
             if !IS_UPDATING_WIFI.swap(true, std::sync::atomic::Ordering::SeqCst) {

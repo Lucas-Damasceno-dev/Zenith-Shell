@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use mlua::prelude::*;
@@ -185,7 +185,7 @@ impl LuauRuntime {
 
         let co_clone1 = current_output.clone();
         let get_co_fn = lua.create_function(move |_, ()| {
-            let out = co_clone1.read().unwrap().clone();
+            let out = co_clone1.read().unwrap_or_else(PoisonError::into_inner).clone();
             Ok(out)
         })?;
         zenith_table.set("current_output", get_co_fn.clone())?;
@@ -193,7 +193,7 @@ impl LuauRuntime {
 
         let co_clone2 = current_output.clone();
         let set_co_fn = lua.create_function(move |_, out: String| {
-            *co_clone2.write().unwrap() = out;
+            *co_clone2.write().unwrap_or_else(PoisonError::into_inner) = out;
             Ok(())
         })?;
         zenith_table.set("set_current_output", set_co_fn)?;
@@ -202,8 +202,8 @@ impl LuauRuntime {
         let co_clone_screen = current_output.clone();
         let screen_fn = lua.create_function(move |lua, ()| {
             let tbl = lua.create_table()?;
-            let (w, h) = *geom_clone1.read().unwrap();
-            tbl.set("name", co_clone_screen.read().unwrap().clone())?;
+            let (w, h) = *geom_clone1.read().unwrap_or_else(PoisonError::into_inner);
+            tbl.set("name", co_clone_screen.read().unwrap_or_else(PoisonError::into_inner).clone())?;
             tbl.set("width", w)?;
             tbl.set("height", h)?;
             Ok(tbl)
@@ -214,7 +214,7 @@ impl LuauRuntime {
 
         let sq_clone1 = search_query.clone();
         let get_sq_fn = lua.create_function(move |_, ()| {
-            let q = sq_clone1.read().unwrap().clone();
+            let q = sq_clone1.read().unwrap_or_else(PoisonError::into_inner).clone();
             Ok(q)
         })?;
         zenith_table.set("get_search_query", get_sq_fn)?;
@@ -222,7 +222,7 @@ impl LuauRuntime {
         let sq_clone2 = search_query.clone();
         let storage_sq = storage.clone();
         let set_sq_fn = lua.create_function(move |lua, q: String| {
-            *sq_clone2.write().unwrap() = q.clone();
+            *sq_clone2.write().unwrap_or_else(PoisonError::into_inner) = q.clone();
             let val = serde_json::Value::String(q.clone());
             let _ = storage_sq.set("search_query", val);
             if let Ok(func) = lua.globals().get::<mlua::Function>("__zenith_on_storage_change") {
@@ -236,7 +236,7 @@ impl LuauRuntime {
 
         let si_clone1 = selected_index.clone();
         let get_si_fn = lua.create_function(move |_, ()| {
-            let idx = *si_clone1.read().unwrap();
+            let idx = *si_clone1.read().unwrap_or_else(PoisonError::into_inner);
             Ok(idx)
         })?;
         zenith_table.set("get_selected_index", get_si_fn)?;
@@ -244,7 +244,7 @@ impl LuauRuntime {
         let si_clone2 = selected_index.clone();
         let storage_si = storage.clone();
         let set_si_fn = lua.create_function(move |lua, idx: usize| {
-            *si_clone2.write().unwrap() = idx;
+            *si_clone2.write().unwrap_or_else(PoisonError::into_inner) = idx;
             let val = serde_json::Value::Number(serde_json::Number::from(idx));
             let _ = storage_si.set("selected_index", val);
             if let Ok(func) = lua.globals().get::<mlua::Function>("__zenith_on_storage_change") {
@@ -256,7 +256,7 @@ impl LuauRuntime {
 
         let foc_clone1 = focused_input_id.clone();
         let get_foc_fn = lua.create_function(move |_, ()| {
-            let id = foc_clone1.read().unwrap().clone();
+            let id = foc_clone1.read().unwrap_or_else(PoisonError::into_inner).clone();
             Ok(id)
         })?;
         zenith_table.set("get_focused_input", get_foc_fn.clone())?;
@@ -264,7 +264,7 @@ impl LuauRuntime {
 
         let foc_clone2 = focused_input_id.clone();
         let set_foc_fn = lua.create_function(move |_, id_opt: Option<String>| {
-            *foc_clone2.write().unwrap() = id_opt;
+            *foc_clone2.write().unwrap_or_else(PoisonError::into_inner) = id_opt;
             Ok(())
         })?;
         zenith_table.set("set_focused_input", set_foc_fn.clone())?;
@@ -272,14 +272,14 @@ impl LuauRuntime {
 
         let buf_clone1 = input_buffers.clone();
         let get_buf_fn = lua.create_function(move |_, id: String| {
-            let text = buf_clone1.read().unwrap().get(&id).cloned().unwrap_or_default();
+            let text = buf_clone1.read().unwrap_or_else(PoisonError::into_inner).get(&id).cloned().unwrap_or_default();
             Ok(text)
         })?;
         zenith_table.set("get_input_text", get_buf_fn)?;
 
         let buf_clone2 = input_buffers.clone();
         let set_buf_fn = lua.create_function(move |_, (id, text): (String, String)| {
-            buf_clone2.write().unwrap().insert(id, text);
+            buf_clone2.write().unwrap_or_else(PoisonError::into_inner).insert(id, text);
             Ok(())
         })?;
         zenith_table.set("set_input_text", set_buf_fn)?;
@@ -287,7 +287,7 @@ impl LuauRuntime {
         // LockScreen Secure Password & Anti-Brute-Force Bindings
         let lp_clone1 = lock_password.clone();
         let lock_len_fn = lua.create_function(move |_, ()| {
-            let len = lp_clone1.read().unwrap().len();
+            let len = lp_clone1.read().unwrap_or_else(PoisonError::into_inner).len();
             Ok(len)
         })?;
         zenith_table.set("lock_pass_len", lock_len_fn.clone())?;
@@ -295,7 +295,7 @@ impl LuauRuntime {
 
         let lp_clone2 = lock_password.clone();
         let lock_disp_fn = lua.create_function(move |_, ()| {
-            let len = lp_clone2.read().unwrap().len();
+            let len = lp_clone2.read().unwrap_or_else(PoisonError::into_inner).len();
             if len > 0 {
                 Ok(format!("{}▎", "● ".repeat(len)))
             } else {
@@ -306,13 +306,13 @@ impl LuauRuntime {
 
         let lo_clone1 = lockout.clone();
         let is_locked_fn = lua.create_function(move |_, ()| {
-            Ok(lo_clone1.read().unwrap().is_locked_out())
+            Ok(lo_clone1.read().unwrap_or_else(PoisonError::into_inner).is_locked_out())
         })?;
         zenith_table.set("is_locked_out", is_locked_fn.clone())?;
 
         let lo_clone2 = lockout.clone();
         let lock_rem_fn = lua.create_function(move |_, ()| {
-            Ok(lo_clone2.read().unwrap().remaining_lockout_secs())
+            Ok(lo_clone2.read().unwrap_or_else(PoisonError::into_inner).remaining_lockout_secs())
         })?;
         zenith_table.set("lockout_remaining_secs", lock_rem_fn.clone())?;
 
@@ -929,8 +929,8 @@ impl LuauRuntime {
         let co_clone4 = current_output.clone();
         let svc_screen_fn = lua.create_function(move |lua, ()| {
             let tbl = lua.create_table()?;
-            let (w, h) = *geom_clone2.read().unwrap();
-            tbl.set("name", co_clone4.read().unwrap().clone())?;
+            let (w, h) = *geom_clone2.read().unwrap_or_else(PoisonError::into_inner);
+            tbl.set("name", co_clone4.read().unwrap_or_else(PoisonError::into_inner).clone())?;
             tbl.set("width", w)?;
             tbl.set("height", h)?;
             Ok(tbl)
@@ -1607,9 +1607,8 @@ impl LuauRuntime {
         // Zenith.action("popup:toggle:X") - pede ao engine uma ação de clique a partir de um callback Luau
         let actions_req = requested_actions.clone();
         let action_fn = lua.create_function(move |_, action: String| {
-            if let Ok(mut q) = actions_req.lock() {
-                q.push(action);
-            }
+            let mut q = actions_req.lock().unwrap_or_else(PoisonError::into_inner);
+            q.push(action);
             Ok(())
         })?;
         zenith_table.set("action", action_fn)?;
@@ -1876,7 +1875,7 @@ impl LuauRuntime {
         for key in ["__zenith_cached_theme", "__zenith_cached_theme_dark", "__zenith_cached_theme_light"] {
             let _ = self.lua.globals().set(key, LuaValue::Nil);
         }
-        self.script_cache.write().unwrap().clear();
+        self.script_cache.write().unwrap_or_else(PoisonError::into_inner).clear();
         self.lua.expire_registry_values();
     }
 
@@ -1887,7 +1886,8 @@ impl LuauRuntime {
 
     /// Drena as ações pedidas por `Zenith.action` desde a última chamada.
     pub fn take_requested_actions(&self) -> Vec<String> {
-        self.requested_actions.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
+        let mut q = self.requested_actions.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *q)
     }
 
     /// Requests the Wayland app to close active popups/overlays.
@@ -1935,23 +1935,23 @@ impl LuauRuntime {
 
     /// Retrieve active current output name from runtime.
     pub fn get_current_output(&self) -> String {
-        self.current_output.read().unwrap().clone()
+        self.current_output.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Set active current output name in runtime.
     pub fn set_current_output(&self, name: &str) {
-        *self.current_output.write().unwrap() = name.to_string();
+        *self.current_output.write().unwrap_or_else(PoisonError::into_inner) = name.to_string();
     }
 
     /// Set active current output name and viewport geometry in runtime.
     pub fn set_current_output_geometry(&self, name: &str, width: u32, height: u32) {
-        *self.current_output.write().unwrap() = name.to_string();
-        *self.current_geometry.write().unwrap() = (width, height);
+        *self.current_output.write().unwrap_or_else(PoisonError::into_inner) = name.to_string();
+        *self.current_geometry.write().unwrap_or_else(PoisonError::into_inner) = (width, height);
     }
 
     /// Retrieve active current viewport dimensions.
     pub fn get_current_viewport(&self) -> (u32, u32) {
-        *self.current_geometry.read().unwrap()
+        *self.current_geometry.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Updates the global idle state of the runtime and persists in storage.
@@ -1968,12 +1968,12 @@ impl LuauRuntime {
 
     /// Retrieve active search query string from runtime.
     pub fn get_search_query(&self) -> String {
-        self.search_query.read().unwrap().clone()
+        self.search_query.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Set active search query string in runtime.
     pub fn set_search_query(&self, q: &str) {
-        *self.search_query.write().unwrap() = q.to_string();
+        *self.search_query.write().unwrap_or_else(PoisonError::into_inner) = q.to_string();
         let val = serde_json::Value::String(q.to_string());
         let _ = self.storage.set("search_query", val.clone());
         self.notify_storage_change("search_query", &val);
@@ -1982,12 +1982,12 @@ impl LuauRuntime {
 
     /// Retrieve active selected index from runtime.
     pub fn get_selected_index(&self) -> usize {
-        *self.selected_index.read().unwrap()
+        *self.selected_index.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Set active selected index in runtime.
     pub fn set_selected_index(&self, idx: usize) {
-        *self.selected_index.write().unwrap() = idx;
+        *self.selected_index.write().unwrap_or_else(PoisonError::into_inner) = idx;
         let val = serde_json::Value::Number(serde_json::Number::from(idx));
         let _ = self.storage.set("selected_index", val.clone());
         self.notify_storage_change("selected_index", &val);
@@ -1998,37 +1998,37 @@ impl LuauRuntime {
         if self.is_locked_out() {
             return;
         }
-        self.lock_password.write().unwrap().push_str(s);
+        self.lock_password.write().unwrap_or_else(PoisonError::into_inner).push_str(s);
     }
 
     /// Pop a character from the volatile zeroized lock password buffer.
     pub fn pop_lock_password(&self) {
-        self.lock_password.write().unwrap().pop();
+        self.lock_password.write().unwrap_or_else(PoisonError::into_inner).pop();
     }
 
     /// Clears and zeroizes the lock password buffer.
     pub fn clear_lock_password(&self) {
-        self.lock_password.write().unwrap().clear();
+        self.lock_password.write().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
     /// Takes the password for PAM authentication and immediately scrubs the internal buffer.
     pub fn take_lock_password(&self) -> String {
-        self.lock_password.write().unwrap().take_password()
+        self.lock_password.write().unwrap_or_else(PoisonError::into_inner).take_password()
     }
 
     /// Returns length in characters of the current secure lock password.
     pub fn lock_password_len(&self) -> usize {
-        self.lock_password.read().unwrap().len()
+        self.lock_password.read().unwrap_or_else(PoisonError::into_inner).len()
     }
 
     /// Checks if authentication is temporarily locked out due to repeated failures.
     pub fn is_locked_out(&self) -> bool {
-        self.lockout.read().unwrap().is_locked_out()
+        self.lockout.read().unwrap_or_else(PoisonError::into_inner).is_locked_out()
     }
 
     /// Records a failed authentication attempt and returns lockout duration in seconds (if any).
     pub fn record_lock_failure(&self) -> u64 {
-        self.lockout.write().unwrap().record_failure()
+        self.lockout.write().unwrap_or_else(PoisonError::into_inner).record_failure()
     }
 
     /// Notifies registered Luau store signals and bindings of a direct storage mutation.
@@ -2062,34 +2062,34 @@ impl LuauRuntime {
 
     /// Records a successful authentication, resetting failed attempts and lockout timers.
     pub fn record_lock_success(&self) {
-        self.lockout.write().unwrap().record_success();
+        self.lockout.write().unwrap_or_else(PoisonError::into_inner).record_success();
     }
 
     /// Returns remaining lockout time in seconds.
     pub fn remaining_lockout_secs(&self) -> u64 {
-        self.lockout.read().unwrap().remaining_lockout_secs()
+        self.lockout.read().unwrap_or_else(PoisonError::into_inner).remaining_lockout_secs()
     }
 
 
     /// Get id of currently focused text input, if any.
     pub fn get_focused_input(&self) -> Option<String> {
-        self.focused_input_id.read().unwrap().clone()
+        self.focused_input_id.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Set id of currently focused text input.
     pub fn set_focused_input(&self, id: Option<String>) {
-        *self.focused_input_id.write().unwrap() = id;
+        *self.focused_input_id.write().unwrap_or_else(PoisonError::into_inner) = id;
     }
 
     /// Get current buffered text for a text input id.
     pub fn get_input_text(&self, id: &str) -> String {
-        self.input_buffers.read().unwrap().get(id).cloned().unwrap_or_default()
+        self.input_buffers.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().unwrap_or_default()
     }
 
     /// Set buffered text for a text input id.
     pub fn set_input_text(&self, id: &str, text: &str) {
-        self.input_buffers.write().unwrap().insert(id.to_string(), text.to_string());
-        if let Some(ed) = self.editor_engines.write().unwrap().get_mut(id) {
+        self.input_buffers.write().unwrap_or_else(PoisonError::into_inner).insert(id.to_string(), text.to_string());
+        if let Some(ed) = self.editor_engines.write().unwrap_or_else(PoisonError::into_inner).get_mut(id) {
             if ed.text() != text {
                 ed.set_text(text);
             }
@@ -2101,7 +2101,7 @@ impl LuauRuntime {
     where
         F: FnOnce(&mut zenith_layout::TextEditorEngine) -> R,
     {
-        let mut map = self.editor_engines.write().unwrap();
+        let mut map = self.editor_engines.write().unwrap_or_else(PoisonError::into_inner);
         let cur_txt = self.get_input_text(id);
         let editor = map.entry(id.to_string()).or_insert_with(|| {
             zenith_layout::TextEditorEngine::new(&cur_txt)
@@ -2112,7 +2112,7 @@ impl LuauRuntime {
         let res = f(editor);
         let new_text = editor.text().to_string();
         drop(map);
-        self.input_buffers.write().unwrap().insert(id.to_string(), new_text);
+        self.input_buffers.write().unwrap_or_else(PoisonError::into_inner).insert(id.to_string(), new_text);
         res
     }
 
@@ -2178,7 +2178,7 @@ impl LuauRuntime {
 
     /// Get current cursor and selection range for an input.
     pub fn get_editor_state(&self, id: &str) -> (usize, Option<(usize, usize)>) {
-        let map = self.editor_engines.read().unwrap();
+        let map = self.editor_engines.read().unwrap_or_else(PoisonError::into_inner);
         if let Some(e) = map.get(id) {
             (e.cursor, e.selection_range())
         } else {
@@ -2467,14 +2467,14 @@ impl LuauRuntime {
         self.reactive.clear_tree(tree_id);
         let hash = Self::hash_script(script);
         let func: LuaFunction = {
-            let cache = self.script_cache.read().unwrap();
+            let cache = self.script_cache.read().unwrap_or_else(PoisonError::into_inner);
             if let Some(key) = cache.get(&hash) {
                 self.lua.registry_value(key)?
             } else {
                 drop(cache);
                 let f: LuaFunction = self.lua.load(script).into_function()?;
                 let key = self.lua.create_registry_value(f.clone())?;
-                self.script_cache.write().unwrap().insert(hash, key);
+                self.script_cache.write().unwrap_or_else(PoisonError::into_inner).insert(hash, key);
                 f
             }
         };
@@ -2492,8 +2492,8 @@ impl LuauRuntime {
                 return Err(e);
             }
         };
-        let focused_id = self.focused_input_id.read().unwrap().clone();
-        let engines = self.editor_engines.read().unwrap();
+        let focused_id = self.focused_input_id.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let engines = self.editor_engines.read().unwrap_or_else(PoisonError::into_inner);
         let editor_ctx = Some((&focused_id, &*engines));
         let node_res = match val {
             LuaValue::Table(tbl) => {
