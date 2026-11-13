@@ -523,6 +523,13 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Parser Luau→UiNode (`zenith-runtime/src/parser.rs`):** cores, dimensões, estilos, nós (Box/Text/TextInput/widgets/tipo desconhecido) e `WindowMeta`.
 - [x] **`overlay_leak`:** removido o assert de tempo de parede (< 60 s), que falhava sob carga do host (83 s) sem relação com vazamento; asserts de memória mantidos.
 
+### Milestone 33: Teclado Testável & Layout Modular (Novembro 2026) ✅
+**Goal:** Tornar o roteamento de teclas testável e quebrar o maior arquivo do layout, sem mudar comportamento.
+
+- [x] **`zenith-wayland/src/keyboard.rs`:** decisão separada dos efeitos — `KeyCtx` (estado copiável) + `route_key(ctx, keysym, utf8) -> KeyRoute` pura; `press_key` só monta o contexto, tenta `Keys.on` (Luau) e executa a rota. `input_focused` (passado ao Luau e que bloqueia a navegação por foco) segue estrito (`active && id == focado`); `text_input_target` reproduz a regra antiga da edição (`id == focado || active`). 13 testes de rota + `key_name`.
+- [x] **`zenith-layout/src/lib.rs` (2863 linhas) → `types`, `interaction`, `animation`, `engine`, `tests`:** movimento mecânico (conjunto de linhas idêntico), API pública inalterada via `pub use`.
+- [x] **`test_notch_capsule_wraps_content_on_narrow_outputs`:** desliga o widget `window` no script — o título vinha do Hyprland vivo e a largura variava com a janela focada (falha não determinística em 1024 px).
+
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates
@@ -542,4 +549,4 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 | **Monitor DPMS Power Save** | 0.00% GPU on display sleep| MonitorLifecycleManager + pause | ✅ PASSED |
 | **Kinetic Scroll & Gestos** | Smooth inertial physics | KineticScrollEngine + zwp_pointer_gestures | ✅ PASSED |
 | **Advanced Text Editor** | Undo/redo + selection | TextEditorEngine + Spring cursor | ✅ PASSED |
-| **Test Suite Coverage** | 100% green tests | **76/76 unit & integration tests** | ✅ PASSED |
+| **Test Suite Coverage** | 100% green tests | **468/468 (`just ci`, 2026-11-13)** | ✅ PASSED |

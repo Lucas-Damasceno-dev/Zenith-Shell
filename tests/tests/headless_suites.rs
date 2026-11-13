@@ -390,6 +390,8 @@ fn test_notch_capsule_wraps_content_on_narrow_outputs() {
         local Store = Zenith.import("core/store")
         Zenith.import("bar/formats").apply(Store, "notch_hugger")
         Store.set("bar.position", "top")
+        -- Título da janela vem do Hyprland vivo (largura varia com a janela focada): fora do teste
+        Store.set("bar.window.enabled", false)
         return Zenith.import("bar/init")()
     "#;
     for width in [1024u32, 1366] {
