@@ -1588,8 +1588,18 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_overlays_evaluate_with_window_meta() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        for overlay in ["Calendar", "Media", "Audio", "Power", "Notifications", "OSD", "Clipboard", "Launcher", "Settings", "Toast", "Network", "Bluetooth", "Battery", "DockMenu", "USB", "SystemMonitor", "ControlCenter", "DynamicIsland", "Expose", "Scratchpad", "DesktopCanvas", "ScreenDraw"] {
-            let path = format!("{}/../../config/zenith/overlays/{}.luau", env!("CARGO_MANIFEST_DIR"), overlay);
+        // Todo overlays/*.luau (novo overlay entra sozinho), menos superfícies próprias do engine:
+        // Dock (Box na base), LockScreen (ext-session-lock) e ScreenFrame (moldura, retorna construtor)
+        let dir = format!("{}/../../config/zenith/overlays", env!("CARGO_MANIFEST_DIR"));
+        let mut overlays: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".luau").map(String::from))
+            .filter(|n| !["Dock", "LockScreen", "ScreenFrame"].contains(&n.as_str()))
+            .collect();
+        overlays.sort();
+        assert!(overlays.len() >= 30, "overlays encontrados: {:?}", overlays);
+        for overlay in &overlays {
+            let path = format!("{}/{}.luau", dir, overlay);
             let src = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e));
             let node = runtime
                 .eval_ui(&format!("{}\n{}", WIDGET_MOCKS, src))
@@ -1850,15 +1860,15 @@ fn test_all_concave_bar_presets_eval() {
             "categoria inicial não deve ter override"
         );
 
-        // 2. Tab avança para próxima categoria ("dev") e reseta selected_index para 1
+        // 2. Tab avança para próxima categoria ("web", ordem da CategoryBar da Quickshell) e reseta selected_index para 1
         runtime.set_selected_index(4);
         let res = runtime.dispatch_key("launcher", "Tab", false, false, false, true);
         assert_eq!(res.as_deref(), Some("handled"));
-        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("dev")));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("web")));
         assert_eq!(runtime.get_selected_index(), 1);
 
-        // 3. Tab sucessivos percorrem circularmente: dev -> web -> media -> system -> games -> all
-        let cycle = ["web", "media", "system", "games", "all"];
+        // 3. Tab sucessivos percorrem circularmente até voltar a "all"
+        let cycle = ["dev", "games", "media", "graphics", "office", "utility", "system", "all"];
         for expected in cycle {
             runtime.set_selected_index(3);
             let res = runtime.dispatch_key("launcher", "Tab", false, false, false, true);
@@ -1867,21 +1877,24 @@ fn test_all_concave_bar_presets_eval() {
             assert_eq!(runtime.get_selected_index(), 1);
         }
 
-        // 4. Shift+Tab volta circularmente (de "all" para "games")
+        // 4. Shift+Tab volta circularmente (de "all" para "system")
         runtime.set_selected_index(2);
         let res = runtime.dispatch_key("launcher", "Tab", false, true, false, true);
         assert_eq!(res.as_deref(), Some("handled"));
-        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("games")));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("system")));
         assert_eq!(runtime.get_selected_index(), 1);
 
-        // 5. Alt+1..6 vai direto à N-ésima categoria
+        // 5. Alt+1..9 vai direto à N-ésima categoria
         let direct = [
             ("1", "all"),
-            ("2", "dev"),
-            ("3", "web"),
-            ("4", "media"),
-            ("5", "system"),
-            ("6", "games"),
+            ("2", "web"),
+            ("3", "dev"),
+            ("4", "games"),
+            ("5", "media"),
+            ("6", "graphics"),
+            ("7", "office"),
+            ("8", "utility"),
+            ("9", "system"),
         ];
         for (digit, cat_id) in direct {
             runtime.set_selected_index(5);
@@ -1891,8 +1904,8 @@ fn test_all_concave_bar_presets_eval() {
             assert_eq!(runtime.get_selected_index(), 1);
         }
 
-        // 6. Tecla fora dos limites de categoria (ex: Alt+7) não é tratada
-        let res = runtime.dispatch_key("launcher", "7", false, false, true, true);
+        // 6. Tecla fora dos limites de categoria (Alt+0) não é tratada
+        let res = runtime.dispatch_key("launcher", "0", false, false, true, true);
         assert_eq!(res, None);
 
         // 7. Ctrl+Tab / Ctrl+Shift+Tab também navegam circularmente
@@ -1904,7 +1917,7 @@ fn test_all_concave_bar_presets_eval() {
 
         let res = runtime.dispatch_key("launcher", "Tab", true, true, false, true);
         assert_eq!(res.as_deref(), Some("handled"));
-        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("games")));
+        assert_eq!(runtime.storage.get("ui.launcher.category"), Some(serde_json::json!("system")));
         assert_eq!(runtime.get_selected_index(), 1);
     }
 
@@ -1946,7 +1959,11 @@ fn test_all_concave_bar_presets_eval() {
             if type(n) ~= "table" then return end
             visit(n)
             if type(n.children) == "table" then
-                for _, c in ipairs(n.children) do walk(c, visit) end
+                -- Igual ao parser (ordered_child_tables): ordem de índice, pulando buracos de `nil`
+                local keys = {}
+                for k in pairs(n.children) do if type(k) == "number" then table.insert(keys, k) end end
+                table.sort(keys)
+                for _, k in ipairs(keys) do walk(n.children[k], visit) end
             end
         end
         local function find_id(root, id)
@@ -2034,7 +2051,7 @@ fn test_all_concave_bar_presets_eval() {
                 .unwrap_or_else(|| panic!("preset {} ausente:\n{}", id, summary))
                 .to_string()
         };
-        assert_eq!(summary.lines().count(), 14, "catálogo: 10 normativos + 4 experimentais\n{}", summary);
+        assert_eq!(summary.lines().count(), 15, "catálogo: 11 normativos (inclui quickshell) + 4 experimentais\n{}", summary);
         // Cápsulas centrais
         assert!(line("island").contains("capsule=true") && line("island").contains("mtop=0"), "{}", line("island"));
         assert!(line("autohide_dock").contains("capsule=true") && line("autohide_dock").contains("radius=0/16"), "{}", line("autohide_dock"));
@@ -2316,7 +2333,7 @@ fn test_all_concave_bar_presets_eval() {
             local Volume = Zenith.import("bar/volume")
             local function root() return find_id(Volume({{ widget_bg = false }}), "zenith_volume_widget") end
             local base = root()
-            local default_right = tostring(base.on_right_click)
+            local default_right = type(base.on_right_click)
             Store.set("bar.volume.actions.right_click", "popup:toggle:Audio")
             Store.set("bar.volume.actions.middle_click", "none")
             Store.set("bar.volume.actions.click", "custom")
@@ -2327,7 +2344,8 @@ fn test_all_concave_bar_presets_eval() {
             return table.concat({{ default_right, tostring(o.on_right_click), tostring(o.on_middle_click), tostring(o.on_click),
                 tostring(o.background ~= "transparent"), tostring(o.tooltip) }}, ",")"#,
             WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
-        assert_eq!(out, "popup:toggle:Settings,popup:toggle:Audio,nil,cmd:pavucontrol,true,nil");
+        // Padrão Quickshell: botão direito = mudo da saída (função Luau)
+        assert_eq!(out, "function,popup:toggle:Audio,nil,cmd:pavucontrol,true,nil");
     }
 
     #[test]
@@ -2337,7 +2355,7 @@ fn test_all_concave_bar_presets_eval() {
             local Widgets = Zenith.import("bar/widgets")
             local function order()
                 local ids = {{}}
-                for _, d in ipairs(Widgets.slot_members("right", 3)) do table.insert(ids, d.id) end
+                for _, d in ipairs(Widgets.slot_members("right", 2)) do table.insert(ids, d.id) end
                 return table.concat(ids, " ")
             end
             local before = order()
@@ -2354,8 +2372,9 @@ fn test_all_concave_bar_presets_eval() {
             WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
         let parts: Vec<&str> = out.split('|').collect();
         let pos = |s: &str, id: &str| s.split(' ').position(|x| x == id).unwrap();
-        assert!(pos(parts[0], "network") < pos(parts[0], "battery"), "{}", out);
-        assert!(pos(parts[1], "battery") < pos(parts[1], "network"), "{}", out);
+        // Vaga direita 2 (layout Quickshell): network volume battery ...
+        assert!(pos(parts[0], "volume") < pos(parts[0], "battery"), "{}", out);
+        assert!(pos(parts[1], "battery") < pos(parts[1], "volume"), "{}", out);
         assert_eq!(pos(parts[2], "battery"), 0, "{}", out);
         assert_eq!(parts[3], "true", "primeiro da vaga não tem 'subir'");
     }
@@ -2389,9 +2408,27 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_isolated_runtime_never_spawns_processes() {
+        // Marcador em arquivo: se spawn rodasse de verdade, o `touch` criaria o arquivo
+        let marker = std::env::temp_dir().join(format!("zenith_isolated_spawn_{}", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let path = marker.to_string_lossy().to_string();
+        runtime
+            .lua
+            .load(format!(r#"Zenith.spawn("touch", {{ "{0}" }}, 1000); Zenith.exec("touch", {{ "{0}" }})"#, path))
+            .exec()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!marker.exists(), "LuauRuntime::new_isolated() não pode lançar processos externos");
+    }
+
+    #[test]
     fn test_every_settings_control_runs_without_breaking_the_menu() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let out: String = runtime.lua.load(format!(r#"{}{}
+            -- Os controles são acionados de verdade; spawn/exec já são inertes em LuauRuntime::new_isolated()
+            assert(Zenith.spawn("true"):andThen(function(r) return r end) ~= nil)
             local Registry = Zenith.import("settings/registry")
             local Settings = Zenith.import("settings/init")
             local failures, fired = {{}}, 0
@@ -2788,10 +2825,12 @@ fn test_all_concave_bar_presets_eval() {
         // 1. Bar weather widget default click and tooltip
         let weather = eval_widget(&runtime, r#"Store.set("bar.weather.enabled", true)"#, "bar/weather");
         match weather {
-            UiNode::Box { on_click, tooltip, .. } => {
-                assert_eq!(on_click.as_deref(), Some("weather:refresh"), "bar/weather default click must be weather:refresh");
+            UiNode::Box { on_click, on_right_click, tooltip, .. } => {
+                // Quickshell (BarWeatherStatus): clique abre o popup de clima; botão direito atualiza
+                assert_eq!(on_click.as_deref(), Some("popup:toggle:Weather"), "bar/weather default click must open Weather");
+                assert_eq!(on_right_click.as_deref(), Some("weather:refresh"), "bar/weather right click must refresh");
                 let tip = tooltip.expect("tooltip must exist");
-                assert!(tip.contains("clique para atualizar"), "bar/weather tooltip must explain click to refresh: {}", tip);
+                assert!(tip.contains("botão direito para atualizar"), "bar/weather tooltip must explain refresh: {}", tip);
             }
             _ => panic!("weather widget must return Box"),
         }

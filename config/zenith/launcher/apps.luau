@@ -6,13 +6,17 @@ local Apps = {}
 
 export type Category = { id: string, label: string, icon: string, pattern: string? }
 
+-- Mesma ordem da CategoryBar da Quickshell (Todos, Internet, Dev, Jogos, Media, Gráficos, Office, Utilit., Sistema)
 local CATEGORIES: { Category } = {
     { id = "all", label = "Todos", icon = "󰀻", pattern = nil },
-    { id = "dev", label = "Dev", icon = "󰅩", pattern = "develop|ide|editor|programming" },
-    { id = "web", label = "Web", icon = "󰖟", pattern = "network|web|browser|internet" },
-    { id = "media", label = "Mídia", icon = "󰝚", pattern = "audio|video|media|music|player" },
-    { id = "system", label = "Sistema", icon = "󰒓", pattern = "system|utility|settings|terminal" },
+    { id = "web", label = "Internet", icon = "󰖟", pattern = "network|web|browser|internet" },
+    { id = "dev", label = "Dev", icon = "󰅩", pattern = "develop|ide|editor|programming|code" },
     { id = "games", label = "Jogos", icon = "󰊖", pattern = "game|steam|emulator" },
+    { id = "media", label = "Mídia", icon = "󰝚", pattern = "audio|video|media|music|player" },
+    { id = "graphics", label = "Gráficos", icon = "󰏤", pattern = "graphic|draw|paint|photo|image|gimp|inkscape|blender" },
+    { id = "office", label = "Office", icon = "󰏫", pattern = "office|document|pdf|calc|writer|libreoffice" },
+    { id = "utility", label = "Utilit.", icon = "󰆍", pattern = "utility|tool|calc|archive|compress" },
+    { id = "system", label = "Sistema", icon = "󰒓", pattern = "system|settings|terminal|config|monitor" },
 }
 
 Apps.CATEGORIES = CATEGORIES

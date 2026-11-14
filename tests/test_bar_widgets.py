@@ -213,6 +213,23 @@ def test_small_widgets_new_options():
     print("  ✓ Todas as novas opções dos 6 widgets verificadas no código, páginas e defaults.\n")
 
 
+def test_qs_parity_widgets():
+    print("[9/9] Widgets de paridade Quickshell (overview, privacy, pomodoro, taskbar, kdeconnect, utility, degraded)...")
+    reg = read("bar/widgets.luau")
+    qs_widgets = ["overview", "privacy", "pomodoro", "taskbar", "kdeconnect", "utility", "degraded"]
+    for w in qs_widgets:
+        assert f'id = "{w}"' in reg, f"Widget {w} não registrado em bar/widgets.luau"
+        assert f'module = "bar/{w}"' in reg, f"Módulo bar/{w} não registrado em bar/widgets.luau"
+        src = read(f"bar/{w}.luau")
+        assert src.startswith("--!strict"), f"bar/{w}.luau sem --!strict"
+        assert f'"zenith_{w}_widget"' in src, f"bar/{w}.luau sem id raiz zenith_{w}_widget"
+        assert f'Store.get("bar.{w}.enabled"' in src, f"bar/{w}.luau não lê bar.{w}.enabled"
+        assert 'Zenith.import("bar/common")' in src, f"bar/{w}.luau deve usar bar/common"
+        assert re.search(r"^return \w+\s*$", src, re.M), f"bar/{w}.luau deve exportar a função"
+        print(f"  ✓ Widget QS bar/{w}.luau verificado")
+    print("  ✓ Todos os widgets de paridade Quickshell verificados com sucesso.\n")
+
+
 def main():
     print("=" * 60)
     print("ZENITH SHELL — WIDGETS DA BARRA (FAST-PATH)")
@@ -225,6 +242,7 @@ def main():
     test_bar_ui_polishing()
     test_slot_boundary_gap()
     test_small_widgets_new_options()
+    test_qs_parity_widgets()
     print("ALL BAR WIDGET TESTS PASSED (Exit Code 0)")
 
 

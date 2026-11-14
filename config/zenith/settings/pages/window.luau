@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function WindowPage()
     return C.page("settings_page_window", "Janela Ativa", "Título da janela focada no Hyprland, atualizado a cada troca de foco.", {
         C.preview("window_showcase_banner", "window"),
+        C.section("Menu ao clicar", "Prévia do painel de layout e snapping de janelas.", {
+            C.overlay_preview("preview_window_layout", "WindowLayout"),
+        }),
         C.enable_card("window", "Habilita ou oculta o título da janela ativa sem perder suas preferências."),
         C.section("Comprimento Máximo do Título", "Títulos maiores são truncados com reticências (seguro para UTF-8).", {
             C.chips("chip_window_chars_", "bar.window.max_chars", 40, {
@@ -27,6 +30,13 @@ local function WindowPage()
                 { value = "Área de trabalho", label = "Área de trabalho" },
                 { value = "Zenith", label = "Zenith" },
                 { value = "", label = "Ocultar Widget" },
+            }),
+        }),
+        C.section("Zonas e Layout de Janelas (Window Snapping)", "Controles rápidos para dividir a tela em metades, terços, cantos e modo picture-in-picture.", {
+            C.row({
+                C.button("btn_window_open_layout", "󰖯", "Abrir Painel de Layouts", function()
+                    Zenith.action("popup:toggle:WindowLayout")
+                end),
             }),
         }),
     })

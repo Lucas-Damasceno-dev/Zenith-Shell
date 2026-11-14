@@ -205,6 +205,129 @@ local function OverlaysPage()
                 C.text_field("field_screendraw_cmd", "overlays.screen_draw.command", "gromit-mpx", "", "Utilitário de desenho", "gromit-mpx"),
             }),
         }),
+        C.section("Assistente de IA (AiChat)", "Chat lateral com assistentes neurais (Gemini, Claude, Ollama local e GPT-4o).", {
+            C.overlay_preview("preview_overlay_aichat", "AiChat"),
+            C.row({
+                C.button("btn_open_aichat", "󰚩", "Abrir Assistente IA", function()
+                    Zenith.action("popup:toggle:AiChat")
+                end),
+            }),
+            C.chips("chip_aichat_model_", "overlays.aichat.model", "gemini", {
+                { value = "gemini", label = "Google Gemini", hint = "Padrão" },
+                { value = "claude", label = "Anthropic Claude", hint = "Raciocínio" },
+                { value = "ollama", label = "Ollama Local", hint = "Offline" },
+                { value = "gpt4o", label = "OpenAI GPT-4o", hint = "Multimodal" },
+            }),
+            C.grid({
+                C.stepper("stepper_aichat_width", "Largura (px)", "󰹑", tonumber(Store.get("overlays.aichat.width", 420)) or 420, 360, 600, 20, { 380, 420, 480, 540 }, function(v: number)
+                    Store.set("overlays.aichat.width", v)
+                end),
+                C.stepper("stepper_aichat_height", "Altura (px)", "󰹑", tonumber(Store.get("overlays.aichat.height", 640)) or 640, 480, 1000, 40, { 560, 640, 720, 800 }, function(v: number)
+                    Store.set("overlays.aichat.height", v)
+                end),
+            }, 2),
+        }),
+        C.section("Tradutor Rápido (Translator)", "Tradução neural rápida com suporte a Translate Shell (trans) e Google Translate.", {
+            C.overlay_preview("preview_overlay_translator", "Translator"),
+            C.row({
+                C.button("btn_open_translator", "󰗊", "Abrir Tradutor Rápido", function()
+                    Zenith.action("popup:toggle:Translator")
+                end),
+            }),
+            C.chips("chip_translator_target_", "overlays.translator.target_lang", "pt", {
+                { value = "pt", label = "Português (PT)" },
+                { value = "en", label = "Inglês (EN)" },
+                { value = "es", label = "Espanhol (ES)" },
+                { value = "de", label = "Alemão (DE)" },
+                { value = "fr", label = "Francês (FR)" },
+                { value = "ja", label = "Japonês (JA)" },
+            }),
+        }),
+        C.section("Hub de Utilidades (Utility Menu)", "Capturas com grim/slurp/swappy, gravação wf-recorder, OCR e busca Lens.", {
+            C.overlay_preview("preview_overlay_utility", "Utility"),
+            C.row({
+                C.button("btn_open_utility", "󰚩", "Abrir Hub de Utilidades", function()
+                    Zenith.action("popup:toggle:Utility")
+                end),
+                C.button("btn_open_recording_hud_ovl", "󰑋", "Abrir Gravador HUD", function()
+                    Zenith.action("popup:toggle:RecordingHud")
+                end),
+            }),
+            C.row({
+                C.text_field("field_ovl_screenshots_dir", "overlays.utility.screenshots_dir", "$HOME/Pictures/Screenshots", "󰄀", "Diretório de Capturas", "$HOME/Pictures/Screenshots"),
+            }),
+            C.chips("chip_ovl_util_format_", "overlays.utility.format", "png", {
+                { value = "png", label = "PNG", hint = "Sem perdas" },
+                { value = "jpg", label = "JPEG", hint = "Compacto" },
+                { value = "webp", label = "WebP", hint = "Moderno" },
+            }),
+            C.chips("chip_ovl_util_delay_", "overlays.utility.delay_s", 0, {
+                { value = 0, label = "Instantâneo", hint = "0 s" },
+                { value = 2, label = "2 segundos", hint = "2 s" },
+                { value = 5, label = "5 segundos", hint = "5 s" },
+            }),
+            C.row({
+                C.toggle("toggle_ovl_util_copy_only", "overlays.utility.copy_only", false, "󰆏", "Copiar para Área de Transferência", "Sem salvar no disco"),
+            }),
+            C.chips("chip_ovl_util_ocr_lang_", "overlays.utility.ocr_lang", "eng+por", {
+                { value = "eng+por", label = "Português + Inglês", hint = "Recomendado" },
+                { value = "por", label = "Português", hint = "Só PT" },
+                { value = "eng", label = "Inglês", hint = "Só EN" },
+                { value = "spa", label = "Espanhol", hint = "Só ES" },
+            }),
+            C.chips("chip_ovl_util_lens_", "overlays.utility.lens_provider", "google", {
+                { value = "google", label = "Google Lens" },
+                { value = "bing", label = "Bing Visual" },
+                { value = "yandex", label = "Yandex Images" },
+            }),
+        }),
+        C.section("Zonas e Layout de Janelas (Window Snapping)", "Divisão de tela em metades, terços, cantos e modo PIP.", {
+            C.overlay_preview("preview_overlay_window_layout", "WindowLayout"),
+            C.row({
+                C.button("btn_open_window_layout", "󰖯", "Abrir Painel de Layouts", function()
+                    Zenith.action("popup:toggle:WindowLayout")
+                end),
+            }),
+        }),
+        C.section("Integração Mobile (Smartphone)", "Controles e status do smartphone via KDE Connect.", {
+            C.overlay_preview("preview_overlay_phone", "Phone"),
+            C.row({
+                C.button("btn_open_phone_overlay", "󰄡", "Abrir Painel do Telefone", function()
+                    Zenith.action("popup:toggle:Phone")
+                end),
+            }),
+        }),
+        C.section("Diagnóstico & Log de Erros", "Visualizador de erros do systemd e journalctl.", {
+            C.overlay_preview("preview_overlay_error_log", "ErrorLog"),
+            C.row({
+                C.button("btn_open_errorlog_overlay", "󰀦", "Abrir Log de Erros", function()
+                    Zenith.action("popup:toggle:ErrorLog")
+                end),
+            }),
+        }),
+        C.section("Identificador de Monitores", "Exibe nome, resolução e taxa de atualização em cada tela conectada.", {
+            C.row({
+                C.button("btn_open_display_identifier", "󰹑", "Identificar Telas na Área de Trabalho", function()
+                    Zenith.action("popup:toggle:DisplayIdentifier")
+                end),
+            }),
+        }),
+        C.section("Atalhos do Teclado (CheatSheet)", "Mapa visual completo de atalhos configurados no Hyprland.", {
+            C.overlay_preview("preview_overlay_cheatsheet", "CheatSheet"),
+            C.row({
+                C.button("btn_open_cheatsheet", "󰌌", "Abrir Mapa de Atalhos (CheatSheet)", function()
+                    Zenith.action("popup:toggle:CheatSheet")
+                end),
+            }),
+        }),
+        C.section("Alternador de Workspaces (Workspace Switcher)", "Grade visual interativa com ícones e status de cada workspace.", {
+            C.overlay_preview("preview_overlay_workspace_switcher", "WorkspaceSwitcher"),
+            C.row({
+                C.button("btn_open_workspace_switcher", "󰕰", "Abrir Alternador de Workspaces", function()
+                    Zenith.action("popup:toggle:WorkspaceSwitcher")
+                end),
+            }),
+        }),
     })
 end
 

@@ -12,9 +12,10 @@ local Common = Zenith.import("bar/common")
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
-local ROW_H = 24 -- altura de cada linha de feedback (ícone + medidor + valor)
+local ROW_H = 34 -- altura de cada linha de feedback (ícone + medidor + valor)
 
-local function row(id: string, icon: string, percent: number, color: string?, label: string?)
+local function row(id: string, icon: string, percent: number, color: string?, label: string?, subtitle: string?)
+    local c = color or Theme.primary
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -23,9 +24,38 @@ local function row(id: string, icon: string, percent: number, color: string?, la
         width = "100%",
         height = ROW_H,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.headline, color = color or Theme.primary }),
-            Overlay.meter(percent, 170, color),
-            Zenith.Text({ text = label or string.format("%d%%", math.floor(percent)), font_size = Theme.font.body, font_weight = "bold", color = color or Theme.text }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "center",
+                width = 30,
+                height = 30,
+                flex_shrink = 0,
+                background = Theme.alpha(c, 0.15),
+                border_radius = Theme.radius.full,
+                children = {
+                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = c }),
+                },
+            }),
+            Zenith.Box({
+                direction = "column",
+                gap = 2,
+                flex_grow = 1,
+                min_width = 0,
+                children = {
+                    if subtitle ~= nil and subtitle ~= "" then
+                        Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
+                    else
+                        Zenith.Box({ width = 0, height = 0 }),
+                    Overlay.meter(percent, 160, c),
+                },
+            }),
+            Zenith.Text({
+                text = label or string.format("%d%%", math.floor(percent)),
+                font_size = Theme.font.body,
+                font_weight = "bold",
+                color = c,
+            }),
         },
     })
 end
@@ -35,21 +65,23 @@ local function OSD()
     local volume = tonumber(audio.volume) or 0
     local muted = audio.muted == true or audio.is_muted == true
     local rows: { any } = {
-        row("osd_volume", if muted or volume <= 0 then "󰝟" elseif volume < 34 then "󰕿" elseif volume < 67 then "󰖀" else "󰕾",
+        row("osd_volume",
+            if muted or volume <= 0 then "󰝟" elseif volume < 34 then "󰕿" elseif volume < 67 then "󰖀" else "󰕾",
             if muted then 0 else volume,
-            if muted then Theme.text_muted elseif volume > 100 then Theme.warning else nil,
-            if muted then "Mudo" else nil),
+            if muted then Theme.error elseif volume > 100 then Theme.warning else Theme.primary,
+            if muted then "Mudo" else nil,
+            "Volume"),
     }
     local bright = Common.service("Brightness") or {}
     if Store.get("overlays.osd.show_brightness", true) ~= false and (tonumber(bright.max) or 0) > 0 then
-        table.insert(rows, row("osd_brightness", "󰃠", tonumber(bright.percent) or 0))
+        table.insert(rows, row("osd_brightness", "󰃠", tonumber(bright.percent) or 0, Theme.warning, nil, "Brilho"))
     end
     local side = Store.get("overlays.osd.side", "center")
     local timeout = math.max(500, tonumber(Store.get("overlays.osd.timeout_ms", 1500)) or 1500)
     local win_height = PAD_Y + #rows * ROW_H + (#rows - 1) * GAP
     local win = Overlay.window({
         side = if side == "left" or side == "right" then side else nil,
-        width = 280,
+        width = 300,
         height = win_height,
         keyboard = "none",
         auto_close_ms = timeout,

@@ -1,11 +1,37 @@
 --!strict
 -- Zenith Desktop Shell — Widget de Janela Ativa (Hyprland IPC)
--- Título da janela focada com truncamento UTF-8 seguro e classe opcional do aplicativo.
+-- Título da janela focada com truncamento UTF-8 seguro, ícone dinâmico por classe e atalhos completos.
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
+
+local APP_ICONS: { [string]: string } = {
+    kitty = "󰆍", alacritty = "󰆍", foot = "󰆍", wezterm = "󰆍",
+    firefox = "󰈹", zen = "󰈹", chrome = "󰈹", chromium = "󰈹", brave = "󰈹",
+    code = "󰨞", codium = "󰨞", cursor = "󰨞",
+    discord = "󰙯", vesktop = "󰙯", webcord = "󰙯",
+    spotify = "󰎆",
+    obsidian = "󰠮",
+    thunar = "󰉋", nautilus = "󰉋", dolphin = "󰉋",
+    nvim = "", neovim = "",
+    telegram = "󰔁",
+    steam = "󰓓",
+}
+
+local function resolve_icon(class: string, is_empty: boolean): string
+    if is_empty then
+        return "󰇄"
+    end
+    local lower = string.lower(class)
+    for k, v in pairs(APP_ICONS) do
+        if string.find(lower, k) then
+            return v
+        end
+    end
+    return "󰖯"
+end
 
 local function Window(props: any?)
     if Store.get("bar.window.enabled", true) == false then
@@ -33,7 +59,7 @@ local function Window(props: any?)
     if show_icon then
         table.insert(children, Zenith.Text({
             id = "window_widget_icon",
-            text = if is_empty then "󰇄" else "󰖯",
+            text = resolve_icon(class, is_empty),
             font_size = Common.icon_size(compact),
             color = Theme.primary,
         }))
@@ -61,7 +87,16 @@ local function Window(props: any?)
 
     return Common.frame("zenith_window_widget", props, {
         children = children,
-        tooltip = if is_empty then nil else string.format("%s\nClasse: %s", title, class),
+        tooltip = if is_empty then nil else string.format("%s\nClasse: %s\n• Clique: Exposé\n• Botão Direito: Alternar Janela Flutuante\n• Botão Meio: Fechar Janela", title, class),
+        on_click = "popup:toggle:Expose",
+        on_right_click = "dispatch:togglefloating",
+        on_middle_click = "dispatch:killactive",
+        on_scroll_up = function()
+            Zenith.dispatch("cyclenext", "prev")
+        end,
+        on_scroll_down = function()
+            Zenith.dispatch("cyclenext", "")
+        end,
     })
 end
 

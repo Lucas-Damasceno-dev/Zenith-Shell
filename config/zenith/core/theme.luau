@@ -83,7 +83,8 @@ local ACCENTS: { { name: string, label: string, dark: string, light: string } } 
 }
 
 -- Escalas: raio e tipografia únicos para barra, overlays e Configurações
-local RADIUS = { xs = 4, sm = 6, md = 8, lg = 12, xl = 16, full = 999 }
+-- popup: raio da moldura dos overlays (Quickshell: radius 18 nos popups)
+local RADIUS = { xs = 4, sm = 6, md = 8, lg = 12, xl = 16, popup = 18, full = 999 }
 local FONT = { caption = 10, label = 11, body = 12, title = 14, headline = 16, display = 20 }
 
 local function channels(color: string): (number?, number?, number?)

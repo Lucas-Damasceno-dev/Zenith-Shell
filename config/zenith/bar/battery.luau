@@ -82,8 +82,15 @@ local function Battery(props: any?)
     local time_info = if time_remaining then "\nTempo restante: " .. time_remaining else ""
     return Common.frame("zenith_battery_widget", props, {
         children = children,
-        tooltip = string.format("Bateria: %d%% (%s)%s\nAlerta abaixo de %d%%\nClique: Detalhes da bateria", percent, if status ~= "" then status else "—", time_info, low_threshold),
+        tooltip = string.format("Bateria: %d%% (%s)%s\n• Clique: Detalhes da bateria\n• Rolagem: Ajustar brilho (±5%%)", percent, if status ~= "" then status else "—", time_info),
         on_click = "popup:toggle:Battery",
+        on_right_click = "popup:toggle:Battery",
+        on_scroll_up = function()
+            Common.service("StepBrightness", 5)
+        end,
+        on_scroll_down = function()
+            Common.service("StepBrightness", -5)
+        end,
     })
 end
 

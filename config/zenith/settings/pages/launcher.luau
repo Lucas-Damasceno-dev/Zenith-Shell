@@ -52,7 +52,7 @@ local function LauncherPage()
         }))
     end
 
-    return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias e modo de comandos.", {
+    return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias, modos e painel de prévia.", {
         C.section("Janela", "Tamanho do overlay ao abrir.", {
             C.overlay_preview("preview_launcher", "Launcher"),
             C.grid({
@@ -63,6 +63,10 @@ local function LauncherPage()
                     Store.set("launcher.height", v)
                 end),
             }, 2),
+            C.row({
+                C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Exibe detalhes, janelas e ações rápidas à direita (Alt+P)"),
+                C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Atalhos rápidos para calculadora, web, comandos e emojis (Alt+M)"),
+            }),
         }),
         C.section("Lista", "Quantidade, altura e estilo dos resultados.", {
             C.grid({
@@ -100,6 +104,21 @@ local function LauncherPage()
             C.row({
                 C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
                 C.toggle("toggle_launcher_show_actions", "launcher.show_actions", true, "󰘍", "Ações do aplicativo", "Ex.: nova janela anônima no 1º resultado"),
+            }),
+            C.row({
+                C.toggle("toggle_launcher_enable_emojis", "launcher.enable_emojis", true, "󰞅", "Modo emojis", "\"em?\" busca e copia emojis"),
+                C.toggle("toggle_launcher_enable_snippets", "launcher.enable_snippets", true, "󰈮", "Snippets do sistema", "\"sn?\" atalhos de manutenção NixOS/Hyprland"),
+            }),
+            C.row({
+                C.toggle("toggle_launcher_enable_clipboard", "launcher.enable_clipboard", true, "󰅌", "Área de transferência", "\"cb?\" histórico do cliphist"),
+                C.toggle("toggle_launcher_enable_recent_files", "launcher.enable_recent_files", true, "󰈙", "Arquivos recentes", "\"rf?\" arquivos acessados recentemente"),
+            }),
+            C.row({
+                C.toggle("toggle_launcher_enable_unicode", "launcher.enable_unicode", true, "󰬚", "Símbolos Unicode", "\"uc?\" caracteres matemáticos e setas"),
+                C.toggle("toggle_launcher_enable_system_entries", "launcher.enable_system_entries", true, "󰒓", "Atalhos de Sistema", "Sugere áudio, rede, bluetooth e energia na busca"),
+            }),
+            C.row({
+                C.toggle("toggle_launcher_enable_hardware_controls", "launcher.enable_hardware_controls", true, "󰕾", "Controles de Hardware", "Atalhos diretos \"vol \" e \"bri \" no Launcher"),
             }),
         }),
         C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", {

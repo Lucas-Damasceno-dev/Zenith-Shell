@@ -7,7 +7,7 @@ Validates:
 3. Expose overlay registers itself via Overlay.register("Expose", ...).
 4. Expose overlay returns and uses Overlay.window with side = "center" and width = 480.
 5. Expose overlay supports preview mode via Overlay.is_preview() and sample fallback windows.
-6. Expose overlay implements window focus dispatch via "focus:" and close dispatch via "cmd:hyprctl dispatch closewindow".
+6. Expose overlay implements window focus dispatch via "focus:" and close dispatch via "dispatch:closewindow:" (traduzido para hl.dsp no Hyprland 0.57).
 7. Expose overlay renders empty state via Overlay.empty with "Nenhuma janela aberta".
 8. Expose overlay registers keyboard shortcuts via Keys.on("expose", ...) handling Escape / Esc.
 9. Expose overlay includes header via Overlay.title with "Janelas Abertas" and "Visão geral do desktop".
@@ -71,7 +71,7 @@ class TestExposeOverlay(unittest.TestCase):
     def test_window_focus_and_close_dispatch(self):
         """Expose overlay must dispatch window focus via focus:<address> and close via closewindow."""
         self.assertIn('"focus:"', self.expose_text)
-        self.assertIn('"cmd:hyprctl dispatch closewindow address:"', self.expose_text)
+        self.assertIn('"dispatch:closewindow:address:"', self.expose_text)
 
     def test_empty_state_handling(self):
         """Expose overlay must render empty state via Overlay.empty when no windows are open."""

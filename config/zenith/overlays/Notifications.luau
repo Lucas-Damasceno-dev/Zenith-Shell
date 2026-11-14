@@ -1,6 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Central de Notificações
--- Histórico (mais recentes primeiro, rolável, dispensar por item), "não perturbe" e limpeza.
+-- Histórico agrupado por aplicativo, filtros (todas / críticas), busca instantânea,
+-- "não perturbe" e limpeza com confirmação.
 -- Requer notifications.daemon = true.
 
 local Store = Zenith.import("core/store")
@@ -14,14 +15,28 @@ local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local SEARCH_H = 34 -- altura do campo de busca Overlay.search
+local FILTER_H = 28 -- altura dos chips de filtro
 local BTN_ROW_H = 34 -- altura da linha de botões de controle (Overlay.button)
 local ITEM_H = 62 -- altura de cada item de notificação (Overlay.item)
+local GROUP_HEADER_H = 26 -- altura do cabeçalho de grupo por app
 local EMPTY_H = 46 -- altura de Overlay.empty
 
-Keys.on("notifications", function(key: string): any
+local SEARCH_KEY = "ephemeral:notifications.search"
+local FILTER_KEY = "ephemeral:notifications.filter"
+
+Keys.on("notifications", function(key: string, mods: any): any
+    if (key == "f" or key == "F") and mods and mods.ctrl then
+        return "focus:notifications_search"
+    end
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.notifications.confirm_clear", false) == true then
             Store.set("ui.notifications.confirm_clear", false)
+            return true
+        end
+        local q = tostring(Store.get(SEARCH_KEY, "") or "")
+        if #q > 0 then
+            Store.set(SEARCH_KEY, "")
             return true
         end
         return "close"
@@ -29,7 +44,7 @@ Keys.on("notifications", function(key: string): any
     return nil
 end)
 
-local MAX_VISIBLE = 5 -- itens que cabem na janela; o restante do histórico (até 50) rola
+local MAX_VISIBLE = 5 -- itens que cabem na janela; o restante do histórico rola
 
 -- Prévia nas Configurações: notificações de amostra (o histórico real pode estar vazio)
 local SAMPLE_ITEMS = {
@@ -37,6 +52,19 @@ local SAMPLE_ITEMS = {
     { id = 2, app_name = "Terminal", summary = "Build concluído", body = "cargo test passou com 0 erros.", urgency = 0, time = "14:32" },
     { id = 3, app_name = "Alerta", summary = "Bateria fraca", body = "Conecte o carregador ao notebook.", urgency = 2, time = "12:15" },
 }
+
+local ACCENTS: { [string]: string } = {
+    ["á"] = "a", ["à"] = "a", ["â"] = "a", ["ã"] = "a", ["é"] = "e", ["ê"] = "e", ["í"] = "i",
+    ["ó"] = "o", ["ô"] = "o", ["õ"] = "o", ["ú"] = "u", ["ç"] = "c",
+}
+
+local function fold(s: string): string
+    local out = string.lower(s)
+    for from, to in pairs(ACCENTS) do
+        out = string.gsub(out, from, to)
+    end
+    return out
+end
 
 -- Hora da notificação: HH:MM hoje, dd/mm HH:MM antes (o serviço entrega `timestamp` em segundos)
 local function when(n: any): string
@@ -85,51 +113,195 @@ local function NotificationsOverlay()
         end
     end
 
+    local filter_mode = tostring(Store.get(FILTER_KEY, "all") or "all")
+    local query = fold(tostring(Store.get(SEARCH_KEY, "") or ""))
+
+    -- Contagem de críticas
+    local critical_count = 0
+    for _, n in ipairs(items) do
+        if (tonumber(n.urgency) or 1) >= 2 then
+            critical_count += 1
+        end
+    end
+
+    local title_icon = if dnd then "󰂛" elseif critical_count > 0 then "󰀦" else "󰂚"
+    local title_sub = if not daemon then "Desligada • ative em Configurações › Notificações"
+        else string.format(
+            "%d no histórico%s%s",
+            #items,
+            if dnd then " • Não perturbe ativado" else "",
+            if critical_count > 0 then string.format(" • %d crítica(s)", critical_count) else ""
+        )
     local body: { any } = {
-        Overlay.title("󰂚", "Notificações", if not daemon then "Desligada • ative em Configurações › Notificações"
-            else string.format("%d no histórico%s", #items, if dnd then " • Não perturbe" else "")),
+        Overlay.title(title_icon, "Notificações", title_sub, true),
         Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
             Overlay.button("notifications_dnd", if dnd then "󰂛" else "󰂚", if dnd then "Não perturbe: ligado" else "Não perturbe", if is_preview then nil else "notification:toggle_dnd", { accent = dnd, grow = true }),
             Overlay.button("notifications_clear", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = true }),
         } }),
     }
 
-    -- Histórico vem do mais recente para o mais antigo
-    local rows: { any } = {}
-    for i, n in ipairs(items) do
-        local urgent = (tonumber(n.urgency) or 1) >= 2
-        local id = tonumber(n.id)
-        local header: { any } = {
-            Zenith.Text({ text = tostring(n.app_name or "App"), font_size = Theme.font.caption, font_weight = "bold", color = if urgent then Theme.error else Theme.primary, truncate = true }),
-            Zenith.Box({ flex_grow = 1 }),
-            Zenith.Text({ text = when(n), font_size = Theme.font.caption, color = Theme.text_muted }),
-        }
-        if id then
-            table.insert(header, Overlay.icon_button("notification_forget_" .. tostring(i), "󰅖", if is_preview then nil else "notification:forget:" .. tostring(id), "Dispensar"))
-        end
-        local lines: { any } = {
-            Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", children = header }),
-            Zenith.Text({ text = tostring(n.summary or ""), font_size = Theme.font.body, font_weight = "bold", color = Theme.text, truncate = true }),
-        }
-        local text = string.gsub(tostring(n.body or ""), "%s+", " ")
-        if text ~= "" then
-            table.insert(lines, Zenith.Text({ text = text, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
-        end
-        table.insert(rows, Overlay.item("notification_item_" .. tostring(i), lines, {
-            height = 62,
-            highlight = if urgent then Theme.error else nil,
-            on_click = if is_preview or not id then nil else "notification:invoke:" .. tostring(id),
+    if #items > 0 then
+        -- Campo de Busca Instantânea
+        table.insert(body, Overlay.search("notifications_search", SEARCH_KEY, "Buscar notificações...", nil))
+
+        -- Chips de Filtro (Todas / Críticas)
+        table.insert(body, Zenith.Box({
+            id = "notifications_filter_row",
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            width = "100%",
+            height = FILTER_H,
+            children = {
+                Zenith.Box({
+                    id = "notif_filter_all",
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    padding = { horizontal = 10, vertical = 4 },
+                    background = if filter_mode == "all" then Theme.primary_container else Theme.surface_variant,
+                    border_width = 1,
+                    border_color = if filter_mode == "all" then Theme.primary else Theme.border,
+                    border_radius = Theme.radius.full,
+                    cursor = "pointer",
+                    on_click = function() Store.set(FILTER_KEY, "all") end,
+                    children = {
+                        Zenith.Text({ text = "Todas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "all" then Theme.primary else Theme.text }),
+                        Zenith.Text({ text = tostring(#items), font_size = Theme.font.caption, color = Theme.text_muted }),
+                    },
+                }),
+                Zenith.Box({
+                    id = "notif_filter_critical",
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    padding = { horizontal = 10, vertical = 4 },
+                    background = if filter_mode == "critical" then Theme.alpha(Theme.error, 0.18) else Theme.surface_variant,
+                    border_width = 1,
+                    border_color = if filter_mode == "critical" then Theme.error else Theme.border,
+                    border_radius = Theme.radius.full,
+                    cursor = "pointer",
+                    on_click = function() Store.set(FILTER_KEY, "critical") end,
+                    children = {
+                        Zenith.Text({ text = "󰀦 Críticas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "critical" then Theme.error else Theme.text }),
+                        Zenith.Text({ text = tostring(critical_count), font_size = Theme.font.caption, color = if critical_count > 0 then Theme.error else Theme.text_muted }),
+                    },
+                }),
+            },
         }))
     end
-    local base_h = PAD_Y + TITLE_H + BTN_ROW_H + 2 * GAP
+
+    -- Filtragem de itens
+    local filtered: { any } = {}
+    for _, n in ipairs(items) do
+        local urgent = (tonumber(n.urgency) or 1) >= 2
+        local matches_filter = (filter_mode == "all") or (filter_mode == "critical" and urgent)
+        if matches_filter then
+            local app_str = fold(tostring(n.app_name or ""))
+            local sum_str = fold(tostring(n.summary or ""))
+            local body_str = fold(tostring(n.body or ""))
+            if query == "" or string.find(app_str, query, 1, true) or string.find(sum_str, query, 1, true) or string.find(body_str, query, 1, true) then
+                table.insert(filtered, n)
+            end
+        end
+    end
+
+    -- Agrupamento por Aplicativo
+    local groups: { [string]: { any } } = {}
+    local app_order: { string } = {}
+    for _, n in ipairs(filtered) do
+        local app = tostring(n.app_name or "Sistema")
+        if not groups[app] then
+            groups[app] = {}
+            table.insert(app_order, app)
+        end
+        table.insert(groups[app], n)
+    end
+
+    local rows: { any } = {}
+    -- Índices separados: notification_item_N numera só notificações (cabeçalhos de grupo não contam)
+    local row_idx = 0
+    local group_idx = 0
+    for _, app in ipairs(app_order) do
+        local app_items = groups[app]
+        -- Cabeçalho do Grupo por App
+        group_idx += 1
+        table.insert(rows, Zenith.Box({
+            id = "notif_group_" .. tostring(group_idx),
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            width = "100%",
+            height = GROUP_HEADER_H,
+            padding = { horizontal = 8, vertical = 2 },
+            children = {
+                Zenith.Text({ text = "󰄲", font_size = Theme.font.caption, color = Theme.primary }),
+                Zenith.Text({ text = app, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
+                Zenith.Box({
+                    padding = { horizontal = 6, vertical = 2 },
+                    background = Theme.alpha(Theme.primary, 0.14),
+                    border_radius = Theme.radius.xs,
+                    children = {
+                        Zenith.Text({ text = tostring(#app_items), font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
+                    },
+                }),
+                Zenith.Box({ flex_grow = 1 }),
+            },
+        }))
+
+        -- Itens do grupo
+        for _, n in ipairs(app_items) do
+            row_idx += 1
+            local urgent = (tonumber(n.urgency) or 1) >= 2
+            local id = tonumber(n.id)
+            local header: { any } = {
+                Zenith.Text({ text = tostring(n.app_name or "App"), font_size = Theme.font.caption, font_weight = "bold", color = if urgent then Theme.error else Theme.primary, truncate = true }),
+            }
+            if urgent then
+                table.insert(header, Zenith.Box({
+                    padding = { horizontal = 6, vertical = 1 },
+                    background = Theme.alpha(Theme.error, 0.18),
+                    border_radius = Theme.radius.xs,
+                    children = {
+                        Zenith.Text({ text = "󰀦 Crítica", font_size = Theme.font.caption, font_weight = "bold", color = Theme.error }),
+                    },
+                }))
+            end
+            table.insert(header, Zenith.Box({ flex_grow = 1 }))
+            table.insert(header, Zenith.Text({ text = when(n), font_size = Theme.font.caption, color = Theme.text_muted }))
+            if id then
+                table.insert(header, Overlay.icon_button("notification_forget_" .. tostring(row_idx), "󰅖", if is_preview then nil else "notification:forget:" .. tostring(id), "Dispensar"))
+            end
+            local lines: { any } = {
+                Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", children = header }),
+                Zenith.Text({ text = tostring(n.summary or ""), font_size = Theme.font.body, font_weight = "bold", color = Theme.text, truncate = true }),
+            }
+            local text = string.gsub(tostring(n.body or ""), "%s+", " ")
+            if text ~= "" then
+                table.insert(lines, Zenith.Text({ text = text, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
+            end
+            table.insert(rows, Overlay.item("notification_item_" .. tostring(row_idx), lines, {
+                height = 62,
+                highlight = if urgent then Theme.error else nil,
+                on_click = if is_preview or not id then nil else "notification:invoke:" .. tostring(id),
+            }))
+        end
+    end
+
+    local base_h = PAD_Y + TITLE_H + BTN_ROW_H + 2 * GAP + (if #items > 0 then (SEARCH_H + FILTER_H + 2 * GAP) else 0)
     local win_height = 0
     if #rows == 0 then
-        table.insert(body, Overlay.empty("󰂜", if daemon then "Nada por aqui." else "Central desativada"))
+        local empty_icon = if not daemon then "󰂜" elseif filter_mode == "critical" then "󰀦" else "󰂜"
+        local empty_msg = if not daemon then "Central desativada • ative em Configurações › Notificações"
+            elseif query ~= "" then string.format("Nenhuma notificação encontrada para '%s'", query)
+            elseif filter_mode == "critical" then "Nenhum alerta crítico no histórico."
+            else "Nada por aqui."
+        table.insert(body, Overlay.empty(empty_icon, empty_msg))
         win_height = base_h + EMPTY_H
     else
         table.insert(body, Overlay.list("notifications_list", rows))
-        local visible = math.min(#rows, MAX_VISIBLE)
-        local list_h = visible * ITEM_H + (visible - 1) * LIST_GAP
+        local visible = math.min(#filtered, MAX_VISIBLE)
+        local list_h = visible * ITEM_H + (visible - 1) * LIST_GAP + #app_order * GROUP_HEADER_H
         win_height = base_h + list_h
     end
 

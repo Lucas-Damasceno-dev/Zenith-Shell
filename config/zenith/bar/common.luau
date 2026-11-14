@@ -140,4 +140,27 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
     })
 end
 
+-- Selo de contagem / indicador (badge de notificações, clipboard, usb, privacidade - paridade PillWidget QS)
+function Common.badge(id: string, text: string, color: string?)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        min_width = Common.px(14),
+        height = Common.px(14),
+        padding = { horizontal = Common.px(4), vertical = 0 },
+        border_radius = Common.px(7),
+        background = color or Theme.error,
+        children = {
+            Zenith.Text({
+                text = text,
+                font_size = Theme.font.caption,
+                font_weight = "bold",
+                color = Theme.on_primary,
+            }),
+        },
+    })
+end
+
 return Common

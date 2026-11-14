@@ -378,7 +378,7 @@ impl LuauRuntime {
             let meta = Self::parse_window_meta(tbl);
             let mut children = Vec::new();
             if let Ok(child_tbl) = tbl.get::<LuaTable>("children") {
-                for (i, child) in child_tbl.sequence_values::<LuaTable>().flatten().enumerate() {
+                for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
                     path.pop();
@@ -393,7 +393,7 @@ impl LuauRuntime {
         } else {
             let mut children = Vec::new();
             if let Ok(child_tbl) = tbl.get::<LuaTable>("children") {
-                for (i, child) in child_tbl.sequence_values::<LuaTable>().flatten().enumerate() {
+                for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
                     path.pop();
@@ -873,9 +873,44 @@ impl LuauRuntime {
     }
 }
 
+/// Filhos de `children` em ordem de índice, pulando buracos. Em Luau, `{ if c then A else nil, B }`
+/// guarda B no índice 2 com o 1 vazio; `sequence_values` pararia no buraco e descartaria B (selos,
+/// listas e botões opcionais sumiam). Chaves não inteiras e valores que não são tabela são ignorados.
+fn ordered_child_tables(child_tbl: &LuaTable) -> Vec<LuaTable> {
+    let mut items: Vec<(i64, LuaTable)> = child_tbl
+        .pairs::<LuaValue, LuaValue>()
+        .flatten()
+        .filter_map(|(k, v)| {
+            let idx = match k {
+                LuaValue::Integer(i) => i,
+                LuaValue::Number(n) if n.fract() == 0.0 => n as i64,
+                _ => return None,
+            };
+            match v {
+                LuaValue::Table(t) if idx >= 1 => Some((idx, t)),
+                _ => None,
+            }
+        })
+        .collect();
+    items.sort_by_key(|(i, _)| *i);
+    items.into_iter().map(|(_, t)| t).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_children_with_nil_holes_keep_later_siblings() {
+        let lua = mlua::Lua::new();
+        let tbl: LuaTable = lua
+            .load(r#"return { type = "Box", children = { nil, { type = "Text", text = "b" }, nil, { type = "Text", text = "d" } } }"#)
+            .eval()
+            .unwrap();
+        let kids = ordered_child_tables(&tbl.get::<LuaTable>("children").unwrap());
+        let texts: Vec<String> = kids.iter().map(|t| t.get::<String>("text").unwrap()).collect();
+        assert_eq!(texts, vec!["b", "d"]);
+    }
     use mlua::Lua;
     use zenith_layout::{
         AlignItems, Color, FlexDirection, FlexWrap, JustifyContent, Overflow, TransitionKind,

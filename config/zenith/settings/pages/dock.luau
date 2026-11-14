@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
+local DockPins = Zenith.import("core/dock_pins")
 
 local function pinned(): { any }
     local list = Store.get("dock.pinned", nil)
@@ -184,6 +185,23 @@ local function DockPage()
                     Store.set("dock.height", v)
                 end),
             }, 2),
+            C.chips("chip_dock_multi_window_indicator_", "dock.multi_window_indicator", "dots", {
+                { value = "dots", label = "Pontos (até 3)", hint = "Exibe até 3 pontos sob o ícone" },
+                { value = "bar", label = "Barra única", hint = "Exibe barra horizontal sob o ícone" },
+            }),
+        }))
+        table.insert(children, C.section("Acessórios e Módulos", "Módulos integrados ao dock da Quickshell.", {
+            C.row({
+                C.toggle("toggle_dock_mpris", "dock.show_mpris", true, "󰝚", "Pílula de Mídia (MPRIS)", "Controles e faixa atual na barra do dock"),
+                C.toggle("toggle_dock_trash", "dock.show_trash", true, "󰩺", "Lixeira", "Ícone com contador e esvaziamento rápido"),
+            }),
+            C.row({
+                C.toggle("toggle_dock_recent_files", "dock.show_recent_files", true, "󰉋", "Arquivos Recentes", "Atalho para histórico de arquivos"),
+                C.toggle("toggle_dock_scratchpad", "dock.show_scratchpad", true, "󰖲", "Scratchpad", "Acesso rápido a janelas minimizadas"),
+            }),
+            C.row({
+                C.toggle("toggle_dock_utilities", "dock.show_utilities", false, "󰈊", "Utilitários Rápidos", "Color picker, screenshot e ferramentas"),
+            }),
         }))
         table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
             C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "", "Menu de contexto", "Clique direito abre opções do app"),
@@ -193,7 +211,24 @@ local function DockPage()
                 { value = "none", label = "Nada", hint = "Ignora o clique" },
             }),
         }))
-        table.insert(children, C.section("Fixados", "Ordem do dock. Clique direito num ícone do dock fixa ou desafixa o app.", rows))
+        local fixados_content: { any } = {}
+        for _, r in ipairs(rows) do
+            table.insert(fixados_content, r)
+        end
+        table.insert(fixados_content, C.row({
+            C.button("btn_dock_save_layout", "󰆓", "Salvar layout", function()
+                local p_list = pinned()
+                if #p_list > 0 then
+                    Store.set("dock.saved_layout", p_list)
+                end
+            end),
+            C.confirm_button("btn_dock_reset_layout", "󰦛", "Restaurar padrão", function()
+                if type(DockPins.DEFAULT_PINNED) == "table" then
+                    Store.set("dock.pinned", DockPins.DEFAULT_PINNED)
+                end
+            end),
+        }))
+        table.insert(children, C.section("Fixados", "Ordem do dock. Clique direito num ícone do dock fixa ou desafixa o app.", fixados_content))
     end
     return C.page("settings_page_dock", "Dock", "Lançador de apps na base da tela.", children)
 end

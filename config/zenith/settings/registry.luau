@@ -51,13 +51,16 @@ Registry.general = {
         prefixes = { "bar.telemetry", "services.systemMonitor" }, keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria", badge = enabled_badge("bar.telemetry.enabled", true) },
     { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
         prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
+    { id = "wallpaper", icon = "󰸉", label = "Papel de Parede", breadcrumb = "Papel de Parede", module = "settings/pages/wallpaper",
+        prefixes = { "wallpaper", "overlays.wallpaper" }, keywords = "wallpaper papel de parede fundo galeria diretório swww matugen tema random fotos imagens miniaturas",
+        badge = function() return "Galeria", false end },
     { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher de Aplicativos", module = "settings/pages/launcher",
         prefixes = { "launcher" }, keywords = "launcher aplicativos busca comandos super janela dimensão dimensao frequente ordenar visualização visualizacao lista grid",
         badge = function() return "Lista", false end },
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
-        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor canvas desktop desenho screendraw gromit" },
+        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor canvas desktop desenho screendraw gromit aichat ia gemini assistente tradutor translator layout utilidades cheatsheet phone celular degraded errorlog" },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
-        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura", },
+        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura cheatsheet", },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",
         prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits", "services.systemMonitor" },
         keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
@@ -73,6 +76,12 @@ local EXTRA_PREFIXES: { [string]: { string } } = {
     power = { "overlays.power" },
     telemetry = { "services.systemMonitor" },
     weather = { "services.weatherCity", "services.weatherUnits" },
+    utility = { "overlays.utility" },
+    pomodoro = { "services.pomodoro" },
+    kdeconnect = { "ephemeral:kdeconnect" },
+    degraded = { "system.degraded" },
+    taskbar = { "bar.taskbar" },
+    overview = { "overlays.expose" },
 }
 
 -- Palavras-chave adicionais para widgets da barra (enriquecimento sem tocar em bar/widgets)
@@ -89,6 +98,13 @@ local EXTRA_KEYWORDS: { [string]: string } = {
     disk = "armazenamento livre ocupado df particao partição",
     keyboard = "idioma abnt layout xkb bandeira troca",
     recorder = "screenshot print captura tela gravar gravação wf-recorder",
+    pomodoro = "pomodoro timer foco pausa produtividade intervalo relogio tempo",
+    utility = "utilitarios utility hub ferramentas ia agy captura gravacao ocr lens cor seletor",
+    privacy = "privacidade microfone camera cam mic gravacao seguranca dispositivos ativos",
+    kdeconnect = "celular smartphone telefone mobile sincronizacao carga ping ring kdeconnect",
+    degraded = "degraded falha erros logs issue servicos systemd status alerta diagnostico",
+    taskbar = "tarefas taskbar dock janelas abertas alternador foco",
+    overview = "visao geral overview expose workspaces janelas tarefas switcher",
 }
 
 -- Uma categoria por widget do registro da barra (página dedicada ou genérica)

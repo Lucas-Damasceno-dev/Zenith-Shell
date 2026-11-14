@@ -3,7 +3,7 @@
     "accentColor": "auto",
     "darkMode": true,
     "fontSizeScale": 1.0,
-    "fontUI": "JetBrainsMono Nerd Font",
+    "fontUI": "Inter",
     "palette": "matugen",
     "uiScale": 1.0
   },
@@ -20,7 +20,7 @@
       "position": "right",
       "show_percent": true,
       "show_time": false,
-      "slot": 3
+      "slot": 2
     },
     "bluetooth": {
       "enabled": false,
@@ -33,7 +33,7 @@
     "border_color_custom": "mauve",
     "border_color_type": "subtle",
     "brightness": {
-      "enabled": true,
+      "enabled": false,
       "position": "right",
       "scroll_step": 5,
       "show_percent": true,
@@ -46,10 +46,10 @@
       "notify": false,
       "position": "right",
       "show_label": false,
-      "slot": 1
+      "slot": 3
     },
     "clipboard": {
-      "enabled": false,
+      "enabled": true,
       "position": "right",
       "show_count": false,
       "slot": 1
@@ -93,27 +93,27 @@
       "slot": 1
     },
     "exclusive_zone": true,
-    "format_preset": "split_islands",
+    "format_preset": "quickshell",
     "geometry": {
       "border_width": 1,
       "height": 36,
-      "margin_bottom": 0,
+      "margin_bottom": 4,
       "margin_horizontal": 12,
-      "margin_top": 8,
-      "module_gap": 8,
-      "padding_horizontal": 0,
+      "margin_top": 6,
+      "module_gap": 6,
+      "padding_horizontal": 12,
       "padding_vertical": 0,
-      "radius_bottom": 12,
-      "radius_top": 12
+      "radius_bottom": 16,
+      "radius_top": 16
     },
     "keyboard": {
       "aliases": "",
-      "enabled": false,
+      "enabled": true,
       "format": "short",
       "position": "right",
       "show_icon": true,
       "show_name": false,
-      "slot": 3,
+      "slot": 2,
       "uppercase": true
     },
     "layer": "top",
@@ -124,7 +124,7 @@
       "max_chars": 32,
       "position": "center",
       "show_artist": true,
-      "slot": 3
+      "slot": 1
     },
     "monitor_mode": "all",
     "network": {
@@ -132,14 +132,14 @@
       "label_mode": "name",
       "max_chars": 16,
       "position": "right",
-      "slot": 3
+      "slot": 2
     },
     "notifications": {
-      "enabled": false,
+      "enabled": true,
       "hide_when_empty": false,
-      "position": "right",
+      "position": "center",
       "show_count": true,
-      "slot": 3
+      "slot": 1
     },
     "opacity": 1.0,
     "position": "top",
@@ -152,13 +152,13 @@
     "recorder": {
       "audio": false,
       "dir": "/tmp",
-      "enabled": true,
+      "enabled": false,
       "fps": 0,
       "hide_when_idle": true,
       "mode": "fullscreen",
       "position": "right",
       "show_label": false,
-      "slot": 1
+      "slot": 3
     },
     "styling_scope": {
       "asymmetric_left_bg": false,
@@ -166,9 +166,9 @@
       "autohide": false,
       "compact_mode": false,
       "hide_center": false,
-      "root_background": false,
-      "section_background": true,
-      "widget_background": false
+      "root_background": true,
+      "section_background": false,
+      "widget_background": true
     },
     "telemetry": {
       "alert_threshold": 90,
@@ -216,7 +216,7 @@
       "slot": 2
     },
     "weather": {
-      "enabled": false,
+      "enabled": true,
       "position": "center",
       "show_city": false,
       "show_condition": false,

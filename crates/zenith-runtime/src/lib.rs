@@ -147,7 +147,18 @@ impl LuauRuntime {
 
     /// Runtime com storage isolado em diretório temporário (testes e HeadlessEngine).
     pub fn new_isolated() -> Result<Self, LuaError> {
-        Self::with_storage(StorageEngine::new_isolated())
+        let runtime = Self::with_storage(StorageEngine::new_isolated())?;
+        // Testes avaliam overlays e acionam handlers de verdade: Zenith.spawn/exec não podem
+        // lançar processos no desktop de quem roda a suíte (scripts de wallpaper, xdg-open, matugen...).
+        runtime
+            .lua
+            .load(
+                r#"local function no_process() return Zenith.Promise.resolve({ stdout = "", stderr = "", code = 0 }) end
+                Zenith.spawn = no_process
+                Zenith.exec = no_process"#,
+            )
+            .exec()?;
+        Ok(runtime)
     }
 
     /// Initialize the Luau VM backed by the given storage engine.
@@ -1315,6 +1326,58 @@ impl LuauRuntime {
             tbl.set("condition", snap.condition)?;
             tbl.set("icon", snap.icon)?;
             tbl.set("city", snap.city)?;
+
+            if let Some(fl) = snap.feels_like {
+                tbl.set("feels_like", fl)?;
+            }
+            if let Some(h) = snap.humidity {
+                tbl.set("humidity", h)?;
+            }
+            if let Some(w) = snap.wind_kmh {
+                tbl.set("wind_kmh", w)?;
+            }
+            if let Some(wd) = snap.wind_dir {
+                tbl.set("wind_dir", wd)?;
+            }
+            if let Some(u) = snap.uv {
+                tbl.set("uv", u)?;
+            }
+            if let Some(p) = snap.pressure {
+                tbl.set("pressure", p)?;
+            }
+            if let Some(sr) = snap.sunrise {
+                tbl.set("sunrise", sr)?;
+            }
+            if let Some(ss) = snap.sunset {
+                tbl.set("sunset", ss)?;
+            }
+
+            if !snap.hourly.is_empty() {
+                let hourly_tbl = lua.create_table()?;
+                for (i, h) in snap.hourly.iter().enumerate() {
+                    let h_item = lua.create_table()?;
+                    h_item.set("time", h.time.clone())?;
+                    h_item.set("temp", h.temp)?;
+                    h_item.set("icon", h.icon.clone())?;
+                    h_item.set("rain", h.rain.clone())?;
+                    hourly_tbl.set(i + 1, h_item)?;
+                }
+                tbl.set("hourly", hourly_tbl)?;
+            }
+
+            if !snap.daily.is_empty() {
+                let daily_tbl = lua.create_table()?;
+                for (i, d) in snap.daily.iter().enumerate() {
+                    let d_item = lua.create_table()?;
+                    d_item.set("day", d.day.clone())?;
+                    d_item.set("min", d.min)?;
+                    d_item.set("max", d.max)?;
+                    d_item.set("icon", d.icon.clone())?;
+                    daily_tbl.set(i + 1, d_item)?;
+                }
+                tbl.set("daily", daily_tbl)?;
+            }
+
             Ok(tbl)
         })?;
         services_table.set("Weather", weather_fn.clone())?;

@@ -13,6 +13,21 @@ export type ChipOption = { value: any, label: string, hint: string?, id: string?
 
 local C = {}
 
+-- Copia filhos em ordem de índice pulando buracos (`if c then X else nil` no meio da lista),
+-- como o parser do engine faz; ipairs pararia no 1º nil e descartaria o resto da página
+local function append_present(dst: { any }, src: { any })
+    local keys: { number } = {}
+    for k in pairs(src) do
+        if type(k) == "number" then
+            table.insert(keys, k)
+        end
+    end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        table.insert(dst, src[k])
+    end
+end
+
 -- Largura útil da área de conteúdo calculada de forma responsiva conforme o monitor
 local function content_width(): number
     local ok, geom = pcall(Geometry.current)
@@ -50,9 +65,7 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
             },
         }),
     }
-    for _, child in ipairs(children) do
-        table.insert(content, child)
-    end
+    append_present(content, children)
     if context_widget then
         table.insert(content, C.widget_options(context_widget))
     end
@@ -118,9 +131,7 @@ function C.section(title: string, desc: string, children: { any })
         Zenith.Text({ text = title, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
         Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
     }
-    for _, child in ipairs(children) do
-        table.insert(content, child)
-    end
+    append_present(content, children)
     local elev = Theme.elevation(2)
     return Zenith.Box({
         direction = "column",

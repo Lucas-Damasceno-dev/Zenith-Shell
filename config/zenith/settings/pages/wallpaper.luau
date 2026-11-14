@@ -1,0 +1,128 @@
+--!strict
+-- Zenith Desktop Shell — Página de Configurações: Papel de Parede
+-- Configuração da biblioteca de wallpapers, backend de renderização (swww/hyprpaper),
+-- integração com Matugen M3, transições dinâmicas e manutenção de cache de miniaturas.
+
+local C = Zenith.import("settings/components")
+local Store = Zenith.import("core/store")
+local Overlay = Zenith.import("core/overlay")
+
+local BACKENDS = {
+    { value = "auto", label = "Auto", hint = "swww ou hyprpaper se ativo" },
+    { value = "swww", label = "SWWW", hint = "transições suaves e animações" },
+    { value = "hyprpaper", label = "Hyprpaper", hint = "leve e nativo Hyprland" },
+    { value = "mpvpaper", label = "MPVPaper", hint = "vídeos e papéis dinâmicos" },
+}
+
+local TRANSITIONS = {
+    { value = "fade", label = "Fade" },
+    { value = "wipe", label = "Wipe" },
+    { value = "wave", label = "Wave" },
+    { value = "grow", label = "Grow" },
+    { value = "center", label = "Center" },
+    { value = "random", label = "Aleatório" },
+}
+
+local SCHEMES = {
+    { value = "scheme-vibrant", label = "Vibrante" },
+    { value = "scheme-expressive", label = "Expressivo" },
+    { value = "scheme-fruit-salad", label = "Fruit Salad" },
+    { value = "scheme-fidelity", label = "Fidelidade" },
+    { value = "scheme-neutral", label = "Neutro" },
+    { value = "scheme-monochrome", label = "Monocromático" },
+}
+
+local MODES = {
+    { value = "auto", label = "󰔚  Auto", hint = "detecta luminosidade da imagem" },
+    { value = "dark", label = "󰖔  Escuro", hint = "força variantes escuras" },
+    { value = "light", label = "󰖨  Claro", hint = "força variantes claras" },
+}
+
+local function WallpaperPage()
+    local is_preview = Overlay.is_preview()
+
+    local function run_script_cmd(args: { string }, timeout: number?)
+        if is_preview then return end
+        local script = tostring(Store.get("wallpaper.script_path", "") or "")
+        if script == "" then
+            script = "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh"
+        end
+        local cmd_args = { script }
+        for _, a in ipairs(args) do
+            table.insert(cmd_args, a)
+        end
+        Zenith.spawn("bash", cmd_args, timeout or 15000)
+    end
+
+    local function open_folder()
+        if is_preview then return end
+        local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
+        if wp_dir == "" then
+            wp_dir = "/home/lucas/.local/share/wallpapers"
+        end
+        pcall(Zenith.spawn, "xdg-open", { wp_dir }, 3000)
+    end
+
+    return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria de wallpapers, troca dinâmica, geração de paleta Matugen e integração com o sistema.", {
+        C.section("Galeria de Wallpapers", "Abre a grade completa com miniaturas, busca, favoritos e controles de tema.", {
+            C.overlay_preview("preview_wallpaper_overlay", "Wallpaper"),
+            C.row({
+                C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria de Wallpapers", function()
+                    Zenith.action("popup:toggle:Wallpaper")
+                end, true),
+                C.button("btn_open_wallpaper_folder", "󰉋", "Abrir Pasta no Gerenciador", open_folder),
+            }),
+        }),
+        C.section("Diretórios e Fontes", "Caminhos no sistema de arquivos onde suas imagens e scripts de wallpaper residem.", {
+            C.row({
+                C.text_field("input_wallpaper_dir", "wallpaper.directory", "/home/lucas/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
+            }),
+            C.row({
+                C.text_field("input_wallpaper_fav_dir", "wallpaper.favorites_directory", "/home/lucas/.local/share/wallpapers/favorites", "󰓎", "Pasta de Favoritos", "Subpasta para links de favoritos"),
+            }),
+            C.row({
+                C.text_field("input_wallpaper_script", "wallpaper.script_path", "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
+            }),
+        }),
+        C.section("Backend e Transições", "Mecanismo gráfico do Wayland para renderizar o papel de parede e efeitos de troca.", {
+            C.chips("chip_wallpaper_backend_", "wallpaper.backend", "auto", BACKENDS),
+            C.chips("chip_wallpaper_transition_", "wallpaper.transition_type", "fade", TRANSITIONS),
+            C.row({
+                C.slider("slider_wallpaper_trans_dur", "wallpaper.transition_duration", 1.5, 0.5, 5.0, 0.25, "󱎫", "Duração da Transição", function(v: number)
+                    return string.format("%.1f s", v)
+                end),
+            }),
+            C.row({
+                C.toggle("toggle_wallpaper_video", "wallpaper.enable_video", false, "󰐊", "Suporte a Vídeos / Animações", "Habilita reprodução de vídeos (.mp4, .webm) via mpvpaper"),
+            }),
+        }),
+        C.section("Theming Matugen M3 Padrão", "Cores e contraste derivados da imagem para os temas das aplicações e da interface.", {
+            C.chips("chip_wallpaper_scheme_", "wallpaper.scheme_type", "scheme-vibrant", SCHEMES),
+            C.chips("chip_wallpaper_mode_", "wallpaper.mode", "auto", MODES),
+            C.row({
+                C.slider("slider_wallpaper_contrast", "wallpaper.contrast", 0.0, -0.5, 1.0, 0.1, "󰹑", "Ajuste de Contraste", function(v: number)
+                    return string.format("%+.1f", v)
+                end),
+            }),
+            C.row({
+                C.button("btn_reapply_matugen", "󰏘", "Reaplicar Cores Matugen Agora", function()
+                    run_script_cmd({ "--retheme" })
+                end),
+            }),
+        }),
+        C.section("Manutenção de Cache e Miniaturas", "Pré-carregamento e otimização para que a galeria abra instantaneamente.", {
+            C.row({
+                C.button("btn_gen_thumbs_settings", "󰄀", "Gerar Miniaturas de Alta Velocidade", function()
+                    run_script_cmd({ "--gen-thumbs" }, 60000)
+                end, true),
+            }),
+            C.row({
+                C.confirm_button("btn_clean_cache_thumbs", "󰃢", "Limpar Cache de Wallpapers (2 GB)", function()
+                    run_script_cmd({ "--clean-cache", "2048" }, 15000)
+                end),
+            }),
+        }),
+    })
+end
+
+return WallpaperPage

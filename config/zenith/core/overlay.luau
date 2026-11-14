@@ -153,10 +153,12 @@ function Overlay.window(opts: WindowOpts, children: { any })
         width = opts.width,
         height = opts.height,
         padding = 14,
-        background = Theme.background,
+        -- Vidro da Quickshell (ColorScheme.glassPopup): surfaceContainerHigh translúcido; o Hyprland
+        -- desfoca o fundo (layerrule blur em zenith-popup-*). Borda = outlineVariant.
+        background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80),
         border_width = 1,
-        border_color = Theme.alpha(Theme.outline, 0.35),
-        border_radius = Theme.radius.xl,
+        border_color = Theme.border,
+        border_radius = Theme.radius.popup,
         children = children,
     })
     if preview_depth > 0 then

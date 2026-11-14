@@ -32,8 +32,9 @@ local function ControlCenter(props: any?)
     end
 
     return Common.frame("zenith_control_center_widget", props, {
-        tooltip = "Central de Controle • clique para alternar",
+        tooltip = "Central de Controle & Ajustes\n• Clique: Central de Controle\n• Botão Direito: Configurações",
         on_click = "popup:toggle:ControlCenter",
+        on_right_click = "popup:toggle:Settings",
         children = children,
     })
 end

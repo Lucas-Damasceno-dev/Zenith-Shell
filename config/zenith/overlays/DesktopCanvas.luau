@@ -1,7 +1,9 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Desktop Canvas
--- Canvas ambiental de área de trabalho com relógio de grandes dimensões,
--- data formatada por extenso, resumo meteorológico e notas rápidas.
+-- Canvas ambiental de área de trabalho com relógio tipográfico de grandes dimensões,
+-- data formatada por extenso, telemetria de hardware (CPU/RAM/Disco), espectro de áudio (CAVA),
+-- resumo meteorológico e notas rápidas (DesktopNotes).
+-- Alinhado com modules/canvas/* da Quickshell.
 
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
@@ -13,9 +15,11 @@ local Common = Zenith.import("bar/common")
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap padrão entre filhos diretos do cartão de Overlay.window
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
-local CLOCK_BOX_H = 64 -- altura do bloco central de relógio e data
+local CLOCK_BOX_H = 76 -- altura do bloco central de relógio, saudação e data
+local METRICS_H = 48 -- altura do bloco de telemetria de sistema (CPU, RAM, Disco)
+local SPECTRUM_H = 36 -- altura do visualizador reativo de espectro sonoro (CAVA)
 local WEATHER_H = 48 -- altura do cartão de clima (Overlay.item)
-local NOTES_H = 56 -- altura do cartão de notas rápidas (Overlay.item)
+local NOTES_H = 64 -- altura do cartão de notas rápidas (Overlay.item)
 local CANVAS_WIDTH = 420 -- largura normativa do canvas ambiental
 
 local WEEKDAYS = { "Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado" }
@@ -24,14 +28,30 @@ local MONTHS = {
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 }
 
-local function format_extended_date(): string
+local function get_greeting(hour: number): string
+    if hour >= 5 and hour < 12 then
+        return "Bom dia, Lucas"
+    elseif hour >= 12 and hour < 18 then
+        return "Boa tarde, Lucas"
+    elseif hour >= 18 and hour < 24 then
+        return "Boa noite, Lucas"
+    else
+        return "Boa madrugada, Lucas"
+    end
+end
+
+local function format_extended_date(is_preview: boolean): string
+    if is_preview then
+        return "TERÇA-FEIRA • 11 DE NOVEMBRO"
+    end
     local now = os.date("*t")
     if type(now) == "table" and now.day and now.month and now.wday then
         local w_name = WEEKDAYS[now.wday] or "Segunda-feira"
         local m_name = MONTHS[now.month] or "Novembro"
-        return string.format("%s, %d de %s", w_name, now.day, m_name)
+        local str = string.format("%s • %d de %s", w_name, now.day, m_name)
+        return string.upper(str)
     end
-    return tostring(os.date("%A, %d de %B") or "Hoje")
+    return string.upper(tostring(os.date("%A • %d de %B") or "HOJE"))
 end
 
 Keys.on("desktopcanvas", function(key: string): any
@@ -44,11 +64,242 @@ end)
 local function DesktopCanvasOverlay()
     local is_preview = Overlay.is_preview()
 
-    -- 1. Relógio e Data por extenso
-    local time_str = if is_preview then "12:00" else tostring(os.date("%H:%M") or "12:00")
-    local date_str = if is_preview then "Terça-feira, 11 de Novembro" else format_extended_date()
+    -- 1. Relógio, Saudação e Data por extenso (DesktopClockWidget)
+    local now_tab = if is_preview then { hour = 14 } else (os.date("*t") or { hour = 14 })
+    local curr_hour = (type(now_tab) == "table" and tonumber(now_tab.hour)) or 14
+    local greeting_str = if is_preview then "Boa tarde, Lucas" else get_greeting(curr_hour)
 
-    -- 2. Clima resumido (serviço Weather ou dados simulados em preview)
+    local time_str = if is_preview then "12:00" else tostring(os.date("%H:%M") or "12:00")
+    local date_str = format_extended_date(is_preview)
+
+    local clock_box = Zenith.Box({
+        direction = "column",
+        align_items = "center",
+        justify_content = "center",
+        gap = 2,
+        width = "100%",
+        height = CLOCK_BOX_H,
+        children = {
+            Zenith.Text({
+                id = "desktop_canvas_greeting",
+                text = greeting_str,
+                font_size = Theme.font.label,
+                font_weight = "bold",
+                color = Theme.primary,
+            }),
+            Zenith.Text({
+                id = "desktop_canvas_clock_time",
+                text = time_str,
+                font_size = Theme.font.display,
+                font_weight = "bold",
+                color = Theme.text,
+            }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 6,
+                children = {
+                    Zenith.Box({
+                        width = 4,
+                        height = 10,
+                        border_radius = Theme.radius.xs,
+                        background = Theme.primary,
+                    }),
+                    Zenith.Text({
+                        id = "desktop_canvas_clock_date",
+                        text = date_str,
+                        font_size = Theme.font.title,
+                        font_weight = "medium",
+                        color = Theme.text_muted,
+                        truncate = true,
+                    }),
+                },
+            }),
+        },
+    })
+
+    -- 2. Telemetria de Sistema: CPU, RAM, Disco (DesktopMetricsWidget da QS)
+    local cpu_pct = 24
+    local mem_pct = 42
+    local disk_pct = 55
+    if not is_preview then
+        local ok_cpu, c = pcall(function()
+            local s = (Zenith :: any).Services
+            return if s and type(s.Cpu) == "function" then s.Cpu() else nil
+        end)
+        if ok_cpu and type(c) == "table" and c.usage_percent ~= nil then
+            cpu_pct = math.floor((tonumber(c.usage_percent) or 0) + 0.5)
+        end
+
+        local ok_mem, m = pcall(function()
+            local s = (Zenith :: any).Services
+            return if s and type(s.Memory) == "function" then s.Memory() else nil
+        end)
+        if ok_mem and type(m) == "table" and m.percent ~= nil then
+            mem_pct = math.floor((tonumber(m.percent) or 0) + 0.5)
+        end
+
+        local ok_disk, d = pcall(function()
+            local s = (Zenith :: any).Services
+            return if s and type(s.Disk) == "function" then s.Disk() else nil
+        end)
+        if ok_disk and type(d) == "table" and d.percent ~= nil then
+            disk_pct = math.floor((tonumber(d.percent) or 0) + 0.5)
+        end
+    end
+
+    local metrics_card = Overlay.item("desktop_canvas_metrics", {
+        Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_around",
+            width = "100%",
+            children = {
+                -- CPU Metric
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    children = {
+                        Zenith.Text({
+                            text = "󰻠",
+                            font_size = Theme.font.headline,
+                            color = Theme.primary,
+                        }),
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 2,
+                            children = {
+                                Zenith.Text({
+                                    text = "CPU",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                }),
+                                Zenith.Text({
+                                    text = string.format("%d%%", cpu_pct),
+                                    font_size = Theme.font.label,
+                                    font_weight = "bold",
+                                    color = Theme.text,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+                -- RAM Metric
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    children = {
+                        Zenith.Text({
+                            text = "󰍛",
+                            font_size = Theme.font.headline,
+                            color = Theme.warning,
+                        }),
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 2,
+                            children = {
+                                Zenith.Text({
+                                    text = "RAM",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                }),
+                                Zenith.Text({
+                                    text = string.format("%d%%", mem_pct),
+                                    font_size = Theme.font.label,
+                                    font_weight = "bold",
+                                    color = Theme.text,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+                -- DISK Metric
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    children = {
+                        Zenith.Text({
+                            text = "󰋊",
+                            font_size = Theme.font.headline,
+                            color = Theme.success,
+                        }),
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 2,
+                            children = {
+                                Zenith.Text({
+                                    text = "DISCO",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                }),
+                                Zenith.Text({
+                                    text = string.format("%d%%", disk_pct),
+                                    font_size = Theme.font.label,
+                                    font_weight = "bold",
+                                    color = Theme.text,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+            },
+        }),
+    }, {
+        height = METRICS_H,
+        on_click = if is_preview then nil else "popup:toggle:SystemMonitor",
+    })
+
+    -- 3. Visualizador de Espectro Sonoro (DesktopSpectrumWidget via CAVA)
+    local sample_spectrum = { 0.2, 0.4, 0.6, 0.8, 0.9, 0.7, 0.5, 0.8, 1.0, 0.7, 0.6, 0.8, 0.5, 0.4, 0.3, 0.2 }
+    -- Fora da prévia, sem dados do CAVA as barras ficam planas (nunca valores fictícios)
+    local spectrum_values: { number } = if is_preview then sample_spectrum else {}
+    if not is_preview then
+        local ok_spec, spec = pcall(function()
+            local s = (Zenith :: any).Services
+            if s and type(s.Spectrum) == "function" then
+                return s.Spectrum(16)
+            end
+            return nil
+        end)
+        if ok_spec and type(spec) == "table" and #spec > 0 then
+            spectrum_values = spec
+        end
+    end
+
+    local spectrum_bars: { any } = {}
+    for i = 1, 16 do
+        local raw_v = tonumber(spectrum_values[i]) or 0.1
+        local bar_v = math.max(0.1, math.min(1.0, raw_v))
+        local bar_h = math.max(4, math.floor(bar_v * 24))
+        table.insert(
+            spectrum_bars,
+            Zenith.Box({
+                width = 6,
+                height = bar_h,
+                border_radius = Theme.radius.xs,
+                background = if i % 2 == 0 then Theme.primary else Theme.primary_container,
+            })
+        )
+    end
+
+    local spectrum_widget = Zenith.Box({
+        id = "desktop_canvas_spectrum",
+        direction = "row",
+        align_items = "flex_end",
+        justify_content = "center",
+        gap = 4,
+        width = "100%",
+        height = SPECTRUM_H,
+        padding = { horizontal = 8, vertical = 4 },
+        background = Theme.surface_variant,
+        border_radius = Theme.radius.md,
+        children = spectrum_bars,
+    })
+
+    -- 4. Clima resumido (serviço Weather ou dados simulados em preview)
     local weather_snap = if is_preview then {
         temp = 22,
         condition = "Ensolarado",
@@ -68,38 +319,6 @@ local function DesktopCanvasOverlay()
     local weather_desc_text = if w_cond ~= ""
         then w_cond
         else (if w_temp ~= nil then "Tempo estável" else "Clima indisponível")
-
-    -- 3. Bloco de notas rápidas / status ambiental
-    local default_note = "Foco no momento presente e execução com excelência."
-    local note_content = if is_preview then default_note
-        else tostring(Store.get("ui.desktop_canvas.notes", default_note) or default_note)
-
-    -- Montagem dos blocos de layout
-    local clock_box = Zenith.Box({
-        direction = "column",
-        align_items = "center",
-        justify_content = "center",
-        gap = 4,
-        width = "100%",
-        height = CLOCK_BOX_H,
-        children = {
-            Zenith.Text({
-                id = "desktop_canvas_clock_time",
-                text = time_str,
-                font_size = Theme.font.display,
-                font_weight = "bold",
-                color = Theme.text,
-            }),
-            Zenith.Text({
-                id = "desktop_canvas_clock_date",
-                text = date_str,
-                font_size = Theme.font.title,
-                font_weight = "medium",
-                color = Theme.text_muted,
-                truncate = true,
-            }),
-        },
-    })
 
     local weather_card = Overlay.item("desktop_canvas_weather", {
         Zenith.Box({
@@ -139,22 +358,41 @@ local function DesktopCanvasOverlay()
         }),
     }, { height = WEATHER_H, on_click = "weather:refresh" })
 
+    -- 5. Bloco de notas rápidas (DesktopNotesWidget da QS com status e persistência)
+    local default_note = "Foco no momento presente e execução com excelência."
+    local note_content = if is_preview then default_note
+        else tostring(Store.get("ui.desktop_canvas.notes", default_note) or default_note)
+
     local notes_card = Overlay.item("desktop_canvas_notes", {
         Zenith.Box({
             direction = "row",
             align_items = "center",
-            gap = 6,
+            justify_content = "space_between",
+            width = "100%",
             children = {
-                Zenith.Text({
-                    text = "󰎞",
-                    font_size = Theme.font.body,
-                    color = Theme.primary,
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    children = {
+                        Zenith.Box({
+                            width = 8,
+                            height = 8,
+                            border_radius = Theme.radius.full,
+                            background = Theme.success,
+                        }),
+                        Zenith.Text({
+                            text = "Notas Rápidas",
+                            font_size = Theme.font.caption,
+                            font_weight = "bold",
+                            color = Theme.text_muted,
+                        }),
+                    },
                 }),
                 Zenith.Text({
-                    text = "Notas Rápidas",
-                    font_size = Theme.font.caption,
-                    font_weight = "bold",
-                    color = Theme.text_muted,
+                    text = "󰄲",
+                    font_size = Theme.font.label,
+                    color = Theme.success,
                 }),
             },
         }),
@@ -170,12 +408,14 @@ local function DesktopCanvasOverlay()
     local body: { any } = {
         Overlay.title("󰧨", "Área de Trabalho", "Canvas ambiental"),
         clock_box,
+        metrics_card,
+        spectrum_widget,
         weather_card,
         notes_card,
     }
 
-    local items_count = 4
-    local win_height = PAD_Y + TITLE_H + CLOCK_BOX_H + WEATHER_H + NOTES_H + ((items_count - 1) * GAP)
+    local items_count = 6
+    local win_height = PAD_Y + TITLE_H + CLOCK_BOX_H + METRICS_H + SPECTRUM_H + WEATHER_H + NOTES_H + ((items_count - 1) * GAP)
 
     return Overlay.window({
         side = "center",

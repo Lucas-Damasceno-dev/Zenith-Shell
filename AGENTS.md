@@ -56,13 +56,15 @@ config/zenith/
 │
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas; desenha pelo `shape` do preset (nunca por id)
-│   ├── formats.luau        # 10 presets normativos + 4 experimentais (`status = "construction"`); Formats.apply
+│   ├── formats.luau        # 11 presets normativos (padrão: `quickshell`) + 4 experimentais (`status = "construction"`); Formats.apply
 │   ├── widgets.luau        # Registro: id, módulo, vaga padrão e `deps` (serviços); render memoizado por assinatura
 │   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
 │   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
 │   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
-│                           # recorder, caffeine, disk, control_center, usb (21 widgets)
+│                           # recorder, caffeine, disk, control_center, usb, overview, privacy, pomodoro,
+│                           # taskbar, kdeconnect, utility, degraded (28 widgets; pomodoro/taskbar com
+│                           # `default_enabled = false`, como os FeatureFlags da Quickshell)
 │
 ├── core/
 │   ├── store.luau          # Store sobre Zenith.Storage, SEM cache próprio; subscribe → unsubscribe;
@@ -79,7 +81,7 @@ config/zenith/
 │                           # (calculadora, url_encode), windows (busca "@" de janelas), view (cartões)
 │
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
-│   │                       # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay (25 overlays):
+│   │                       # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay (35+ overlays):
 │   ├── Audio.luau          # Mixer de áudio: volume do sink padrão, mudo e troca de saída (PipeWire/WirePlumber)
 │   ├── Battery.luau        # Detalhes de carga, saúde, ciclos, capacidade projetada e perfil de energia
 │   ├── Bluetooth.luau      # Adaptador Bluetooth: pareamento, conexão e remoção de dispositivos via bluetoothctl
@@ -104,7 +106,20 @@ config/zenith/
 │   ├── Settings.luau       # Janela centralizada de configurações com navegação lateral modular e busca
 │   ├── SystemMonitor.luau  # Monitor de telemetria em tempo real (CPU, RAM, disco) com barras e atalho htop
 │   ├── Toast.luau          # Notificação flutuante transitória na tela quando nenhum outro overlay está aberto
-│   └── USB.luau            # Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem via udisksctl)
+│   ├── USB.luau            # Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem via udisksctl)
+│   │   ── Paridade Quickshell (antiga shell em /etc/nixos, branch `hyprland&&quickshell`) ──
+│   ├── Weather.luau        # Clima (BarWeatherPopup): atual, sensação, vento, umidade, UV, sol, horária e 3 dias
+│   ├── Utility.luau        # Hub de utilidades (UtilityMenu): capturas grim/slurp/swappy, gravação, OCR, cor, Lens
+│   ├── RecordingHud.luau   # Pílula de gravação com cronômetro, pausar e parar (RecordingHudOverlay)
+│   ├── Wallpaper.luau      # Galeria de wallpapers via random-wallpaper.sh (aplicar, favoritos, retema matugen)
+│   ├── CheatSheet.luau     # Atalhos do Hyprland de `hyprctl -j binds` agrupados, busca e keycaps
+│   ├── WorkspaceSwitcher.luau # Grade de workspaces com janelas/ícones (WorkspaceSwitcherPopup)
+│   ├── Phone.luau          # KDE Connect via kdeconnect-cli: bateria, ping, tocar, enviar arquivo/clipboard
+│   ├── ErrorLog.luau       # journalctl -p err + units com falha (alimenta o widget `degraded`)
+│   ├── Translator.luau     # Tradutor (Google gtx via curl+jq, ou trans), seleção/clipboard
+│   ├── DisplayIdentifier.luau # Número/nome/resolução grandes por saída (DisplayIdentifierOverlay)
+│   ├── AiChat.luau         # Chat de IA lateral (agy -p / ollama run, como o ai_chat_runner.py da QS), markdown básico
+│   └── WindowLayout.luau   # Snap/zonas da janela ativa (metades, terços, cantos, PIP) + flutuar/fixar/monitor
 │
 └── settings/
     ├── registry.luau       # FONTE ÚNICA da navegação: categorias gerais + uma por widget de bar/widgets
@@ -112,14 +127,17 @@ config/zenith/
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # text_field, action_field, color_picker, confirm_button, placement_card,
     │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # 29 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
+    └── pages/              # 30 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
                             # clipboard, clock, control_center, custom, disk, dock, keyboard, launcher, media,
                             # network, notifications, overlays, power, recorder, shortcuts, system, telemetry,
-                            # tray, usb, volume, weather, window, workspaces
+                            # tray, usb, volume, wallpaper, weather, window, workspaces
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
 Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. Normativos:
+0. `quickshell` (bar, **padrão do `config.json`**): paridade com a barra da antiga shell Quickshell (`/etc/nixos`, branch
+   `hyprland&&quickshell`): flutuante r16, gap 6, pílulas por widget. `styling_scope.auto_compact_width = 1366` liga o
+   modo compacto em saídas com largura lógica ≤ 1366 px (Bar.qml `isCompactResolution`).
 1. `continuous` (bar): borda a borda, sem margens, sem raio.
 2. `floating` (bar): faixa afastada das bordas, cantos arredondados.
 3. `island` (capsule): cápsula central em pílula.
@@ -158,7 +176,9 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Fonte:** `appearance.palette` = `"matugen"` (variante de `appearance.darkMode` via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso. No modo claro, bordas (`#7c7f93`) cumprem WCAG 2.1 (contraste ≥ 3.0:1) e os acentos Latte são calibrados para legibilidade.
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
 - **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
-- **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
+- **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, popup 18, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px.
+- **Moldura de overlay (paridade Quickshell):** `Overlay.window` = vidro `glassPopup` — `Theme.alpha(Theme.surface_container_high, 0.60 escuro / 0.80 claro)`, borda `Theme.border`, `Theme.radius.popup` (18). O blur vem do Hyprland (`layerrule` em `zenith-popup-*`); a barra (`zenith-bar`) segue sem blur.
+- **Clima:** `Zenith.Services.Weather()` (wttr.in `?format=j1`, cache 10 min) traz `temp/condition/icon/city` e, quando disponíveis, `feels_like`, `humidity`, `wind_kmh`, `wind_dir`, `uv`, `pressure`, `sunrise`, `sunset`, `hourly[]` e `daily[]` — campo ausente esconde o bloco no overlay `Weather` (nunca valor fixo).
 - **Elevação:** `Theme.elevation(0..3)` → `{ background, border_color, shadow? }` (0 fundo, 1 painel, 2 cartão, 3 flutuante com sombra). `Overlay.item` e `C.section` usam o nível 2; sombra só no 3 (custo no SHM).
 - **Hover:** `hover_background`/`hover_border_color` em qualquer Box; o engine troca a cor da caixa mais ao topo sob o cursor sem reavaliar Luau (`zenith_layout::apply_hover` após o layout). Use `Theme.hover` em fundo transparente e `Theme.surface_container_high` em cartões; selecionado não muda no hover.
 - **Texto longo:** `truncate = true` no `Text` deixa o item encolher no flex (e no máximo 100% do pai) e corta com "…" pela largura real medida (largura medida arredondada para cima: o arredondamento do Taffy não gera "…" falso); `Strings.truncate` fica para limites de caracteres configuráveis.
@@ -169,6 +189,8 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Teclado nos overlays:** Tab/Shift+Tab percorrem controles e campos na ordem do documento (anel na cor `ephemeral:theme.focus`, publicada por `Theme.refresh`), Enter/Espaço ativam, setas movem/ajustam slider, Esc tira o foco. Atalhos por overlay em `core/keys` (`Keys.on("settings", fn)` → true / `"focus:<input>"` / `"close"` / nil). Configurações: Ctrl+Z/Ctrl+Shift+Z, Ctrl+F, Ctrl+↑/↓ ou PageUp/PageDown. Launcher: Tab/Shift+Tab e Alt+1..6 trocam a categoria, `@` busca janelas abertas (`focus:` conta na seleção), 1º Esc limpa a busca (o engine passa ao `Keys.on` antes do próprio tratamento em todo overlay, Launcher incluso). Demais overlays: Audio (`m` mudo, `+/-` volume), Calendar (`Left`/`Right`/`PageUp`/`PageDown` meses, `t` hoje), Media (`Espaço`/`p` play-pause, `Left`/`Right` faixas), Clipboard (`Ctrl+F` foca busca, `Esc` limpa/fecha), Network (`r` rescan Wi-Fi), Bluetooth (`r` parear/scan); `Esc` fecha todos.
 - **Escala de UI:** `appearance.uiScale` (0,75–1,5) → `Zenith.Window{ ui_scale }` em todo `Overlay.window` e nas Configurações; o engine amplia a superfície e as caixas após o layout (Luau segue em px lógicos).
 - **Geometria Responsiva das Configurações (`settings/geometry.luau`):** A janela de Configurações adapta suas dimensões ao monitor focado (`Zenith.outputs`): largura = `min(1040, 92% da largura lógica)`, altura = `min(660, 88% da altura lógica)`, mínimos `720×480`. A resolução lógica é obtida dividindo a resolução da saída pelo `appearance.uiScale`. Abaixo de 900px (`is_compact`), a sidebar entra no modo compacto (`sidebar_width = 180`, ícones e rótulos reduzidos, badges pontuais de 6px) e `content_width = width - sidebar_width - 80` consome a largura restante. Sem saídas utilizáveis (headless/testes), cai deterministamente no tamanho padrão 1040×660 (content_width = 740). Seções e cartões em `settings/components.luau` usam `max_width = content_width` fluido para evitar overflow em larguras compactas.
+- **Hyprland 0.57 (dispatch em Lua):** `hyprctl dispatch <sintaxe clássica>` **falha** (o argumento vira `hl.dispatch(...)`). Nunca use `cmd:hyprctl dispatch ...` nem `Zenith.spawn("hyprctl", {"dispatch", ...})`: use a ação `dispatch:<dispatcher>:<arg>` ou `Zenith.dispatch(dispatcher, arg)`, que passam por `zenith_services::hypr_lua::legacy_dispatch_to_lua` (cobre workspace/movetoworkspace[silent]/togglespecialworkspace/focuswindow/closewindow/killactive/togglefloating/setfloating/settiled/pin/fullscreen/movewindow [direção ou `mon:`]/resizewindowpixel/movewindowpixel/resizeactive/moveactive/...). Coordenadas de `movewindowpixel exact` são globais (some a origem do monitor).
+- **Filhos opcionais:** `children = { if c then A else nil, B }` é válido: o parser (`ordered_child_tables`) percorre os índices em ordem e pula buracos (antes `sequence_values` parava no 1º `nil` e descartava B).
 - **Ações a partir de callbacks:** função Luau em `on_click`/`on_right_click` não abre popup com `Zenith.exec` (isso roda shell); use `Zenith.action("popup:toggle:X")` — o engine executa a fila após o clique.
 - **Prévia de overlay:** overlays chamam `Overlay.register(nome, construtor)`; `C.overlay_preview` renderiza o cartão (sem `Zenith.Window`) com `Overlay.is_preview()` = true — use dados de amostra e **ações inertes** (Energia não pode suspender a partir da prévia).
 - **Regras:** sem hex fixo fora de `core/theme` (texto sobre `primary` = `Theme.on_primary`); widgets da barra só via `Common.frame`; overlays só via `Overlay.*`; páginas via `settings/components`. Revise visualmente com `just snapshots` (PNG por preset e overlay, serviços com dados fixos).
@@ -211,7 +233,7 @@ Como o ambiente utiliza NixOS / Nix Flakes, a compilação do Rust com dependên
 ```bash
 nix develop --command cargo test --workspace
 ```
-> ⚠️ **Isolamento de storage em testes:** `~/.config/zenith` é symlink para `config/zenith/` deste repo. Testes **nunca** devem usar `LuauRuntime::new()` / `StorageEngine::new(None)` (escrevem no config real do usuário). Use `LuauRuntime::new_isolated()` / `StorageEngine::new_isolated()` (diretório temporário + cópia do `config.json`). `HeadlessEngine` já usa storage isolado.
+> ⚠️ **Isolamento de storage em testes:** `~/.config/zenith` é symlink para `config/zenith/` deste repo. Testes **nunca** devem usar `LuauRuntime::new()` / `StorageEngine::new(None)` (escrevem no config real do usuário). Use `LuauRuntime::new_isolated()` / `StorageEngine::new_isolated()` (diretório temporário + cópia do `config.json`). `HeadlessEngine` já usa storage isolado. `new_isolated()` também torna `Zenith.spawn`/`Zenith.exec` inertes (promessa vazia): testes acionam handlers de verdade e não podem lançar processos no desktop (scripts de wallpaper, `xdg-open`, matugen).
 
 Ou utilizando os atalhos declarados no [`justfile`](justfile):
 ```bash

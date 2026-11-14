@@ -24,6 +24,8 @@ export type BarStylingScope = {
     hide_center: boolean?,
     asymmetric_left_bg: boolean?,
     autohide: boolean?,
+    -- Compacto automático em saídas com largura lógica <= N px (Quickshell: compactMode em telas <= 1366)
+    auto_compact_width: number?,
 }
 
 -- Forma geométrica que bar/init renderiza (desacopla o desenho do id do preset):
@@ -44,6 +46,35 @@ export type BarFormatDefinition = {
 }
 
 local Formats: { [string]: BarFormatDefinition } = {}
+
+Formats["quickshell"] = {
+    id = "quickshell",
+    shape = "bar",
+    name = "Quickshell",
+    subtitle = "Barra flutuante Caelestia",
+    description = "Barra flutuante translúcida com pílulas Material 3, cantos arredondados r16, margem simétrica e espaçamentos idênticos à Quickshell.",
+    icon = "󱄅",
+    geometry = {
+        height = 40,
+        margin_top = 6,
+        margin_bottom = 4,
+        margin_horizontal = 12,
+        module_gap = 6,
+        radius_top = 16,
+        radius_bottom = 16,
+        border_width = 1,
+        padding_horizontal = 12,
+        padding_vertical = 4,
+    },
+    styling_scope = {
+        root_background = true,
+        section_background = false,
+        widget_background = true,
+        compact_mode = false,
+        auto_width_center = false,
+        auto_compact_width = 1366,
+    },
+}
 
 Formats["continuous"] = {
     id = "continuous",
@@ -446,6 +477,7 @@ Formats["bezel_rails"] = {
 }
 
 local FormatsList: { BarFormatDefinition } = {
+    Formats["quickshell"],
     Formats["continuous"],
     Formats["floating"],
     Formats["island"],

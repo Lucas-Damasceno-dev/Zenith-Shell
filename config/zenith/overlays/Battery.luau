@@ -7,6 +7,15 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Keys = Zenith.import("core/keys")
+
+-- Atalho Escape / Esc para fechar o overlay
+Keys.on("battery", function(key: string): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    return nil
+end)
 
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
@@ -17,7 +26,7 @@ local LABEL_H = 16 -- altura de Overlay.label
 local ROW_H = 24 -- altura de cada linha em detail_row
 local PROFILES_H = 34 -- altura da linha de perfis de energia (Overlay.button)
 local EMPTY_H = 46 -- altura de Overlay.empty
-local DETAILS_CARD_H = 16 + 2 + 4 * ROW_H + 3 * 4 -- padding vertical (16) + borda (2) + 4 linhas (96) + 3 gaps (12) = 126
+local DETAILS_CARD_H = 16 + 2 + 6 * ROW_H + 5 * 4 -- padding vertical (16) + borda (2) + 6 linhas (144) + 5 gaps (20) = 182
 
 local LEVEL_ICONS = { "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹" }
 
@@ -130,6 +139,8 @@ local function BatteryOverlay()
         CHARGE_FULL_DESIGN = "4500000",
         CHARGE_FULL = "4280000",
         CYCLE_COUNT = "142",
+        POWER_NOW = "14200000",
+        VOLTAGE_NOW = "11650000",
         TECHNOLOGY = "Li-poly",
         MANUFACTURER = "Celxpert",
         MODEL_NAME = "L19M3PF3",
@@ -223,6 +234,23 @@ local function BatteryOverlay()
         end
     end
 
+    local power_now = tonumber(health_data["POWER_NOW"] or health_data["POWER_SUPPLY_POWER_NOW"])
+    local voltage_now = tonumber(health_data["VOLTAGE_NOW"] or health_data["POWER_SUPPLY_VOLTAGE_NOW"])
+    local current_now = tonumber(health_data["CURRENT_NOW"] or health_data["POWER_SUPPLY_CURRENT_NOW"])
+
+    local power_str = "—"
+    if power_now and power_now > 0 then
+        power_str = string.format("%.1f W", power_now / 1000000)
+    elseif voltage_now and current_now and voltage_now > 0 and current_now > 0 then
+        local w = (voltage_now / 1000000) * (current_now / 1000000)
+        power_str = string.format("%.1f W", w)
+    end
+
+    local volt_str = "—"
+    if voltage_now and voltage_now > 0 then
+        volt_str = string.format("%.2f V", voltage_now / 1000000)
+    end
+
     local tech_str = health_data["TECHNOLOGY"] or health_data["POWER_SUPPLY_TECHNOLOGY"] or "—"
     if tech_str == "" then
         tech_str = "—"
@@ -272,6 +300,8 @@ local function BatteryOverlay()
             children = {
                 detail_row("battery_detail_health", "󰂑", "Saúde", health_str),
                 detail_row("battery_detail_cycles", "󰑐", "Ciclos", cycles_str),
+                detail_row("battery_detail_power", "󰚥", "Consumo", power_str),
+                detail_row("battery_detail_voltage", "󱐋", "Tensão", volt_str),
                 detail_row("battery_detail_tech", "󰘚", "Tecnologia", tech_str),
                 detail_row("battery_detail_model", "󰢻", "Fabricante/Modelo", mfg_model_str),
             },

@@ -47,6 +47,11 @@ local function build(props: { preset_id: string?, scale: number? }?)
     local section_bg = Store.get("bar.styling_scope.section_background", scope.section_background)
     local widget_bg = Store.get("bar.styling_scope.widget_background", scope.widget_background or false)
     local is_compact = Store.get("bar.styling_scope.compact_mode", scope.compact_mode)
+    if not is_compact and scope.auto_compact_width then
+        local out = (Zenith :: any).Services and (Zenith :: any).Services.Screen and (Zenith :: any).Services.Screen()
+        local out_w = if type(out) == "table" then tonumber(out.width) or 0 else 0
+        is_compact = out_w > 0 and out_w <= scope.auto_compact_width
+    end
     local auto_width_center = Store.get("bar.styling_scope.auto_width_center", scope.auto_width_center)
     local hide_center = Store.get("bar.styling_scope.hide_center", scope.hide_center or false)
     local asymmetric_left_bg = Store.get("bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false)

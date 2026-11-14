@@ -58,16 +58,12 @@ class TestUX4OverlayPolish(unittest.TestCase):
         )
 
     def test_overlay_window_subtle_border(self):
-        """Overlay.window card must use Theme.alpha(Theme.outline, ~0.35) border and Theme.background."""
-        self.assertTrue(
-            re.search(
-                r"border_color\s*=\s*Theme\.alpha\(\s*Theme\.outline\s*,\s*0\.35\s*\)",
-                self.overlay_text,
-            ),
-            "Overlay.window card border_color must be Theme.alpha(Theme.outline, 0.35)",
-        )
-        self.assertIn("background = Theme.background", self.overlay_text)
-        self.assertIn("border_radius = Theme.radius.xl", self.overlay_text)
+        """Overlay.window card: vidro glassPopup da Quickshell, borda outlineVariant (Theme.border), raio 18."""
+        win = self.overlay_text[self.overlay_text.index("function Overlay.window"):]
+        win = win[: win.index("if preview_depth > 0")]
+        self.assertIn("border_color = Theme.border", win)
+        self.assertIn("background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80)", win)
+        self.assertIn("border_radius = Theme.radius.popup", win)
 
     def test_overlay_button_variants_and_weights(self):
         """Overlay.button must support medium/bold font_weight, danger border/hover, and accent styling."""

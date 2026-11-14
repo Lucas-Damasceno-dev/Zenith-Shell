@@ -211,6 +211,14 @@ end
 
 local function ShortcutsPage(): any
     local sections: { any } = {}
+    table.insert(sections, C.section("Mapa Geral de Atalhos (CheatSheet)", "Visualização interativa de todos os atalhos configurados no Hyprland e na shell.", {
+        C.row({
+            C.button("btn_shortcuts_open_cheatsheet", "󰌌", "Abrir Mapa de Atalhos (CheatSheet)", function()
+                Zenith.action("popup:toggle:CheatSheet")
+            end),
+        }),
+    }))
+
     for g_idx, group in ipairs(GROUPS) do
         local rows: { any } = {}
         for i_idx, item in ipairs(group.items) do

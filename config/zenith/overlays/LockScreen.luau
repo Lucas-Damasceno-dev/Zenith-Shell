@@ -8,6 +8,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Common = Zenith.import("bar/common")
 
 local MAX_DOTS = 24
 
@@ -73,12 +74,92 @@ local function LockScreen()
     local time = service("Time")
     local hhmm = if #time >= 5 then string.sub(time, 1, 5) else time
     local message, message_color = status_line()
+    local user_name = tostring(Store.get("overlays.lock.user_label", "Sessão bloqueada") or "Sessão bloqueada")
+
     local children: { any } = {
+        -- Card de Usuário
+        Zenith.Box({
+            id = "lock_user_badge",
+            direction = "row",
+            align_items = "center",
+            gap = 8,
+            padding = { horizontal = 14, vertical = 6 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.border,
+            border_radius = Theme.radius.full,
+            children = {
+                Zenith.Text({ text = "󰀝", font_size = Theme.font.title, color = Theme.primary }),
+                Zenith.Text({ text = user_name, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+            },
+        }),
+        -- Relógio Grande e Data
         Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 4, font_weight = "bold", color = Theme.text }),
     }
     if Store.get("overlays.lock.show_date", true) ~= false then
         table.insert(children, Zenith.Text({ id = "lock_date", text = service("Date"), font_size = Theme.font.headline, color = Theme.text_muted }))
     end
+
+    -- Widgets Secundários (Clima e Mídia)
+    local widgets_row: { any } = {}
+
+    -- Widget de Clima (LockWeatherWidget)
+    local weather = Common.service("Weather")
+    if type(weather) == "table" and weather.temp ~= nil then
+        table.insert(widgets_row, Zenith.Box({
+            id = "lock_weather_widget",
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            padding = { horizontal = 12, vertical = 6 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.border,
+            border_radius = Theme.radius.full,
+            children = {
+                Zenith.Text({ text = tostring(weather.icon or "󰖐"), font_size = Theme.font.body, color = Theme.primary }),
+                Zenith.Text({ text = string.format("%d°C", math.floor(tonumber(weather.temp) or 0)), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
+                if weather.condition ~= nil and weather.condition ~= "" then
+                    Zenith.Text({ text = tostring(weather.condition), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
+                else
+                    Zenith.Box({ width = 0, height = 0 }),
+            },
+        }))
+    end
+
+    -- Widget de Mídia (LockMediaWidget)
+    local media = Common.service("Media")
+    if type(media) == "table" and media.is_available == true and type(media.title) == "string" and media.title ~= "" then
+        table.insert(widgets_row, Zenith.Box({
+            id = "lock_media_widget",
+            direction = "row",
+            align_items = "center",
+            gap = 8,
+            padding = { horizontal = 12, vertical = 6 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.border,
+            border_radius = Theme.radius.full,
+            children = {
+                Zenith.Text({ text = "󰝚", font_size = Theme.font.body, color = Theme.primary }),
+                Zenith.Text({ text = tostring(media.title), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
+                Zenith.Text({ text = "•", font_size = Theme.font.caption, color = Theme.text_muted }),
+                Zenith.Text({ text = tostring(media.artist or ""), font_size = Theme.font.caption, color = Theme.primary, truncate = true }),
+                Zenith.Text({ text = if media.status == "Playing" then "󰏤" else "󰐊", font_size = Theme.font.caption, color = Theme.primary }),
+            },
+        }))
+    end
+
+    if #widgets_row > 0 then
+        table.insert(children, Zenith.Box({
+            id = "lock_widgets_row",
+            direction = "row",
+            align_items = "center",
+            gap = 10,
+            children = widgets_row,
+        }))
+    end
+
     table.insert(children, Zenith.Box({ height = 24 }))
     table.insert(children, password_field())
     table.insert(children, Zenith.Text({ id = "lock_status", text = message, font_size = Theme.font.label, color = message_color }))

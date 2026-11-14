@@ -7,6 +7,9 @@ local C = Zenith.import("settings/components")
 local function WeatherPage()
     return C.page("settings_page_weather", "Clima", "Consulta wttr.in a cada 10 min (requer rede; a cidade é enviada ao serviço). Cidade vazia = localização por IP.", {
         C.preview("weather_showcase_banner", "weather"),
+        C.section("Menu ao clicar", "Prévia da previsão completa aberta ao clicar no widget.", {
+            C.overlay_preview("preview_weather", "Weather"),
+        }),
         C.enable_card("weather", "Habilita ou oculta o widget de clima."),
         C.section("Local", "Cidade consultada (também em Sistema › Comandos & Serviços).", {
             C.row({ C.text_field("input_weather_city", "services.weatherCity", "", "󰖐", "Cidade", "Recife (vazio = por IP)") }),
@@ -21,6 +24,17 @@ local function WeatherPage()
             C.row({
                 C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição"),
                 C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Exibir Cidade"),
+            }),
+        }),
+        C.section("Ação ao Clicar", "Comportamento ao interagir com o widget de clima na barra.", {
+            C.chips("chip_weather_click_action_", "bar.weather.click_action", "popup:toggle:Weather", {
+                { value = "popup:toggle:Weather", label = "Previsão Completa", hint = "Abre overlay" },
+                { value = "none", label = "Nenhuma", hint = "Sem ação" },
+            }),
+            C.row({
+                C.button("btn_open_weather_popup", "󰖐", "Abrir Previsão Completa", function()
+                    Zenith.action("popup:toggle:Weather")
+                end),
             }),
         }),
     })

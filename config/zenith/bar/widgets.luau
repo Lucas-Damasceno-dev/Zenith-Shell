@@ -16,6 +16,7 @@ export type WidgetDef = {
     icon: string,
     default_position: string,
     default_slot: number,
+    default_enabled: boolean?,
     module: string,
     -- Serviços de que o render depende: com deps, o widget só é reavaliado quando o resultado
     -- deles, o Store (versão) ou a saída mudam. Sem deps: sempre reavaliado.
@@ -31,28 +32,44 @@ export type WidgetDef = {
 local Registry = {}
 
 -- Ordem = ordem de montagem quando dois widgets dividem a mesma vaga
+-- Composição padrão espelha a Quickshell (Bar.qml / RightBarModules.qml):
+-- Esquerda: workspaces, overview, window (focused app), taskbar
+-- Centro: media, notifications, clock, pomodoro, weather, utility
+-- Direita: privacy, kdeconnect, tray, usb, clipboard, telemetry, disk, network, volume, battery, brightness, bluetooth, keyboard, degraded, recorder, caffeine, control_center, power
 Registry.list = {
-    { id = "workspaces", label = "Workspaces", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/workspaces", deps = { "Workspaces" }, keywords = "área de trabalho desktop espaços hyprland" },
-    { id = "window", label = "Janela Ativa", icon = "󰖯", default_position = "left", default_slot = 2, module = "bar/window", deps = { "ActiveWindow" }, keywords = "janela título app ativo foco" },
-    { id = "clock", label = "Hora e Data", icon = "󰅐", default_position = "center", default_slot = 1, module = "bar/clock", deps = { "time", "date" }, keywords = "hora data relógio calendário tempo" },
-    { id = "telemetry", label = "Telemetria", icon = "󰍛", default_position = "right", default_slot = 1, module = "bar/telemetry", deps = { "cpu", "memory" }, keywords = "cpu memória ram uso hardware btop carga" },
-    { id = "volume", label = "Volume", icon = "󰕾", default_position = "right", default_slot = 2, module = "bar/volume", deps = { "Audio" }, keywords = "som áudio pipewire fone alto-falante mixer" },
-    { id = "network", label = "Rede", icon = "󰤨", default_position = "right", default_slot = 3, module = "bar/network", deps = { "Network" }, keywords = "wifi rede ethernet internet ip conexão" },
-    { id = "battery", label = "Bateria", icon = "󰁹", default_position = "right", default_slot = 3, module = "bar/battery", deps = { "Battery" }, keywords = "bateria notebook carga energia carregador" },
-    { id = "media", label = "Mídia", icon = "󰝚", default_position = "center", default_slot = 3, module = "bar/media", deps = { "Media" }, keywords = "música player spotify tocar pausar faixa artista" },
-    { id = "tray", label = "Bandeja", icon = "󱊔", default_position = "right", default_slot = 1, module = "bar/tray", deps = { "Tray" }, keywords = "bandeja ícones status dock snixembed" },
-    { id = "bluetooth", label = "Bluetooth", icon = "󰂯", default_position = "right", default_slot = 2, module = "bar/bluetooth", deps = { "Bluetooth" }, keywords = "bluetooth fone parear conectar sem fio" },
-    { id = "brightness", label = "Brilho", icon = "󰃠", default_position = "right", default_slot = 2, module = "bar/brightness", deps = { "Brightness" }, keywords = "brilho tela luz backlight monitor" },
-    { id = "keyboard", label = "Teclado", icon = "󰌌", default_position = "right", default_slot = 3, module = "bar/keyboard", deps = { "KeyboardLayout" }, keywords = "teclado layout abnt2 us xkb idioma" },
-    { id = "notifications", label = "Notificações", icon = "󰂚", default_position = "right", default_slot = 3, module = "bar/notifications", deps = { "NotificationHistory", "IsDND" }, keywords = "notificações avisos mensagens alertas dnd" },
-    { id = "power", label = "Energia", icon = "󰐥", default_position = "right", default_slot = 3, module = "bar/power", deps = { "PowerProfile" }, keywords = "energia desligar reiniciar suspender bloquear perfil" },
-    { id = "weather", label = "Clima", icon = "󰖐", default_position = "center", default_slot = 3, module = "bar/weather", deps = { "Weather" }, keywords = "clima tempo temperatura previsão wttr chuva" },
-    { id = "clipboard", label = "Clipboard", icon = "󰅌", default_position = "right", default_slot = 1, module = "bar/clipboard", deps = { "ClipboardHistory" }, keywords = "área de transferência clipboard histórico cópia colar" },
-    { id = "recorder", label = "Gravação", icon = "󰑊", default_position = "right", default_slot = 1, module = "bar/recorder", deps = { "IsRecording" }, keywords = "gravação gravar tela vídeo captura wf-recorder" },
-    { id = "caffeine", label = "Cafeína", icon = "󰅶", default_position = "right", default_slot = 1, module = "bar/caffeine", deps = {}, keywords = "cafeína ociosidade suspensão tela ligada swayidle" },
-    { id = "disk", label = "Disco", icon = "󰋊", default_position = "right", default_slot = 1, module = "bar/disk", deps = { "Disk" }, keywords = "disco armazenamento hd ssd espaço partição" },
-    { id = "control_center", label = "Central de Controle", icon = "󰕮", default_position = "right", default_slot = 3, module = "bar/control_center", deps = {}, keywords = "central controle atalhos painel quick toggles switches" },
-    { id = "usb", label = "Dispositivos USB", icon = "󱊞", default_position = "right", default_slot = 1, module = "bar/usb", deps = { "Usb" }, keywords = "usb pendrive armazenamento disco removível mídias udisks" },
+    -- Esquerda: Workspaces & Janelas
+    { id = "workspaces", label = "Workspaces", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/workspaces", deps = { "Workspaces" }, keywords = "área de trabalho desktop espaços hyprland quickshell" },
+    { id = "overview", label = "Visão Geral", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/overview", deps = { "Workspaces", "Clients" }, keywords = "overview visão geral expose janelas tarefas switcher quickshell" },
+    { id = "window", label = "Janela Ativa", icon = "󰖯", default_position = "left", default_slot = 2, module = "bar/window", deps = { "ActiveWindow" }, keywords = "janela título app ativo foco focused app quickshell" },
+    { id = "taskbar", label = "Barra de Tarefas", icon = "󰮯", default_position = "left", default_slot = 3, default_enabled = false, module = "bar/taskbar", deps = { "Clients", "ActiveWindow" }, keywords = "taskbar tarefas dock janelas abertas dock in bar quickshell" },
+
+    -- Centro: Status, Relógio e Produtividade
+    { id = "media", label = "Mídia", icon = "󰝚", default_position = "center", default_slot = 1, module = "bar/media", deps = { "Media" }, keywords = "música player spotify tocar pausar faixa artista quickshell" },
+    { id = "notifications", label = "Notificações", icon = "󰂚", default_position = "center", default_slot = 1, module = "bar/notifications", deps = { "NotificationHistory", "IsDND" }, keywords = "notificações avisos mensagens alertas dnd quickshell" },
+    { id = "clock", label = "Hora e Data", icon = "󰅐", default_position = "center", default_slot = 2, module = "bar/clock", deps = { "time", "date" }, keywords = "hora data relógio calendário tempo quickshell" },
+    { id = "pomodoro", label = "Pomodoro", icon = "󰄉", default_position = "center", default_slot = 2, default_enabled = false, module = "bar/pomodoro", deps = {}, keywords = "pomodoro timer foco produtividade tempo quickshell" },
+    { id = "weather", label = "Clima", icon = "󰖐", default_position = "center", default_slot = 3, module = "bar/weather", deps = { "Weather" }, keywords = "clima tempo temperatura previsão wttr chuva quickshell" },
+    { id = "utility", label = "Hub de Utilidades", icon = "󰚩", default_position = "center", default_slot = 3, module = "bar/utility", deps = { "IsRecording" }, keywords = "utility hub ferramentas ia agy gravador quickshell" },
+
+    -- Direita: Sistema, Status e Controles
+    { id = "privacy", label = "Privacidade", icon = "󰍬", default_position = "right", default_slot = 1, module = "bar/privacy", deps = { "IsRecording", "Audio" }, keywords = "privacidade gravação microfone câmera mic cam recording quickshell" },
+    { id = "kdeconnect", label = "KDE Connect", icon = "󰄡", default_position = "right", default_slot = 1, module = "bar/kdeconnect", deps = {}, keywords = "kde connect telefone celular phone carga quickshell" },
+    { id = "tray", label = "Bandeja", icon = "󱊔", default_position = "right", default_slot = 1, module = "bar/tray", deps = { "Tray" }, keywords = "bandeja ícones status dock snixembed quickshell" },
+    { id = "usb", label = "Dispositivos USB", icon = "󱊞", default_position = "right", default_slot = 1, module = "bar/usb", deps = { "Usb" }, keywords = "usb pendrive armazenamento disco removível mídias udisks quickshell" },
+    { id = "clipboard", label = "Clipboard", icon = "󰅌", default_position = "right", default_slot = 1, module = "bar/clipboard", deps = { "ClipboardHistory" }, keywords = "área de transferência clipboard histórico cópia colar quickshell" },
+    { id = "telemetry", label = "Telemetria", icon = "󰍛", default_position = "right", default_slot = 1, module = "bar/telemetry", deps = { "cpu", "memory" }, keywords = "cpu memória ram uso hardware btop carga quickshell" },
+    { id = "disk", label = "Disco", icon = "󰋊", default_position = "right", default_slot = 1, module = "bar/disk", deps = { "Disk" }, keywords = "disco armazenamento hd ssd espaço partição quickshell" },
+    { id = "network", label = "Rede", icon = "󰤨", default_position = "right", default_slot = 2, module = "bar/network", deps = { "Network" }, keywords = "wifi rede ethernet internet ip conexão quickshell" },
+    { id = "volume", label = "Volume", icon = "󰕾", default_position = "right", default_slot = 2, module = "bar/volume", deps = { "Audio" }, keywords = "som áudio pipewire fone alto-falante mixer quickshell" },
+    { id = "battery", label = "Bateria", icon = "󰁹", default_position = "right", default_slot = 2, module = "bar/battery", deps = { "Battery" }, keywords = "bateria notebook carga energia carregador quickshell" },
+    { id = "brightness", label = "Brilho", icon = "󰃠", default_position = "right", default_slot = 2, module = "bar/brightness", deps = { "Brightness" }, keywords = "brilho tela luz backlight monitor quickshell" },
+    { id = "bluetooth", label = "Bluetooth", icon = "󰂯", default_position = "right", default_slot = 2, module = "bar/bluetooth", deps = { "Bluetooth" }, keywords = "bluetooth fone parear conectar sem fio quickshell" },
+    { id = "keyboard", label = "Teclado", icon = "󰌌", default_position = "right", default_slot = 2, module = "bar/keyboard", deps = { "KeyboardLayout" }, keywords = "teclado layout abnt2 us xkb idioma quickshell" },
+    { id = "degraded", label = "Estado do Sistema", icon = "󰅚", default_position = "right", default_slot = 2, module = "bar/degraded", deps = {}, keywords = "status degraded erros falhas alerta saúde quickshell" },
+    { id = "recorder", label = "Gravação", icon = "󰑊", default_position = "right", default_slot = 3, module = "bar/recorder", deps = { "IsRecording" }, keywords = "gravação gravar tela vídeo captura wf-recorder quickshell" },
+    { id = "caffeine", label = "Cafeína", icon = "󰅶", default_position = "right", default_slot = 3, module = "bar/caffeine", deps = {}, keywords = "cafeína ociosidade suspensão tela ligada swayidle quickshell" },
+    { id = "control_center", label = "Central de Controle", icon = "󰕮", default_position = "right", default_slot = 3, module = "bar/control_center", deps = {}, keywords = "central controle atalhos painel quick toggles switches quickshell" },
+    { id = "power", label = "Energia", icon = "󰐥", default_position = "right", default_slot = 3, module = "bar/power", deps = { "PowerProfile" }, keywords = "energia desligar reiniciar suspender bloquear perfil quickshell" },
 } :: { WidgetDef }
 
 local components: { [string]: any } = {}
@@ -168,7 +185,7 @@ end
 -- (enabled, position, slot) com clamp e fallback para os padrões do registro
 function Registry.placement(def: WidgetDef): (boolean, string, number)
     local prefix = "bar." .. def.id
-    local enabled = Store.get(prefix .. ".enabled", true) ~= false
+    local enabled = Store.get(prefix .. ".enabled", def.default_enabled ~= false)
     local position = Store.get(prefix .. ".position", def.default_position)
     if position ~= "left" and position ~= "center" and position ~= "right" then
         position = def.default_position

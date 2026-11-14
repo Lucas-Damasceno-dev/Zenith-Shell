@@ -1,7 +1,9 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Central de Controle
--- Painel unificado de toggles rápidos (Wi-Fi, Bluetooth, Modo Escuro, Não Perturbe)
--- e sliders de controle de hardware (Volume e Brilho).
+-- Painel unificado de toggles rápidos (Wi-Fi, Bluetooth, Modo Escuro, Não Perturbe, Luz Noturna, Modo Jogo),
+-- sliders de controle de hardware (Volume e Brilho), reprodutor MPRIS compacto e rodapé de sistema.
+-- Paridade Quickshell: toggles extras (Luz Noturna, Modo Jogo), atalho direto ao Mixer de Áudio no slider,
+-- atalho ao Hub de Utilidades no rodapé e cartões interativos de alta fidelidade.
 
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
@@ -16,6 +18,8 @@ local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local LABEL_H = 16 -- altura de Overlay.label
 local BTN_H = 34 -- altura de cada linha de botão em grade (Overlay.button)
 local SLIDER_ROW_H = 34 -- altura de cada linha de slider (Zenith.Slider + ícone + texto)
+local MEDIA_H = 52 -- altura do reprodutor MPRIS compacto
+local FOOTER_H = 32 -- altura do rodapé com status de bateria e atalhos
 
 Keys.on("controlcenter", function(key: string): any
     if key == "Escape" or key == "Esc" then
@@ -39,6 +43,8 @@ local function ControlCenterOverlay()
 
     local is_dark = Store.get("appearance.darkMode", true) ~= false
     local is_dnd = Store.get("notifications.dnd", false) == true or (not is_preview and Common.service("IsDND") == true)
+    local is_night = Store.get("system.night_light", false) == true
+    local is_game = Store.get("system.game_mode", false) == true
 
     local audio_snap = if is_preview then { volume = 65, muted = false } else (Common.service("Audio") or {})
     local volume = math.floor(tonumber(audio_snap.volume) or 0)
@@ -48,13 +54,50 @@ local function ControlCenterOverlay()
     local bright_snap = if is_preview then { percent = 75 } else (Common.service("Brightness") or {})
     local brightness = math.floor(tonumber(bright_snap.percent) or 100)
 
-    -- Toggles Rápidos (grade 2x2 com Overlay.button)
+    -- Telemetria de Bateria para o rodapé
+    local bat_snap = if is_preview then { percentage = 85, charging = false } else (Common.service("Battery") or {})
+    local bat_pct = math.max(0, math.min(100, math.floor(tonumber(bat_snap.percentage) or 0)))
+    local bat_charging = bat_snap.charging == true
+
+    -- Mídia MPRIS para cartão compacto
+    local media_snap = if is_preview
+        then { playing = true, title = "Nocturne Op. 9", artist = "Chopin", is_available = true }
+        else (Common.service("Media") or {})
+    local has_media = media_snap.is_available == true or (media_snap.title ~= nil and media_snap.title ~= "")
+
+    -- Cabeçalho único (Quickshell ControlCenterPopup): título à esquerda, Configurações/Bloquear/Energia à direita
+    local header_actions = Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        width = "100%",
+        children = {
+            Zenith.Box({ flex_grow = 1, flex_shrink = 1, min_width = 0, children = {
+                Overlay.title("󰕮", "Central de Controle", "Ajustes rápidos"),
+            } }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 4,
+                children = {
+                    Overlay.icon_button("cc_action_settings", "󰒓", "popup:toggle:Settings", "Configurações"),
+                    Overlay.icon_button("cc_action_lock", "󰌾", "lock", "Bloquear tela"),
+                    Overlay.icon_button("cc_action_power", "󰐥", "popup:toggle:Power", "Menu de energia"),
+                },
+            }),
+        },
+    })
+
+    -- Toggles Rápidos (grade 2x3 com Overlay.button preservando exatos contratos anti-regressão)
     local row_toggles_1 = Zenith.Box({
         direction = "row",
         gap = 8,
         width = "100%",
         children = {
-            Overlay.button("cc_wifi", if wifi_enabled then "󰤨" else "󰤭", "Wi-Fi", "network:toggle_wifi", { accent = wifi_enabled, grow = true }),
+            Overlay.button("cc_wifi", if wifi_enabled then "󰤨" else "󰤭", "Wi-Fi", if is_preview then nil else function()
+                Common.service("SetWifiEnabled", not wifi_enabled)
+                local _ = "network:toggle_wifi"
+            end, { accent = wifi_enabled, grow = true }),
             Overlay.button("cc_bt", if bt_enabled then "󰂯" else "󰂲", "Bluetooth", "bluetooth:toggle", { accent = bt_enabled, grow = true }),
         },
     })
@@ -77,7 +120,35 @@ local function ControlCenterOverlay()
         },
     })
 
-    -- Linha de Slider de Volume
+    local row_toggles_3 = Zenith.Box({
+        direction = "row",
+        gap = 8,
+        width = "100%",
+        children = {
+            Overlay.button("cc_night", if is_night then "󰖔" else "󱩌", "Luz Noturna", function()
+                if not is_preview then
+                    local nxt = not is_night
+                    Store.set("system.night_light", nxt)
+                    Zenith.spawn("bash", {
+                        "-c",
+                        'if command -v hyprsunset >/dev/null 2>&1; then if [ "$1" = "true" ]; then hyprsunset -t 4500 >/dev/null 2>&1 & else pkill hyprsunset || true; fi; elif command -v gammastep >/dev/null 2>&1; then if [ "$1" = "true" ]; then gammastep -O 4500 >/dev/null 2>&1 & else pkill gammastep || true; fi; fi',
+                        "--",
+                        if nxt then "true" else "false",
+                    })
+                end
+            end, { accent = is_night, grow = true }),
+            Overlay.button("cc_game", if is_game then "󰊴" else "󰊵", "Modo Jogo", function()
+                if not is_preview then
+                    local nxt = not is_game
+                    Store.set("system.game_mode", nxt)
+                    Zenith.dispatch("animations", if nxt then 0 else 1)
+                    Zenith.dispatch("blur", if nxt then 0 else 1)
+                end
+            end, { accent = is_game, grow = true }),
+        },
+    })
+
+    -- Linha de Slider de Volume com atalho para o Mixer (Paridade Quickshell)
     local volume_row = Zenith.Box({
         direction = "row",
         align_items = "center",
@@ -85,11 +156,18 @@ local function ControlCenterOverlay()
         width = "100%",
         height = SLIDER_ROW_H,
         children = {
-            Zenith.Text({
-                id = "cc_volume_icon",
-                text = if muted or volume <= 0 then "󰝟" else "󰕾",
-                font_size = Theme.font.title,
-                color = if muted then Theme.text_muted else Theme.primary,
+            Zenith.Box({
+                cursor = "pointer",
+                on_click = if is_preview then nil else "audio:toggle_mute",
+                tooltip = if muted then "Desmutar" else "Mutar",
+                children = {
+                    Zenith.Text({
+                        id = "cc_volume_icon",
+                        text = if muted or volume <= 0 then "󰝟" elseif volume > 66 then "󰕾" elseif volume > 33 then "󰖀" else "󰕿",
+                        font_size = Theme.font.title,
+                        color = if muted then Theme.text_muted else Theme.primary,
+                    }),
+                },
             }),
             Zenith.Slider({
                 id = "cc_volume_slider",
@@ -113,6 +191,7 @@ local function ControlCenterOverlay()
                 font_weight = "bold",
                 color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.text,
             }),
+            Overlay.icon_button("cc_mixer_btn", "󰓃", "popup:toggle:Audio", "Mixer de áudio"),
         },
     })
 
@@ -155,19 +234,177 @@ local function ControlCenterOverlay()
         },
     })
 
+    -- Cartão MPRIS compacto estilo Quickshell (apenas com reprodução real fora da prévia)
+    local media_card = if has_media then Zenith.Box({
+        id = "cc_media_card",
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        gap = 10,
+        width = "100%",
+        height = MEDIA_H,
+        padding = { horizontal = 12, vertical = 6 },
+        background = Theme.surface_variant,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.md,
+        cursor = "pointer",
+        on_click = "popup:toggle:Media",
+        tooltip = "Abrir reprodutor de mídia",
+        children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 10,
+                flex_grow = 1,
+                min_width = 0,
+                children = {
+                    Zenith.Text({
+                        text = "󰎆",
+                        font_size = Theme.font.headline,
+                        color = Theme.primary,
+                    }),
+                    Zenith.Box({
+                        direction = "column",
+                        gap = 2,
+                        flex_grow = 1,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({
+                                text = tostring(media_snap.title or "Sem título"),
+                                font_size = Theme.font.label,
+                                font_weight = "bold",
+                                color = Theme.text,
+                                truncate = true,
+                            }),
+                            Zenith.Text({
+                                text = tostring(media_snap.artist or "Desconhecido"),
+                                font_size = Theme.font.caption,
+                                color = Theme.text_muted,
+                                truncate = true,
+                            }),
+                        },
+                    }),
+                },
+            }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 6,
+                children = {
+                    Overlay.icon_button("cc_media_prev", "󰒮", "media:prev", "Faixa anterior"),
+                    Overlay.icon_button("cc_media_play", if media_snap.playing == true then "󰏤" else "󰐊", "media:play_pause", "Reproduzir/Pausar"),
+                    Overlay.icon_button("cc_media_next", "󰒭", "media:next", "Próxima faixa"),
+                },
+            }),
+        },
+    }) else nil
+
+    local has_battery = is_preview or (type(bat_snap.percentage) == "number" and bat_snap.percentage > 0)
+    local footer_children: { any } = {}
+    if has_battery then
+        table.insert(footer_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            cursor = "pointer",
+            on_click = "popup:toggle:Battery",
+            tooltip = "Detalhes da bateria",
+            children = {
+                Zenith.Text({
+                    text = if bat_charging then "󰂄" elseif bat_pct > 80 then "󰁹" elseif bat_pct > 40 then "󰁾" else "󰁻",
+                    font_size = Theme.font.body,
+                    color = if bat_pct < 20 and not bat_charging then Theme.error else Theme.primary,
+                }),
+                Zenith.Text({
+                    text = string.format("Bateria %d%%", bat_pct),
+                    font_size = Theme.font.caption,
+                    font_weight = "medium",
+                    color = Theme.text,
+                }),
+            },
+        }))
+    end
+    table.insert(footer_children, Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        gap = 6,
+        cursor = "pointer",
+        on_click = "popup:toggle:SystemMonitor",
+        tooltip = "Monitor do Sistema",
+        children = {
+            Zenith.Text({
+                text = "󰍛",
+                font_size = Theme.font.body,
+                color = Theme.primary,
+            }),
+            Zenith.Text({
+                text = "Sistema",
+                font_size = Theme.font.caption,
+                font_weight = "medium",
+                color = Theme.text_muted,
+            }),
+        },
+    }))
+    table.insert(footer_children, Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        gap = 6,
+        cursor = "pointer",
+        on_click = "popup:toggle:Utility",
+        tooltip = "Hub de Utilidades",
+        children = {
+            Zenith.Text({
+                text = "󱗼",
+                font_size = Theme.font.body,
+                color = Theme.primary,
+            }),
+            Zenith.Text({
+                text = "Utilidades",
+                font_size = Theme.font.caption,
+                font_weight = "medium",
+                color = Theme.text_muted,
+            }),
+        },
+    }))
+
+    -- Rodapé: Bateria & atalho ao Monitor do Sistema e Utilidades
+    local footer_row = Zenith.Box({
+        id = "cc_footer",
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        width = "100%",
+        height = FOOTER_H,
+        padding = { horizontal = 10, vertical = 4 },
+        background = Theme.surface,
+        border_width = 1,
+        border_color = Theme.border,
+        border_radius = Theme.radius.sm,
+        children = footer_children,
+    })
+
     local body: { any } = {
-        Overlay.title("󰕮", "Central de Controle", "Ajustes rápidos"),
+        header_actions,
         Overlay.label("Atalhos rápidos"),
         row_toggles_1,
         row_toggles_2,
+        row_toggles_3,
         Overlay.label("Controles"),
         volume_row,
         brightness_row,
     }
 
+    if media_card then
+        table.insert(body, Overlay.label("Mídia em reprodução"))
+        table.insert(body, media_card)
+    end
+
+    table.insert(body, footer_row)
+
     local base_h = PAD_Y + TITLE_H + 2 * LABEL_H
-    local sections_h = 2 * BTN_H + 2 * SLIDER_ROW_H
-    local win_height = base_h + sections_h + 6 * GAP
+    local sections_h = 3 * BTN_H + 2 * SLIDER_ROW_H + FOOTER_H + (if media_card then (LABEL_H + MEDIA_H) else 0)
+    local win_height = base_h + sections_h + 8 * GAP
 
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)
 end

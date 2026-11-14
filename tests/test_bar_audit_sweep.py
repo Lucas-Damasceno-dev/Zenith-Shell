@@ -107,7 +107,7 @@ def test_item_7_static_widgets_primary_clicks():
     assert 'on_click = "popup:toggle:Battery"' in battery_src
 
     weather_src = read_bar("weather.luau")
-    assert 'on_click = "weather:refresh"' in weather_src
+    assert "on_click = primary_click" in weather_src and '"popup:toggle:Weather"' in weather_src
 
     disk_src = read_bar("disk.luau")
     assert 'on_click = "cmd:xdg-open ~"' in disk_src

@@ -24,8 +24,10 @@ local function Power(props: any?)
     table.insert(children, Zenith.Text({ id = "power_widget_icon", text = "󰐥", font_size = Common.icon_size(compact), color = Theme.text }))
 
     return Common.frame("zenith_power_widget", props, {
-        tooltip = string.format("Energia%s\nClique: bloquear, suspender, reiniciar, desligar", if type(profile) == "string" then " • perfil " .. profile else ""),
+        tooltip = string.format("Menu de Sessão%s\n• Clique: Abrir Menu\n• Botão Direito: Bloquear Tela (hyprlock)\n• Botão Meio: Suspender", if type(profile) == "string" then " • perfil " .. profile else ""),
         on_click = "popup:toggle:Power",
+        on_right_click = "cmd:hyprlock",
+        on_middle_click = "cmd:systemctl suspend",
         children = children,
     })
 end

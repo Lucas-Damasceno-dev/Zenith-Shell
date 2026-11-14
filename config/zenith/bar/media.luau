@@ -21,7 +21,28 @@ local function Media(props: any?)
 
     local snap = Common.service("Media") or {}
     local available = snap.is_available == true and type(snap.title) == "string" and snap.title ~= ""
-    if not available then
+    local playing = snap.status == "Playing"
+
+    -- Retenção graciosa após pausa (30s, Paridade Quickshell BarMediaStatus.qml retainOnPause)
+    local paused_at = tonumber(Store.get("ephemeral:media.paused_at", 0)) or 0
+    local now = os.time()
+    if available and playing then
+        if paused_at > 0 then
+            Store.set("ephemeral:media.paused_at", 0)
+        end
+    elseif available and not playing then
+        if paused_at == 0 then
+            Store.set("ephemeral:media.paused_at", now)
+            paused_at = now
+        end
+    elseif not available then
+        if paused_at > 0 then
+            Store.set("ephemeral:media.paused_at", 0)
+        end
+    end
+
+    local retain_on_pause = paused_at > 0 and (now - paused_at) <= 30
+    if not available or (not playing and hide_when_idle and not retain_on_pause) then
         if hide_when_idle then
             return Common.hidden("zenith_media_widget")
         end
@@ -33,25 +54,47 @@ local function Media(props: any?)
         })
     end
 
-    local playing = snap.status == "Playing"
     local artist = if type(snap.artist) == "string" then snap.artist else ""
     local label = if show_artist and artist ~= "" then snap.title .. " — " .. artist else snap.title
 
+    local scroll_action = Store.get("bar.media.scroll_action", "track")
+    local on_scroll_up = if scroll_action == "volume" then "cmd:playerctl volume 0.05+" else "media:previous"
+    local on_scroll_down = if scroll_action == "volume" then "cmd:playerctl volume 0.05-" else "media:next"
+
+    local right_click_action = Store.get("bar.media.right_click_action", "popup")
+    local on_right = if right_click_action == "focus" and snap.player_name then ("dispatch:focuswindow:class:" .. tostring(snap.player_name)) else "popup:toggle:Media"
+
+    local art_url = snap.art_url
+    local icon_or_art: any = nil
+    if type(art_url) == "string" and art_url ~= "" and not compact then
+        icon_or_art = Zenith.Image({
+            id = "media_widget_art",
+            src = art_url,
+            width = 16,
+            height = 16,
+            border_radius = Theme.radius.xs,
+        })
+    else
+        icon_or_art = Zenith.Text({
+            id = "media_widget_icon",
+            text = if playing then "󰏤" else "󰐊",
+            font_size = Common.icon_size(compact),
+            color = if playing then Theme.primary else Theme.text_muted,
+        })
+    end
+
     return Common.frame("zenith_media_widget", props, {
-        tooltip = string.format("%s\n%s%s\nClique: %s • Rolar: faixa anterior/próxima",
+        tooltip = string.format("%s\n%s%s\nClique: %s • Rolar: %s",
             tostring(snap.player_name or "Player"), snap.title, if artist ~= "" then " — " .. artist else "",
-            if click_action == "popup" then "abrir controles" else "play/pause"),
+            if click_action == "popup" then "abrir controles" else "play/pause",
+            if scroll_action == "volume" then "volume +/-" else "faixa anterior/próxima"),
         on_click = if click_action == "popup" then "popup:toggle:Media" else "media:play_pause",
+        on_right_click = on_right,
         on_middle_click = "popup:toggle:Media",
-        on_scroll_up = "media:previous",
-        on_scroll_down = "media:next",
+        on_scroll_up = on_scroll_up,
+        on_scroll_down = on_scroll_down,
         children = {
-            Zenith.Text({
-                id = "media_widget_icon",
-                text = if playing then "󰏤" else "󰐊",
-                font_size = Common.icon_size(compact),
-                color = if playing then Theme.primary else Theme.text_muted,
-            }),
+            icon_or_art,
             Zenith.Text({
                 id = "media_widget_text",
                 text = Strings.truncate(label, max_chars),

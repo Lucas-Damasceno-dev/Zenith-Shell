@@ -329,6 +329,37 @@ type BrightnessSnapshot = {
     device: string,
 }
 
+type WeatherHourly = {
+    time: string,
+    temp: number,
+    icon: string,
+    rain: string,
+}
+
+type WeatherDaily = {
+    day: string,
+    min: number,
+    max: number,
+    icon: string,
+}
+
+type WeatherSnapshot = {
+    temp: number,
+    condition: string,
+    icon: string,
+    city: string,
+    feels_like: number?,
+    humidity: number?,
+    wind_kmh: number?,
+    wind_dir: string?,
+    uv: number?,
+    pressure: number?,
+    sunrise: string?,
+    sunset: string?,
+    hourly: { WeatherHourly }?,
+    daily: { WeatherDaily }?,
+}
+
 type IdleState = {
     is_idle: boolean,
     idle: boolean,
@@ -605,8 +636,8 @@ type ZenithStatic = {
         -- Date & Time & Weather
         time: () -> (string, string),
         date: () -> { year: number, month: number, day: number, weekday: number },
-        Weather: () -> { temp: number, condition: string, icon: string, city: string },
-        weather: () -> { temp: number, condition: string, icon: string, city: string },
+        Weather: () -> WeatherSnapshot,
+        weather: () -> WeatherSnapshot,
         RefreshWeather: () -> (),
         refresh_weather: () -> (),
 

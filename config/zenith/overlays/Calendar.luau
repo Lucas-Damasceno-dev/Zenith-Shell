@@ -1,6 +1,9 @@
 --!strict
--- Zenith Desktop Shell — Overlay Calendário
--- Mês corrente com destaque do dia de hoje; setas navegam entre meses (ui.calendar.offset).
+-- Zenith Desktop Shell — Overlay Calendário & Produtividade
+-- Mês corrente com destaque do dia de hoje; navegação entre meses (ui.calendar.offset),
+-- saudação baseada no horário, seleção de data e indicação de agenda/tarefas.
+-- Abas com paridade estrita com Quickshell CalendarPopup.qml:
+-- 0: Calendário (Mês & Agenda de Eventos), 1: Tarefas (To-Do), 2: Pomodoro (Foco & Pausa), 3: Cronômetro.
 -- overlays.calendar.week_start (sunday|monday) e overlays.calendar.dim_weekends (Configurações › Overlays).
 
 local Store = Zenith.import("core/store")
@@ -17,33 +20,42 @@ local DAY_H = 30 -- altura da célula de cada dia
 local ROW_GAP = 2 -- gap entre linhas de semanas
 local SELECTED_LABEL_H = 16 -- altura da linha de data selecionada
 local TODAY_BTN_H = 34 -- altura do botão "Hoje" (Overlay.button)
+local TABS_H = 30 -- altura da barra de abas
 
-Keys.on("calendar", function(key: string, mods: any): any
-    if key == "Escape" or key == "Esc" then
-        return "close"
-    end
-    if key == "Left" or key == "PageUp" then
-        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
-        Store.set("ui.calendar.offset", offset - 1)
-        return true
-    elseif key == "Right" or key == "PageDown" then
-        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
-        Store.set("ui.calendar.offset", offset + 1)
-        return true
-    end
-    if mods and mods.input then
-        return nil
-    end
-    if key == "t" then
-        Store.set("ui.calendar.offset", 0)
-        return true
-    end
-    return nil
-end)
+export type CalendarEvent = {
+    title: string,
+    date: string,
+    hour: string?,
+}
+
+export type TodoItem = {
+    id: string,
+    title: string,
+    completed: boolean,
+    priority: boolean?,
+    date: string?,
+}
+
+export type TabDef = {
+    idx: number,
+    label: string,
+    icon: string,
+    badge: string?,
+}
 
 local MONTHS = { "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro" }
 local WEEKDAYS = { "D", "S", "T", "Q", "Q", "S", "S" }
 local WEEKDAYS_FULL = { "Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado" }
+
+local function greeting(): string
+    local h = tonumber(os.date("%H")) or 12
+    if h >= 5 and h < 12 then
+        return "Bom dia"
+    elseif h >= 12 and h < 18 then
+        return "Boa tarde"
+    end
+    return "Boa noite"
+end
 
 local function format_selected(iso: string): string
     local sy_s, sm_s, sd_s = string.match(iso, "^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
@@ -75,23 +87,319 @@ local function first_weekday(year: number, month: number): number
     return (os.date("*t", os.time({ year = year, month = month, day = 1 }) :: any) :: any).wday
 end
 
+local function format_timer(secs: number): string
+    local s = math.max(0, math.floor(secs))
+    local m = math.floor(s / 60)
+    local rem_s = s % 60
+    return string.format("%02d:%02d", m, rem_s)
+end
+
+local function format_stopwatch(secs: number): string
+    local s = math.max(0, math.floor(secs))
+    local h = math.floor(s / 3600)
+    local m = math.floor((s % 3600) / 60)
+    local rem_s = s % 60
+    if h > 0 then
+        return string.format("%d:%02d:%02d", h, m, rem_s)
+    end
+    return string.format("%02d:%02d", m, rem_s)
+end
+
+-- Carregamento de eventos reais de arquivos locais do sistema (~/.local/state/{zenith,quickshell}/calendar-events.json)
+local function refresh_events(is_prev: boolean)
+    if is_prev then return end
+    local now = os.time()
+    local last_ts = tonumber(Store.get("ephemeral:calendar.events_ts", 0)) or 0
+    if now - last_ts < 5 then return end
+    Store.set("ephemeral:calendar.events_ts", now)
+
+    local p = Zenith.spawn("bash", {
+        "-c",
+        "cat ~/.local/state/zenith/calendar-events.json ~/.local/state/quickshell/calendar-events.json 2>/dev/null | head -n 100",
+    })
+    p:andThen(function(res: any): any
+        local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
+        if stdout ~= "" then
+            local list: { CalendarEvent } = {}
+            for block in string.gmatch(stdout, "%b{}") do
+                local title = string.match(block, '"title":%s*"([^"]*)"') or ""
+                local date = string.match(block, '"date":%s*"([^"]*)"') or ""
+                local hour = string.match(block, '"hour":%s*"([^"]*)"') or ""
+                if title ~= "" and date ~= "" then
+                    table.insert(list, {
+                        title = title,
+                        date = date,
+                        hour = if hour ~= "" then hour else nil,
+                    })
+                end
+            end
+            if #list > 0 then
+                Store.set("ephemeral:calendar.events", list)
+            end
+        end
+        return nil
+    end)
+end
+
+local function get_all_events(is_prev: boolean, ty: number, tm: number, td: number): { CalendarEvent }
+    if is_prev then
+        return {
+            { title = "Sprint Review & Demo", date = string.format("%04d-%02d-%02d", ty, tm, td), hour = "10:00" },
+            { title = "Arquitetura Wayland v3", date = string.format("%04d-%02d-%02d", ty, tm, td), hour = "14:30" },
+            { title = "Reunião Core Team", date = string.format("%04d-%02d-%02d", ty, tm, td), hour = "17:00" },
+        }
+    end
+    refresh_events(false)
+    local raw = Store.get("ephemeral:calendar.events", nil)
+    if type(raw) == "table" then
+        return raw :: any
+    end
+    return {}
+end
+
+local function get_todos(is_prev: boolean): { TodoItem }
+    if is_prev then
+        return {
+            { id = "t1", title = "Refatorar módulo de áudio Wayland", completed = false, priority = true, date = "Hoje" },
+            { id = "t2", title = "Revisar suíte de testes anti-regressão", completed = false, priority = false, date = "Amanhã" },
+            { id = "t3", title = "Medir benchmarks de RSS da shell", completed = true, priority = false, date = "Concluído" },
+        }
+    end
+    local raw = Store.get("ui.calendar.todos", nil)
+    if type(raw) == "table" then
+        return raw :: any
+    end
+    return {}
+end
+
+local function add_todo(title: string)
+    local clean = string.gsub(title, "^%s+", "")
+    clean = string.gsub(clean, "%s+$", "")
+    if clean == "" then return end
+    local cur: { TodoItem } = get_todos(false)
+    local new_item: TodoItem = {
+        id = "t_" .. tostring(os.time()) .. "_" .. tostring(math.random(100, 999)),
+        title = clean,
+        completed = false,
+        priority = false,
+        date = "Pendente",
+    }
+    local updated = { new_item }
+    for _, item in ipairs(cur) do
+        table.insert(updated, item)
+    end
+    Store.set("ui.calendar.todos", updated)
+    Store.set("ephemeral:calendar.todo_new", "")
+end
+
+local function toggle_todo(id: string)
+    local cur: { TodoItem } = get_todos(false)
+    local updated: { TodoItem } = {}
+    for _, item in ipairs(cur) do
+        if item.id == id then
+            table.insert(updated, {
+                id = item.id,
+                title = item.title,
+                completed = not item.completed,
+                priority = item.priority,
+                date = item.date,
+            })
+        else
+            table.insert(updated, item)
+        end
+    end
+    Store.set("ui.calendar.todos", updated)
+end
+
+local function delete_todo(id: string)
+    local cur: { TodoItem } = get_todos(false)
+    local updated: { TodoItem } = {}
+    for _, item in ipairs(cur) do
+        if item.id ~= id then
+            table.insert(updated, item)
+        end
+    end
+    Store.set("ui.calendar.todos", updated)
+end
+
+local function toggle_priority(id: string)
+    local cur: { TodoItem } = get_todos(false)
+    local updated: { TodoItem } = {}
+    for _, item in ipairs(cur) do
+        if item.id == id then
+            table.insert(updated, {
+                id = item.id,
+                title = item.title,
+                completed = item.completed,
+                priority = not (item.priority == true),
+                date = item.date,
+            })
+        else
+            table.insert(updated, item)
+        end
+    end
+    Store.set("ui.calendar.todos", updated)
+end
+
+Keys.on("calendar", function(key: string, mods: any): any
+    if key == "Escape" or key == "Esc" then
+        return "close"
+    end
+    if key == "1" then
+        Store.set("ui.calendar.tab", 0)
+        return true
+    elseif key == "2" then
+        Store.set("ui.calendar.tab", 1)
+        return true
+    elseif key == "3" then
+        Store.set("ui.calendar.tab", 2)
+        return true
+    elseif key == "4" then
+        Store.set("ui.calendar.tab", 3)
+        return true
+    end
+    if key == "Left" or key == "PageUp" then
+        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
+        Store.set("ui.calendar.offset", offset - 1)
+        return true
+    elseif key == "Right" or key == "PageDown" then
+        local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
+        Store.set("ui.calendar.offset", offset + 1)
+        return true
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "t" then
+        Store.set("ui.calendar.offset", 0)
+        local ty, tm, td = today()
+        Store.set("ui.calendar.selected", string.format("%04d-%02d-%02d", ty, tm, td))
+        Store.set("ui.calendar.tab", 0)
+        return true
+    end
+    if key == "space" or key == "Space" or key == " " then
+        local tab = tonumber(Store.get("ui.calendar.tab", 0)) or 0
+        if tab == 2 then
+            local run = Store.get("services.pomodoro.running", false) == true
+            Store.set("services.pomodoro.running", not run)
+            return true
+        elseif tab == 3 then
+            local sw_run = Store.get("ui.calendar.sw_running", false) == true
+            Store.set("ui.calendar.sw_running", not sw_run)
+            return true
+        end
+    end
+    return nil
+end)
+
 local function Calendar()
+    local is_prev = Overlay.is_preview()
     local ty, tm, td = today()
     local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
     local selected = tostring(Store.get("ui.calendar.selected", "") or "")
+    local active_tab = tonumber(Store.get("ui.calendar.tab", 0)) or 0
     local month0 = (tm - 1) + offset
     local year = ty + math.floor(month0 / 12)
     local month = (month0 % 12) + 1
 
-    local cell = 38
-    -- Semana a partir de segunda: colunas deslocadas em 1 (coluna 1 = segunda, 7 = domingo)
+    local all_events = get_all_events(is_prev, ty, tm, td)
+    local all_todos = get_todos(is_prev)
+    local pending_todos_count = 0
+    for _, t in ipairs(all_todos) do
+        if not t.completed then
+            pending_todos_count += 1
+        end
+    end
+
+    local pom_running = Store.get("services.pomodoro.running", false) == true
+    local pom_is_break = Store.get("services.pomodoro.is_break", false) == true
+    local pom_remaining = tonumber(Store.get("services.pomodoro.remaining", 1500)) or 1500
+    local pom_session = tonumber(Store.get("services.pomodoro.session", 1)) or 1
+    local pom_duration = if pom_is_break then 300 else 1500
+
+    local sw_running = Store.get("ui.calendar.sw_running", false) == true
+    local sw_elapsed = tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0
+    local sw_laps_raw = Store.get("ui.calendar.sw_laps", nil)
+    local sw_laps: { string } = if type(sw_laps_raw) == "table" then (sw_laps_raw :: any) else {}
+
+    -- Barra de abas (Mês, Tarefas, Pomodoro, Cronômetro)
+    local tab_defs: { TabDef } = {
+        { idx = 0, label = "Mês", icon = "󰸗", badge = nil },
+        { idx = 1, label = "Tarefas", icon = "󰄬", badge = if pending_todos_count > 0 then tostring(pending_todos_count) else nil },
+        { idx = 2, label = "Pomodoro", icon = if pom_running then "󰔛" else "󰄉", badge = if pom_running then "●" else nil },
+        { idx = 3, label = "Cronômetro", icon = "󰅐", badge = if sw_running then "●" else nil },
+    }
+    local tab_pills: { any } = {}
+    for _, t in ipairs(tab_defs) do
+        local is_active = active_tab == t.idx
+        local pill_children: { any } = {
+            Zenith.Text({
+                text = t.icon,
+                font_size = Theme.font.label,
+                color = if is_active then Theme.primary else Theme.text_muted,
+            }),
+            Zenith.Text({
+                text = t.label,
+                font_size = Theme.font.caption,
+                font_weight = if is_active then "bold" else "medium",
+                color = if is_active then Theme.text else Theme.text_muted,
+            }),
+        }
+        if t.badge then
+            table.insert(pill_children, Zenith.Box({
+                padding = { horizontal = 4, vertical = 1 },
+                background = if t.idx == 2 then Theme.error else Theme.primary,
+                border_radius = Theme.radius.full,
+                children = {
+                    Zenith.Text({
+                        text = t.badge,
+                        font_size = Theme.font.caption,
+                        font_weight = "bold",
+                        color = Theme.on_primary,
+                    }),
+                },
+            }))
+        end
+        table.insert(tab_pills, Zenith.Box({
+            id = "calendar_tab_" .. tostring(t.idx),
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 4,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = TABS_H,
+            background = if is_active then Theme.alpha(Theme.primary, 0.18) else Theme.surface_variant,
+            border_width = 1,
+            border_color = if is_active then Theme.primary else Theme.border,
+            border_radius = Theme.radius.sm,
+            hover_background = if not is_active then Theme.hover else nil,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ui.calendar.tab", t.idx)
+            end,
+            children = pill_children,
+        }))
+    end
+    local tab_bar = Zenith.Box({
+        id = "calendar_tab_bar",
+        direction = "row",
+        gap = 6,
+        width = "100%",
+        children = tab_pills,
+    })
+
+    -- Layout do Mês / Calendário
+    local cell = 40
     local monday = Store.get("overlays.calendar.week_start", "sunday") == "monday"
     local dim_weekends = Store.get("overlays.calendar.dim_weekends", true) ~= false
     local shift = if monday then 1 else 0
     local function is_weekend(col: number): boolean
-        local wday = ((col - 1 + shift) % 7) + 1 -- 1 = domingo, 7 = sábado
+        local wday = ((col - 1 + shift) % 7) + 1
         return dim_weekends and (wday == 1 or wday == 7)
     end
+
     local header: { any } = {}
     for i = 1, 7 do
         local w = WEEKDAYS[((i - 1 + shift) % 7) + 1]
@@ -117,6 +425,17 @@ local function Calendar()
             local is_selected = valid and selected == iso_date
             local weekend = is_weekend(col)
             local cell_day = day
+
+            local has_events = false
+            if valid then
+                for _, ev in ipairs(all_events) do
+                    if ev.date == iso_date then
+                        has_events = true
+                        break
+                    end
+                end
+            end
+
             local on_click = if valid then function()
                 local target = string.format("%04d-%02d-%02d", year, month, cell_day)
                 local cur = tostring(Store.get("ui.calendar.selected", "") or "")
@@ -126,6 +445,24 @@ local function Calendar()
                     Store.set("ui.calendar.selected", target)
                 end
             end else nil
+
+            local cell_children: { any } = {}
+            if valid then
+                table.insert(cell_children, Zenith.Text({
+                    text = tostring(day),
+                    font_size = Theme.font.body,
+                    font_weight = if is_today or is_selected then "bold" else "medium",
+                    color = if is_today then Theme.on_primary elseif is_selected then Theme.text elseif weekend then Theme.text_muted else Theme.text,
+                }))
+                if has_events and not is_today then
+                    table.insert(cell_children, Zenith.Box({
+                        width = 4,
+                        height = 4,
+                        border_radius = Theme.radius.full,
+                        background = Theme.primary,
+                    }))
+                end
+            end
 
             table.insert(cells, Zenith.Box({
                 id = if valid then "calendar_day_" .. tostring(day) else nil,
@@ -138,14 +475,7 @@ local function Calendar()
                 hover_background = if valid and not is_today and not is_selected then Theme.hover else nil,
                 cursor = if valid then "pointer" else nil,
                 on_click = on_click,
-                children = if valid then {
-                    Zenith.Text({
-                        text = tostring(day),
-                        font_size = Theme.font.body,
-                        font_weight = if is_today or is_selected then "bold" else "medium",
-                        color = if is_today then Theme.on_primary elseif is_selected then Theme.text elseif weekend then Theme.text_muted else Theme.text,
-                    }),
-                } else {},
+                children = cell_children,
             }))
             day += 1
         end
@@ -153,8 +483,13 @@ local function Calendar()
     end
 
     local selected_label = if selected ~= "" then format_selected(selected) else ""
-    local win_children: { any } = {
-        Zenith.Box({
+
+    -- Filhos da Janela baseados na aba ativa
+    local win_children: { any } = { tab_bar }
+
+    if active_tab == 0 then
+        -- ABA 0: MÊS / CALENDÁRIO COM AGENDA
+        table.insert(win_children, Zenith.Box({
             direction = "row",
             align_items = "center",
             justify_content = "space_between",
@@ -163,22 +498,321 @@ local function Calendar()
                 Overlay.button("calendar_prev", "󰅁", "", function() Store.set("ui.calendar.offset", offset - 1) end),
                 Zenith.Box({ direction = "column", align_items = "center", children = {
                     Zenith.Text({ id = "calendar_title", text = MONTHS[month] .. " " .. tostring(year), font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
-                    Zenith.Text({ text = if offset == 0 then "Hoje: " .. tostring(td) else "Clique em Hoje para voltar", font_size = Theme.font.caption, color = Theme.text_muted }),
+                    Zenith.Text({ text = greeting() .. (if offset == 0 then " • Hoje: " .. tostring(td) else " • Clique em Hoje"), font_size = Theme.font.caption, color = Theme.text_muted }),
                 } }),
                 Overlay.button("calendar_next", "󰅂", "", function() Store.set("ui.calendar.offset", offset + 1) end),
             },
-        }),
-        Zenith.Box({ direction = "column", gap = 2, width = "100%", align_items = "center", children = rows }),
-    }
-    if selected_label ~= "" then
-        table.insert(win_children, Zenith.Text({
-            id = "calendar_selected_label",
-            text = selected_label,
-            font_size = Theme.font.caption,
-            color = Theme.text_muted,
         }))
+
+        table.insert(win_children, Zenith.Box({ direction = "column", gap = 2, width = "100%", align_items = "center", children = rows }))
+
+        if selected_label ~= "" then
+            local target_date = selected
+            local day_events: { CalendarEvent } = {}
+            for _, ev in ipairs(all_events) do
+                if ev.date == target_date then
+                    table.insert(day_events, ev)
+                end
+            end
+
+            local event_cards: { any } = {
+                Zenith.Text({
+                    id = "calendar_selected_label",
+                    text = selected_label,
+                    font_size = Theme.font.caption,
+                    font_weight = "bold",
+                    color = Theme.text_muted,
+                }),
+            }
+
+            if #day_events > 0 then
+                for _, ev in ipairs(day_events) do
+                    table.insert(event_cards, Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 8,
+                        width = "100%",
+                        padding = { horizontal = 8, vertical = 4 },
+                        background = Theme.alpha(Theme.primary, 0.10),
+                        border_radius = Theme.radius.sm,
+                        border_width = 1,
+                        border_color = Theme.alpha(Theme.primary, 0.30),
+                        children = {
+                            Zenith.Text({ text = "󰸗", font_size = Theme.font.label, color = Theme.primary }),
+                            Zenith.Text({ text = ev.title, font_size = Theme.font.caption, font_weight = "medium", color = Theme.text, truncate = true, flex_grow = 1 }),
+                            if ev.hour then Zenith.Text({ text = ev.hour, font_size = Theme.font.caption, color = Theme.text_muted }) else nil,
+                        },
+                    }))
+                end
+            else
+                table.insert(event_cards, Zenith.Text({
+                    text = "Nenhum evento agendado para esta data",
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                }))
+            end
+
+            table.insert(win_children, Zenith.Box({
+                id = "calendar_selected_container",
+                direction = "column",
+                align_items = "center",
+                gap = 4,
+                width = "100%",
+                children = event_cards,
+            }))
+        end
+
+        table.insert(win_children, Overlay.button("calendar_today", "󰃭", "Hoje", function()
+            Store.set("ui.calendar.offset", 0)
+            Store.set("ui.calendar.selected", string.format("%04d-%02d-%02d", ty, tm, td))
+        end, { accent = offset ~= 0 }))
+
+    elseif active_tab == 1 then
+        -- ABA 1: TAREFAS (TO-DO)
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            children = {
+                Zenith.Text({ text = "Lista de Tarefas", font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
+                Zenith.Text({ text = string.format("%d pendentes", pending_todos_count), font_size = Theme.font.caption, color = Theme.text_muted }),
+            },
+        }))
+
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            width = "100%",
+            children = {
+                Zenith.Box({
+                    flex_grow = 1,
+                    children = {
+                        Overlay.search("calendar_todo_input", "ephemeral:calendar.todo_new", "Nova tarefa...", function(text)
+                            add_todo(text)
+                        end),
+                    },
+                }),
+                Overlay.button("calendar_add_todo_btn", "󰐕", "Adicionar", function()
+                    local t = tostring(Store.get("ephemeral:calendar.todo_new", "") or "")
+                    add_todo(t)
+                end, { accent = true, grow = false }),
+            },
+        }))
+
+        local todo_rows: { any } = {}
+        for _, item in ipairs(all_todos) do
+            table.insert(todo_rows, Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 8,
+                width = "100%",
+                padding = { horizontal = 8, vertical = 6 },
+                background = if item.completed then Theme.alpha(Theme.surface, 0.3) else Theme.surface_variant,
+                border_radius = Theme.radius.sm,
+                border_width = 1,
+                border_color = if item.priority == true then Theme.warning else Theme.border,
+                children = {
+                    Overlay.icon_button("todo_chk_" .. item.id, if item.completed then "󰄬" else "󰄱", function()
+                        toggle_todo(item.id)
+                    end, "Concluir"),
+                    Zenith.Text({
+                        text = item.title,
+                        font_size = Theme.font.body,
+                        font_weight = if item.completed then "normal" else "medium",
+                        color = if item.completed then Theme.text_muted else Theme.text,
+                        truncate = true,
+                        flex_grow = 1,
+                    }),
+                    Overlay.icon_button("todo_star_" .. item.id, if item.priority == true then "󰓎" else "󰓎", function()
+                        toggle_priority(item.id)
+                    end, "Prioridade"),
+                    Overlay.icon_button("todo_del_" .. item.id, "󰆴", function()
+                        delete_todo(item.id)
+                    end, "Excluir"),
+                },
+            }))
+        end
+
+        if #todo_rows == 0 then
+            table.insert(win_children, Overlay.empty("󰄬", "Nenhuma tarefa pendente"))
+        else
+            table.insert(win_children, Zenith.Box({
+                id = "calendar_todo_list_container",
+                direction = "column",
+                gap = 6,
+                width = "100%",
+                children = todo_rows,
+            }))
+        end
+
+    elseif active_tab == 2 then
+        -- ABA 2: POMODORO & FOCO
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    padding = { horizontal = 8, vertical = 3 },
+                    background = if pom_is_break then Theme.alpha(Theme.success, 0.16) else Theme.alpha(Theme.primary, 0.16),
+                    border_radius = Theme.radius.sm,
+                    children = {
+                        Zenith.Text({ text = if pom_is_break then "󰄉" else "󰔛", font_size = Theme.font.label, color = if pom_is_break then Theme.success else Theme.primary }),
+                        Zenith.Text({ text = if pom_is_break then "Intervalo" else "Foco", font_size = Theme.font.caption, font_weight = "bold", color = if pom_is_break then Theme.success else Theme.primary }),
+                    },
+                }),
+                Zenith.Text({ text = string.format("Sessão %d de 4", pom_session), font_size = Theme.font.caption, color = Theme.text_muted }),
+            },
+        }))
+
+        -- Timer centralizado
+        table.insert(win_children, Zenith.Box({
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            width = "100%",
+            padding = { vertical = 10 },
+            children = {
+                Zenith.Text({
+                    id = "pomodoro_timer_display",
+                    text = format_timer(pom_remaining),
+                    font_size = Theme.font.display,
+                    font_weight = "bold",
+                    color = if pom_is_break then Theme.success elseif pom_running then Theme.primary else Theme.text,
+                }),
+            },
+        }))
+
+        -- Barra de progresso do Pomodoro
+        local pomo_progress = if pom_duration > 0 then math.max(0, math.min(100, (pom_remaining / pom_duration) * 100)) else 0
+        table.insert(win_children, Overlay.meter(pomo_progress, 290))
+
+        -- Presets de duração
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 8,
+            width = "100%",
+            children = {
+                Overlay.button("pomo_mode_work", "󰔛", "Foco 25m", function()
+                    Store.set("services.pomodoro.is_break", false)
+                    Store.set("services.pomodoro.remaining", 1500)
+                end, { accent = not pom_is_break }),
+                Overlay.button("pomo_mode_break", "󰄉", "Pausa 5m", function()
+                    Store.set("services.pomodoro.is_break", true)
+                    Store.set("services.pomodoro.remaining", 300)
+                end, { accent = pom_is_break }),
+                Overlay.button("pomo_mode_long", "󰒲", "Longa 15m", function()
+                    Store.set("services.pomodoro.is_break", true)
+                    Store.set("services.pomodoro.remaining", 900)
+                end),
+            },
+        }))
+
+        -- Controles do Pomodoro
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 10,
+            width = "100%",
+            children = {
+                Overlay.button("pomo_reset", "󰑖", "Reset", function()
+                    Store.set("services.pomodoro.running", false)
+                    Store.set("services.pomodoro.remaining", if pom_is_break then 300 else 1500)
+                end, { grow = false }),
+                Overlay.button("pomo_toggle", if pom_running then "󰏤" else "󰐊", if pom_running then "Pausar" else "Iniciar", function()
+                    Store.set("services.pomodoro.running", not pom_running)
+                end, { accent = true, grow = true }),
+            },
+        }))
+
+    elseif active_tab == 3 then
+        -- ABA 3: CRONÔMETRO (STOPWATCH)
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            children = {
+                Zenith.Text({ text = "Cronômetro", font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
+                Zenith.Text({ text = if sw_running then "Em execução" else "Pausado", font_size = Theme.font.caption, color = if sw_running then Theme.primary else Theme.text_muted }),
+            },
+        }))
+
+        table.insert(win_children, Zenith.Box({
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            width = "100%",
+            padding = { vertical = 10 },
+            children = {
+                Zenith.Text({
+                    id = "stopwatch_timer_display",
+                    text = format_stopwatch(sw_elapsed),
+                    font_size = Theme.font.display,
+                    font_weight = "bold",
+                    color = if sw_running then Theme.primary else Theme.text,
+                }),
+            },
+        }))
+
+        table.insert(win_children, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 8,
+            width = "100%",
+            children = {
+                Overlay.button("sw_reset", "󰑖", "Reset", function()
+                    Store.set("ui.calendar.sw_running", false)
+                    Store.set("ui.calendar.sw_elapsed", 0)
+                    Store.set("ui.calendar.sw_laps", {})
+                end, { grow = false }),
+                Overlay.button("sw_lap", "󰑐", "Volta", function()
+                    local cur_laps: { string } = if type(sw_laps_raw) == "table" then (sw_laps_raw :: any) else {}
+                    local updated: { string } = { format_stopwatch(sw_elapsed) }
+                    for _, l in ipairs(cur_laps) do
+                        table.insert(updated, l)
+                    end
+                    Store.set("ui.calendar.sw_laps", updated)
+                end, { grow = false }),
+                Overlay.button("sw_toggle", if sw_running then "󰏤" else "󰐊", if sw_running then "Parar" else "Iniciar", function()
+                    Store.set("ui.calendar.sw_running", not sw_running)
+                end, { accent = true, grow = true }),
+            },
+        }))
+
+        if #sw_laps > 0 then
+            local lap_boxes: { any } = {}
+            for i, lap_time in ipairs(sw_laps) do
+                table.insert(lap_boxes, Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    width = "100%",
+                    padding = { horizontal = 8, vertical = 2 },
+                    children = {
+                        Zenith.Text({ text = string.format("Volta %d", #sw_laps - i + 1), font_size = Theme.font.caption, color = Theme.text_muted }),
+                        Zenith.Text({ text = lap_time, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
+                    },
+                }))
+            end
+            table.insert(win_children, Zenith.Box({
+                direction = "column",
+                gap = 2,
+                width = "100%",
+                children = lap_boxes,
+            }))
+        end
     end
-    table.insert(win_children, Overlay.button("calendar_today", "󰃭", "Hoje", function() Store.set("ui.calendar.offset", 0) end, { accent = offset ~= 0 }))
 
     local num_weeks = #rows - 1
     local grid_h = HEADER_H + num_weeks * DAY_H + num_weeks * ROW_GAP
@@ -186,8 +820,13 @@ local function Calendar()
     local num_children = 3 + (if has_selected then 1 else 0)
     local gaps_h = (num_children - 1) * GAP
     local selected_h = if has_selected then SELECTED_LABEL_H else 0
-    local win_height = PAD_Y + NAV_H + grid_h + selected_h + TODAY_BTN_H + gaps_h + 4
-    return Overlay.window({ width = 300, height = win_height }, win_children)
+
+    local TODO_TAB_H = 300
+    local POMO_TAB_H = 260
+    local SW_TAB_H = 230
+
+    local win_height = PAD_Y + NAV_H + grid_h + (if active_tab == 0 then (selected_h + TODAY_BTN_H + gaps_h + 4) elseif active_tab == 1 then (TODO_TAB_H - grid_h + gaps_h) elseif active_tab == 2 then (POMO_TAB_H - grid_h + gaps_h) else (SW_TAB_H - grid_h + gaps_h))
+    return Overlay.window({ width = 320, height = win_height }, win_children)
 end
 
 Overlay.register("Calendar", Calendar)

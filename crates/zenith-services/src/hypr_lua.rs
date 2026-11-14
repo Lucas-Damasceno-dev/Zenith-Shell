@@ -30,6 +30,31 @@ fn parse_workspace_window_arg(arg: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Parses legacy pixel args `"[exact ]X Y[,WINDOW]"` used by resizewindowpixel/movewindowpixel.
+/// Returns (x, y, relative, window). Coordinates must be integers.
+fn parse_pixel_arg(arg: &str) -> Result<(i64, i64, bool, Option<&str>), String> {
+    let (coords, win) = parse_workspace_window_arg(arg);
+    let (relative, rest) = match coords.strip_prefix("exact") {
+        Some(r) => (false, r.trim()),
+        None => (true, coords),
+    };
+    let mut it = rest.split_whitespace();
+    let x = it.next().and_then(|v| v.parse::<i64>().ok());
+    let y = it.next().and_then(|v| v.parse::<i64>().ok());
+    match (x, y, it.next()) {
+        (Some(x), Some(y), None) => Ok((x, y, relative, win)),
+        _ => Err(format!("invalid pixel argument: {}", arg)),
+    }
+}
+
+/// Lua fragment `, window = "<sel>"` (empty when the active window is the target).
+fn window_field(win: Option<&str>) -> String {
+    match win {
+        Some(w) => format!(", window = {}", lua_str(w)),
+        None => String::new(),
+    }
+}
+
 /// Maps legacy direction shorthands to Hyprland 0.57 direction strings.
 fn map_direction(dir: &str) -> Result<&'static str, String> {
     match dir.trim().to_ascii_lowercase().as_str() {
@@ -155,7 +180,31 @@ pub fn legacy_dispatch_to_lua(dispatcher: &str, arg: &str) -> Result<String, Str
             }
         }
         "centerwindow" => Ok("hl.dsp.window.center()".to_string()),
-        "pin" => Ok("hl.dsp.window.pin()".to_string()),
+        "pin" => {
+            if arg_trimmed.is_empty() {
+                Ok("hl.dsp.window.pin()".to_string())
+            } else {
+                Ok(format!("hl.dsp.window.pin({{ window = {} }})", lua_str(arg_trimmed)))
+            }
+        }
+        "setfloating" | "settiled" => {
+            let action = if disp == "setfloating" { "enable" } else { "disable" };
+            let win = if arg_trimmed.is_empty() { None } else { Some(arg_trimmed) };
+            Ok(format!("hl.dsp.window.float({{ action = \"{}\"{} }})", action, window_field(win)))
+        }
+        "resizewindowpixel" | "movewindowpixel" => {
+            let (x, y, relative, win) = parse_pixel_arg(arg_trimmed)?;
+            let func = if disp == "resizewindowpixel" { "resize" } else { "move" };
+            Ok(format!(
+                "hl.dsp.window.{}({{ x = {}, y = {}, relative = {}{} }})",
+                func, x, y, relative, window_field(win)
+            ))
+        }
+        "resizeactive" | "moveactive" => {
+            let (x, y, relative, _) = parse_pixel_arg(arg_trimmed)?;
+            let func = if disp == "resizeactive" { "resize" } else { "move" };
+            Ok(format!("hl.dsp.window.{}({{ x = {}, y = {}, relative = {} }})", func, x, y, relative))
+        }
         "pseudo" => Ok("hl.dsp.window.pseudo()".to_string()),
         "fullscreen" => {
             let mode = match arg_trimmed {
@@ -169,6 +218,14 @@ pub fn legacy_dispatch_to_lua(dispatcher: &str, arg: &str) -> Result<String, Str
             Ok(format!("hl.dsp.focus({{ direction = \"{}\" }})", dir))
         }
         "movewindow" => {
+            // "mon:<id|nome|+1|-1>[,janela]" move para outro monitor
+            if let Some(rest) = arg_trimmed.strip_prefix("mon:") {
+                let (mon, win) = parse_workspace_window_arg(rest);
+                if mon.is_empty() {
+                    return Err("movewindow mon: requires a monitor".to_string());
+                }
+                return Ok(format!("hl.dsp.window.move({{ monitor = {}{} }})", lua_str(mon), window_field(win)));
+            }
             let dir = map_direction(arg_trimmed)?;
             Ok(format!("hl.dsp.window.move({{ direction = \"{}\" }})", dir))
         }
@@ -354,6 +411,38 @@ pub fn legacy_keyword_to_lua(key: &str, value: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_window_geometry_dispatchers_translate_to_lua() {
+        assert_eq!(
+            legacy_dispatch_to_lua("resizewindowpixel", "exact 683 740,address:0xabc").unwrap(),
+            "hl.dsp.window.resize({ x = 683, y = 740, relative = false, window = \"address:0xabc\" })"
+        );
+        assert_eq!(
+            legacy_dispatch_to_lua("movewindowpixel", "exact 0 28").unwrap(),
+            "hl.dsp.window.move({ x = 0, y = 28, relative = false })"
+        );
+        assert_eq!(
+            legacy_dispatch_to_lua("resizeactive", "-10 20").unwrap(),
+            "hl.dsp.window.resize({ x = -10, y = 20, relative = true })"
+        );
+        assert_eq!(
+            legacy_dispatch_to_lua("setfloating", "address:0xabc").unwrap(),
+            "hl.dsp.window.float({ action = \"enable\", window = \"address:0xabc\" })"
+        );
+        assert_eq!(legacy_dispatch_to_lua("settiled", "").unwrap(), "hl.dsp.window.float({ action = \"disable\" })");
+        assert_eq!(
+            legacy_dispatch_to_lua("movewindow", "mon:+1").unwrap(),
+            "hl.dsp.window.move({ monitor = \"+1\" })"
+        );
+        assert_eq!(
+            legacy_dispatch_to_lua("pin", "address:0xabc").unwrap(),
+            "hl.dsp.window.pin({ window = \"address:0xabc\" })"
+        );
+        assert_eq!(legacy_dispatch_to_lua("movewindow", "l").unwrap(), "hl.dsp.window.move({ direction = \"left\" })");
+        assert!(legacy_dispatch_to_lua("resizewindowpixel", "exact abc 1").is_err());
+        assert!(legacy_dispatch_to_lua("movewindowpixel", "exact 1 2 3").is_err());
+    }
 
     #[test]
     fn test_lua_str_escaping() {

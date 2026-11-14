@@ -4,6 +4,8 @@
 
 local Calc = {}
 
+local Conversions = Zenith.import("launcher/conversions")
+
 -- Sanitização de valor para cópia segura via wl-copy (só dígitos, ponto e sinais)
 function Calc.sanitize_copy_val(str: string): string
     return (string.gsub(str, "[^%d%.%-%+]", ""))
@@ -42,6 +44,21 @@ function Calc.evaluate_calc(raw_query: string): (number?, string?)
 
     -- Validação estrita de caracteres permitidos (%% escapa % no padrão Luau)
     if string.find(normalized, "[^%d%s%+%-*%%/%^%(%)%.]") then
+        -- Suporte a hexadecimais (ex: 0xff)
+        local hex_num = string.match(expr, "^0x[%da-fA-F]+$")
+        if hex_num then
+            local val = tonumber(hex_num)
+            if val then
+                return val, string.format("%d (0x%X)", val, val)
+            end
+        end
+        -- Suporte a conversões de unidades (ex: 10 km in mi, 25 c in f)
+        if Conversions and type(Conversions.evaluate_conversion) == "function" then
+            local conv = Conversions.evaluate_conversion(raw_query)
+            if conv then
+                return conv.value, conv.label
+            end
+        end
         return nil, nil
     end
 

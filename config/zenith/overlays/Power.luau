@@ -18,6 +18,47 @@ local LABEL_H = 16 -- altura de Overlay.label
 local PROFILES_H = 34 -- altura da linha de perfis de energia (Overlay.button)
 local EMPTY_H = 46 -- altura de Overlay.empty
 
+local ACTIONS = {
+    { id = "lock", icon = "󰌾", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },
+    { id = "suspend", icon = "󰤄", label = "Suspender", hotkey = "u", action = "power:suspend", confirm = true },
+    { id = "logout", icon = "󰍃", label = "Encerrar sessão", hotkey = "e", action = "cmd:hyprctl dispatch 'hl.dsp.exit()'", confirm = true },
+    { id = "reboot", icon = "󰜉", label = "Reiniciar", hotkey = "r", action = "power:reboot", confirm = true },
+    { id = "poweroff", icon = "󰐥", label = "Desligar", hotkey = "s", action = "power:poweroff", confirm = true },
+    { id = "hibernate", icon = "󰒲", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
+}
+
+local function trigger_action(action_id: string)
+    if Overlay.is_preview() then
+        return
+    end
+    local target = nil
+    for _, a in ipairs(ACTIONS) do
+        if a.id == action_id then
+            target = a
+            break
+        end
+    end
+    if not target then
+        return
+    end
+    local require_confirm = Store.get("overlays.power.confirm", true) ~= false
+    if not target.confirm or not require_confirm then
+        Zenith.action(target.action)
+        return
+    end
+
+    local pending = Store.get("ui.power.confirm", "")
+    local armed_at = tonumber(Store.get("ui.power.confirm_at", 0)) or 0
+    local timeout_s = tonumber(Store.get("overlays.power.confirm_timeout_s", 5)) or 5
+    if pending == action_id and (os.time() - armed_at <= timeout_s) then
+        Store.set("ui.power.confirm", "")
+        Zenith.action(target.action)
+    else
+        Store.set("ui.power.confirm", action_id)
+        Store.set("ui.power.confirm_at", os.time())
+    end
+end
+
 Keys.on("power", function(key: string): any
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.power.confirm", "") ~= "" then
@@ -26,16 +67,28 @@ Keys.on("power", function(key: string): any
         end
         return "close"
     end
+    local lower = string.lower(key)
+    if lower == "l" then
+        trigger_action("lock")
+        return true
+    elseif lower == "u" then
+        trigger_action("suspend")
+        return true
+    elseif lower == "e" then
+        trigger_action("logout")
+        return true
+    elseif lower == "r" then
+        trigger_action("reboot")
+        return true
+    elseif lower == "s" then
+        trigger_action("poweroff")
+        return true
+    elseif lower == "h" then
+        trigger_action("hibernate")
+        return true
+    end
     return nil
 end)
-
-local ACTIONS = {
-    { id = "lock", icon = "󰌾", label = "Bloquear", action = "lock", confirm = false },
-    { id = "suspend", icon = "󰤄", label = "Suspender", action = "power:suspend", confirm = true },
-    { id = "logout", icon = "󰍃", label = "Encerrar sessão", action = "cmd:hyprctl dispatch 'hl.dsp.exit()'", confirm = true },
-    { id = "reboot", icon = "󰜉", label = "Reiniciar", action = "power:reboot", confirm = true },
-    { id = "poweroff", icon = "󰐥", label = "Desligar", action = "power:poweroff", confirm = true },
-}
 
 local PROFILES = {
     { id = "power-saver", icon = "󰾆", label = "Economia" },

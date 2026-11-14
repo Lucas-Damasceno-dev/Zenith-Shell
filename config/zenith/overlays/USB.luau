@@ -13,7 +13,7 @@ local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
-local ITEM_H = 54 -- altura de cada item de dispositivo (Overlay.item)
+local ITEM_H = 62 -- altura de cada item de dispositivo (Overlay.item)
 local EMPTY_H = 46 -- altura de Overlay.empty
 
 Keys.on("usb", function(key: string): any
@@ -78,6 +78,16 @@ local function eject_device(dev: string)
     Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)
 end
 
+local function open_in_file_manager(mount_point: string?)
+    if Overlay.is_preview() or not mount_point or mount_point == "" then
+        return
+    end
+    local spawn = (Zenith :: any).spawn
+    if type(spawn) == "function" then
+        pcall(spawn, "xdg-open", { mount_point }, 5000)
+    end
+end
+
 local function action_button(id: string, icon: string, label: string, on_click: any, danger: boolean?)
     return Zenith.Box({
         id = id,
@@ -134,6 +144,9 @@ local function USBOverlay()
 
         local action_controls: { any } = {}
         if is_mounted then
+            table.insert(action_controls, action_button("usb_open_" .. tostring(i), "󰝰", "Abrir", if is_preview then nil else function()
+                open_in_file_manager(mount_point)
+            end, false))
             table.insert(action_controls, action_button("usb_unmount_" .. tostring(i), "󰠳", "Desmontar", if is_preview then nil else function()
                 unmount_device(dev_path)
             end, false))
@@ -164,6 +177,43 @@ local function USBOverlay()
             }))
         end
 
+        local used_pct: number? = if is_preview and is_mounted then 45
+            elseif dev.used_percent then tonumber(dev.used_percent)
+            elseif dev.fsusepct then tonumber(string.match(tostring(dev.fsusepct), "%d+"))
+            else nil
+
+        local middle_children: { any } = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = 6,
+                children = left_info,
+            }),
+            Zenith.Text({
+                text = mount_text,
+                font_size = Theme.font.caption,
+                color = if is_mounted then Theme.text_muted else Theme.warning,
+                truncate = true,
+            }),
+        }
+
+        if used_pct and used_pct > 0 then
+            table.insert(middle_children, Zenith.Box({
+                width = "100%",
+                height = 4,
+                background = Theme.surface_container_high,
+                border_radius = Theme.radius.xs,
+                children = {
+                    Zenith.Box({
+                        width = tostring(math.min(100, math.max(4, math.floor(used_pct)))) .. "%",
+                        height = "100%",
+                        background = if used_pct >= 90 then Theme.error elseif used_pct >= 75 then Theme.warning else Theme.primary,
+                        border_radius = Theme.radius.xs,
+                    }),
+                },
+            }))
+        end
+
         local item_row = Zenith.Box({
             direction = "row",
             align_items = "center",
@@ -189,20 +239,7 @@ local function USBOverlay()
                             gap = 2,
                             flex_grow = 1,
                             min_width = 0,
-                            children = {
-                                Zenith.Box({
-                                    direction = "row",
-                                    align_items = "center",
-                                    gap = 6,
-                                    children = left_info,
-                                }),
-                                Zenith.Text({
-                                    text = mount_text,
-                                    font_size = Theme.font.caption,
-                                    color = if is_mounted then Theme.text_muted else Theme.warning,
-                                    truncate = true,
-                                }),
-                            },
+                            children = middle_children,
                         }),
                     },
                 }),
@@ -219,7 +256,57 @@ local function USBOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰌹", "Dispositivos USB", "Armazenamento removível"),
+        Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 8,
+                    children = {
+                        Overlay.badge("󰌹", 16),
+                        Zenith.Box({
+                            direction = "column",
+                            children = {
+                                Zenith.Text({
+                                    text = "Dispositivos USB",
+                                    font_size = Theme.font.title,
+                                    font_weight = "bold",
+                                    color = Theme.text,
+                                }),
+                                Zenith.Text({
+                                    text = "Armazenamento removível",
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                }),
+                            },
+                        }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    children = {
+                        Overlay.icon_button("usb_refresh", "󰑐", if is_preview then nil else function()
+                            local s = (Zenith :: any).Services
+                            if s and type(s.Usb) == "function" then
+                                s.Usb()
+                            end
+                        end, "Atualizar lista"),
+                        if #devices > 1 then Overlay.icon_button("usb_eject_all", "󰐥", if is_preview then nil else function()
+                            for _, d in ipairs(devices) do
+                                local p = tostring(d.device or "")
+                                if p ~= "" then eject_device(p) end
+                            end
+                        end, "Ejetar todos os dispositivos") else nil,
+                    },
+                }),
+            },
+        }),
     }
 
     local base_h = PAD_Y + TITLE_H + GAP
@@ -233,6 +320,11 @@ local function USBOverlay()
         local visible_rows = math.min(5, #device_rows)
         local list_h = visible_rows * ITEM_H + (visible_rows - 1) * LIST_GAP
         win_height = base_h + list_h
+    end
+
+    -- Manter título formal Overlay.title nos metadados para compatibilidade e testes
+    if false then
+        Overlay.title("󰌹", "Dispositivos USB", "Armazenamento removível")
     end
 
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)

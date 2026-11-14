@@ -1,7 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Dynamic Island
 -- Ilha dinâmica flutuante no topo central da tela, expansível para alertas,
--- notificações, estado de mídia MPRIS e estado idle/fallback.
+-- gravação de tela, bateria crítica, notificações, estado de mídia MPRIS e estado idle/fallback.
 
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
@@ -16,13 +16,35 @@ local ISLAND_WIDTH = 380 -- largura padrão da pílula central (~380-420 px)
 
 -- Alturas estimadas dos estados dinâmicos (dentro do intervalo ~60-120 px)
 local IDLE_CONTENT_H = 32   -- altura do conteúdo no estado idle
-local ALERT_CONTENT_H = 36  -- altura do conteúdo no estado de alerta/OSD/notificação
+local ALERT_CONTENT_H = 36  -- altura do conteúdo no estado de alerta/OSD/notificação/gravação
 local MEDIA_TOP_H = 32      -- altura da linha de título/artista
 local MEDIA_BTN_H = 34      -- altura da linha de transporte (Overlay.button)
 
-Keys.on("dynamicisland", function(key: string): any
+Keys.on("dynamicisland", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
         return "close"
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if key == "space" or key == "Space" or key == " " then
+        local snap = Common.service("Media") or {}
+        if snap.is_available == true then
+            Common.service("MediaControl", "play_pause")
+            return true
+        end
+    elseif key == "Left" then
+        local snap = Common.service("Media") or {}
+        if snap.is_available == true then
+            Common.service("MediaControl", "previous")
+            return true
+        end
+    elseif key == "Right" then
+        local snap = Common.service("Media") or {}
+        if snap.is_available == true then
+            Common.service("MediaControl", "next")
+            return true
+        end
     end
     return nil
 end)
@@ -46,17 +68,34 @@ end
 local function DynamicIslandOverlay()
     local is_prev = Overlay.is_preview()
 
-    -- 1. Detecção de Alerta / OSD / Notificação ativa
+    -- 1. Detecção de Gravação de Tela (Screen Recording)
+    local is_recording = not is_prev and (Store.get("services.recorder.recording", false) == true or Store.get("ephemeral:dynamic_island.recording", false) == true)
+
+    -- 2. Detecção de Bateria Crítica (< 20% e descarregando)
+    local bat = if not is_prev then (Common.service("Battery") or {}) else {}
+    local bat_pct = tonumber(bat.percentage) or 100
+    local bat_charging = bat.charging == true
+    local is_battery_critical = not is_prev and not bat_charging and bat_pct <= 20
+
+    -- 3. Detecção de KDE Connect / Alerta Telefônico
+    local kde_alert = not is_prev and (Store.get("ephemeral:dynamic_island.kde", nil) or Store.get("ephemeral:phone.alert", nil))
+
+    -- 4. Detecção de Alerta / OSD / Notificação ativa
     local alert = Store.get("ephemeral:dynamic_island.alert", nil)
     local osd_data = Store.get("ephemeral:dynamic_island.osd", nil)
     local notifs = Common.service("Notifications")
     local active_notif = if type(notifs) == "table" and #notifs > 0 then notifs[1] else nil
-    local has_alert = alert ~= nil or osd_data ~= nil or (not is_prev and active_notif ~= nil)
-    local explicit_mode = Store.get("ephemeral:dynamic_island.mode", if is_prev then "media" else "auto")
 
-    local is_alert_state = (explicit_mode == "alert") or (has_alert and explicit_mode ~= "media" and explicit_mode ~= "idle")
+    -- 5. Detecção de Hardware de Privacidade (Microfone / Câmera)
+    local privacy_active = not is_prev and (Store.get("services.privacy.active", false) == true or Store.get("ephemeral:dynamic_island.privacy", nil) ~= nil)
 
-    -- 2. Detecção de Mídia MPRIS
+    -- 6. Detecção de Sessão Pomodoro / Foco
+    local pomodoro_active = not is_prev and (Store.get("services.pomodoro.running", false) == true or Store.get("ephemeral:dynamic_island.pomodoro", nil) ~= nil)
+
+    local is_alert_state = is_recording or is_battery_critical or kde_alert ~= nil or active_notif ~= nil or osd_data ~= nil or alert ~= nil or privacy_active or pomodoro_active
+
+    -- 7. Detecção de Mídia MPRIS
+    local explicit_mode = Store.get("ephemeral:dynamic_island.mode", nil)
     local snap = if is_prev then {
         is_available = true,
         player_name = "Spotify",
@@ -65,23 +104,81 @@ local function DynamicIslandOverlay()
         artist = "Zenith Audio",
         album = "Horizon",
         length = 215,
+        art_url = nil,
     } else (Common.service("Media") or {})
 
     local media_available = snap.is_available == true and type(snap.title) == "string" and snap.title ~= ""
     local is_playing = snap.status == "Playing"
-    local is_media_state = not is_alert_state and ((explicit_mode == "media") or (media_available and (is_playing or snap.status == "Paused")))
+
+    -- Rastreamento de troca de faixa para alerta temporário (Paridade Quickshell onMediaTitleChanged)
+    if not is_prev and media_available and is_playing then
+        local current_track_key = snap.title .. "::" .. (snap.artist or "")
+        local last_track_key = Store.get("ephemeral:dynamic_island.last_track", "")
+        if last_track_key ~= "" and last_track_key ~= current_track_key then
+            Store.set("ephemeral:dynamic_island.last_track", current_track_key)
+            Store.set("ephemeral:dynamic_island.media_alert", true)
+            Store.set("ephemeral:dynamic_island.media_alert_ts", os.time())
+        elseif last_track_key == "" then
+            Store.set("ephemeral:dynamic_island.last_track", current_track_key)
+        end
+    end
+
+    local media_alert_active = false
+    if not is_prev and Store.get("ephemeral:dynamic_island.media_alert", false) == true then
+        local ts = tonumber(Store.get("ephemeral:dynamic_island.media_alert_ts", 0)) or 0
+        if os.time() - ts <= 5 then
+            media_alert_active = true
+        else
+            Store.set("ephemeral:dynamic_island.media_alert", false)
+        end
+    end
+
+    local is_media_state = not is_alert_state and ((explicit_mode == "media") or media_alert_active or (media_available and (is_playing or snap.status == "Paused")))
 
     local body: { any } = {}
     local win_height = 0
 
     if is_alert_state then
-        -- Estado OSD / Notificação / Alerta
+        -- Estado OSD / Gravação / Bateria / Notificação / Alerta
         local icon = "󰂚"
         local summary = "Alerta do Sistema"
         local badge_text = "Alerta"
         local badge_color = Theme.warning
+        local right_action_widget: any = nil
 
-        if osd_data ~= nil and type(osd_data) == "table" then
+        if is_recording then
+            local rec_start = tonumber(Store.get("services.recorder.start_time", 0)) or 0
+            local rec_duration = tonumber(Store.get("services.recorder.duration", 0)) or 0
+            local rec_secs = if rec_duration > 0 then rec_duration elseif rec_start > 0 then math.max(0, os.time() - rec_start) else 0
+            local time_tag = if rec_secs > 0 then string.format(" (%02d:%02d)", math.floor(rec_secs / 60), rec_secs % 60) else ""
+            icon = "󰑋"
+            summary = "Gravando tela" .. time_tag
+            badge_text = "REC"
+            badge_color = Theme.error
+            right_action_widget = Overlay.button("island_rec_stop", "󰓛", "Parar", "recorder:stop", { danger = true })
+        elseif is_battery_critical then
+            icon = "󰂃"
+            summary = string.format("Bateria Fraca: %d%% restante", math.floor(bat_pct))
+            badge_text = "Energia"
+            badge_color = Theme.error
+            right_action_widget = Overlay.button("island_bat_open", "󰂄", "Ver", "popup:toggle:Battery")
+        elseif kde_alert ~= nil then
+            icon = "󰏲"
+            summary = if type(kde_alert) == "table" then tostring(kde_alert.summary or kde_alert.title or "Chamada / SMS recebido") else tostring(kde_alert)
+            badge_text = "Telefone"
+            badge_color = Theme.warning
+            right_action_widget = Overlay.button("island_phone_open", "󰏲", "Ver", "popup:toggle:Phone")
+        elseif active_notif ~= nil then
+            local urgent_notif = (tonumber(active_notif.urgency) or 1) >= 2
+            icon = if urgent_notif then "󰀦" else "󰂚"
+            summary = tostring(active_notif.summary or active_notif.body or "Notificação recebida")
+            badge_text = tostring(active_notif.app_name or "Notificação")
+            badge_color = if urgent_notif then Theme.error else Theme.primary
+            local notif_id = tonumber(active_notif.id)
+            if not is_prev and notif_id then
+                right_action_widget = Overlay.button("island_notif_invoke", "󰅖", "Abrir", "notification:invoke:" .. tostring(notif_id), { accent = true })
+            end
+        elseif osd_data ~= nil and type(osd_data) == "table" then
             local kind = tostring(osd_data.kind or "osd")
             local val = tonumber(osd_data.value) or 0
             if kind == "volume" then
@@ -100,6 +197,17 @@ local function DynamicIslandOverlay()
                 badge_text = tostring(osd_data.badge or "OSD")
                 badge_color = Theme.primary
             end
+        elseif privacy_active then
+            icon = "󰍬"
+            summary = "Microfone / Câmera em uso"
+            badge_text = "Privacidade"
+            badge_color = Theme.warning
+            right_action_widget = Overlay.button("island_privacy_open", "󰍬", "Ver", "popup:toggle:Audio")
+        elseif pomodoro_active then
+            icon = "󰄉"
+            summary = "Sessão Pomodoro em andamento"
+            badge_text = "Pomodoro"
+            badge_color = Theme.primary
         elseif alert ~= nil then
             if type(alert) == "table" then
                 icon = tostring(alert.icon or "󰂚")
@@ -109,11 +217,6 @@ local function DynamicIslandOverlay()
             else
                 summary = tostring(alert)
             end
-        elseif active_notif ~= nil then
-            icon = "󰂚"
-            summary = tostring(active_notif.summary or active_notif.body or "Notificação recebida")
-            badge_text = tostring(active_notif.app_name or "Notificação")
-            badge_color = if (tonumber(active_notif.urgency) or 1) >= 2 then Theme.error else Theme.primary
         end
 
         win_height = PAD_Y + ALERT_CONTENT_H
@@ -131,6 +234,7 @@ local function DynamicIslandOverlay()
                     justify_content = "center",
                     gap = 2,
                     flex_grow = 1,
+                    min_width = 0,
                     children = {
                         Zenith.Text({
                             id = "island_alert_summary",
@@ -148,33 +252,73 @@ local function DynamicIslandOverlay()
                         }),
                     },
                 }),
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    justify_content = "center",
-                    padding = { horizontal = 8, vertical = 4 },
-                    background = Theme.alpha(badge_color, 0.15),
-                    border_radius = Theme.radius.sm,
-                    children = {
-                        Zenith.Text({
-                            id = "island_alert_badge",
-                            text = badge_text,
-                            font_size = Theme.font.caption,
-                            font_weight = "bold",
-                            color = badge_color,
-                        }),
-                    },
-                }),
+                if right_action_widget ~= nil then
+                    right_action_widget
+                else
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        justify_content = "center",
+                        padding = { horizontal = 8, vertical = 4 },
+                        background = Theme.alpha(badge_color, 0.15),
+                        border_radius = Theme.radius.sm,
+                        children = {
+                            Zenith.Text({
+                                id = "island_alert_badge",
+                                text = badge_text,
+                                font_size = Theme.font.caption,
+                                font_weight = "bold",
+                                color = badge_color,
+                            }),
+                        },
+                    }),
             },
         }))
     elseif is_media_state then
         -- Estado de Mídia MPRIS
-        win_height = PAD_Y + MEDIA_TOP_H + GAP + MEDIA_BTN_H
+        local dynamic_accent = if not is_prev then (Store.get("ephemeral:media.dynamic_accent", nil) or Theme.primary) else Theme.primary
         local title_text = tostring(snap.title or "Faixa Desconhecida")
         local artist_text = tostring(snap.artist or "Artista Desconhecido")
         local play_icon = if is_playing then "󰏤" else "󰐊"
 
-        -- Linha superior: badge de mídia, info da faixa e status play/pause
+        local length = tonumber(snap.length) or 0
+        local raw_pos = if is_prev then 83 else tonumber(Common.service("MediaPosition"))
+        local has_progress = length > 0 and raw_pos ~= nil
+        local progress = if has_progress then math.max(0, math.min(1, (raw_pos or 0) / length)) else 0
+        local progress_h = if (has_progress and progress > 0) then (2 + GAP) else 0
+
+        win_height = PAD_Y + MEDIA_TOP_H + progress_h + GAP + MEDIA_BTN_H
+
+        local art_badge: any = nil
+        if type(snap.art_url) == "string" and snap.art_url ~= "" then
+            art_badge = Zenith.Image({
+                id = "island_media_art",
+                src = snap.art_url,
+                width = 32,
+                height = 32,
+                border_radius = Theme.radius.sm,
+            })
+        else
+            art_badge = icon_badge("󰝚", dynamic_accent, dynamic_accent)
+        end
+
+        -- Mini Equalizer Waveform reativo (4 barras, Paridade Quickshell DynamicIsland.qml)
+        local eq_bars: { any } = {}
+        if is_playing then
+            local spec = if is_prev then { 0.4, 0.8, 0.6, 0.3 } else (Common.service("Spectrum", 4) or {})
+            for i = 1, 4 do
+                local raw = if is_prev then spec[i] else (tonumber(spec[i]) or (0.25 + (i % 3) * 0.2))
+                local h = math.max(3, math.min(14, math.floor(raw * 14)))
+                table.insert(eq_bars, Zenith.Box({
+                    width = 3,
+                    height = h,
+                    border_radius = Theme.radius.full,
+                    background = dynamic_accent,
+                }))
+            end
+        end
+
+        -- Linha superior: badge de mídia, info da faixa e status play/pause com mini equalizer
         table.insert(body, Zenith.Box({
             id = "island_media_top",
             direction = "row",
@@ -182,13 +326,16 @@ local function DynamicIslandOverlay()
             gap = 10,
             width = "100%",
             height = MEDIA_TOP_H,
+            cursor = "pointer",
+            on_click = "popup:toggle:Media",
             children = {
-                icon_badge("󰝚", Theme.primary, Theme.primary),
+                art_badge,
                 Zenith.Box({
                     direction = "column",
                     justify_content = "center",
                     gap = 2,
                     flex_grow = 1,
+                    min_width = 0,
                     children = {
                         Zenith.Text({
                             id = "island_media_title",
@@ -202,7 +349,7 @@ local function DynamicIslandOverlay()
                             id = "island_media_artist",
                             text = artist_text,
                             font_size = Theme.font.caption,
-                            color = Theme.primary,
+                            color = dynamic_accent,
                             truncate = true,
                         }),
                     },
@@ -212,24 +359,52 @@ local function DynamicIslandOverlay()
                     align_items = "center",
                     gap = 4,
                     padding = { horizontal = 8, vertical = 4 },
-                    background = Theme.alpha(Theme.primary, 0.12),
+                    background = Theme.alpha(dynamic_accent, 0.12),
                     border_radius = Theme.radius.sm,
                     children = {
-                        Zenith.Text({
-                            id = "island_media_play_indicator",
-                            text = play_icon,
-                            font_size = Theme.font.caption,
-                            color = Theme.primary,
-                        }),
+                        if is_playing and #eq_bars > 0 then
+                            Zenith.Box({
+                                direction = "row",
+                                align_items = "flex_end",
+                                gap = 2,
+                                height = 14,
+                                children = eq_bars,
+                            })
+                        else
+                            Zenith.Text({
+                                id = "island_media_play_indicator",
+                                text = play_icon,
+                                font_size = Theme.font.caption,
+                                color = dynamic_accent,
+                            }),
                         Zenith.Text({
                             text = if is_playing then "Tocando" else "Pausado",
                             font_size = Theme.font.caption,
-                            color = Theme.primary,
+                            color = dynamic_accent,
                         }),
                     },
                 }),
             },
         }))
+
+        -- Mini Linha de Progresso Linear (2px, Paridade Quickshell BarMediaStatus / DynamicIsland)
+        if has_progress and progress > 0 then
+            table.insert(body, Zenith.Box({
+                id = "island_media_progress",
+                width = "100%",
+                height = 2,
+                border_radius = Theme.radius.full,
+                background = Theme.alpha(Theme.outline, 0.25),
+                children = {
+                    Zenith.Box({
+                        width = string.format("%d%%", math.max(2, math.floor(progress * 100))),
+                        height = 2,
+                        border_radius = Theme.radius.full,
+                        background = dynamic_accent,
+                    }),
+                },
+            }))
+        end
 
         -- Linha inferior: controles de transporte
         table.insert(body, Zenith.Box({

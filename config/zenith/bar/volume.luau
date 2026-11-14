@@ -61,9 +61,11 @@ local function Volume(props: any?)
 
     return Common.frame("zenith_volume_widget", props, {
         children = children,
-        tooltip = string.format("Volume: %d%%%s\nRolar: ±%d%% • Clique do meio: mudo", volume, if muted then " (mudo)" else "", step),
+        tooltip = string.format("Volume: %d%%%s\n• Clique: %s\n• Botão Direito: Mudo (saída)\n• Clique do meio: Mudo (microfone)\n• Rolar: ±%d%%", volume, if muted then " (mudo)" else "", if click_action == "mute" then "Mudo" else "Mixer", step),
         on_click = if click_action == "mute" then function() Common.service("ToggleMute") end else click_action,
-        on_middle_click = function() Common.service("ToggleMute") end,
+        -- Quickshell (BarAudioStatus): direito = mudo da saída, meio = mudo do microfone
+        on_right_click = function() Common.service("ToggleMute") end,
+        on_middle_click = function() Zenith.spawn("wpctl", { "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle" }, 2000) end,
         on_scroll_up = function() step_volume(step, max_volume) end,
         on_scroll_down = function() step_volume(-step, max_volume) end,
     })

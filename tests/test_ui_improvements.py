@@ -107,8 +107,10 @@ class TestUICriticalImprovements(unittest.TestCase):
 
     def test_notification_invoke_and_weather_refresh_actions(self):
         weather_text = (ZENITH_DIR / "bar" / "weather.luau").read_text(encoding="utf-8")
-        self.assertIn('on_click = "weather:refresh"', weather_text)
-        self.assertIn("clique para atualizar", weather_text)
+        # Paridade Quickshell: clique abre o popup de clima, botão direito atualiza
+        self.assertIn('on_right_click = "weather:refresh"', weather_text)
+        self.assertIn('"popup:toggle:Weather"', weather_text)
+        self.assertIn("botão direito para atualizar", weather_text)
 
         actions_text = (ZENITH_DIR / "core" / "actions.luau").read_text(encoding="utf-8")
         self.assertIn('"weather:refresh"', actions_text)

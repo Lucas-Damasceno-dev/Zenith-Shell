@@ -117,6 +117,7 @@ local function Workspaces(props: any?)
     return Common.frame("zenith_workspaces_widget", props, {
         gap = if style == "numbers" then 2 else 4,
         children = children,
+        on_right_click = "popup:toggle:Expose",
         on_scroll_up = if scroll_switch then function() Zenith.dispatch("workspace", "e-1") end else nil,
         on_scroll_down = if scroll_switch then function() Zenith.dispatch("workspace", "e+1") end else nil,
     })
