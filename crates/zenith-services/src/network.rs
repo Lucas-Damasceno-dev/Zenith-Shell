@@ -222,7 +222,9 @@ impl NetworkService {
                     ("Wi-Fi".to_string(), format!("Conectando a {}", ssid))
                 }
             };
-            let _ = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn();
+            if let Ok(child) = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn() {
+                zenith_core::process::reap_child(child);
+            }
         });
     }
 

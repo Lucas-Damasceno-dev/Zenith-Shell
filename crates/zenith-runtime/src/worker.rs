@@ -14,6 +14,11 @@ use std::io::Read;
 #[cfg(unix)]
 use std::os::unix::io::AsRawFd;
 
+/// Maximum captured output size per stream (2 MB) before discarding excess to prevent memory bloat.
+pub const MAX_CAPTURE_BYTES: usize = 2 * 1024 * 1024;
+/// Hard threshold for total output (8 MB) beyond which a flood process is terminated to prevent OOM.
+pub const MAX_CRITICAL_BYTES: usize = 8 * 1024 * 1024;
+
 /// Result returned from an asynchronous background task.
 #[derive(Debug, Clone)]
 pub enum TaskOutput {
@@ -172,6 +177,8 @@ impl WorkerThreadPool {
                                 let mut exit_status = None;
                                 let mut timed_out = false;
                                 let mut was_cancelled = false;
+                                let mut critical_exceeded = false;
+                                let mut total_output_bytes: usize = 0;
                                 let mut stdout_bytes = Vec::new();
                                 let mut stderr_bytes = Vec::new();
                                 let mut buf = [0u8; 8192];
@@ -206,7 +213,19 @@ impl WorkerThreadPool {
                                                         stdout_closed = true;
                                                         break;
                                                     }
-                                                    Ok(n) => stdout_bytes.extend_from_slice(&buf[..n]),
+                                                    Ok(n) => {
+                                                        total_output_bytes = total_output_bytes.saturating_add(n);
+                                                        if total_output_bytes >= MAX_CRITICAL_BYTES {
+                                                            critical_exceeded = true;
+                                                            let _ = child.kill();
+                                                            let _ = child.wait();
+                                                            break;
+                                                        }
+                                                        if stdout_bytes.len() < MAX_CAPTURE_BYTES {
+                                                            let take_n = n.min(MAX_CAPTURE_BYTES - stdout_bytes.len());
+                                                            stdout_bytes.extend_from_slice(&buf[..take_n]);
+                                                        }
+                                                    }
                                                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                                                     Err(_) => {
                                                         stdout_closed = true;
@@ -215,6 +234,10 @@ impl WorkerThreadPool {
                                                 }
                                             }
                                         }
+                                    }
+
+                                    if critical_exceeded {
+                                        break;
                                     }
 
                                     // Drain available stderr in non-blocking chunks
@@ -226,7 +249,19 @@ impl WorkerThreadPool {
                                                         stderr_closed = true;
                                                         break;
                                                     }
-                                                    Ok(n) => stderr_bytes.extend_from_slice(&buf[..n]),
+                                                    Ok(n) => {
+                                                        total_output_bytes = total_output_bytes.saturating_add(n);
+                                                        if total_output_bytes >= MAX_CRITICAL_BYTES {
+                                                            critical_exceeded = true;
+                                                            let _ = child.kill();
+                                                            let _ = child.wait();
+                                                            break;
+                                                        }
+                                                        if stderr_bytes.len() < MAX_CAPTURE_BYTES {
+                                                            let take_n = n.min(MAX_CAPTURE_BYTES - stderr_bytes.len());
+                                                            stderr_bytes.extend_from_slice(&buf[..take_n]);
+                                                        }
+                                                    }
                                                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                                                     Err(_) => {
                                                         stderr_closed = true;
@@ -237,19 +272,31 @@ impl WorkerThreadPool {
                                         }
                                     }
 
+                                    if critical_exceeded {
+                                        break;
+                                    }
+
                                     match child.try_wait() {
                                         Ok(Some(status)) => {
                                             exit_status = Some(status);
-                                            // Final drain
-                                            if let Some(ref mut stream) = stdout_stream {
-                                                let mut rest = Vec::new();
-                                                let _ = stream.read_to_end(&mut rest);
-                                                stdout_bytes.extend(rest);
-                                            }
-                                            if let Some(ref mut stream) = stderr_stream {
-                                                let mut rest = Vec::new();
-                                                let _ = stream.read_to_end(&mut rest);
-                                                stderr_bytes.extend(rest);
+                                            // Final drain with strict bounding
+                                            if !critical_exceeded {
+                                                if let Some(ref mut stream) = stdout_stream {
+                                                    if stdout_bytes.len() < MAX_CAPTURE_BYTES {
+                                                        let remaining = (MAX_CAPTURE_BYTES - stdout_bytes.len()) as u64;
+                                                        let mut rest = Vec::new();
+                                                        let _ = std::io::Read::take(stream, remaining).read_to_end(&mut rest);
+                                                        stdout_bytes.extend(rest);
+                                                    }
+                                                }
+                                                if let Some(ref mut stream) = stderr_stream {
+                                                    if stderr_bytes.len() < MAX_CAPTURE_BYTES {
+                                                        let remaining = (MAX_CAPTURE_BYTES - stderr_bytes.len()) as u64;
+                                                        let mut rest = Vec::new();
+                                                        let _ = std::io::Read::take(stream, remaining).read_to_end(&mut rest);
+                                                        stderr_bytes.extend(rest);
+                                                    }
+                                                }
                                             }
                                             break;
                                         }
@@ -292,7 +339,15 @@ impl WorkerThreadPool {
                                     }
                                 }
 
-                                if was_cancelled {
+                                if critical_exceeded {
+                                    send_comp(TaskCompletion {
+                                        task_id,
+                                        result: Err(format!(
+                                            "Command '{}' exceeded memory safety limit ({} bytes)",
+                                            command, MAX_CRITICAL_BYTES
+                                        )),
+                                    });
+                                } else if was_cancelled {
                                     send_comp(TaskCompletion {
                                         task_id,
                                         result: Err("Task cancelled".to_string()),
@@ -669,6 +724,62 @@ mod tests {
             assert_eq!(stderr.len(), 131072);
         } else {
             panic!("Expected successful process completion, got: {:?}", results[0].result);
+        }
+    }
+
+    #[test]
+    fn test_worker_truncates_at_max_capture_bytes() {
+        let pool = WorkerThreadPool::new(2);
+        // Generates ~3 MB of output (exceeds 2 MB MAX_CAPTURE_BYTES but under 8 MB MAX_CRITICAL_BYTES)
+        let id = pool.spawn_process_with_timeout(
+            "sh".to_string(),
+            vec!["-c".to_string(), "head -c 3145728 /dev/zero | tr '\\0' 'A'".to_string()],
+            Some(Duration::from_secs(5)),
+        );
+        let start = std::time::Instant::now();
+        let mut results = Vec::new();
+        while start.elapsed() < Duration::from_secs(5) {
+            results = pool.try_recv_completions();
+            if !results.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(15));
+        }
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].task_id, id);
+        if let Ok(TaskOutput::Process { stdout, exit_code, .. }) = &results[0].result {
+            assert_eq!(*exit_code, 0);
+            assert_eq!(stdout.len(), MAX_CAPTURE_BYTES, "Output must be clamped at MAX_CAPTURE_BYTES");
+        } else {
+            panic!("Expected process output clamped, got: {:?}", results[0].result);
+        }
+    }
+
+    #[test]
+    fn test_worker_terminates_flood_exceeding_critical_bytes() {
+        let pool = WorkerThreadPool::new(2);
+        // Generates data stream exceeding 8 MB MAX_CRITICAL_BYTES
+        let id = pool.spawn_process_with_timeout(
+            "sh".to_string(),
+            vec!["-c".to_string(), "head -c 12000000 /dev/zero".to_string()],
+            Some(Duration::from_secs(5)),
+        );
+        let start = std::time::Instant::now();
+        let mut results = Vec::new();
+        while start.elapsed() < Duration::from_secs(5) {
+            results = pool.try_recv_completions();
+            if !results.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(15));
+        }
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].task_id, id);
+        match &results[0].result {
+            Err(e) => assert!(e.contains("exceeded memory safety limit"), "Expected critical memory threshold error, got: {}", e),
+            Ok(out) => panic!("Expected critical threshold error, but process succeeded: {:?}", out),
         }
     }
 }

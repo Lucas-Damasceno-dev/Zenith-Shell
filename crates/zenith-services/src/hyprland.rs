@@ -733,6 +733,28 @@ fn send_socket_command(cmd_sock: &Path, cmd: &str) -> std::io::Result<String> {
     Ok(response)
 }
 
+/// Maximum permissible i3-ipc response payload (16 MB) to prevent runaway memory allocation.
+pub const MAX_I3_IPC_PAYLOAD: usize = 16 * 1024 * 1024;
+
+/// Validates an i3-ipc header (14 bytes) checking magic signature and maximum payload size bounds.
+pub fn validate_i3_ipc_header(header: &[u8; 14]) -> Result<usize, String> {
+    if &header[0..6] != b"i3-ipc" {
+        return Err("Invalid i3-ipc magic header".to_string());
+    }
+    let resp_len = u32::from_ne_bytes(
+        header[6..10]
+            .try_into()
+            .map_err(|e: std::array::TryFromSliceError| e.to_string())?,
+    ) as usize;
+    if resp_len > MAX_I3_IPC_PAYLOAD {
+        return Err(format!(
+            "i3-ipc response length {} exceeds safety ceiling of {} bytes",
+            resp_len, MAX_I3_IPC_PAYLOAD
+        ));
+    }
+    Ok(resp_len)
+}
+
 /// Send request to Sway i3-ipc UNIX socket and read full response.
 fn send_sway_ipc(sock_path: &Path, msg_type: u32, payload: &str) -> Result<String, Box<dyn std::error::Error>> {
     let mut stream = UnixStream::connect(sock_path)?;
@@ -750,10 +772,7 @@ fn send_sway_ipc(sock_path: &Path, msg_type: u32, payload: &str) -> Result<Strin
 
     let mut header = [0u8; 14];
     stream.read_exact(&mut header)?;
-    if &header[0..6] != b"i3-ipc" {
-        return Err("Invalid i3-ipc magic header".into());
-    }
-    let resp_len = u32::from_ne_bytes(header[6..10].try_into()?) as usize;
+    let resp_len = validate_i3_ipc_header(&header)?;
     let mut resp_buf = vec![0u8; resp_len];
     stream.read_exact(&mut resp_buf)?;
     Ok(String::from_utf8(resp_buf)?)
@@ -1561,5 +1580,27 @@ mod tests {
         let guard = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(guard.active_workspace, 2);
         assert_eq!(guard.active_layout, "Portuguese (Brazil)");
+    }
+
+    #[test]
+    fn test_i3_ipc_header_validation_bounds() {
+        // Valid header with 1024 bytes payload
+        let mut valid_header = [0u8; 14];
+        valid_header[0..6].copy_from_slice(b"i3-ipc");
+        valid_header[6..10].copy_from_slice(&1024u32.to_ne_bytes());
+        assert_eq!(validate_i3_ipc_header(&valid_header), Ok(1024));
+
+        // Malicious header claiming 4 GB (u32::MAX) payload to trigger OOM
+        let mut oom_header = [0u8; 14];
+        oom_header[0..6].copy_from_slice(b"i3-ipc");
+        oom_header[6..10].copy_from_slice(&u32::MAX.to_ne_bytes());
+        let res = validate_i3_ipc_header(&oom_header);
+        assert!(res.is_err(), "4 GB payload must be rejected by bounds check");
+        assert!(res.unwrap_err().contains("exceeds safety ceiling"));
+
+        // Invalid magic header
+        let mut bad_magic = [0u8; 14];
+        bad_magic[0..6].copy_from_slice(b"badipc");
+        assert!(validate_i3_ipc_header(&bad_magic).is_err());
     }
 }

@@ -785,8 +785,9 @@ impl WaylandApp {
         if let Err(e) = self.open_popup("LockScreen") {
             warn!("Lock sem ext-session-lock e sem overlay LockScreen ({}); delegando a `loginctl lock-session`", e);
             self.clipboard_manager.set_locked(false);
-            if let Err(e) = std::process::Command::new("loginctl").arg("lock-session").spawn() {
-                error!("Falha ao bloquear a sessão via loginctl: {}", e);
+            match std::process::Command::new("loginctl").arg("lock-session").spawn() {
+                Ok(child) => zenith_core::process::reap_child(child),
+                Err(e) => error!("Falha ao bloquear a sessão via loginctl: {}", e),
             }
         }
     }

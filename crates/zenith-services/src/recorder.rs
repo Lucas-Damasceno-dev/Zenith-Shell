@@ -1,5 +1,7 @@
 //! Screen recording and snipping tool service for Zenith Shell.
 
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -18,9 +20,42 @@ impl RecorderService {
         }
     }
 
+    /// Resolves a secure destination directory owned exclusively by the current user
+    /// (e.g. $XDG_RUNTIME_DIR or /run/user/<uid>) to prevent symlink and privilege attacks.
+    pub fn default_recording_path(now: u64) -> PathBuf {
+        let uid = unsafe { libc::getuid() };
+        let run_dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| {
+                let run_user = PathBuf::from(format!("/run/user/{}", uid));
+                if run_user.is_dir() {
+                    run_user
+                } else if let Ok(home) = std::env::var("HOME") {
+                    let videos = PathBuf::from(&home).join("Videos");
+                    if videos.is_dir() {
+                        videos
+                    } else {
+                        PathBuf::from(home)
+                    }
+                } else {
+                    PathBuf::from("/tmp")
+                }
+            });
+        run_dir.join(format!("zenith-record-{}.mp4", now))
+    }
+
     fn find_recorder_pid() -> Option<i32> {
+        let current_uid = unsafe { libc::getuid() };
         if let Ok(entries) = std::fs::read_dir("/proc") {
             for entry in entries.flatten() {
+                // Ensure process directory is owned by the current user
+                if let Ok(meta) = entry.metadata() {
+                    if meta.uid() != current_uid {
+                        continue;
+                    }
+                }
+
                 let name = entry.file_name();
                 if let Some(s) = name.to_str() {
                     if s.chars().all(|c| c.is_ascii_digit()) {
@@ -85,9 +120,10 @@ impl RecorderService {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs();
-            let path = format!("/tmp/zenith-record-{}.mp4", now);
+            let path = Self::default_recording_path(now);
+            let path_str = path.to_string_lossy().to_string();
             if let Ok(mut child) = Command::new("wf-recorder")
-                .args(["-f", &path])
+                .args(["-f", &path_str])
                 .spawn()
             {
                 std::thread::Builder::new()
@@ -174,5 +210,15 @@ mod tests {
     fn test_find_recorder_pid_pure_proc() {
         let pid = RecorderService::find_recorder_pid();
         assert!(pid.is_none() || pid.unwrap() > 0);
+    }
+
+    #[test]
+    fn test_default_recording_path_is_secure() {
+        let path = RecorderService::default_recording_path(12345678);
+        assert!(path.to_string_lossy().contains("zenith-record-12345678.mp4"));
+        // Path should not point to unconfined /tmp if XDG_RUNTIME_DIR or HOME exists
+        if std::env::var_os("XDG_RUNTIME_DIR").is_some() {
+            assert!(path.starts_with(std::env::var_os("XDG_RUNTIME_DIR").unwrap()));
+        }
     }
 }

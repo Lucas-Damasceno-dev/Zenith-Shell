@@ -4,8 +4,8 @@
 //! dynamic reactive audio waveforms when MPRIS media is playing.
 
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -24,11 +24,7 @@ impl CavaService {
         if let Ok(mut guard) = fifo_lock.lock() {
             if guard.is_none() {
                 if let Some(fifo_path) = find_fifo() {
-                    if let Ok(file) = std::fs::OpenOptions::new()
-                        .read(true)
-                        .custom_flags(libc::O_NONBLOCK)
-                        .open(&fifo_path)
-                    {
+                    if let Some(file) = open_fifo_safely(&fifo_path) {
                         *guard = Some(file);
                     }
                 }
@@ -84,12 +80,35 @@ impl CavaService {
     }
 }
 
+/// Safely opens a FIFO with O_NONBLOCK and O_NOFOLLOW, verifying file type and UID
+/// on the opened file descriptor to prevent symlink and TOCTOU attacks.
+pub fn open_fifo_safely(path: &Path) -> Option<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(path)
+        .ok()?;
+
+    let meta = file.metadata().ok()?;
+    let uid = unsafe { libc::getuid() };
+
+    if !meta.file_type().is_fifo() {
+        return None;
+    }
+
+    if meta.uid() != uid {
+        return None;
+    }
+
+    Some(file)
+}
+
 fn find_fifo() -> Option<PathBuf> {
     let uid = unsafe { libc::getuid() };
     let candidates = [
+        PathBuf::from(format!("/run/user/{}/cava.fifo", uid)),
         PathBuf::from("/tmp/cava.fifo"),
         PathBuf::from("/tmp/mpd.fifo"),
-        PathBuf::from(format!("/run/user/{}/cava.fifo", uid)),
     ];
 
     for c in &candidates {
@@ -110,6 +129,49 @@ mod tests {
         assert_eq!(bars.len(), 8);
         for b in bars {
             assert!((0.0..=1.0).contains(&b));
+        }
+    }
+
+    #[test]
+    fn test_open_fifo_safely_rejects_regular_file() {
+        let temp_dir = std::env::temp_dir();
+        let file_path = temp_dir.join(format!("zenith_test_reg_{}.txt", std::process::id()));
+        std::fs::write(&file_path, "not a fifo").unwrap();
+
+        let opened = open_fifo_safely(&file_path);
+        let _ = std::fs::remove_file(&file_path);
+
+        assert!(opened.is_none(), "Regular file must be rejected as FIFO");
+    }
+
+    #[test]
+    fn test_open_fifo_safely_rejects_symlink() {
+        let temp_dir = std::env::temp_dir();
+        let target_path = temp_dir.join(format!("zenith_test_target_{}.txt", std::process::id()));
+        let link_path = temp_dir.join(format!("zenith_test_symlink_{}.fifo", std::process::id()));
+
+        std::fs::write(&target_path, "target").unwrap();
+        let _ = std::os::unix::fs::symlink(&target_path, &link_path);
+
+        let opened = open_fifo_safely(&link_path);
+
+        let _ = std::fs::remove_file(&link_path);
+        let _ = std::fs::remove_file(&target_path);
+
+        assert!(opened.is_none(), "Symlink must be rejected by O_NOFOLLOW");
+    }
+
+    #[test]
+    fn test_open_fifo_safely_accepts_valid_fifo() {
+        let temp_dir = std::env::temp_dir();
+        let fifo_path = temp_dir.join(format!("zenith_test_valid_{}.fifo", std::process::id()));
+        let c_path = std::ffi::CString::new(fifo_path.to_str().unwrap()).unwrap();
+
+        let res = unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) };
+        if res == 0 {
+            let opened = open_fifo_safely(&fifo_path);
+            let _ = std::fs::remove_file(&fifo_path);
+            assert!(opened.is_some(), "Valid user-owned FIFO should open successfully in non-blocking mode");
         }
     }
 }

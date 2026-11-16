@@ -143,35 +143,99 @@ impl WeatherService {
         guard.snapshot.clone()
     }
 
-    /// Decodes HTTP chunked transfer encoding payload.
-    pub fn decode_chunked(raw: &str) -> String {
-        let mut result = String::new();
+    pub const MAX_WEATHER_PAYLOAD: usize = 512 * 1024; // 512 KB
+
+    /// Decodes HTTP chunked transfer encoding raw bytes into assembled payload bytes,
+    /// avoiding UTF-8 multibyte boundary slicing panics and imposing maximum payload bounds.
+    pub fn decode_chunked_bytes(raw: &[u8]) -> Vec<u8> {
+        let mut result = Vec::new();
         let mut remaining = raw;
-        while !remaining.is_empty() {
-            if let Some((size_line, rest)) = remaining.split_once("\r\n") {
-                let size_str = size_line.trim().split(';').next().unwrap_or("").trim();
-                if let Ok(size) = usize::from_str_radix(size_str, 16) {
-                    if size == 0 {
-                        break;
-                    }
-                    if rest.len() >= size {
-                        result.push_str(&rest[..size]);
-                        let after = &rest[size..];
-                        remaining = after.strip_prefix("\r\n").unwrap_or(after);
+        while !remaining.is_empty() && result.len() < Self::MAX_WEATHER_PAYLOAD {
+            let crlf_pos = match remaining.windows(2).position(|w| w == b"\r\n") {
+                Some(pos) => pos,
+                None => {
+                    let take = (Self::MAX_WEATHER_PAYLOAD - result.len()).min(remaining.len());
+                    result.extend_from_slice(&remaining[..take]);
+                    break;
+                }
+            };
+
+            let size_line = &remaining[..crlf_pos];
+            let rest = &remaining[crlf_pos + 2..];
+
+            let size_str = match std::str::from_utf8(size_line) {
+                Ok(s) => s.trim().split(';').next().unwrap_or("").trim(),
+                Err(_) => {
+                    let take = (Self::MAX_WEATHER_PAYLOAD - result.len()).min(remaining.len());
+                    result.extend_from_slice(&remaining[..take]);
+                    break;
+                }
+            };
+
+            if let Ok(size) = usize::from_str_radix(size_str, 16) {
+                if size == 0 {
+                    break;
+                }
+                if size > Self::MAX_WEATHER_PAYLOAD {
+                    break;
+                }
+
+                if rest.len() >= size {
+                    let take = (Self::MAX_WEATHER_PAYLOAD - result.len()).min(size);
+                    result.extend_from_slice(&rest[..take]);
+                    let after = &rest[size..];
+                    remaining = if after.starts_with(b"\r\n") {
+                        &after[2..]
                     } else {
-                        result.push_str(rest);
-                        break;
-                    }
+                        after
+                    };
                 } else {
-                    result.push_str(remaining);
+                    let take = (Self::MAX_WEATHER_PAYLOAD - result.len()).min(rest.len());
+                    result.extend_from_slice(&rest[..take]);
                     break;
                 }
             } else {
-                result.push_str(remaining);
+                let take = (Self::MAX_WEATHER_PAYLOAD - result.len()).min(remaining.len());
+                result.extend_from_slice(&remaining[..take]);
                 break;
             }
         }
         result
+    }
+
+    /// Decodes HTTP chunked transfer encoding payload.
+    pub fn decode_chunked(raw: &str) -> String {
+        let bytes = Self::decode_chunked_bytes(raw.as_bytes());
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    /// Sanitizes city name against CRLF injection and HTTP request smuggling.
+    /// Returns percent-encoded URL-safe query string, or None if illegal control characters are detected.
+    pub fn sanitize_city(city: &str) -> Option<String> {
+        let trimmed = city.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") || trimmed.eq_ignore_ascii_case("local") {
+            return Some(String::new());
+        }
+        if trimmed.chars().any(|c| c.is_control() || c == '\r' || c == '\n' || c == '\0') {
+            return None;
+        }
+
+        let mut encoded = String::with_capacity(trimmed.len());
+        for b in trimmed.bytes() {
+            match b {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    encoded.push(b as char);
+                }
+                b' ' => {
+                    encoded.push('+');
+                }
+                _ => {
+                    use std::fmt::Write;
+                    let _ = write!(encoded, "%{:02X}", b);
+                }
+            }
+        }
+        Some(encoded)
     }
 
     fn fetch_wttr_native(city: &str, _units: &str) -> Option<String> {
@@ -183,11 +247,11 @@ impl WeatherService {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
 
-        let path = if city.is_empty() || city.eq_ignore_ascii_case("auto") || city.eq_ignore_ascii_case("local") {
+        let sanitized = Self::sanitize_city(city)?;
+        let path = if sanitized.is_empty() {
             "/?format=j1".to_string()
         } else {
-            let encoded_city = city.replace(' ', "+");
-            format!("/{}?format=j1", encoded_city)
+            format!("/{}?format=j1", sanitized)
         };
 
         let req = format!("GET {} HTTP/1.1\r\nHost: wttr.in\r\nUser-Agent: Zenith-Shell\r\nConnection: close\r\n\r\n", path);
@@ -195,26 +259,29 @@ impl WeatherService {
 
         let mut resp = Vec::new();
         stream.read_to_end(&mut resp).ok()?;
-        let resp_str = String::from_utf8_lossy(&resp);
 
-        // Validate HTTP 200 status code
-        let status_line = resp_str.lines().next()?;
+        let header_end = resp.windows(4).position(|w| w == b"\r\n\r\n")?;
+        let header_bytes = &resp[..header_end];
+        let body_bytes = &resp[header_end + 4..];
+
+        let header_str = String::from_utf8_lossy(header_bytes);
+        let status_line = header_str.lines().next()?;
         if !status_line.contains(" 200 ") && !status_line.ends_with(" 200") {
             return None;
         }
 
-        if let Some((header, body)) = resp_str.split_once("\r\n\r\n") {
-            let decoded_body = if header.to_lowercase().contains("transfer-encoding: chunked") {
-                Self::decode_chunked(body)
-            } else {
-                body.to_string()
-            };
+        let decoded_body_bytes = if header_str.to_lowercase().contains("transfer-encoding: chunked") {
+            Self::decode_chunked_bytes(body_bytes)
+        } else {
+            body_bytes.to_vec()
+        };
 
-            let body_trimmed = decoded_body.trim();
-            if !body_trimmed.is_empty() {
-                return Some(body_trimmed.to_string());
-            }
+        let decoded_body = String::from_utf8_lossy(&decoded_body_bytes);
+        let body_trimmed = decoded_body.trim();
+        if !body_trimmed.is_empty() {
+            return Some(body_trimmed.to_string());
         }
+
         None
     }
 
@@ -772,5 +839,47 @@ mod tests {
         assert_eq!(WeatherService::icon_for_code_or_condition(Some(200), "Thunder"), "󰖓");
         assert_eq!(WeatherService::icon_for_code_or_condition(Some(227), "Snow"), "󰖘");
         assert_eq!(WeatherService::icon_for_code_or_condition(None, "Thunderstorm"), "󰖓");
+    }
+
+    #[test]
+    fn test_decode_chunked_multibyte_boundary_no_panic() {
+        // Emoji '⛅' is 3 bytes: [0xE2, 0x9B, 0x85]
+        // Chunk 1 has 2 bytes [0xE2, 0x9B], Chunk 2 has 1 byte [0x85]
+        let mut raw = Vec::new();
+        // Chunk 1: size 2\r\n + [0xE2, 0x9B] + \r\n
+        raw.extend_from_slice(b"2\r\n");
+        raw.push(0xE2);
+        raw.push(0x9B);
+        raw.extend_from_slice(b"\r\n");
+        // Chunk 2: size 1\r\n + [0x85] + \r\n
+        raw.extend_from_slice(b"1\r\n");
+        raw.push(0x85);
+        raw.extend_from_slice(b"\r\n");
+        // Chunk 3: terminal chunk 0\r\n\r\n
+        raw.extend_from_slice(b"0\r\n\r\n");
+
+        let decoded_bytes = WeatherService::decode_chunked_bytes(&raw);
+        assert_eq!(decoded_bytes, vec![0xE2, 0x9B, 0x85]);
+        let decoded_str = String::from_utf8(decoded_bytes).expect("Valid UTF-8 emoji");
+        assert_eq!(decoded_str, "⛅");
+    }
+
+    #[test]
+    fn test_sanitize_city_rejects_crlf_and_controls() {
+        assert_eq!(WeatherService::sanitize_city("London\r\nHost: evil.com"), None);
+        assert_eq!(WeatherService::sanitize_city("Paris\nInjected: yes"), None);
+        assert_eq!(WeatherService::sanitize_city("Rome\0Zero"), None);
+        assert_eq!(WeatherService::sanitize_city(""), Some("".to_string()));
+        assert_eq!(WeatherService::sanitize_city("auto"), Some("".to_string()));
+        assert_eq!(WeatherService::sanitize_city("São Paulo"), Some("S%C3%A3o+Paulo".to_string()));
+        assert_eq!(WeatherService::sanitize_city("New York"), Some("New+York".to_string()));
+    }
+
+    #[test]
+    fn test_decode_chunked_payload_limit_enforced() {
+        // Enormous chunk size indicator
+        let malicious = b"FFFFFFFF\r\nboom\r\n";
+        let res = WeatherService::decode_chunked_bytes(malicious);
+        assert!(res.is_empty(), "Chunk size bomb should be rejected");
     }
 }

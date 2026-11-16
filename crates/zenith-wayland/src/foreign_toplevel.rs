@@ -181,7 +181,9 @@ impl ForeignToplevelManager {
                 self.sync_cache();
             }
             zwlr_foreign_toplevel_handle_v1::Event::Closed => {
-                self.toplevels.remove(&id);
+                if let Some(t) = self.toplevels.remove(&id) {
+                    t.handle.destroy();
+                }
                 self.sync_cache();
             }
             _ => {}

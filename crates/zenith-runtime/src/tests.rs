@@ -1765,6 +1765,7 @@ fn test_all_concave_bar_presets_eval() {
             .lua
             .load(format!(
                 r#"{}{}
+                Zenith.Services.Clients = function() return {{}} end
                 Zenith.Services.Launcher = function(q, limit)
                     return {{
                         {{ name = "Firefox", exec = "firefox", categories = {{ "Network" }}, actions = {{

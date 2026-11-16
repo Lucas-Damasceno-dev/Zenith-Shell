@@ -108,15 +108,7 @@ pub fn build_detached_command(cmd: &str) -> Command {
     command
 }
 
-/// Spawns a background thread to wait on a child process and reap it when done,
-/// preventing zombie (<defunct>) processes.
-pub fn reap_child(mut child: std::process::Child) {
-    let _ = std::thread::Builder::new()
-        .name("proc-reaper".into())
-        .spawn(move || {
-            let _ = child.wait();
-        });
-}
+pub use zenith_core::process::reap_child;
 
 /// Spawns a sanitized, detached external command asynchronously and reaps it on exit.
 pub fn spawn_detached(cmd: &str) -> std::io::Result<()> {

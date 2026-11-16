@@ -5,6 +5,7 @@
 //! fallback to thread-safe memory storage.
 
 use std::sync::{Arc, Mutex};
+use std::os::unix::io::AsRawFd;
 use wayland_client::protocol::wl_data_source::WlDataSource;
 use wayland_client::QueueHandle;
 use smithay_client_toolkit::data_device_manager::{
@@ -129,14 +130,8 @@ impl ClipboardManager {
                         if let Some(c) = conn {
                             let _ = c.flush();
                         }
-                        let (tx, rx) = std::sync::mpsc::channel();
-                        std::thread::spawn(move || {
-                            use std::io::Read;
-                            let mut content = String::new();
-                            let _ = read_pipe.take(4 * 1024 * 1024).read_to_string(&mut content);
-                            let _ = tx.send(content);
-                        });
-                        if let Ok(content) = rx.recv_timeout(std::time::Duration::from_millis(20)) {
+                        if let Ok(raw) = read_pipe_with_timeout(read_pipe, std::time::Duration::from_millis(20), 4 * 1024 * 1024) {
+                            let content = String::from_utf8_lossy(&raw).to_string();
                             if !content.is_empty() {
                                 if let Ok(mut lock) = self.ram_buffer.lock() {
                                     *lock = content.clone();
@@ -172,9 +167,86 @@ impl ClipboardManager {
     }
 }
 
+/// Reads data from a pipe file descriptor using non-blocking poll with a strict deadline,
+/// avoiding orphaned threads or blocking when the peer writer stalls or never closes.
+pub fn read_pipe_with_timeout<R: std::io::Read + AsRawFd>(
+    mut pipe: R,
+    timeout: std::time::Duration,
+    max_bytes: usize,
+) -> std::io::Result<Vec<u8>> {
+    let fd = pipe.as_raw_fd();
+    unsafe {
+        let fl = libc::fcntl(fd, libc::F_GETFL);
+        if fl >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK);
+        }
+    }
+
+    let start = std::time::Instant::now();
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 4096];
+
+    while bytes.len() < max_bytes {
+        let elapsed = start.elapsed();
+        if elapsed >= timeout {
+            break;
+        }
+        let remaining_ms = (timeout - elapsed).as_millis() as i32;
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN | libc::POLLHUP,
+            revents: 0,
+        };
+        let ret = unsafe { libc::poll(&mut pfd, 1, remaining_ms.max(1)) };
+        if ret < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err);
+        }
+        if ret == 0 {
+            break;
+        }
+
+        if (pfd.revents & (libc::POLLIN | libc::POLLHUP)) != 0 {
+            let mut drained_something = false;
+            loop {
+                let to_read = (max_bytes - bytes.len()).min(buf.len());
+                if to_read == 0 {
+                    break;
+                }
+                match pipe.read(&mut buf[..to_read]) {
+                    Ok(0) => {
+                        return Ok(bytes);
+                    }
+                    Ok(n) => {
+                        bytes.extend_from_slice(&buf[..n]);
+                        drained_something = true;
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        break;
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => {
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+
+            if !drained_something && (pfd.revents & libc::POLLHUP) != 0 {
+                break;
+            }
+        }
+    }
+
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::io::FromRawFd;
 
     #[test]
     fn test_ram_clipboard_fallback() {
@@ -200,6 +272,27 @@ mod tests {
 
         mgr.set_locked(false);
         assert_eq!(mgr.paste(), ""); // Ram buffer was scrubbed
+    }
+
+    #[test]
+    fn test_read_pipe_timeout_does_not_block_or_leak() {
+        // Create an unclosed pipe where the writer never sends data
+        let mut fds = [0i32; 2];
+        let res = unsafe { libc::pipe(fds.as_mut_ptr()) };
+        assert_eq!(res, 0);
+
+        let reader = unsafe { std::fs::File::from_raw_fd(fds[0]) };
+        let _writer = unsafe { std::fs::File::from_raw_fd(fds[1]) };
+
+        let start = std::time::Instant::now();
+        let timeout = std::time::Duration::from_millis(25);
+        let res = read_pipe_with_timeout(reader, timeout, 1024);
+
+        assert!(res.is_ok());
+        let read_bytes = res.unwrap();
+        assert!(read_bytes.is_empty());
+        // Must return near timeout budget without hanging or spawning runaway threads
+        assert!(start.elapsed() < std::time::Duration::from_millis(200));
     }
 }
 
