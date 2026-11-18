@@ -46,13 +46,13 @@ local function Volume(props: any?)
             id = "volume_widget_icon",
             text = volume_icon(volume, muted),
             font_size = Common.icon_size(compact),
-            color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
+            color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Common.icon_color(),
         }),
     }
     if show_percent then
         table.insert(children, Zenith.Text({
             id = "volume_widget_text",
-            width_template = "100%",
+            width_template = "00%",
             font_family = Theme.mono, -- dígitos de largura igual
             text = if muted then "Mudo" else string.format("%d%%", volume),
             font_size = Common.text_size(compact),

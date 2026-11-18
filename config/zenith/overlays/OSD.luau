@@ -47,13 +47,15 @@ local function row(id: string, icon: string, percent: number, color: string?, la
                         Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
                     else
                         Zenith.Box({ width = 0, height = 0 }),
-                    Overlay.meter(percent, 160, c),
+                    Overlay.meter(percent, nil, c), -- fluido: o trilho chega até o valor
                 },
             }),
             Zenith.Text({
                 text = label or string.format("%d%%", math.floor(percent)),
                 font_size = Theme.font.body,
-                font_weight = "bold",
+                font_weight = "semibold",
+                font_family = Theme.mono,
+                width_template = "100%",
                 color = c,
             }),
         },

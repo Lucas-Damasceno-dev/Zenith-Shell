@@ -61,7 +61,7 @@ local function Window(props: any?)
             id = "window_widget_icon",
             text = resolve_icon(class, is_empty),
             font_size = Common.icon_size(compact),
-            color = Theme.primary,
+            color = Common.icon_color(),
         }))
     end
 
@@ -70,8 +70,8 @@ local function Window(props: any?)
             id = "window_widget_class",
             text = Strings.truncate(class, 18),
             font_size = Common.text_size(compact),
-            font_weight = "bold",
-            color = Theme.primary,
+            font_weight = "semibold",
+            color = Theme.text,
             truncate = true,
         }))
     end

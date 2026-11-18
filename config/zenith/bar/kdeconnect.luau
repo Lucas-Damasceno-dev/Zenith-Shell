@@ -126,7 +126,7 @@ local function KdeConnect(props: any?)
             id = "kdeconnect_widget_icon",
             text = "󰄡",
             font_size = Common.icon_size(compact),
-            color = if is_connected then Theme.primary else Theme.text_muted,
+            color = if is_connected then Common.icon_color() else Theme.text_muted,
         }),
     }
 

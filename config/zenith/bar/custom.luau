@@ -73,7 +73,7 @@ local function Custom(props: any?, id: string?)
 
     local children: { any } = {}
     if Store.get(prefix .. ".show_icon", true) ~= false then
-        table.insert(children, Zenith.Text({ text = tostring(Store.get(prefix .. ".icon", "󰘦")), font_size = Common.icon_size(compact), color = Theme.primary }))
+        table.insert(children, Zenith.Text({ text = tostring(Store.get(prefix .. ".icon", "󰘦")), font_size = Common.icon_size(compact), color = Common.icon_color() }))
     end
     table.insert(children, Zenith.Text({
         text = text,

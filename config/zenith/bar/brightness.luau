@@ -28,13 +28,13 @@ local function Brightness(props: any?)
             id = "brightness_widget_icon",
             text = if percent < 34 then "󰃞" elseif percent < 67 then "󰃟" else "󰃠",
             font_size = Common.icon_size(compact),
-            color = Theme.primary,
+            color = Common.icon_color(),
         }),
     }
     if show_percent then
         table.insert(children, Zenith.Text({
             id = "brightness_widget_text",
-            width_template = "100%",
+            width_template = "00%",
             font_family = Theme.mono, -- dígitos de largura igual
             text = string.format("%d%%", percent),
             font_size = Common.text_size(compact),

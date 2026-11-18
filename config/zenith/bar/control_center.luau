@@ -18,7 +18,7 @@ local function ControlCenter(props: any?)
             id = "control_center_widget_icon",
             text = "󰕮",
             font_size = Common.icon_size(compact),
-            color = Theme.primary,
+            color = Common.icon_color(),
         }),
     }
 

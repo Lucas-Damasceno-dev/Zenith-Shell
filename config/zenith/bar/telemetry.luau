@@ -77,8 +77,8 @@ local function Telemetry(props: TelemetryWidgetProps?)
     end
 
     -- Dynamic icon alerts based on threshold
-    local cpu_icon_color = if raw_cpu_pct >= alert_threshold then Theme.error else Theme.primary
-    local mem_icon_color = if raw_mem_pct >= alert_threshold then Theme.error else Theme.primary
+    local cpu_icon_color = if raw_cpu_pct >= alert_threshold then Theme.error else Common.icon_color()
+    local mem_icon_color = if raw_mem_pct >= alert_threshold then Theme.error else Common.icon_color()
 
     local children: { any } = {}
 
@@ -96,7 +96,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
         table.insert(cpu_row_children, Zenith.Text({
             id = "telemetry_cpu_text",
             text = cpu_text,
-            width_template = "100%", -- sinal Cpu muda o texto a cada tick: largura fixa,
+            width_template = "00%", -- sinal Cpu muda o texto a cada tick: largura fixa,
             font_family = Theme.mono, -- dígitos de largura igual sem empurrar a barra
             font_size = Common.text_size(is_compact),
             font_weight = "bold",
@@ -129,7 +129,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
         end
         table.insert(mem_row_children, Zenith.Text({
             id = "telemetry_memory_text",
-            width_template = if memory_format == "gigabytes" then "00.0 GB" else "100%",
+            width_template = if memory_format == "gigabytes" then "00.0 GB" else "00%",
             font_family = Theme.mono, -- dígitos de largura igual
             text = mem_text,
             font_size = Common.text_size(is_compact),

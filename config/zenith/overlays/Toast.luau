@@ -18,7 +18,6 @@ local ICON_BOX_H = 36 -- altura do badge de ícone
 local APP_NAME_H = 14 -- altura do rótulo do app (Theme.font.caption)
 local SUMMARY_H = 16 -- altura do sumário (Theme.font.body)
 local BODY_TEXT_H = 14 -- altura do corpo de texto (Theme.font.caption)
-local FOOTER_H = 14 -- altura da linha de dica / ação
 local TEXT_GAP = 2 -- gap entre linhas na coluna de texto
 local EMPTY_H = 46 -- altura de Overlay.empty
 
@@ -47,7 +46,8 @@ local function Toast()
         local id = tonumber(n.id)
         local text = if Store.get("notifications.toast_show_body", true) ~= false then tostring(n.body or "") else ""
         local has_body = text ~= ""
-        local text_col_h = APP_NAME_H + SUMMARY_H + (if has_body then (BODY_TEXT_H + TEXT_GAP) else 0) + (FOOTER_H + TEXT_GAP) + TEXT_GAP
+        -- Sem a linha de dica (foi para o tooltip): app + título + corpo
+        local text_col_h = APP_NAME_H + SUMMARY_H + (if has_body then (BODY_TEXT_H + TEXT_GAP) else 0) + TEXT_GAP
         local card_content_h = math.max(ICON_BOX_H, text_col_h)
         win_height = PAD_Y + card_content_h + 10
 
@@ -123,6 +123,8 @@ local function Toast()
             border_color = if urgent then Theme.error else nil,
             on_click = if Overlay.is_preview() or not id then nil else "notification:invoke:" .. tostring(id),
             on_right_click = if Overlay.is_preview() then nil else "popup:close",
+            -- Instrução no tooltip (antes uma linha fixa em todo toast: ruído)
+            tooltip = "Clique para abrir • botão direito dispensa",
             children = {
                 icon_widget,
                 Zenith.Box({
@@ -136,12 +138,6 @@ local function Toast()
                         Zenith.Text({ id = "toast_summary", text = tostring(n.summary or ""), font_size = Theme.font.body, font_weight = "bold", color = Theme.text, truncate = true }),
                         if text ~= "" then Zenith.Text({ text = (string.gsub(text, "%s+", " ")), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
                         else Zenith.Box({ width = 0, height = 0 }),
-                        Zenith.Text({
-                            text = "Clique para abrir • Botão direito para dispensar",
-                            font_size = Theme.font.caption,
-                            color = Theme.text_muted,
-                            truncate = true,
-                        }),
                     },
                 }),
             },

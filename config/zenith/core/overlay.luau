@@ -400,17 +400,19 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
     })
 end
 
--- Barra de progresso horizontal (volume/brilho no OSD e no mixer)
-function Overlay.meter(percent: number, width: number, color: string?)
+-- Barra de progresso horizontal (volume/brilho no OSD e no mixer): trilho em pílula de 6 px.
+-- `width` nil = fluida (ocupa o pai; o preenchimento é porcentagem), para o trilho crescer até o valor.
+function Overlay.meter(percent: number, width: number?, color: string?)
     local p = math.max(0, math.min(100, percent))
+    local fill: any = if width then math.max(0, math.floor(width * p / 100)) else string.format("%d%%", math.floor(p + 0.5))
     return Zenith.Box({
         direction = "row",
-        width = width,
-        height = 8,
+        width = width or "100%",
+        height = 6,
         background = Theme.surface_container_high,
-        border_radius = Theme.radius.xs,
+        border_radius = Theme.radius.full,
         children = {
-            Zenith.Box({ width = math.max(0, math.floor(width * p / 100)), height = 8, background = color or Theme.primary, border_radius = Theme.radius.xs }),
+            Zenith.Box({ width = fill, height = 6, background = color or Theme.primary, border_radius = Theme.radius.full }),
         },
     })
 end

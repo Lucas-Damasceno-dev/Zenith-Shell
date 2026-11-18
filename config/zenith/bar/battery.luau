@@ -59,7 +59,7 @@ local function Battery(props: any?)
             id = "battery_widget_icon",
             text = battery_icon(percent, charging),
             font_size = Common.icon_size(compact),
-            color = if is_low then Theme.error elseif charging then Theme.success else Theme.primary,
+            color = if is_low then Theme.error elseif charging then Theme.success else Common.icon_color(),
         }),
     }
     local text_parts: { string } = {}
@@ -73,7 +73,7 @@ local function Battery(props: any?)
         table.insert(children, Zenith.Text({
             id = "battery_widget_text",
             text = table.concat(text_parts, " "),
-            width_template = "100%",
+            width_template = "00%",
             font_family = Theme.mono, -- dígitos de largura igual
             font_size = Common.text_size(compact),
             font_weight = "bold",

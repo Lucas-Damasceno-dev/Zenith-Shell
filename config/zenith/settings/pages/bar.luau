@@ -332,6 +332,11 @@ local function BarPage()
                 { value = "none", label = "Sem borda" },
             }),
         }
+        -- Ícones neutros deixam o destaque só para estado (workspace ativo, mídia, alertas)
+        table.insert(border_rows, C.chips("chip_bar_icon_tint_", "bar.icon_tint", "muted", {
+            { value = "muted", label = "Ícones neutros", hint = "Destaque só em estados" },
+            { value = "accent", label = "Ícones no destaque", hint = "Todos coloridos" },
+        }))
         if Store.get("bar.border_color_type", "subtle") == "custom" then
             table.insert(border_rows, C.color_picker("bar_border_color_picker", "bar.border_color_custom", "mauve"))
         end

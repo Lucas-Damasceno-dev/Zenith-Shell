@@ -19,7 +19,7 @@ local function Utility(props: any?)
             id = "utility_widget_icon",
             text = if is_recording then "󰑋" else "󰚩",
             font_size = Common.icon_size(compact),
-            color = if is_recording then Theme.error else Theme.primary,
+            color = if is_recording then Theme.error else Common.icon_color(),
         }),
     }
 

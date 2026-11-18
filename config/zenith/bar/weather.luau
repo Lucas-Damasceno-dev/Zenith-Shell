@@ -29,7 +29,7 @@ local function Weather(props: any?)
     local text = if show_city and city ~= "" then city .. " " .. temp_str else temp_str
 
     local children: { any } = {
-        Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Theme.primary }),
+        Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Common.icon_color() }),
         Zenith.Text({ id = "weather_widget_text", text = text, font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text, truncate = true }),
     }
     if show_condition and condition ~= "" then

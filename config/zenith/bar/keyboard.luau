@@ -84,7 +84,7 @@ local function Keyboard(props: any?)
 
     local children: { any } = {}
     if show_icon then
-        table.insert(children, Zenith.Text({ id = "keyboard_widget_icon", text = "󰌌", font_size = Common.icon_size(compact), color = Theme.primary }))
+        table.insert(children, Zenith.Text({ id = "keyboard_widget_icon", text = "󰌌", font_size = Common.icon_size(compact), color = Common.icon_color() }))
     end
     table.insert(children, Zenith.Text({
         id = "keyboard_widget_text",

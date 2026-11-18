@@ -57,7 +57,7 @@ local function Network(props: any?)
             id = "network_widget_icon",
             text = network_icon(connected, kind, signal),
             font_size = Common.icon_size(compact),
-            color = if connected then Theme.primary else Theme.error,
+            color = if connected then Common.icon_color() else Theme.error,
         }),
     }
     if label then

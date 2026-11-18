@@ -134,7 +134,7 @@ local function Clock(props: ClockWidgetProps?)
             id = "clock_icon",
             text = "󰅐",
             font_size = Common.icon_size(is_compact),
-            color = Theme.primary,
+            color = Common.icon_color(),
         }))
     end
 
@@ -146,7 +146,7 @@ local function Clock(props: ClockWidgetProps?)
         width_template = (string.gsub(format_time_str("00:00:00", format_24h, show_seconds), "%d", "0")),
         font_family = Theme.mono, -- dígitos de largura igual
         font_size = Common.text_size(is_compact) + 1,
-        font_weight = "bold",
+        font_weight = "semibold",
         color = Theme.text,
     }))
 

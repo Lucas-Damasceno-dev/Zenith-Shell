@@ -16,7 +16,7 @@ local function Clipboard(props: any?)
     local count = if type(history) == "table" then #history else 0
 
     local children: { any } = {
-        Zenith.Text({ id = "clipboard_widget_icon", text = "󰅌", font_size = Common.icon_size(compact), color = Theme.primary }),
+        Zenith.Text({ id = "clipboard_widget_icon", text = "󰅌", font_size = Common.icon_size(compact), color = Common.icon_color() }),
     }
     if show_count and count > 0 then
         table.insert(children, Zenith.Text({ id = "clipboard_widget_text", text = tostring(count), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text }))

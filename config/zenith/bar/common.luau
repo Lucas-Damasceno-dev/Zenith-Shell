@@ -59,6 +59,13 @@ function Common.icon_size(compact: boolean): number
     return math.floor((if compact then 11 else 13) * font_scale() * render_scale + 0.5)
 end
 
+-- Cor do ícone de identidade de um widget (relógio, volume, rede...): neutra por padrão, para que
+-- o destaque fique só para ESTADO (workspace ativo, mídia tocando, alerta). `bar.icon_tint = "accent"`
+-- volta ao visual com todos os ícones no destaque.
+function Common.icon_color(): string
+    return if Store.get("bar.icon_tint", "muted") == "accent" then Theme.primary else Theme.text_muted
+end
+
 function Common.text_size(compact: boolean): number
     return math.floor((if compact then 10 else 11) * font_scale() * render_scale + 0.5)
 end
@@ -81,8 +88,8 @@ function Common.separator(id: string, compact: boolean)
     return Zenith.Box({
         id = id,
         width = 1,
-        height = Common.px(if compact then 10 else 12),
-        background = Theme.border,
+        height = Common.px(if compact then 8 else 10),
+        background = Theme.alpha(Theme.outline, 0.35), -- divisória discreta (era a borda cheia)
         children = {},
     })
 end

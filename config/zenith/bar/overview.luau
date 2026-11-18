@@ -19,7 +19,7 @@ local function Overview(props: any?)
             id = "overview_widget_icon",
             text = "󰕰",
             font_size = Common.icon_size(compact),
-            color = Theme.primary,
+            color = Common.icon_color(),
         }),
     }
 
