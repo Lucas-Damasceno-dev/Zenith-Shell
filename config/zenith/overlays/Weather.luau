@@ -255,6 +255,8 @@ local function WeatherOverlay(): any
     })
 
     local content_children: { any } = { top_bar }
+    -- Linhas extras de métricas (3 por linha) somam à altura fixa da janela
+    local extra_metric_rows = 0
 
     -- ── ABA 0: DASHBOARD / PREVISÃO & MÉTRICAS ──
     if current_tab == 0 then
@@ -646,13 +648,26 @@ local function WeatherOverlay(): any
             end
 
             if #pills > 0 then
+                -- 3 por linha: 6 numa linha só truncavam os rótulos ("SENSA…", "PRESS…")
+                local rows: { any } = {}
+                for i = 1, #pills, 3 do
+                    local row_pills: { any } = {}
+                    for j = i, math.min(i + 2, #pills) do
+                        table.insert(row_pills, pills[j])
+                    end
+                    -- linha incompleta mantém a largura das colunas
+                    for _ = #row_pills + 1, 3 do
+                        table.insert(row_pills, Zenith.Box({ flex_grow = 1, flex_basis = 0, min_width = 0, height = METRICS_ROW_H }))
+                    end
+                    table.insert(rows, Zenith.Box({ direction = "row", gap = 6, width = "100%", height = METRICS_ROW_H, children = row_pills }))
+                end
+                extra_metric_rows = #rows - 1
                 local metrics_strip = Zenith.Box({
                     id = "weather_metrics_strip",
-                    direction = "row",
+                    direction = "column",
                     gap = 6,
                     width = "100%",
-                    height = METRICS_ROW_H,
-                    children = pills,
+                    children = rows,
                 })
                 table.insert(content_children, metrics_strip)
             end
@@ -807,7 +822,7 @@ local function WeatherOverlay(): any
     return Overlay.window({
         side = "right",
         width = WIN_WIDTH,
-        height = WIN_HEIGHT,
+        height = WIN_HEIGHT + extra_metric_rows * (METRICS_ROW_H + 6),
         overlay_name = "weather",
     }, content_children)
 end

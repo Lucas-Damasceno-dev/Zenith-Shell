@@ -64,7 +64,7 @@ class TestQSParitySysmon(unittest.TestCase):
         # Overlay window and registration
         self.assertIn("Overlay.window(", src)
         self.assertIn('side = "right"', src)
-        self.assertIn("width = 340", src)
+        self.assertIn("width = 360", src)
         self.assertIn('Overlay.register("Battery",', src)
         self.assertIn("Overlay.is_preview()", src)
 

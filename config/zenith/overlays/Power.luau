@@ -140,7 +140,7 @@ local function PowerOverlay()
     local current = Common.service("PowerProfile")
     local profiles: { any } = {}
     for _, p in ipairs(PROFILES) do
-        table.insert(profiles, Overlay.button("power_profile_" .. p.id, p.icon, p.label, if Overlay.is_preview() then nil else "power:profile:" .. p.id, { accent = current == p.id, grow = true }))
+        table.insert(profiles, Overlay.button("power_profile_" .. p.id, p.icon, p.label, if Overlay.is_preview() then nil else "power:profile:" .. p.id, { accent = current == p.id, grow = true, natural = true }))
     end
 
     local show_profiles = Store.get("overlays.power.show_profiles", true) ~= false

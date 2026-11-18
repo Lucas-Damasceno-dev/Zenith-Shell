@@ -151,8 +151,8 @@ class TestUX4OverlayPolish(unittest.TestCase):
         """Overlay.button mede-se pelos tokens (antes: guarda contra qualquer mudança vs git HEAD)."""
         self.assertIn("height = Theme.control.height", self.overlay_text)
         self.assertIn("border_radius = Theme.control.radius", self.overlay_text)
-        self.assertIn("gap = Theme.space.sm", self.overlay_text)
-        self.assertIn("flex_basis = if o.grow then 0 else nil", self.overlay_text)
+        self.assertIn("gap = Theme.space.xs", self.overlay_text)
+        self.assertIn("flex_basis = if o.grow and not o.natural then 0 else nil", self.overlay_text)
 
 if __name__ == "__main__":
     unittest.main()

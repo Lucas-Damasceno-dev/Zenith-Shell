@@ -207,14 +207,15 @@ local function NetworkOverlay()
         width = "100%",
         children = {
             Overlay.button("network_wifi_toggle", if wifi_on == false then "󰤭" else "󰤨",
-                if wifi_on == false then "Wi-Fi desligado" else "Wi-Fi ligado", "wifi:toggle", { accent = wifi_on ~= false, grow = true }),
+                -- Estado pelo destaque/ícone; rótulos curtos em 4 colunas iguais (antes "Wi-Fi ligado" virava "…")
+                "Wi-Fi", "wifi:toggle", { accent = wifi_on ~= false, grow = true }),
             Overlay.button("network_toggle_hidden", if show_hidden then "󰅖" else "󰤨",
-                if show_hidden then "Fechar" else "Oculta…", function()
+                if show_hidden then "Fechar" else "Oculta", function()
                     Store.set("ephemeral:network.show_hidden", not show_hidden)
-                end, { accent = show_hidden }),
+                end, { accent = show_hidden, grow = true }),
             Overlay.button("network_quick_rescan", if rescanning then "󰑮" else "󰑐",
-                if rescanning then "Buscando…" else "Buscar", rescan_wifi, { accent = rescanning }),
-            Overlay.button("network_advanced", "󰒓", "Avançado",
+                if rescanning then "Buscando" else "Buscar", rescan_wifi, { accent = rescanning, grow = true }),
+            Overlay.button("network_advanced", "󰒓", "Opções",
                 "cmd:" .. (function()
                     local raw = tostring(Store.get("services.networkSettings", "foot -e nmtui"))
                     local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
@@ -222,7 +223,7 @@ local function NetworkOverlay()
                         return env_term .. " -e nmtui"
                     end
                     return raw
-                end)()),
+                end)(), { grow = true }),
         },
     })
 
@@ -272,17 +273,17 @@ local function NetworkOverlay()
                     children = {
                         Overlay.button("network_act_disconnect", "󰤮", "Desconectar", function()
                             disconnect_wifi(ssid_now)
-                        end, { grow = true, danger = true }),
+                        end, { grow = true, natural = true, danger = true }),
                         Overlay.button("network_act_forget", "󰆴", if is_forgetting then "Confirmar?" else "Esquecer", function()
                             if is_forgetting then
                                 forget_wifi(ssid_now)
                             else
                                 Store.set("ephemeral:network.forget." .. ssid_now, true)
                             end
-                        end, { grow = true, accent = is_forgetting, danger = is_forgetting }),
+                        end, { grow = true, natural = true, accent = is_forgetting, danger = is_forgetting }),
                         Overlay.button("network_act_qr", "󰄛", "QR Code", function()
                             show_qr_code(ssid_now)
-                        end, { grow = true }),
+                        end, { grow = true, natural = true }),
                     },
                 }),
             },

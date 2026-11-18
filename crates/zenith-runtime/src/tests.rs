@@ -2975,12 +2975,12 @@ fn test_all_concave_bar_presets_eval() {
         let script = r#"
             local Geometry = Zenith.import("settings/geometry")
 
-            -- Sem outputs (fallback): 1040x660, sidebar 220, content 740
+            -- Sem outputs (fallback): 1040x660, sidebar 220, content 772
             local fallback = Geometry.calculate({})
             assert(fallback.width == 1040, "Fallback width must be 1040, got " .. tostring(fallback.width))
             assert(fallback.height == 660, "Fallback height must be 660, got " .. tostring(fallback.height))
             assert(fallback.sidebar_width == 220, "Fallback sidebar must be 220, got " .. tostring(fallback.sidebar_width))
-            assert(fallback.content_width == 740, "Fallback content width must be 740, got " .. tostring(fallback.content_width))
+            assert(fallback.content_width == 772, "Fallback content width must be 772, got " .. tostring(fallback.content_width))
             assert(fallback.is_compact == false, "Fallback must not be compact")
 
             -- Monitor compacto 800x600 (scale 1.0):
@@ -2989,7 +2989,7 @@ fn test_all_concave_bar_presets_eval() {
             assert(small.width == 736, "Small output width must be 736, got " .. tostring(small.width))
             assert(small.height == 528, "Small output height must be 528, got " .. tostring(small.height))
             assert(small.sidebar_width == 180, "Small output sidebar must be 180, got " .. tostring(small.sidebar_width))
-            assert(small.content_width == 476, "Small output content width must be 476, got " .. tostring(small.content_width))
+            assert(small.content_width == 508, "Small output content width must be 508, got " .. tostring(small.content_width))
             assert(small.is_compact == true, "Small output must be compact (<900)")
 
             -- Monitor 1280x720 com scale 1.5:
@@ -2998,7 +2998,7 @@ fn test_all_concave_bar_presets_eval() {
             assert(scaled.width == 785, "Scaled width must be 785, got " .. tostring(scaled.width))
             assert(scaled.height == 480, "Scaled height must be 480, got " .. tostring(scaled.height))
             assert(scaled.sidebar_width == 180, "Scaled sidebar must be 180, got " .. tostring(scaled.sidebar_width))
-            assert(scaled.content_width == 525, "Scaled content width must be 525, got " .. tostring(scaled.content_width))
+            assert(scaled.content_width == 557, "Scaled content width must be 557, got " .. tostring(scaled.content_width))
             assert(scaled.is_compact == true, "Scaled output must be compact (<900)")
 
             return true

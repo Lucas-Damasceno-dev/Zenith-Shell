@@ -152,7 +152,7 @@ local function BatteryOverlay()
 
     if not is_preview and not has_snap and not has_health then
         local empty_win_height = PAD_Y + TITLE_H + EMPTY_H + GAP
-        return Overlay.window({ side = "right", width = 340, height = empty_win_height }, {
+        return Overlay.window({ side = "right", width = 360, height = empty_win_height }, {
             Overlay.title("󱉝", "Bateria", "Status do sistema"),
             Overlay.empty("󱉝", "Nenhuma bateria detectada"),
         })
@@ -286,7 +286,7 @@ local function BatteryOverlay()
 
     local body: { any } = {
         Overlay.title(battery_icon(percent, charging), string.format("Bateria %d%%", percent), subtitle),
-        Overlay.meter(percent, 312, accent),
+        Overlay.meter(percent, nil, accent), -- fluido (era 312 fixo)
         Overlay.label("Detalhes"),
         Zenith.Box({
             direction = "column",
@@ -311,7 +311,8 @@ local function BatteryOverlay()
     }
 
     local win_height = PAD_Y + TITLE_H + METER_H + LABEL_H + DETAILS_CARD_H + LABEL_H + PROFILES_H + 5 * GAP
-    return Overlay.window({ side = "right", width = 340, height = win_height }, body)
+    -- 360: mesma largura da Rede e cabe "Desempenho" nos 3 perfis
+    return Overlay.window({ side = "right", width = 360, height = win_height }, body)
 end
 
 Overlay.register("Battery", BatteryOverlay)

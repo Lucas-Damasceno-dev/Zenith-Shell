@@ -179,7 +179,7 @@ def test_settings_responsive_geometry():
     assert geom.startswith("--!strict"), "settings/geometry.luau deve ser --!strict"
     for fn in ["Geometry.calculate", "Geometry.current"]:
         assert f"function {fn}(" in geom, f"settings/geometry sem {fn}"
-    assert "content_width = w - sb - 80" in geom or "w - sb - 80" in geom, "geometry deve calcular content_width = width - sidebar_width - 80"
+    assert "content_width = w - sb - 48" in geom or "w - sb - 48" in geom, "geometry deve calcular content_width = width - sidebar_width - 48"
     assert "pcall((Zenith :: any).outputs)" in geom, "geometry deve consultar saídas via pcall((Zenith :: any).outputs)"
 
     # Validação do algoritmo puro de geometria exigido pela especificação:
@@ -199,11 +199,11 @@ def test_settings_responsive_geometry():
             h = max(480, min(660, int((mon["height"] / s) * 0.88)))
         is_compact = w < 900
         sb = 180 if is_compact else 220
-        return w, h, sb, w - sb - 80
+        return w, h, sb, w - sb - 48
 
-    assert calc_geom([]) == (1040, 660, 220, 740), "Fallback sem saídas deve ser 1040, 660, 220, 740"
-    assert calc_geom([{"width": 1280, "height": 720, "focused": True}], 1.5) == (785, 480, 180, 525), "1280x720 scale 1.5 deve ser 785, 480, 180, 525"
-    assert calc_geom([{"width": 800, "height": 600, "focused": True}], 1.0) == (736, 528, 180, 476), "800x600 deve ser 736, 528, 180, 476"
+    assert calc_geom([]) == (1040, 660, 220, 772), "Fallback sem saídas deve ser 1040, 660, 220, 772"
+    assert calc_geom([{"width": 1280, "height": 720, "focused": True}], 1.5) == (785, 480, 180, 557), "1280x720 scale 1.5 deve ser 785, 480, 180, 557"
+    assert calc_geom([{"width": 800, "height": 600, "focused": True}], 1.0) == (736, 528, 180, 508), "800x600 deve ser 736, 528, 180, 508"
 
     ovl = read("overlays/Settings.luau")
     assert 'Zenith.import("settings/geometry")' in ovl, "overlays/Settings deve importar settings/geometry"

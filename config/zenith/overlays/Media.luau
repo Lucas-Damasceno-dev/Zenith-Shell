@@ -519,13 +519,15 @@ local function MediaOverlay()
             gap = 6,
             width = "100%",
             children = {
-                Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "media:shuffle", { grow = false }),
-                Overlay.button("media_step_back", "󰒮", "-10s", if is_prev then nil else "media:seek_back", { grow = false }),
-                Overlay.button("media_prev", "󰒮", "Anterior", "media:previous", { grow = true }),
-                Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", if playing then "Pausar" else "Tocar", "media:play_pause", { accent = true, grow = true }),
-                Overlay.button("media_next", "󰒭", "Próxima", "media:next", { grow = true }),
-                Overlay.button("media_step_fwd", "󰒭", "+10s", if is_prev then nil else "media:seek_forward", { grow = false }),
-                Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "media:loop", { grow = false }),
+                -- Transporte só com ícones, colunas iguais (7 rótulos não cabiam: "Pró…" vazava);
+                -- ±10 s com ícones próprios (antes repetiam o de faixa anterior/próxima)
+                Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "media:shuffle", { grow = true }),
+                Overlay.button("media_step_back", "󰴪", "", if is_prev then nil else "media:seek_back", { grow = true }),
+                Overlay.button("media_prev", "󰒮", "", "media:previous", { grow = true }),
+                Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", "", "media:play_pause", { accent = true, grow = true }),
+                Overlay.button("media_next", "󰒭", "", "media:next", { grow = true }),
+                Overlay.button("media_step_fwd", "󰵱", "", if is_prev then nil else "media:seek_forward", { grow = true }),
+                Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "media:loop", { grow = true }),
             },
         }))
 

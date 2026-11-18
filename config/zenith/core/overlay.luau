@@ -360,7 +360,9 @@ end
 -- Botão de ação (string do engine ou callback Luau)
 -- accent: selecionado/ativo (tonal) • danger: destrutivo (só o ícone em vermelho, para não gritar)
 -- • danger + accent: armado para confirmar (preenchido em vermelho)
-export type ButtonOpts = { accent: boolean?, danger: boolean?, grow: boolean? }
+-- grow: colunas iguais na linha; natural (com grow): cresce a partir da largura do rótulo (linhas
+-- com rótulos de tamanhos bem diferentes que, somados, cabem — "Desconectar | Esquecer | QR Code")
+export type ButtonOpts = { accent: boolean?, danger: boolean?, grow: boolean?, natural: boolean? }
 
 function Overlay.button(id: string, icon: string, label: string, on_click: any, opts: ButtonOpts?)
     local o: ButtonOpts = opts or ({} :: any)
@@ -376,18 +378,20 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         else Theme.alpha(Theme.outline, 0.18)
     local content: { any } = { Zenith.Text({ text = icon, font_size = Theme.font.title, color = icon_fg }) }
     if label ~= "" then
-        table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = if o.accent then "semibold" else "medium", color = fg }))
+        -- truncate: linha de botões nunca transborda a janela (rótulo vira "…" antes)
+        table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = if o.accent then "semibold" else "medium", color = fg, truncate = true }))
     end
     return Zenith.Box({
         id = id,
         direction = "row",
         align_items = "center",
         justify_content = "center",
-        gap = Theme.space.sm,
+        gap = Theme.space.xs,
         flex_grow = if o.grow then 1 else nil,
-        flex_basis = if o.grow then 0 else nil, -- colunas iguais numa linha (grade uniforme)
+        flex_basis = if o.grow and not o.natural then 0 else nil, -- colunas iguais numa linha (grade uniforme)
+        min_width = if o.grow then 0 else nil, -- pode encolher abaixo do rótulo (que trunca)
         height = Theme.control.height,
-        padding = { horizontal = Theme.space.md, vertical = Theme.space.xs },
+        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
         background = bg,
         border_width = 1,
         border_color = border,

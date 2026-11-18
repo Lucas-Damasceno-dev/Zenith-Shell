@@ -36,7 +36,9 @@ function Geometry.calculate(outputs: { any }?, scale: number?): WindowGeometry
         width = w,
         height = h,
         sidebar_width = sb,
-        content_width = w - sb - 80,
+        -- divisória (1) + padding do conteúdo (16+16) + respiro da rolagem (15): antes "- 80" deixava
+        -- ~47 px vazios só à direita (seções desalinhadas da área)
+        content_width = w - sb - 48,
         is_compact = is_compact,
     }
 end
