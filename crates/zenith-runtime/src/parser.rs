@@ -612,6 +612,7 @@ impl LuauRuntime {
             truncate: tbl.get::<bool>("truncate").unwrap_or(false),
             wrap: tbl.get::<bool>("wrap").unwrap_or(false),
             scroll_id: tbl.get::<String>("scroll_id").ok().map(Into::into),
+            width_template: tbl.get::<String>("width_template").ok().filter(|t| !t.is_empty()).map(Into::into),
             drag_id: tbl.get::<String>("drag_id").ok().map(Into::into),
             ..Default::default()
         };

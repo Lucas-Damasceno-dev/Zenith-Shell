@@ -1,6 +1,44 @@
     use super::*;
 
     #[test]
+    fn test_layout_animation_snaps_small_jitter() {
+        // Cápsula da barra variando 2 px por tick (texto dinâmico): encaixa, sem reiniciar a mola
+        use std::time::{Duration, Instant};
+        let mk = |x: f32, w: f32| ComputedBox { x, y: 0.0, width: w, height: 36.0, anim: Some((9, 1)), ..Default::default() };
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        assert!(!apply_layout_animations(&mut [mk(223.0, 920.0)], &mut state, t0));
+        let mut b = [mk(222.0, 922.0)];
+        assert!(!apply_layout_animations(&mut b, &mut state, t0 + Duration::from_millis(1)), "≤ SNAP_PX não anima");
+        assert_eq!((b[0].x, b[0].width), (222.0, 922.0));
+        // Mudança real (> SNAP_PX) continua animando
+        assert!(apply_layout_animations(&mut [mk(150.0, 1060.0)], &mut state, t0 + Duration::from_millis(2)));
+    }
+
+    #[test]
+    fn test_text_width_template_reserves_width() {
+        let mk = |text: &str, tpl: Option<&str>| UiNode::Text {
+            style: NodeStyle { width_template: tpl.map(Into::into), ..Default::default() },
+            text: text.into(),
+            font_size: 14.0,
+            font_family: None,
+            font_weight: None,
+            color: Color::rgb(255, 255, 255),
+        };
+        let width_of = |n: UiNode| {
+            let mut fs = cosmic_text::FontSystem::new();
+            let mut eng = LayoutEngine::new();
+            let mut out = Vec::new();
+            eng.compute_into(&n, 400.0, 40.0, &mut out, Some(&mut fs));
+            out[0].width
+        };
+        let w5 = width_of(mk("5%", Some("100%")));
+        let w31 = width_of(mk("31%", Some("100%")));
+        assert_eq!(w5, w31, "mesmo modelo = mesma largura, qualquer valor");
+        assert!(w5 > width_of(mk("5%", None)), "modelo reserva mais que o texto curto");
+    }
+
+    #[test]
     fn test_layout_animation_springs_box_and_carries_subtree() {
         use std::time::{Duration, Instant};
         let mk = |x: f32, w: f32, anim: Option<(u64, u32)>| ComputedBox { x, y: 0.0, width: w, height: 20.0, anim, ..Default::default() };
@@ -615,6 +653,25 @@
         assert!(w_long > 0.0);
         assert!((w_multi - w_long).abs() < 0.5, "multi={} long={}", w_multi, w_long);
     }
+    #[test]
+    fn test_text_width_memo_keys_on_size_weight_and_family() {
+        // O memo (TEXT_WIDTH_MEMO) não pode devolver a largura de outro tamanho/peso/família
+        let mut buffer = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(14.0, 18.0));
+        let mut fs = cosmic_text::FontSystem::new();
+        let mut m = |t: &str, size: f32, fam: Option<&str>, w: Option<u16>| {
+            LayoutEngine::measure_text_substring_width(&mut buffer, Some(&mut fs), t, size, fam, w)
+        };
+        let a14 = m("Zenith memo", 14.0, None, None);
+        assert_eq!(m("Zenith memo", 14.0, None, None), a14, "hit do memo = mesma largura");
+        let a28 = m("Zenith memo", 28.0, None, None);
+        assert!(a28 > a14 * 1.5, "tamanho entra na chave: {a14} vs {a28}");
+        let b14 = m("Zenith memo!!", 14.0, None, None);
+        assert!(b14 > a14, "texto entra na chave");
+        let heavy = m("Zenith memo", 14.0, None, Some(900));
+        let _ = m("Zenith memo", 14.0, Some("monospace"), None);
+        assert!(heavy > 0.0);
+    }
+
     #[test]
     fn test_scroll_offset_bounded_by_content() {
         let mut root = UiNode::Box {

@@ -169,6 +169,9 @@ pub struct NodeStyle {
     /// Text: quebra linhas na largura disponível (altura medida num 2º passe de layout)
     pub wrap: bool,
     /// Container rolável: o deslocamento é preservado entre recargas por esta chave (senão pela ordem)
+    /// Text: largura mínima = largura medida deste modelo (ex.: "100%", "00:00"). Números que mudam
+    /// (telemetria, bateria, relógio) não empurram o layout a cada tick nem disparam animações.
+    pub width_template: Option<Arc<str>>,
     pub scroll_id: Option<Arc<str>>,
     /// Box arrastável: o id é entregue ao `on_drop` da caixa onde for solto
     pub drag_id: Option<Arc<str>>,
@@ -246,6 +249,7 @@ impl Default for NodeStyle {
             opacity: None,
             scale: None,
             wrap: false,
+            width_template: None,
             scroll_id: None,
             drag_id: None,
             on_drop: None,

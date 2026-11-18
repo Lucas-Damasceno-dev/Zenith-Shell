@@ -234,6 +234,9 @@ pub struct LayoutAnim {
 /// retângulo exibido agora e segue `spring_progress`; a subárvore acompanha o deslocamento.
 /// Em ordem reversa, para que uma caixa animada dentro de outra componha os dois deslocamentos.
 /// Retorna true enquanto alguma mola não assentou (o chamador pede outro frame).
+/// Mudança de layout de até `SNAP_PX` em x/y/largura/altura não anima (encaixa direto).
+pub const SNAP_PX: f32 = 2.0;
+
 pub fn apply_layout_animations(
     boxes: &mut [ComputedBox],
     state: &mut std::collections::HashMap<u64, LayoutAnim>,
@@ -253,10 +256,17 @@ pub fn apply_layout_animations(
         let entry = state.entry(key).or_insert(LayoutAnim { from: target, to: target, start: settled });
         let changed = entry.to.iter().zip(target.iter()).any(|(a, b)| (a - b).abs() > 0.5);
         if changed {
-            let p = spring_progress(now.duration_since(entry.start).as_secs_f32());
-            entry.from = lerp(entry.from, entry.to, p);
-            entry.to = target;
-            entry.start = now;
+            let jitter = entry.to.iter().zip(target.iter()).all(|(a, b)| (a - b).abs() <= SNAP_PX);
+            if jitter {
+                // Ajuste de poucos px (texto dinâmico, arredondamento): encaixa sem mola. Antes cada
+                // variação reiniciava 250 ms de animação e a barra redesenhava sem parar (~20% de CPU).
+                *entry = LayoutAnim { from: target, to: target, start: settled };
+            } else {
+                let p = spring_progress(now.duration_since(entry.start).as_secs_f32());
+                entry.from = lerp(entry.from, entry.to, p);
+                entry.to = target;
+                entry.start = now;
+            }
         }
         let elapsed = now.duration_since(entry.start).as_secs_f32();
         if elapsed >= TRANSITION_SECS {

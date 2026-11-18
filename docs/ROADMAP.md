@@ -563,7 +563,8 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **Modo Jogo:** `Zenith.dispatch("animations"/"blur")` não é dispatcher (log: "unknown dispatcher"); `Services.HyprKeyword("animations:enabled"|"decoration:blur:enabled", ...)`. `HyprlandService::keyword` passa a devolver erro fora do Hyprland/sem socket.
 - [x] **Textos:** `Signals.Date` em pt-BR (`SystemService::format_date_pt`, "Qua, 18 Nov" — era "Wed, Nov 18"); `MediaSnapshot` sem player tem título vazio (o ControlCenter exibia cartão falso "No Media Playing" com botões inertes).
 - [x] **Diagnóstico de crash:** `strip = "debuginfo"` no release mantém a tabela de símbolos (3 abortos "panic in a function that cannot unwind" de 10–13/11 só mostravam `zenith + 0x…`).
-- [ ] **Pendente:** avaliar o Luau do Launcher custa ~25 ms por tecla; o tick de 1 s da barra custa ~0,75% de CPU ociosa.
+- [x] **CPU ociosa ~20% no desktop real (preset com cápsula `animate`, `auto_width_center`):** texto ligado a sinal (CPU/RAM) muda de largura a cada tick → cápsula varia 2–6 px → mola de 250 ms reinicia → relayout + shaping (com fallback de fonte falhando, "Noto Sans Symbols2") a cada frame. Correções: `Text.width_template` (largura do modelo, ex. `"100%"`, `"00:00"`) nos números da barra; `apply_layout_animations` encaixa variações ≤ `SNAP_PX` (2 px) sem mola; memo de largura de texto no layout (`TEXT_WIDTH_MEMO`). Medido com o `storage.json` real: 10% → 0,2%.
+- [ ] **Pendente:** avaliar o Luau do Launcher custa ~25 ms por tecla.
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

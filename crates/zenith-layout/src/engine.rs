@@ -150,14 +150,26 @@ impl LayoutEngine {
                     taffy_style.min_size.width = dim_to_lpa(length(0.0));
                     taffy_style.flex_shrink = 1.0;
                 } else if style.width.is_none() {
-                    let actual_width = Self::measure_text_substring_width(
+                    let mut font_system = font_system;
+                    let mut actual_width = Self::measure_text_substring_width(
                         buffer,
-                        font_system,
+                        font_system.as_deref_mut(),
                         text,
                         *font_size,
                         font_family.as_deref(),
                         *font_weight,
                     );
+                    if let Some(ref template) = style.width_template {
+                        let reserved = Self::measure_text_substring_width(
+                            buffer,
+                            font_system,
+                            template,
+                            *font_size,
+                            font_family.as_deref(),
+                            *font_weight,
+                        );
+                        actual_width = actual_width.max(reserved);
+                    }
                     // ceil: o Taffy arredonda o layout para px inteiros; sem isso 57,6 vira 57 e o
                     // texto que cabia ganha "…" (truncate compara com a largura natural)
                     taffy_style.size.width = length(actual_width.ceil().max(*font_size * 0.7));
@@ -413,6 +425,39 @@ impl LayoutEngine {
         let font_weight = font_weight_opt.unwrap_or(400);
 
         if let Some(ref mut fs) = font_system {
+            // Memo da largura: o layout roda a cada frame de animação (cápsula `animate`) e cada medição
+            // refazia o shaping — inclusive o fallback de fonte que falha ("Noto Sans Symbols2"): ~750
+            // buscas/s e ~20% de CPU ociosa com `auto_width_center`. Texto igual = mesma largura.
+            let key = (text.to_owned(), font_size.to_bits(), font_family.to_owned(), font_weight);
+            if let Some(w) = TEXT_WIDTH_MEMO.with(|m| m.borrow().get(&key).copied()) {
+                return w;
+            }
+            let w = Self::shape_width(buffer, fs, text, font_size, font_family, font_weight);
+            if let Some(w) = w {
+                TEXT_WIDTH_MEMO.with(|m| {
+                    let mut m = m.borrow_mut();
+                    if m.len() >= TEXT_WIDTH_MEMO_MAX {
+                        m.clear();
+                    }
+                    m.insert(key, w);
+                });
+                return w;
+            }
+        }
+        let char_w = font_size * 0.62;
+        text.chars().count() as f32 * char_w
+    }
+
+    /// Shaping real (cosmic-text): largura da linha mais larga, `None` sem glifos.
+    fn shape_width(
+        buffer: &mut cosmic_text::Buffer,
+        fs: &mut cosmic_text::FontSystem,
+        text: &str,
+        font_size: f32,
+        font_family: &str,
+        font_weight: u16,
+    ) -> Option<f32> {
+        {
             buffer.set_metrics(cosmic_text::Metrics::new(font_size, font_size * 1.3));
             let is_complex = text.chars().any(|c| (c as u32) > 0x0600);
             let shaping = if is_complex { cosmic_text::Shaping::Advanced } else { cosmic_text::Shaping::Basic };
@@ -426,16 +471,11 @@ impl LayoutEngine {
             );
             buffer.shape_until_scroll(fs, false);
             // Largura intrínseca = linha mais larga (antes só a 1ª linha era medida).
-            if let Some(w) = buffer
+            buffer
                 .layout_runs()
                 .map(|run| run.glyphs.iter().map(|g| g.w).sum::<f32>())
                 .reduce(f32::max)
-            {
-                return w;
-            }
         }
-        let char_w = font_size * 0.62;
-        text.chars().count() as f32 * char_w
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1055,6 +1095,14 @@ impl LayoutEngine {
         buffer.set_size(None, None);
         lines as f32 * line_h
     }
+}
+
+type TextWidthKey = (String, u32, String, u16);
+const TEXT_WIDTH_MEMO_MAX: usize = 2048;
+thread_local! {
+    /// (texto, tamanho em bits, família, peso) → largura medida. Por thread (o layout roda na do event loop).
+    static TEXT_WIDTH_MEMO: std::cell::RefCell<std::collections::HashMap<TextWidthKey, f32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 /// Contexto herdado na coleta das caixas

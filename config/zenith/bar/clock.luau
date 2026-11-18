@@ -142,6 +142,8 @@ local function Clock(props: ClockWidgetProps?)
     table.insert(children, Zenith.Text({
         id = "zenith_clock_time",
         text = time_text,
+        -- Dígitos proporcionais (ex.: Inter) mudam a largura a cada minuto/segundo: reserva a do modelo
+        width_template = (string.gsub(format_time_str("00:00:00", format_24h, show_seconds), "%d", "0")),
         font_size = Common.text_size(is_compact) + 1,
         font_weight = "bold",
         color = Theme.text,

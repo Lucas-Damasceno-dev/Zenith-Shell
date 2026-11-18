@@ -34,6 +34,7 @@ local function Brightness(props: any?)
     if show_percent then
         table.insert(children, Zenith.Text({
             id = "brightness_widget_text",
+            width_template = "100%",
             text = string.format("%d%%", percent),
             font_size = Common.text_size(compact),
             font_weight = "bold",

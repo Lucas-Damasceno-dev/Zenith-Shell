@@ -52,6 +52,7 @@ local function Volume(props: any?)
     if show_percent then
         table.insert(children, Zenith.Text({
             id = "volume_widget_text",
+            width_template = "100%",
             text = if muted then "Mudo" else string.format("%d%%", volume),
             font_size = Common.text_size(compact),
             font_weight = "bold",

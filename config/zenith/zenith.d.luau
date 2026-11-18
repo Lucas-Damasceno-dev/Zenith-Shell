@@ -180,6 +180,8 @@ type TextProps = {
     truncate: boolean?,
     -- Quebra linhas na largura do pai (altura medida pelo engine)
     wrap: boolean?,
+    -- Largura mínima = largura medida deste modelo ("100%", "00:00"): número dinâmico não empurra o layout
+    width_template: string?,
 }
 
 type ImageProps = {
