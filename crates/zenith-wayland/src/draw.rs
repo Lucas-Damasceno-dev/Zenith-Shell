@@ -1,0 +1,800 @@
+//! Pipeline de desenho: redraw, SHM/GPU, barra, popup, OSD, damage e subsuperfícies.
+
+use super::*;
+
+impl WaylandApp {
+    pub fn request_redraw(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.should_pause_animations() {
+            return Ok(());
+        }
+
+        if self.session_lock.locked {
+            let mut need_draw = false;
+            for surf in &mut self.session_lock.surfaces {
+                if !surf.frame_callback_pending {
+                    surf.frame_callback_pending = true;
+                    need_draw = true;
+                }
+            }
+            if need_draw {
+                let _ = self.draw_lock_surfaces();
+            }
+            return Ok(());
+        }
+
+        let mut bars_need_draw = false;
+        for bar in &mut self.bars {
+            if !bar.configured {
+                bar.frame_callback_pending = false;
+                continue;
+            }
+            if !bar.frame_callback_pending {
+                bar.frame_callback_pending = true;
+                bars_need_draw = true;
+            } else {
+                self.needs_redraw_bars = true;
+            }
+        }
+        if bars_need_draw {
+            self.runtime.mark_tree_dirty("bar");
+            self.needs_redraw_bars = false;
+            let redrawn = self.update_bar_visibility().unwrap_or(false);
+            if !redrawn {
+                let _ = self.draw();
+            }
+        }
+
+        if let Some(ref mut popup) = self.popup {
+            if popup.configured {
+                if !popup.frame_callback_pending {
+                    popup.frame_callback_pending = true;
+                    self.needs_redraw_popup = false;
+                    if !popup.closing {
+                        let id = popup.id.clone();
+                        let _ = self.reload_popup(&id);
+                    } else {
+                        let _ = self.draw_popup();
+                    }
+                } else {
+                    self.needs_redraw_popup = true;
+                }
+            }
+        }
+
+        if let Some(ref mut osd) = self.osd {
+            if osd.configured {
+                if !osd.frame_callback_pending {
+                    osd.frame_callback_pending = true;
+                    self.needs_redraw_osd = false;
+                    if !osd.closing {
+                        let _ = self.reload_osd();
+                    } else {
+                        let _ = self.draw_osd();
+                    }
+                } else {
+                    self.needs_redraw_osd = true;
+                }
+            }
+        }
+
+        if let Some(ref mut dock) = self.dock {
+            if dock.configured {
+                if !dock.frame_callback_pending {
+                    dock.frame_callback_pending = true;
+                    self.needs_redraw_dock = false;
+                    let _ = self.update_dock_visibility();
+                    let _ = self.draw_dock();
+                } else {
+                    self.needs_redraw_dock = true;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Forces an immediate synchronous redraw of bars, popup and dock (bypassing VSync frame callbacks).
+    pub fn redraw_now(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.should_pause_animations() {
+            return Ok(());
+        }
+        let _ = self.update_bar_visibility();
+        self.draw()?;
+        if let Some(ref p) = self.popup {
+            let id = p.id.clone();
+            let _ = self.reload_popup(&id);
+            let _ = self.draw_popup();
+        }
+        if self.osd.is_some() {
+            let _ = self.reload_osd();
+            let _ = self.draw_osd();
+        }
+        if self.dock.is_some() {
+            let _ = self.update_dock_visibility();
+            if !self.dock_hidden {
+                let _ = self.reload_dock();
+            }
+        }
+        self.needs_redraw_bars = false;
+        self.needs_redraw_popup = false;
+        self.needs_redraw_osd = false;
+        self.needs_redraw_dock = false;
+        Ok(())
+    }
+
+    /// Unified rendering pipeline for all Wayland surfaces (Bars, Dock, Popups, Lockscreen).
+    /// Enforces correct EGL make_current ordering before buffer age query, and swizzles
+    /// RGBA to Little-Endian Argb8888 (BGRA) for SHM fallback.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_surface_pipeline_helper(
+        egl_context: &Option<std::sync::Arc<crate::egl::EglContext>>,
+        gles_renderer: &mut Option<crate::render::gles::GlesRenderer>,
+        font_system: &mut cosmic_text::FontSystem,
+        swash_cache: &mut cosmic_text::SwashCache,
+        pool: &mut smithay_client_toolkit::shm::slot::SlotPool,
+        qh: &QueueHandle<WaylandApp>,
+        wl_surface: &wl_surface::WlSurface,
+        egl_surface: &mut Option<crate::egl::EglSurface>,
+        damage_ring: &mut crate::render::damage::DamageRing<4>,
+        canvas_cache: &mut Vec<u8>,
+        render_boxes: &[zenith_layout::ComputedBox],
+        damage: Option<(i32, i32, i32, i32)>,
+        scale_factor: f32,
+        width: u32,
+        height: u32,
+        scale_or_spring: f32,
+        attach_frame_callback: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let phys_w = ((width as f32) * scale_factor).round().max(1.0) as u32;
+        let phys_h = ((height as f32) * scale_factor).round().max(1.0) as u32;
+
+        if let Some(ref egl_ctx) = egl_context {
+            if let Some(ref mut egl_surf) = egl_surface {
+                if egl_surf.width() != phys_w || egl_surf.height() != phys_h {
+                    egl_surf.resize(phys_w, phys_h);
+                    damage_ring.reset();
+                }
+            } else if let Ok(egl_surf) = egl_ctx.create_surface(wl_surface, phys_w, phys_h) {
+                *egl_surface = Some(egl_surf);
+                damage_ring.reset();
+            }
+        }
+
+        let p_damage = damage.map(|(dx, dy, dw, dh)| {
+            let p_dx = ((dx as f32) * scale_factor).round() as i32;
+            let p_dy = ((dy as f32) * scale_factor).round() as i32;
+            let p_dw = ((dw as f32) * scale_factor).round() as i32;
+            let p_dh = ((dh as f32) * scale_factor).round() as i32;
+            crate::render::DamageRect::new(p_dx, p_dy, p_dw, p_dh)
+        });
+
+        let mut drawn_egl = false;
+        let mut dmg_rect = None;
+        let mut p_dx = 0;
+        let mut p_dy = 0;
+        let mut p_dw = phys_w as i32;
+        let mut p_dh = phys_h as i32;
+
+        if let (Some(ref egl_ctx), Some(ref mut gles_rend)) = (egl_context, gles_renderer) {
+            if let Some(ref egl_surf) = egl_surface {
+                // Critical: egl_ctx.make_current MUST be called BEFORE querying EGL_BUFFER_AGE_EXT
+                if egl_ctx.make_current(egl_surf).is_ok() {
+                    let buffer_age = egl_surf.query_buffer_age();
+                    let calculated_dmg = damage_ring.rotate_damage_with_age(p_damage, buffer_age, phys_w as i32, phys_h as i32);
+                    dmg_rect = calculated_dmg;
+                    let (dx, dy, dw, dh) = calculated_dmg
+                        .map(|r| (r.x, r.y, r.width, r.height))
+                        .unwrap_or((0, 0, phys_w as i32, phys_h as i32));
+                    p_dx = dx;
+                    p_dy = dy;
+                    p_dw = dw;
+                    p_dh = dh;
+
+                    if gles_rend.render_boxes(
+                        render_boxes,
+                        phys_w,
+                        phys_h,
+                        scale_or_spring,
+                        font_system,
+                        swash_cache,
+                        calculated_dmg,
+                        scale_factor,
+                    ).is_ok() {
+                        let _ = egl_surf.swap_buffers_with_damage(calculated_dmg);
+                        if attach_frame_callback {
+                            wl_surface.frame(qh, wl_surface.clone());
+                        }
+                        wl_surface.damage_buffer(p_dx, p_dy, p_dw, p_dh);
+                        wl_surface.commit();
+                        drawn_egl = true;
+                    }
+                }
+            }
+        }
+
+        if !drawn_egl {
+            if dmg_rect.is_none() {
+                dmg_rect = damage_ring.rotate_damage_with_age(p_damage, None, phys_w as i32, phys_h as i32);
+                let (dx, dy, dw, dh) = dmg_rect
+                    .map(|r| (r.x, r.y, r.width, r.height))
+                    .unwrap_or((0, 0, phys_w as i32, phys_h as i32));
+                p_dx = dx;
+                p_dy = dy;
+                p_dw = dw;
+                p_dh = dh;
+            }
+
+            let shm_target_len = (phys_w * phys_h * 4) as usize;
+            let shm_stride = phys_w * 4;
+            if canvas_cache.len() != shm_target_len {
+                *canvas_cache = vec![0u8; shm_target_len];
+            } else if damage.is_some() {
+                let cx1 = p_dx.max(0) as usize;
+                let cy1 = p_dy.max(0) as usize;
+                let cx2 = (p_dx + p_dw).max(0).min(phys_w as i32) as usize;
+                let cy2 = (p_dy + p_dh).max(0).min(phys_h as i32) as usize;
+                for row_y in cy1..cy2 {
+                    let row_start = (row_y * phys_w as usize + cx1) * 4;
+                    let row_end = (row_y * phys_w as usize + cx2) * 4;
+                    if row_end <= canvas_cache.len() {
+                        canvas_cache[row_start..row_end].fill(0);
+                    }
+                }
+            } else {
+                canvas_cache.fill(0);
+            }
+
+            Self::render_boxes_to_canvas(
+                canvas_cache,
+                render_boxes,
+                phys_w,
+                phys_h,
+                scale_or_spring,
+                font_system,
+                swash_cache,
+                dmg_rect,
+                scale_factor,
+            )?;
+
+            let (buffer, canvas) = pool.create_buffer(
+                phys_w as i32,
+                phys_h as i32,
+                shm_stride as i32,
+                wl_shm::Format::Argb8888,
+            )?;
+
+            copy_rgba_to_argb8888_rect(
+                canvas,
+                canvas_cache,
+                phys_w as usize,
+                phys_h as usize,
+                p_dx.max(0) as usize,
+                p_dy.max(0) as usize,
+                p_dw.max(0) as usize,
+                p_dh.max(0) as usize,
+            );
+
+            buffer.attach_to(wl_surface)?;
+            if attach_frame_callback {
+                wl_surface.frame(qh, wl_surface.clone());
+            }
+            wl_surface.damage_buffer(p_dx, p_dy, p_dw, p_dh);
+            wl_surface.commit();
+        }
+
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_surface_pipeline(
+        &mut self,
+        wl_surface: &wl_surface::WlSurface,
+        egl_surface: &mut Option<crate::egl::EglSurface>,
+        damage_ring: &mut crate::render::damage::DamageRing<4>,
+        canvas_cache: &mut Vec<u8>,
+        render_boxes: &[zenith_layout::ComputedBox],
+        damage: Option<(i32, i32, i32, i32)>,
+        scale_factor: f32,
+        width: u32,
+        height: u32,
+        scale_or_spring: f32,
+        attach_frame_callback: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        Self::render_surface_pipeline_helper(
+            &self.egl_context,
+            &mut self.gles_renderer,
+            &mut self.font_system,
+            &mut self.swash_cache,
+            &mut self.pool,
+            &self.qh,
+            wl_surface,
+            egl_surface,
+            damage_ring,
+            canvas_cache,
+            render_boxes,
+            damage,
+            scale_factor,
+            width,
+            height,
+            scale_or_spring,
+            attach_frame_callback,
+        )
+    }
+
+    /// Draw the computed Luau layout into the SHM or EGL buffer for all active bar outputs.
+    pub fn draw(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.monitor_manager.should_pause_rendering() {
+            return Ok(());
+        }
+        let is_hidden = self.bar_hidden;
+        let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
+        let hover_surface = self.pointer_surface.clone();
+        let hover_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let mut bars_animating = false;
+        for bar in &mut self.bars {
+            if !bar.configured {
+                bar.frame_callback_pending = false;
+                continue;
+            }
+
+            let width = bar.width.max(1);
+            let height = bar.height.max(1);
+
+            if is_hidden {
+                let line_w = (width as f32 * 0.25).clamp(80.0, 300.0);
+                let line_h = 2.0f32;
+                let line_x = (width as f32 - line_w) * 0.5;
+                let line_y = if is_bottom { height as f32 - line_h } else { 0.0 };
+                bar.scratch_boxes.clear();
+                bar.scratch_boxes.push(zenith_layout::ComputedBox {
+                    x: line_x,
+                    y: line_y,
+                    width: line_w,
+                    height: line_h,
+                    background_color: zenith_layout::Color::rgba(130, 170, 255, 100),
+                    border_radius: 1.0,
+                    ..Default::default()
+                });
+                if bar.computed_boxes == bar.scratch_boxes {
+                    bar.frame_callback_pending = false;
+                    continue;
+                }
+                std::mem::swap(&mut bar.computed_boxes, &mut bar.scratch_boxes);
+
+                let scale_factor = bar.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+                if let Some(ref tracker) = bar.scale_tracker {
+                    tracker.apply_destination(width as i32, height as i32);
+                }
+                let wl_surf = bar.surface.wl_surface().clone();
+                let egl_surf = &mut bar.egl_surface;
+                let damage_ring = &mut bar.damage_ring;
+                let canvas_cache = &mut bar.canvas_cache;
+                let attach_frame = bar.frame_callback_pending;
+
+                Self::render_surface_pipeline_helper(
+                    &self.egl_context,
+                    &mut self.gles_renderer,
+                    &mut self.font_system,
+                    &mut self.swash_cache,
+                    &mut self.pool,
+                    &self.qh,
+                    &wl_surf,
+                    egl_surf,
+                    damage_ring,
+                    canvas_cache,
+                    &bar.computed_boxes,
+                    Some((0, 0, width as i32, height as i32)),
+                    scale_factor,
+                    width,
+                    height,
+                    1.0,
+                    attach_frame,
+                )?;
+                continue;
+            }
+
+            if let Some(m) = self.monitor_manager.monitors.get(&bar.output_name) {
+                if !m.dpms_awake {
+                    bar.frame_callback_pending = false;
+                    continue;
+                }
+            }
+
+            // Contextualize output and resolution geometry for responsive layout
+            let (screen_w, screen_h) = if let Some(m) = self.monitor_manager.monitors.get(&bar.output_name) {
+                (m.logical_size.0.max(1), m.logical_size.1.max(1))
+            } else {
+                (self.screen_width.max(1), self.screen_height.max(1))
+            };
+            self.runtime.set_current_output_geometry(&bar.output_name, screen_w, screen_h);
+
+            // Compute Taffy layout on the Luau tree by reference without cloning
+            let computed = self.runtime.reactive.with_tree(&bar.tree_id, |root_ui| {
+                bar.layout_engine.compute_into(
+                    root_ui,
+                    width as f32,
+                    height as f32,
+                    &mut bar.scratch_boxes,
+                    Some(&mut self.font_system),
+                );
+            });
+            if computed.is_none() {
+                bar.layout_engine.compute_into(
+                    &self.root_ui,
+                    width as f32,
+                    height as f32,
+                    &mut bar.scratch_boxes,
+                    Some(&mut self.font_system),
+                );
+            }
+            let pointer = (hover_surface.as_ref() == Some(bar.surface.wl_surface())).then_some(hover_pos);
+            zenith_layout::apply_hover(&mut bar.scratch_boxes, pointer);
+            let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, std::time::Instant::now());
+            bars_animating |= layout_animating;
+            let damage = if layout_animating {
+                Some((0, 0, width as i32, height as i32))
+            } else {
+                Self::compute_damage_rect(&bar.computed_boxes, &bar.scratch_boxes, width, height)
+            };
+
+            // Frame-skip optimization: if nothing changed in the computed boxes, avoid redrawing and committing!
+            if damage.is_none() && !bar.computed_boxes.is_empty() {
+                bar.frame_callback_pending = false;
+                continue;
+            }
+
+            std::mem::swap(&mut bar.computed_boxes, &mut bar.scratch_boxes);
+
+            let scale_factor = bar.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+            if let Some(ref tracker) = bar.scale_tracker {
+                tracker.apply_destination(width as i32, height as i32);
+            }
+
+            let wl_surf = bar.surface.wl_surface().clone();
+            let egl_surf = &mut bar.egl_surface;
+            let damage_ring = &mut bar.damage_ring;
+            let canvas_cache = &mut bar.canvas_cache;
+            if layout_animating {
+                bar.frame_callback_pending = true;
+            }
+            let attach_frame = bar.frame_callback_pending;
+
+            Self::render_surface_pipeline_helper(
+                &self.egl_context,
+                &mut self.gles_renderer,
+                &mut self.font_system,
+                &mut self.swash_cache,
+                &mut self.pool,
+                &self.qh,
+                &wl_surf,
+                egl_surf,
+                damage_ring,
+                canvas_cache,
+                &bar.computed_boxes,
+                damage,
+                scale_factor,
+                width,
+                height,
+                1.0,
+                attach_frame,
+            )?;
+        }
+
+        self.runtime.mark_tree_clean("bar");
+        // Mola de layout em curso: o próximo frame callback redesenha
+        if bars_animating {
+            self.needs_redraw_bars = true;
+        }
+        Ok(())
+    }
+
+    /// Draw the computed Luau layout for the open popup into the SHM or EGL buffer.
+    pub fn draw_popup(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.monitor_manager.should_pause_rendering() {
+            return Ok(());
+        }
+        let popup = match self.popup.as_mut() {
+            Some(p) if p.configured => p,
+            Some(p) => {
+                p.frame_callback_pending = false;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+
+        let width = popup.width.max(1);
+        let height = popup.height.max(1);
+
+        let (spring_val, is_spring_animating) = if let Some(ref s) = popup.spring {
+            (s.current, !s.is_settled())
+        } else {
+            (1.0, false)
+        };
+        let is_scroll_animating = !self.gestures_manager.is_scroll_settled();
+        let is_animating = is_spring_animating || is_scroll_animating;
+
+        if popup.closing && (spring_val <= 0.04 || !is_animating) {
+            let closed_id = popup.id.clone();
+            self.popup = None;
+            self.runtime.unmount_tree(&format!("popup_{}", closed_id));
+            return Ok(());
+        }
+
+        let mut transition_animating = false;
+        let damage = if is_spring_animating && !is_scroll_animating && !popup.computed_boxes.is_empty() {
+            Some((0, 0, width as i32, height as i32))
+        } else {
+            let s = popup.ui_scale.max(0.1);
+            popup.layout_engine.compute_into(
+                &popup.root_ui,
+                width as f32 / s,
+                height as f32 / s,
+                &mut popup.scratch_boxes,
+                Some(&mut self.font_system),
+            );
+            zenith_layout::scale_boxes(&mut popup.scratch_boxes, s);
+
+            // Transições: chave nova num container → mola de entrada; o 1º layout só registra
+            let now = std::time::Instant::now();
+            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
+            for b in popup.scratch_boxes.iter() {
+                if let Some((ord, key, _)) = b.transition {
+                    match popup.transitions.get(&ord) {
+                        Some((k, _)) if *k == key => {}
+                        _ => {
+                            popup.transitions.insert(ord, (key, if popup.transitions_primed { now } else { settled }));
+                        }
+                    }
+                }
+            }
+            popup.transitions_primed = true;
+            let transitions = &popup.transitions;
+            zenith_layout::apply_transitions(&mut popup.scratch_boxes, |ord, key| match transitions.get(&ord) {
+                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
+                _ => 1.0,
+            });
+            transition_animating = popup.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
+
+            // Foco de teclado (anel na cor de destaque publicada pelo tema) e origem do arraste esmaecida
+            let focus = popup.focus_box.filter(|i| popup.scratch_boxes.get(*i).is_some_and(zenith_layout::is_focusable));
+            popup.focus_box = focus;
+            let ring = self
+                .runtime
+                .storage
+                .get("ephemeral:theme.focus")
+                .and_then(|v| v.as_str().map(LuauRuntime::parse_color_str))
+                .unwrap_or(zenith_layout::Color::rgb(137, 180, 250));
+            zenith_layout::apply_focus(&mut popup.scratch_boxes, focus, ring);
+            if let Some(ref d) = popup.drag {
+                if d.active {
+                    if let Some(b) = popup.scratch_boxes.get_mut(d.source) {
+                        b.opacity *= 0.45;
+                    }
+                }
+            }
+
+            let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
+                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
+            zenith_layout::apply_hover(&mut popup.scratch_boxes, pointer);
+            transition_animating |= zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
+            let is_animating = is_animating || transition_animating;
+            let d = if is_animating {
+                Some((0, 0, width as i32, height as i32))
+            } else {
+                Self::compute_damage_rect(&popup.computed_boxes, &popup.scratch_boxes, width, height)
+            };
+            if !is_animating && d.is_none() && !popup.computed_boxes.is_empty() {
+                popup.frame_callback_pending = false;
+                return Ok(());
+            }
+            std::mem::swap(&mut popup.computed_boxes, &mut popup.scratch_boxes);
+            d
+        };
+
+        let scale_factor = popup.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+        if let Some(ref tracker) = popup.scale_tracker {
+            tracker.apply_destination(width as i32, height as i32);
+        }
+
+        let is_animating = is_animating || transition_animating;
+        let wl_surf = popup.surface.wl_surface().clone();
+        let egl_surf = &mut popup.egl_surface;
+        let damage_ring = &mut popup.damage_ring;
+        let canvas_cache = &mut popup.canvas_cache;
+        let attach_frame = is_animating || popup.frame_callback_pending;
+
+        Self::render_surface_pipeline_helper(
+            &self.egl_context,
+            &mut self.gles_renderer,
+            &mut self.font_system,
+            &mut self.swash_cache,
+            &mut self.pool,
+            &self.qh,
+            &wl_surf,
+            egl_surf,
+            damage_ring,
+            canvas_cache,
+            &popup.computed_boxes,
+            damage,
+            scale_factor,
+            width,
+            height,
+            spring_val,
+            attach_frame,
+        )?;
+
+        if is_animating {
+            popup.frame_callback_pending = true;
+        }
+
+        Ok(())
+    }
+
+    /// Draw the computed Luau layout for the independent OSD/Toast surface into SHM or EGL buffer.
+    pub fn draw_osd(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.monitor_manager.should_pause_rendering() {
+            return Ok(());
+        }
+        let osd = match self.osd.as_mut() {
+            Some(o) if o.configured => o,
+            Some(o) => {
+                o.frame_callback_pending = false;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+
+        let width = osd.width.max(1);
+        let height = osd.height.max(1);
+
+        let (spring_val, is_spring_animating) = if let Some(ref s) = osd.spring {
+            (s.current, !s.is_settled())
+        } else {
+            (1.0, false)
+        };
+
+        if osd.closing && (spring_val <= 0.04 || !is_spring_animating) {
+            self.osd = None;
+            self.runtime.unmount_tree("osd");
+            return Ok(());
+        }
+
+        let mut transition_animating = false;
+        let damage = if is_spring_animating && !osd.computed_boxes.is_empty() {
+            Some((0, 0, width as i32, height as i32))
+        } else {
+            let s = osd.ui_scale.max(0.1);
+            osd.layout_engine.compute_into(
+                &osd.root_ui,
+                width as f32 / s,
+                height as f32 / s,
+                &mut osd.scratch_boxes,
+                Some(&mut self.font_system),
+            );
+            zenith_layout::scale_boxes(&mut osd.scratch_boxes, s);
+
+            let now = std::time::Instant::now();
+            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
+            for b in osd.scratch_boxes.iter() {
+                if let Some((ord, key, _)) = b.transition {
+                    match osd.transitions.get(&ord) {
+                        Some((k, _)) if *k == key => {}
+                        _ => {
+                            osd.transitions.insert(ord, (key, if osd.transitions_primed { now } else { settled }));
+                        }
+                    }
+                }
+            }
+            osd.transitions_primed = true;
+            let transitions = &osd.transitions;
+            zenith_layout::apply_transitions(&mut osd.scratch_boxes, |ord, key| match transitions.get(&ord) {
+                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
+                _ => 1.0,
+            });
+            transition_animating = osd.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
+
+            let pointer = (self.pointer_surface.as_ref() == Some(osd.surface.wl_surface()))
+                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
+            zenith_layout::apply_hover(&mut osd.scratch_boxes, pointer);
+            transition_animating |= zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
+            let is_animating = is_spring_animating || transition_animating;
+            let d = if is_animating {
+                Some((0, 0, width as i32, height as i32))
+            } else {
+                Self::compute_damage_rect(&osd.computed_boxes, &osd.scratch_boxes, width, height)
+            };
+            if !is_animating && d.is_none() && !osd.computed_boxes.is_empty() {
+                osd.frame_callback_pending = false;
+                return Ok(());
+            }
+            std::mem::swap(&mut osd.computed_boxes, &mut osd.scratch_boxes);
+            d
+        };
+
+        let scale_factor = osd.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+        if let Some(ref tracker) = osd.scale_tracker {
+            tracker.apply_destination(width as i32, height as i32);
+        }
+
+        let is_animating = is_spring_animating || transition_animating;
+        let wl_surf = osd.surface.wl_surface().clone();
+        let egl_surf = &mut osd.egl_surface;
+        let damage_ring = &mut osd.damage_ring;
+        let canvas_cache = &mut osd.canvas_cache;
+        let attach_frame = is_animating || osd.frame_callback_pending;
+
+        Self::render_surface_pipeline_helper(
+            &self.egl_context,
+            &mut self.gles_renderer,
+            &mut self.font_system,
+            &mut self.swash_cache,
+            &mut self.pool,
+            &self.qh,
+            &wl_surf,
+            egl_surf,
+            damage_ring,
+            canvas_cache,
+            &osd.computed_boxes,
+            damage,
+            scale_factor,
+            width,
+            height,
+            spring_val,
+            attach_frame,
+        )?;
+
+        if is_animating {
+            osd.frame_callback_pending = true;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn compute_damage_rect(
+        old_boxes: &[zenith_layout::ComputedBox],
+        new_boxes: &[zenith_layout::ComputedBox],
+        width: u32,
+        height: u32,
+    ) -> Option<(i32, i32, i32, i32)> {
+        crate::render::damage::compute_damage_rect(old_boxes, new_boxes, width, height)
+            .map(|d| (d.x, d.y, d.width, d.height))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_boxes_to_canvas(
+        canvas: &mut [u8],
+        boxes: &[zenith_layout::ComputedBox],
+        width: u32,
+        height: u32,
+        spring_val: f32,
+        font_system: &mut cosmic_text::FontSystem,
+        swash_cache: &mut cosmic_text::SwashCache,
+        damage_rect: Option<crate::render::damage::DamageRect>,
+        scale_factor: f32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        crate::render::ShmFallbackRenderer::render_boxes(
+            canvas,
+            boxes,
+            width,
+            height,
+            spring_val,
+            font_system,
+            swash_cache,
+            damage_rect,
+            scale_factor,
+        )
+    }
+
+    /// Creates a Wayland subsurface attached to a parent surface at the given coordinates.
+    pub fn create_subsurface(
+        &mut self,
+        parent: &wl_surface::WlSurface,
+        x: i32,
+        y: i32,
+    ) -> (wayland_client::protocol::wl_subsurface::WlSubsurface, wl_surface::WlSurface) {
+        let (subsurface, surface) = self.subcompositor_state.create_subsurface(parent.clone(), &self.qh);
+        subsurface.set_position(x, y);
+        subsurface.set_desync();
+        (subsurface, surface)
+    }
+}

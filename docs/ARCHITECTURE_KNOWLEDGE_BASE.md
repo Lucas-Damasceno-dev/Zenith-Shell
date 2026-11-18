@@ -88,7 +88,7 @@ graph TD
 
 ## 4. Two-Pass Vector Rendering Pipeline
 
-Rendering is implemented in [`crates/zenith-wayland/src/lib.rs`](../crates/zenith-wayland/src/lib.rs) with dual rendering backends: a direct shared memory (SHM) double-buffer pipeline via `tiny-skia` + `cosmic-text` and an accelerated OpenGL ES 3.0 / EGL pipeline via `glow`.
+Rendering is implemented in [`crates/zenith-wayland/src/draw.rs`](../crates/zenith-wayland/src/draw.rs) with dual rendering backends: a direct shared memory (SHM) double-buffer pipeline via `tiny-skia` + `cosmic-text` and an accelerated OpenGL ES 3.0 / EGL pipeline via `glow`.
 
 ### The Borrow Checker & Two-Pass Solution
 **Problem:** `tiny_skia::PixmapMut::from_bytes(canvas)` takes a mutable reference to the raw SHM slice `&mut [u8]`. Simultaneously, `cosmic_text::Buffer::draw(&mut font_cache, ...)` takes a closure mutating pixel bytes in `canvas`. Doing both simultaneously causes Rust compiler error `E0499` (cannot borrow canvas as mutable more than once at a time).
@@ -231,7 +231,7 @@ local theme = Zenith.Theme()
 
 ## 7. Input Handling & Pointer Hit-Testing
 
-Integrated in [`crates/zenith-wayland/src/lib.rs`](../crates/zenith-wayland/src/lib.rs):
+Integrated in [`crates/zenith-wayland/src/handlers.rs`](../crates/zenith-wayland/src/handlers.rs) (seat) and [`pointer.rs`](../crates/zenith-wayland/src/pointer.rs):
 1. **Seat & Pointer Handlers:** SCTK's `SeatHandler` registers seats and instantiates pointer objects.
 2. **Motion Tracking:** Tracks `(pointer_x, pointer_y)` on `wl_pointer.motion`.
 3. **Hit-Testing:** On `wl_pointer.button` (button press `0x110` / `BTN_LEFT` with state `Pressed`):
@@ -272,6 +272,6 @@ nix develop . --command cargo clippy --all-targets --all-features
 - **Q: Why are nerd font icons showing as boxes?**  
   *A:* Ensure `JetBrainsMono Nerd Font` (or equivalent) is installed on the system and configured in font fallback list in `cosmic-text`.
 - **Q: Why does `tiny-skia` complain about `PixmapMut` borrow?**  
-  *A:* Always drop `PixmapMut` before drawing `cosmic-text` glyphs onto the canvas slice. See the scoped block pattern in `zenith-wayland/src/lib.rs`.
+  *A:* Always drop `PixmapMut` before drawing `cosmic-text` glyphs onto the canvas slice. See the scoped block pattern in `zenith-wayland/src/draw.rs`.
 - **Q: Does Zenith-Shell work on KWin or Sway?**  
   *A:* Yes. As long as the compositor supports `wlr-layer-shell-unstable-v1` (supported by Hyprland, Sway, KWin Wayland 6.x, River, Wayfire), Zenith-Shell runs natively.

@@ -540,6 +540,12 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **MPRIS (`mpris.rs`):** `shuffle`, `loop` (None → Track → Playlist), `volume_up/down` (Volume do player; sem suporte → volume do sistema), `seek_forward/back` (±10 s) e `set_position` (`SetPosition` com `mpris:trackid`; sem ele, `Seek` relativo).
 - [x] **Runtime (`native_actions.rs`):** `Zenith.Services.*` novos; tarefas longas no worker pool com `Zenith.Promise` (`TaskOutput::Json` → tabela). `MUTATING_ACTIONS` inertes em `new_isolated()`.
 - [x] **Config:** `Bluetooth`, `Network`, `Audio`, `Media`, `RecordingHud`, `bar/volume`, `bar/media` migrados; guarda `tests/test_native_service_actions.py` impede regressão.
+
+### Milestone 35: `zenith-wayland/src/lib.rs` Modular (Novembro 2026) ✅
+**Goal:** Quebrar o maior arquivo do workspace (5034 linhas) sem mudar comportamento, como o M33 fez no `zenith-layout`.
+
+- [x] **`lib.rs` (5034 → 1114 linhas):** fica `WaylandApp` (struct + `init`), estado de hover/tooltip, recarga de scripts e idle-inhibit. O `impl WaylandApp` foi repartido por área em `bar`, `autohide`, `dock`, `popup`, `osd`, `focus`, `draw` (pipeline SHM/GPU, damage, subsuperfícies), `actions` (`execute_action`) e `session_lock` (+ `Dispatch` do ext-session-lock e PAM, reexportado `verify_pam_password`); `protocols` (delegates SCTK e `Dispatch` de data device/escala/viewporter/gestos/idle/cursor) e `handlers` (Seat/Compositor/Output/Shm/LayerShell).
+- [x] **Movimento mecânico verificado por script:** multiconjunto de linhas não vazias idêntico (só entram cabeçalhos `//!`, `use super::*`, wrappers `impl WaylandApp` e `mod`); itens privados movidos viram `pub(crate)` (7 métodos + 2 funções do PAM). Módulo de desenho chama-se `draw` (o crate já reexporta `zenith_render as render`).
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

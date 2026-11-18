@@ -28,8 +28,12 @@ class TestDockEngineParams(unittest.TestCase):
             self.dock_page = f.read()
         with open(THEME_PATH, "r", encoding="utf-8") as f:
             self.theme = f.read()
-        with open(WAYLAND_LIB_PATH, "r", encoding="utf-8") as f:
-            self.wayland_lib = f.read()
+        # O impl de WaylandApp é repartido por área (M35: dock.rs, autohide.rs...): lê o crate inteiro
+        src_dir = os.path.dirname(WAYLAND_LIB_PATH)
+        self.wayland_lib = "\n".join(
+            open(os.path.join(src_dir, n), "r", encoding="utf-8").read()
+            for n in sorted(os.listdir(src_dir)) if n.endswith(".rs") and n != "tests.rs"
+        )
         with open(WAYLAND_TESTS_PATH, "r", encoding="utf-8") as f:
             self.wayland_tests = f.read()
         with open(MAGNIFICATION_PATH, "r", encoding="utf-8") as f:

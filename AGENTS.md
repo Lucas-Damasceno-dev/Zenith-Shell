@@ -39,6 +39,8 @@ crates/
 ├── zenith-render/      # Pipeline gráfico standalone (GLES 3.0 shader blur, tiny-skia SHM, texture atlas, image cache)
 ├── zenith-runtime/     # Luau VM (mlua), parser, security/lockout, sinais reativos (Zenith.signal), Storage (Zenith.Storage), async worker pool
 ├── zenith-wayland/     # SCTK 0.19, wlr-layer-shell, pointer, keyboard, gestures, monitor DPMS, headless test engine
+│                       # lib.rs = WaylandApp + init; impl por área: bar, autohide, dock, popup, osd, focus,
+│                       # draw (pipeline/damage), actions, session_lock (+PAM), protocols (Dispatch), handlers (SCTK)
 └── zenith-cli/         # Daemon binário principal, socket IPC UNIX, inotify watcher, inspeção de telemetria
 ```
 

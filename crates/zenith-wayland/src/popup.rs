@@ -1,0 +1,408 @@
+//! Popups/overlays (zenith-popup-*): abrir, recarregar, prazo de auto-fechamento, toggle e fechamento.
+
+use super::*;
+
+impl WaylandApp {
+    /// Checks auto-close deadlines for both `self.popup` and `self.osd` independently.
+    pub fn check_popup_auto_close(&mut self, now: std::time::Instant) -> bool {
+        let mut closed_any = false;
+        self.hold_popup_deadline_while_hovered();
+        if self.popup_deadline.is_some_and(|d| now >= d) {
+            self.close_popup();
+            closed_any = true;
+        }
+        self.hold_osd_deadline_while_hovered();
+        if self.osd_deadline.is_some_and(|d| now >= d) {
+            self.close_osd();
+            closed_any = true;
+        }
+        closed_any
+    }
+
+    /// Opens or switches to a popup window by overlay id (routing `OSD`/`Toast` to `self.osd`).
+    pub fn open_popup(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        if raw_id.eq_ignore_ascii_case("dock") {
+            return self.open_dock();
+        }
+        if Self::is_osd_overlay(raw_id) {
+            return self.open_osd(raw_id);
+        }
+
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let id = canonical.as_str();
+
+        // Reabrir o overlay já aberto só reavalia o conteúdo e
+        // renova o prazo de auto-fechamento — sem destruir/recriar a superfície (sem flicker).
+        if let Some(p) = self.popup.as_ref().filter(|p| p.id.eq_ignore_ascii_case(id) && !p.closing) {
+            let popup_id = p.id.clone();
+            let auto_close = p.root_ui.window_meta().and_then(|m| m.auto_close_ms);
+            self.reload_popup(&popup_id)?;
+            self.popup_deadline = auto_close.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
+            return Ok(());
+        }
+
+        self.destroy_popup_immediately();
+
+        // Geometria, camada e teclado vêm do `Zenith.Window{...}` declarado pelo overlay Luau
+        // (engine agnóstica de estética). Sem metadados: dropdown no canto superior direito.
+        let script_name = match id.to_lowercase().as_str() {
+            "lock" => "LockScreen",
+            "frame" => "ScreenFrame",
+            _ => id,
+        };
+        let is_lock = script_name.eq_ignore_ascii_case("lockscreen");
+        let content = self.resolve_overlay_script(id, script_name)?;
+        let tree_id = format!("popup_{}", id);
+
+        let clear_on_close = self.runtime.storage.get("launcher.clear_on_close").and_then(|v| v.as_bool());
+        let query = reopen_search_query(script_name, clear_on_close, &self.launcher_last_query);
+        self.runtime.set_search_query(&query);
+        self.runtime.set_selected_index(1);
+        let mut root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
+
+        let mut anchor = Anchor::TOP | Anchor::RIGHT;
+        let (mut width, mut height) = (340u32, 380u32);
+        let (mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (48, 14, 0, 0);
+        let mut layer_level = Layer::Overlay;
+        let mut kb_mode = if is_lock { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
+        let mut exclusive = 0;
+        let mut focus_input = None;
+        let mut auto_close_ms = None;
+        let mut ui_scale = 1.0f32;
+
+        if let Some(meta) = root_ui.window_meta().cloned() {
+            let mut dynamic_anchor = Anchor::empty();
+            if meta.anchor_top { dynamic_anchor |= Anchor::TOP; }
+            if meta.anchor_bottom { dynamic_anchor |= Anchor::BOTTOM; }
+            if meta.anchor_left { dynamic_anchor |= Anchor::LEFT; }
+            if meta.anchor_right { dynamic_anchor |= Anchor::RIGHT; }
+            if !dynamic_anchor.is_empty() {
+                anchor = dynamic_anchor;
+            }
+
+            margin_top = meta.margin_top;
+            margin_right = meta.margin_right;
+            margin_bottom = meta.margin_bottom;
+            margin_left = meta.margin_left;
+
+            if let Some(w) = meta.width { width = w; }
+            if let Some(h) = meta.height { height = h; }
+
+            if let Some(ref l) = meta.layer {
+                layer_level = match l.to_lowercase().as_str() {
+                    "top" => Layer::Top,
+                    "bottom" => Layer::Bottom,
+                    "background" => Layer::Background,
+                    _ => Layer::Overlay,
+                };
+            }
+
+            if let Some(ez) = meta.exclusive_zone {
+                exclusive = ez;
+            }
+
+            if let Some(ref km) = meta.keyboard_mode {
+                kb_mode = match km.to_lowercase().as_str() {
+                    "exclusive" => KeyboardInteractivity::Exclusive,
+                    "none" => KeyboardInteractivity::None,
+                    _ => KeyboardInteractivity::OnDemand,
+                };
+            }
+            focus_input = meta.focus;
+            auto_close_ms = meta.auto_close_ms;
+            ui_scale = meta.ui_scale.unwrap_or(1.0);
+        }
+        self.popup_deadline = auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
+
+        // Ancorado nos 4 lados = overlay de tela cheia (moldura, lock): tamanho do output atual.
+        let is_fullscreen = is_lock || anchor.contains(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+        if is_fullscreen {
+            width = self.screen_width.max(1366);
+            height = self.screen_height.max(768);
+            self.runtime.set_current_output_geometry("default", width, height);
+        }
+        if let Some(ref input_id) = focus_input {
+            self.runtime.set_input_text(input_id, "");
+            self.runtime.set_focused_input(Some(input_id.clone()));
+        }
+        if is_fullscreen || focus_input.is_some() {
+            // Reavalia com geometria/foco atualizados (o primeiro frame já sai correto).
+            root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
+        }
+
+        // Ensure layer surface is large enough to contain root window + drop shadows
+        if !is_fullscreen {
+            match &root_ui {
+                UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
+                    if let Some(dim) = style.width {
+                        if let zenith_layout::ExpandedDimension::Length(w) = dim.expand() {
+                            width = width.max(w.ceil() as u32 + 24);
+                        }
+                    }
+                    if let Some(dim) = style.height {
+                        if let zenith_layout::ExpandedDimension::Length(h) = dim.expand() {
+                            height = height.max(h.ceil() as u32 + 30);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if is_lock {
+            self.runtime.set_search_query("");
+        }
+        // Escala de UI: a superfície cresce; o layout continua em px lógicos (caixas escaladas no draw)
+        if is_fullscreen {
+            ui_scale = 1.0;
+        } else if (ui_scale - 1.0).abs() > f32::EPSILON {
+            width = (width as f32 * ui_scale).ceil() as u32;
+            height = (height as f32 * ui_scale).ceil() as u32;
+        }
+
+        let wl_surface = self.compositor_state.create_surface(&self.qh);
+        let layer_surface = self.layer_shell.create_layer_surface(
+            &self.qh,
+            wl_surface,
+            layer_level,
+            Some(&format!("zenith-popup-{}", id)),
+            None,
+        );
+
+        layer_surface.set_anchor(anchor);
+        layer_surface.set_margin(margin_top, margin_right, margin_bottom, margin_left);
+        layer_surface.set_size(width, height);
+        layer_surface.set_exclusive_zone(exclusive);
+        layer_surface.set_keyboard_interactivity(kb_mode);
+        layer_surface.commit();
+
+        layer_surface.wl_surface().frame(&self.qh, layer_surface.wl_surface().clone());
+        layer_surface.commit();
+
+        info!("Created popup layer surface for '{}' ({}x{})", id, width, height);
+
+        let spring = if is_fullscreen {
+            None
+        } else {
+            let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
+            anim.config.stiffness = 580.0;
+            anim.config.damping = 36.0;
+            anim.config.precision = 0.005;
+            Some(anim)
+        };
+
+        let scale_tracker = Some(self.fractional_scale_mgr.attach_surface(&self.qh, layer_surface.wl_surface()));
+
+        self.popup = Some(PopupWindow {
+            id: id.to_string(),
+            script: content,
+            surface: layer_surface,
+            width,
+            height,
+            configured: false,
+            root_ui,
+            computed_boxes: Vec::new(),
+            scratch_boxes: Vec::new(),
+            canvas_cache: Vec::new(),
+            egl_surface: None,
+            scale_tracker,
+            spring,
+            closing: false,
+            damage_ring: crate::render::damage::DamageRing::new(),
+            frame_callback_pending: false,
+            layout_engine: LayoutEngine::new(),
+            last_frame_instant: None,
+            ui_scale,
+            focus_box: None,
+            transitions: std::collections::HashMap::new(),
+            layout_anims: std::collections::HashMap::new(),
+            transitions_primed: false,
+            drag: None,
+        });
+
+        Ok(())
+    }
+
+    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`/`focus:`), na ordem de
+    /// `selected_index` (Enter, setas e rolagem até a seleção usam a mesma contagem)
+    pub(crate) fn actionable_indices(boxes: &[zenith_layout::ComputedBox]) -> Vec<usize> {
+        boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| a.starts_with("launch:") || a.starts_with("cmd:") || a.starts_with("focus:")))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Re-evaluates open popup Luau script with current reactive state and redraws.
+    pub fn reload_popup(&mut self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let script = match self.popup.as_ref() {
+            Some(p) => p.script.clone(),
+            None => return Ok(()),
+        };
+
+        // Launcher: linha selecionada no layout anterior (a seleção não muda a geometria), revelada
+        // depois de trocar a árvore — sem replicar no Rust as medidas do Launcher.luau
+        let reveal = if id.eq_ignore_ascii_case("launcher") {
+            let selected = self.runtime.get_selected_index().max(1);
+            self.popup.as_ref().and_then(|p| Self::actionable_indices(&p.computed_boxes).get(selected - 1).copied())
+        } else {
+            None
+        };
+
+        let saved_offsets = self.popup.as_ref().map(|p| zenith_layout::scroll_offsets(&p.root_ui)).unwrap_or_default();
+        let mut root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &script)?;
+        // Cada container rolável mantém o próprio deslocamento (por scroll_id ou pela ordem)
+        zenith_layout::restore_scroll_offsets(&mut root_ui, &saved_offsets);
+        let new_scale = root_ui.window_meta().and_then(|m| m.ui_scale).unwrap_or(1.0);
+        let new_size = root_ui.window_meta().and_then(|m| Some((m.width?, m.height?)));
+
+        if let Some(ref mut popup) = self.popup {
+            // Escala de UI mudou com o overlay aberto: a superfície acompanha (configure atualiza o tamanho)
+            if (new_scale - popup.ui_scale).abs() > f32::EPSILON {
+                popup.ui_scale = new_scale;
+                popup.computed_boxes.clear();
+                popup.damage_ring.reset();
+                if let Some((w, h)) = new_size {
+                    popup.surface.set_size((w as f32 * new_scale).ceil() as u32, (h as f32 * new_scale).ceil() as u32);
+                    popup.surface.commit();
+                }
+            }
+            popup.root_ui = root_ui;
+        }
+        if let Some(index) = reveal {
+            self.scroll_focus_into_view(index);
+        }
+        if let Some(ref mut popup) = self.popup {
+            if popup.spring.as_ref().is_some_and(|s| !s.is_settled()) {
+                popup.computed_boxes.clear();
+            }
+            let _ = self.draw_popup();
+        }
+
+        Ok(())
+    }
+
+    /// Immediately destroys the active popup window without animation.
+    pub fn destroy_popup_immediately(&mut self) {
+        self.remember_launcher_query();
+        self.popup_deadline = None;
+        if let Some(popup) = self.popup.take() {
+            self.runtime.unmount_tree(&format!("popup_{}", popup.id));
+            if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
+                let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
+            }
+            info!("Destroyed popup immediately: {}", popup.id);
+        }
+    }
+
+    /// Guarda a busca do Launcher aberto (antes de outro overlay zerá-la).
+    pub(crate) fn remember_launcher_query(&mut self) {
+        if self.popup.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case("launcher") && !p.closing) {
+            self.launcher_last_query = self.runtime.get_search_query();
+        }
+    }
+
+    /// Popup transitório (`auto_close_ms`) com o ponteiro em cima: o prazo recomeça do zero, então
+    /// o Toast/OSD não fecha enquanto é lido e fecha `auto_close_ms` depois que o ponteiro sai.
+    pub fn hold_popup_deadline_while_hovered(&mut self) -> bool {
+        let Some(popup) = self.popup.as_ref() else { return false };
+        let hovered = self.pointer_surface.as_ref() == Some(popup.surface.wl_surface());
+        let auto_close_ms = popup.root_ui.window_meta().and_then(|m| m.auto_close_ms);
+        match held_popup_deadline(self.popup_deadline, hovered, auto_close_ms, std::time::Instant::now()) {
+            Some(d) => {
+                self.popup_deadline = Some(d);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Closes the currently active popup window with smooth spring exit physics.
+    pub fn close_popup(&mut self) {
+        self.remember_launcher_query();
+        self.popup_deadline = None;
+        if let Some(ref mut popup) = self.popup {
+            if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
+                let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
+            }
+            if popup.closing {
+                return;
+            }
+            popup.closing = true;
+            if let Some(ref mut anim) = popup.spring {
+                anim.target = 0.0;
+                anim.config.stiffness = 700.0;
+                anim.config.damping = 40.0;
+                anim.config.precision = 0.01;
+            } else {
+                let mut anim = zenith_core::SpringAnimation::new(1.0, 0.0);
+                anim.config.stiffness = 700.0;
+                anim.config.damping = 40.0;
+                anim.config.precision = 0.01;
+                popup.spring = Some(anim);
+            }
+            popup.surface.wl_surface().frame(&self.qh, popup.surface.wl_surface().clone());
+            let _ = self.draw_popup();
+        }
+    }
+
+    /// Toggles a popup window by id (routing `OSD`/`Toast` to `self.osd` and resolving `*Popup`/`*Menu` aliases).
+    pub fn toggle_popup(&mut self, raw_id: &str) {
+        if raw_id.eq_ignore_ascii_case("dock") {
+            if self.dock.is_some() {
+                self.destroy_dock();
+            } else {
+                let _ = self.open_dock();
+            }
+            return;
+        }
+
+        if Self::is_osd_overlay(raw_id) {
+            let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+            if let Some(ref mut osd) = self.osd {
+                if osd.id.eq_ignore_ascii_case(&canonical) {
+                    if osd.closing {
+                        osd.closing = false;
+                        if let Some(ref mut anim) = osd.spring {
+                            anim.target = 1.0;
+                        }
+                        let auto_close = osd.root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
+                        self.osd_deadline = Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close as u64));
+                        osd.surface.wl_surface().frame(&self.qh, osd.surface.wl_surface().clone());
+                        let _ = self.draw_osd();
+                    } else {
+                        self.close_osd();
+                    }
+                    return;
+                }
+            }
+            if let Err(e) = self.open_osd(&canonical) {
+                error!("Failed to open OSD '{}': {}", canonical, e);
+            }
+            return;
+        }
+
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let id = canonical.as_str();
+
+        if let Some(ref mut popup) = self.popup {
+            if popup.id.eq_ignore_ascii_case(id) {
+                if popup.closing {
+                    popup.closing = false;
+                    if let Some(ref mut anim) = popup.spring {
+                        anim.target = 1.0;
+                    }
+                    popup.surface.wl_surface().frame(&self.qh, popup.surface.wl_surface().clone());
+                    let _ = self.draw_popup();
+                } else {
+                    self.close_popup();
+                }
+                return;
+            }
+        }
+        if let Err(e) = self.open_popup(id) {
+            error!("Failed to open popup '{}': {}", id, e);
+        }
+    }
+}
