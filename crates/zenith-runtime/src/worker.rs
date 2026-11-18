@@ -30,6 +30,8 @@ pub enum TaskOutput {
     },
     /// Generic string or json payload
     Text(String),
+    /// Estrutura (vira tabela Luau na resolução da Promise)
+    Json(serde_json::Value),
     /// Timer elapsed or empty completion
     Empty,
 }

@@ -222,6 +222,22 @@ pub fn setup_async_bridge(
     Ok(())
 }
 
+/// Promise (`Zenith.Promise`) resolvida quando a tarefa `task_id` do pool concluir.
+pub(crate) fn promise_for_task(lua: &Lua, task_id: u64) -> Result<LuaTable, LuaError> {
+    let zenith: LuaTable = lua.globals().get("Zenith")?;
+    let promise: LuaTable = zenith.get("Promise")?;
+    let new_fn: LuaFunction = promise.get("new")?;
+    let executor = lua.create_function(move |lua, (resolve, reject): (LuaFunction, LuaFunction)| {
+        let pending: LuaTable = lua.named_registry_value(PENDING_PROMISES_KEY)?;
+        let pair = lua.create_table()?;
+        pair.set("resolve", resolve)?;
+        pair.set("reject", reject)?;
+        pending.set(task_id, pair)?;
+        Ok(())
+    })?;
+    new_fn.call::<LuaTable>(executor)
+}
+
 /// Polls and resolves all completed background tasks in the main Luau VM context.
 pub fn poll_async_completions(lua: &Lua, pool: &WorkerThreadPool) -> Result<usize, LuaError> {
     let completions = pool.try_recv_completions();
@@ -248,6 +264,7 @@ pub fn poll_async_completions(lua: &Lua, pool: &WorkerThreadPool) -> Result<usiz
                                 LuaValue::Table(tbl)
                             }
                             TaskOutput::Text(t) => LuaValue::String(lua.create_string(&t)?),
+                            TaskOutput::Json(v) => crate::storage::json_to_lua(lua, &v)?,
                             TaskOutput::Empty => LuaValue::Nil,
                         };
                         let _ = func.call::<()>(lua_val);
@@ -381,6 +398,31 @@ mod tests {
         let final_err: String = lua.load("return _G.timeout_err").eval()?;
         assert!(final_err.contains("timed out"));
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_json_task_output_resolves_as_table() -> Result<(), LuaError> {
+        let lua = Lua::new();
+        let zenith_tbl = lua.create_table()?;
+        let pool = Arc::new(WorkerThreadPool::new(1));
+        setup_async_bridge(&lua, &zenith_tbl, Arc::clone(&pool))?;
+        lua.globals().set("Zenith", zenith_tbl)?;
+
+        let task = pool.submit(|| {
+            Ok(TaskOutput::Json(serde_json::json!([{ "mac": "AA:BB:CC:DD:EE:01", "name": "Fone", "paired": true }])))
+        });
+        let promise = promise_for_task(&lua, task)?;
+        lua.globals().set("__p", promise)?;
+        lua.load("_G.found = nil; __p:andThen(function(list) _G.found = list end)").exec()?;
+
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_millis(5000) && poll_async_completions(&lua, &pool)? == 0 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let (mac, paired): (String, bool) = lua.load("return _G.found[1].mac, _G.found[1].paired").eval()?;
+        assert_eq!(mac, "AA:BB:CC:DD:EE:01");
+        assert!(paired);
         Ok(())
     }
 }

@@ -1,6 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Bluetooth
--- Liga/desliga o adaptador, gerencia pareamento, conexão e remoção de dispositivos via bluetoothctl.
+-- Liga/desliga o adaptador, gerencia pareamento, conexão e remoção de dispositivos via BlueZ D-Bus nativo
+-- (Services.BluetoothScan/BluetoothPair/BluetoothRemove; sem bluetoothctl).
 -- Paridade Quickshell: agrupamento inteligente (Conectados, Pareados, Disponíveis), filtro de dispositivos
 -- sem nome/beacons BLE, ícones contextuais por tipo de dispositivo e telemetria de bateria com aviso visual.
 
@@ -24,23 +25,6 @@ local EMPTY_H = 46 -- altura de Overlay.empty
 
 type DiscoveredDevice = { mac: string, name: string }
 
-local function parse_devices(text: string): { DiscoveredDevice }
-    local result: { DiscoveredDevice } = {}
-    local seen: { [string]: boolean } = {}
-    for line in string.gmatch(text, "[^\r\n]+") do
-        local mac, name = string.match(line, "^%s*Device%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*(.*)")
-        if mac then
-            local upper_mac = string.upper(mac)
-            if not seen[upper_mac] then
-                seen[upper_mac] = true
-                local clean_name = if name and name ~= "" then name else mac
-                table.insert(result, { mac = mac, name = clean_name })
-            end
-        end
-    end
-    return result
-end
-
 local function scan_devices()
     if Overlay.is_preview() then
         return
@@ -60,21 +44,21 @@ local function scan_devices()
             Store.set("ephemeral:bluetooth.scanning", false)
         end
     end
-    local scan_proc = Zenith.spawn("bluetoothctl", { "--timeout", "8", "scan", "on" }, 10000)
-    local function on_scan_done(_arg: any): any
-        local dev_proc = Zenith.spawn("bluetoothctl", { "devices" }, 5000)
-        dev_proc:andThen(function(res: any): any
-            if res and type(res.stdout) == "string" then
-                local found = parse_devices(res.stdout)
-                Store.set("ephemeral:bluetooth.discovered", found)
-            end
-            return nil
-        end)
-        dev_proc:finally(finish)
-        return nil
+    local scan = Common.service("BluetoothScan", 8)
+    if not scan then
+        finish()
+        return
     end
-    scan_proc:andThen(on_scan_done, on_scan_done)
-    local d = Zenith.delay(10000)
+    scan:andThen(function(found: any): any
+        if type(found) == "table" then
+            Store.set("ephemeral:bluetooth.discovered", found)
+        end
+        return nil
+    end, function(_err: any): any
+        return nil
+    end)
+    scan:finally(finish)
+    local d = Zenith.delay(12000)
     d:finally(finish)
 end
 
@@ -93,26 +77,14 @@ local function pair_device(mac: string)
         return nil
     end
 
-    local p1 = Zenith.spawn("bluetoothctl", { "pair", mac }, 15000)
-    p1:andThen(function(res1: any): any
-        if not res1 or res1.code ~= 0 then
-            return on_fail(nil)
-        end
-        local p2 = Zenith.spawn("bluetoothctl", { "trust", mac }, 10000)
-        p2:andThen(function(res2: any): any
-            if not res2 or res2.code ~= 0 then
-                return on_fail(nil)
-            end
-            local p3 = Zenith.spawn("bluetoothctl", { "connect", mac }, 15000)
-            p3:andThen(function(res3: any): any
-                if not res3 or res3.code ~= 0 then
-                    return on_fail(nil)
-                end
-                Store.set(key, nil)
-                return nil
-            end, on_fail)
-            return nil
-        end, on_fail)
+    -- Pair + Trusted + Connect no BlueZ (worker pool; não bloqueia o event loop)
+    local p = Common.service("BluetoothPair", mac)
+    if not p then
+        on_fail(nil)
+        return
+    end
+    p:andThen(function(_v: any): any
+        Store.set(key, nil)
         return nil
     end, on_fail)
 end
@@ -121,7 +93,7 @@ local function forget_device(mac: string)
     if Overlay.is_preview() then
         return
     end
-    Zenith.spawn("bluetoothctl", { "remove", mac }, 5000)
+    Common.service("BluetoothRemove", mac)
 end
 
 Keys.on("bluetooth", function(key: string, mods: any): any

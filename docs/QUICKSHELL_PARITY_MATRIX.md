@@ -37,7 +37,7 @@ This document maps all features from the existing Quickshell configuration (`/et
 | **Interactive Dock** | `modules/dock/Dock.qml` | ✅ **Clean slate** (`overlays/Dock.luau`: `dock.enabled`, fixados + abertos, ampliação e prévia registrada) | **Milestone 10** |
 | **Dynamic Island HUD** | `modules/island/DynamicIsland.qml` | ✅ **Clean slate** (`overlays/DynamicIsland.luau`: ilha flutuante adaptativa, MPRIS, OSD e alertas) | **Milestone 10** |
 | **Desktop Canvas** | `modules/canvas/DesktopCanvas.qml` | ✅ **Clean slate** (`overlays/DesktopCanvas.luau`: relógio gigante, previsão climática e notas rápidas com suporte a preview e menu de configurações) | **Milestone 26** |
-| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via `bluetoothctl`, bateria) | **Milestone 11** |
+| **Bluetooth Popup** | `overlays/BluetoothPopup.qml` | ✅ **Clean slate** (`overlays/Bluetooth.luau`: lista pareados, busca, pareia e remove dispositivos via BlueZ D-Bus nativo — `Services.BluetoothScan/Pair/Remove`, bateria) | **Milestone 11** |
 | **Audio Sink Switcher** | Device switcher in AudioPopup | ✅ **Clean slate** (`audio.rs` + `overlays/Audio.luau`) | **Milestone 11** |
 | **Weather Telemetry** | Weather in DesktopCanvas | ✅ **Clean slate** (`weather.rs` + `bar/weather.luau`) | **Milestone 11** |
 | **Screen Recorder & Snipping** | External scripts (wf-recorder) | ✅ **Clean slate** (`recorder.rs` + `bar/recorder.luau` + `zenith action record:toggle`) | **Milestone 11** |

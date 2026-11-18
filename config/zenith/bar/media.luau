@@ -58,8 +58,8 @@ local function Media(props: any?)
     local label = if show_artist and artist ~= "" then snap.title .. " — " .. artist else snap.title
 
     local scroll_action = Store.get("bar.media.scroll_action", "track")
-    local on_scroll_up = if scroll_action == "volume" then "cmd:playerctl volume 0.05+" else "media:previous"
-    local on_scroll_down = if scroll_action == "volume" then "cmd:playerctl volume 0.05-" else "media:next"
+    local on_scroll_up = if scroll_action == "volume" then "media:volume_up" else "media:previous"
+    local on_scroll_down = if scroll_action == "volume" then "media:volume_down" else "media:next"
 
     local right_click_action = Store.get("bar.media.right_click_action", "popup")
     local on_right = if right_click_action == "focus" and snap.player_name then ("dispatch:focuswindow:class:" .. tostring(snap.player_name)) else "popup:toggle:Media"

@@ -198,7 +198,8 @@ fn test_mpris_try_control_unknown_or_malicious_commands() {
         "eval(alert(1))",
         "DROP TABLE mpris",
         "volume_boost_over_100",
-        "shuffle",
+        // "shuffle"/"loop" viraram comandos válidos (M34); variações continuam rejeitadas
+        "shuffle_on",
         "loop_track",
     ];
 

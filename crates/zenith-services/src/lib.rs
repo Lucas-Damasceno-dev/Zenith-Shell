@@ -51,10 +51,10 @@ pub mod network;
 pub use network::{NetworkService, NetworkStatus, WifiNetwork};
 
 pub mod bluetooth;
-pub use bluetooth::{BluetoothDevice, BluetoothService, BluetoothStatus};
+pub use bluetooth::{BluetoothDevice, BluetoothService, BluetoothStatus, DiscoveredDevice};
 
 pub mod audio;
-pub use audio::{AudioController, AudioDevice, AudioService};
+pub use audio::{AudioController, AudioDevice, AudioService, AudioStream, SourceSnapshot};
 
 /// Invalidate cached audio snapshot when external PipeWire / WirePlumber events occur.
 pub fn invalidate_audio_cache() {

@@ -170,7 +170,7 @@ local function RecordingHudOverlay()
     local mic_action = if is_preview then nil else function()
         local cur_mic = Store.get("ephemeral:recording.mic", false) == true
         Store.set("ephemeral:recording.mic", not cur_mic)
-        Zenith.spawn("wpctl", { "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle" })
+        Zenith.Services.ToggleSourceMute()
     end
 
     local stop_action = if is_preview then nil else function()

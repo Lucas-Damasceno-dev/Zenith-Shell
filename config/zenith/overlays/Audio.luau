@@ -1,7 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay Áudio (mixer & dispositivos)
 -- Controle de volume mestre (saída), microfone (entrada), troca de dispositivos (PipeWire/WirePlumber)
--- e mixer de aplicativos via pactl por argumentos (sem shell).
+-- e mixer de aplicativos pelos serviços nativos (AudioSource/AudioStreams; o engine fala com wpctl/pactl).
 
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
@@ -43,65 +43,6 @@ type StreamItem = {
     volume: number,
     muted: boolean,
 }
-
-local function parse_sink_inputs(text: string): { StreamItem }
-    local result: { StreamItem } = {}
-    if type(text) ~= "string" or text == "" then
-        return result
-    end
-
-    local pos = 1
-    while true do
-        local idx_start, idx_end = string.find(text, '"index":', pos, true)
-        if not idx_start or not idx_end then
-            break
-        end
-        local next_start = string.find(text, '"index":', idx_end + 1, true)
-        local chunk_end = #text
-        if next_start then
-            chunk_end = next_start - 1
-            pos = next_start
-        else
-            pos = #text + 1
-        end
-        local chunk = string.sub(text, idx_end + 1, chunk_end)
-
-        local id_str = string.match(chunk, "^%s*(%d+)")
-        if id_str then
-            local id = tonumber(id_str) or 0
-            local mute_str = string.match(chunk, '"mute":%s*(%a+)')
-            local muted = mute_str == "true"
-            local app_name = string.match(chunk, '"application%.name":%s*"([^"]+)"')
-                or string.match(chunk, '"media%.name":%s*"([^"]+)"')
-                or ("Stream " .. tostring(id))
-            local vol_str = string.match(chunk, '"value_percent":%s*"?(%d+)%%?')
-            local vol = tonumber(vol_str) or 100
-            table.insert(result, { id = id, name = app_name, volume = vol, muted = muted })
-        end
-    end
-    return result
-end
-
-local function refresh_sink_inputs()
-    if Overlay.is_preview() then
-        return
-    end
-    local now = os.time()
-    local last_ts = tonumber(Store.get("ephemeral:audio.inputs_ts", 0)) or 0
-    if now - last_ts < 2 then
-        return
-    end
-    Store.set("ephemeral:audio.inputs_ts", now)
-    local p = Zenith.spawn("pactl", { "-f", "json", "list", "sink-inputs" }, 2000)
-    p:andThen(function(res: any): any
-        local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-        if stdout ~= "" then
-            local parsed = parse_sink_inputs(stdout)
-            Store.set("ephemeral:audio.sink_inputs", parsed)
-        end
-        return nil
-    end)
-end
 
 -- Lê o volume no momento do evento (rolagens consecutivas somam)
 local function step_volume(delta: number, max_volume: number)
@@ -169,8 +110,10 @@ local function AudioOverlay()
     end
 
     -- Microfone (Entrada)
-    local mic_volume = math.floor(tonumber(Store.get("audio.source.volume", 75)) or 75)
-    local mic_muted = Store.get("audio.source.muted", false) == true
+    -- Fonte padrão real (Services.AudioSource: wpctl em segundo plano, cache de 2 s; nunca valor inventado)
+    local source = if is_preview then { volume = 75, muted = false, available = true } else (Common.service("AudioSource") or {})
+    local mic_volume = math.floor(tonumber(source.volume) or 0)
+    local mic_muted = source.muted == true
 
     -- Lista de dispositivos de saída (Sinks)
     local sink_rows: { any } = {}
@@ -271,10 +214,8 @@ local function AudioOverlay()
         width = "100%",
         children = {
             Overlay.button("audio_source_mute", if mic_muted then "󰍭" else "󰍬", "", function()
-                local new_muted = not mic_muted
-                Store.set("audio.source.muted", new_muted)
                 if not is_preview then
-                    Zenith.spawn("wpctl", { "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle" }, 3000)
+                    Common.service("ToggleSourceMute")
                 end
             end, { accent = mic_muted }),
             Zenith.Slider({
@@ -289,9 +230,8 @@ local function AudioOverlay()
                 thumb_color = Theme.text,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or mic_volume)
-                    Store.set("audio.source.volume", val)
                     if not is_preview then
-                        Zenith.spawn("wpctl", { "set-volume", "@DEFAULT_AUDIO_SOURCE@", string.format("%.2f", val / 100) }, 3000)
+                        Common.service("SetSourceVolume", val)
                     end
                 end,
             }),
@@ -310,14 +250,12 @@ local function AudioOverlay()
     local show_source = active_tab == "all" or active_tab == "source"
     local show_mixer = active_tab == "all" or active_tab == "mixer"
 
-    -- Seção Mixer de Aplicativos reais via pactl
+    -- Seção Mixer de Aplicativos reais (Services.AudioStreams: sink-inputs do PipeWire-Pulse, cache de 2 s)
     local mixer_rows: { any } = {}
-    if show_mixer then
-        refresh_sink_inputs()
-    end
     local raw_streams: { any } = if is_preview
         then SAMPLE_APPS
-        else (Store.get("ephemeral:audio.sink_inputs", {}) :: any)
+        elseif show_mixer then (Common.service("AudioStreams") or {})
+        else {}
     local streams: { StreamItem } = if type(raw_streams) == "table" then raw_streams else {}
 
     for _, app in ipairs(streams) do
@@ -335,7 +273,7 @@ local function AudioOverlay()
             children = {
                 Overlay.button("audio_app_mute_" .. app_id, if app.muted then "󰝟" else "󰕾", "", function()
                     if not is_preview then
-                        Zenith.spawn("pactl", { "set-sink-input-mute", app_id, "toggle" }, 2000)
+                        Common.service("ToggleStreamMute", app.id)
                     end
                 end, { accent = app.muted }),
                 Zenith.Text({ text = app.name, width = 85, font_size = Theme.font.caption, font_weight = "medium", color = Theme.text, truncate = true }),
@@ -352,7 +290,7 @@ local function AudioOverlay()
                     on_change = function(v: any)
                         local val = math.floor(tonumber(v) or app.volume)
                         if not is_preview then
-                            Zenith.spawn("pactl", { "set-sink-input-volume", app_id, tostring(val) .. "%" }, 2000)
+                            Common.service("SetStreamVolume", app.id, val)
                         end
                     end,
                 }),

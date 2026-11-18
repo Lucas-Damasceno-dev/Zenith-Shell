@@ -10,6 +10,7 @@ use tracing::info;
 use zenith_layout::UiNode;
 
 pub mod async_bridge;
+pub mod native_actions;
 pub mod reactive;
 pub mod spawner;
 pub mod storage;
@@ -158,6 +159,15 @@ impl LuauRuntime {
                 Zenith.exec = no_process"#,
             )
             .exec()?;
+        // Ações nativas (BlueZ/NM/PipeWire/MPRIS) também não tocam o desktop real nos testes
+        let services: LuaTable = runtime.lua.globals().get::<LuaTable>("Zenith")?.get("Services")?;
+        let inert = runtime
+            .lua
+            .load("return function() return Zenith.Promise.resolve(nil) end")
+            .eval::<LuaFunction>()?;
+        for name in native_actions::MUTATING_ACTIONS {
+            services.set(*name, inert.clone())?;
+        }
         Ok(runtime)
     }
 
@@ -1820,6 +1830,8 @@ impl LuauRuntime {
 
         let worker_pool = Arc::new(WorkerThreadPool::new(4));
         setup_async_bridge(&lua, &zenith_table, Arc::clone(&worker_pool))?;
+        let services_tbl: LuaTable = zenith_table.get("Services")?;
+        native_actions::setup_native_actions(&lua, &services_tbl, Arc::clone(&worker_pool))?;
 
         storage::setup_storage_bindings(&lua, &zenith_table, Arc::clone(&storage))?;
 

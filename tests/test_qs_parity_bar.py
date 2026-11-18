@@ -172,7 +172,7 @@ def test_interaction_and_gesture_parity():
     vol_src = read_bar("volume.luau")
     # BarAudioStatus.qml: direito = mudo da saída, meio = mudo do microfone
     assert 'on_right_click = function() Common.service("ToggleMute") end' in vol_src, "volume.luau: botão direito = mudo da saída"
-    assert "@DEFAULT_AUDIO_SOURCE@" in vol_src, "volume.luau: clique do meio = mudo do microfone"
+    assert 'on_middle_click = function() Common.service("ToggleSourceMute") end' in vol_src, "volume.luau: clique do meio = mudo do microfone"
     assert "ToggleMute" in vol_src, "volume.luau deve mutar áudio"
 
     # 7. media (BarMediaStatus)

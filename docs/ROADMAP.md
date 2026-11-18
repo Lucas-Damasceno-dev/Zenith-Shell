@@ -530,6 +530,16 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **`zenith-layout/src/lib.rs` (2863 linhas) → `types`, `interaction`, `animation`, `engine`, `tests`:** movimento mecânico (conjunto de linhas idêntico), API pública inalterada via `pub use`.
 - [x] **`test_notch_capsule_wraps_content_on_narrow_outputs`:** desliga o widget `window` no script — o título vinha do Hyprland vivo e a largura variava com a janela focada (falha não determinística em 1024 px).
 
+
+### Milestone 34: Ações Nativas de Serviços na Config (Novembro 2026) ✅
+**Goal:** Tirar `bluetoothctl`/`nmcli`/`wpctl`/`pactl`/`playerctl` da config Luau: os overlays chamam o engine, que já fala D-Bus.
+
+- [x] **BlueZ (`zenith-services/src/bluetooth.rs`):** `scan` (`StartDiscovery`/`StopDiscovery` + `GetManagedObjects` → `DiscoveredDevice {mac,name,paired}`), `pair_trust_connect` (`Pair` tolera `AlreadyExists`, `Trusted = true`, `Connect`) e `remove` (`Adapter1.RemoveDevice`). Some o parse de texto de `bluetoothctl devices` no Luau.
+- [x] **NetworkManager (`network.rs`):** `disconnect` (`DeactivateConnection` da conexão ativa com o `Id`), `forget` (`Settings.Connection.Delete` por `connection.id`), `request_scan` (`Device.Wireless.RequestScan`; `NotAllowed` = varredura recente) e `connect_hidden_wifi_async` (argv `hidden yes`, sem shell).
+- [x] **Áudio (`audio.rs`):** microfone real (`AudioService::source`, antes o overlay lia `audio.source.volume` do Store — valor inventado), streams por app (`streams`, `pactl -f json` parseado com `serde_json` no Rust) e setters na fila do worker. **Bug corrigido:** a fusão de volumes do worker consumia e descartava um `Mute`/`DefaultSink` que chegasse logo após um volume; `coalesce_commands` só funde volumes consecutivos do mesmo alvo.
+- [x] **MPRIS (`mpris.rs`):** `shuffle`, `loop` (None → Track → Playlist), `volume_up/down` (Volume do player; sem suporte → volume do sistema), `seek_forward/back` (±10 s) e `set_position` (`SetPosition` com `mpris:trackid`; sem ele, `Seek` relativo).
+- [x] **Runtime (`native_actions.rs`):** `Zenith.Services.*` novos; tarefas longas no worker pool com `Zenith.Promise` (`TaskOutput::Json` → tabela). `MUTATING_ACTIONS` inertes em `new_isolated()`.
+- [x] **Config:** `Bluetooth`, `Network`, `Audio`, `Media`, `RecordingHud`, `bar/volume`, `bar/media` migrados; guarda `tests/test_native_service_actions.py` impede regressão.
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

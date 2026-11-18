@@ -10,7 +10,7 @@ Validates parity of Zenith overlays with Quickshell equivalents:
    - Search/filter field for Wi-Fi SSIDs.
    - Inline password input (secret = true) with Enter submit for protected networks.
    - Escape shortcut handling via Keys.on("network", ...) and 'r' for rescan.
-   - Safe execution of nmcli via Zenith.spawn without shell injection.
+   - Ações nativas NetworkManager (Services.WifiDisconnect/WifiForget/WifiRescan/ConnectHiddenWifi), sem nmcli no overlay.
    - Preview mode isolation with realistic mock networks ("Fibra_5G_Home") and inert actions.
 2. Bluetooth.luau:
    - Header with Bluetooth icon, title "Bluetooth", and status subtitle.
@@ -19,9 +19,9 @@ Validates parity of Zenith overlays with Quickshell equivalents:
    - Contextual device icons (headset, keyboard, mouse, phone, speaker, watch, gamepad, generic).
    - Battery telemetry display for connected devices with low-battery warning (Theme.warning <= 20%).
    - Pair action workflow (pair -> trust -> connect) and forget device with 2-click confirmation.
-   - Pure function parse_devices for bluetoothctl output.
+   - Lista estruturada do engine (Services.BluetoothScan), sem parse de texto.
    - Escape shortcut handling via Keys.on("bluetooth", ...) and 'r' for scan.
-   - Safe execution of bluetoothctl via Zenith.spawn without shell injection.
+   - Ações nativas BlueZ (Services.BluetoothScan/BluetoothPair/BluetoothRemove), sem bluetoothctl.
    - Preview mode isolation with mock devices ("Headphones HD", "Teclado Sem Fio", "Mouse Bluetooth").
 3. ControlCenter.luau:
    - Header with "Central de Controle", subtitle "Ajustes rápidos", and top action buttons (Settings, Lock, Power).
@@ -87,13 +87,13 @@ class TestNetworkParity(unittest.TestCase):
         self.assertIn('"QR Code"', self.src)
 
     def test_hidden_wifi_form_and_password_security(self):
-        """Hidden Wi-Fi form must mask passwords with secret = true and connect via nmcli."""
+        """Hidden Wi-Fi form must mask passwords with secret = true and connect via Services.ConnectHiddenWifi."""
         self.assertIn('"network_hidden_form"', self.src)
         self.assertIn('"network_hidden_ssid_input"', self.src)
         self.assertIn('"network_hidden_pass_input"', self.src)
         self.assertIn('"network_hidden_submit"', self.src)
         self.assertIn('"network_hidden_cancel"', self.src)
-        self.assertIn('"hidden"', self.src)
+        self.assertIn('Common.service("ConnectHiddenWifi", ssid', self.src)
         self.assertIn('secret = true', self.src)
 
     def test_inline_password_and_search(self):
@@ -110,7 +110,10 @@ class TestNetworkParity(unittest.TestCase):
         self.assertIn('"Escape"', self.src)
         self.assertIn('key == "r"', self.src)
         self.assertIn("rescan_wifi()", self.src)
-        self.assertIn('Zenith.spawn("nmcli", { "device", "wifi", "rescan"', self.src)
+        self.assertIn('Common.service("WifiRescan")', self.src)
+        self.assertIn('Common.service("WifiDisconnect", ssid)', self.src)
+        self.assertIn('Common.service("WifiForget", ssid)', self.src)
+        self.assertNotIn('Zenith.spawn("nmcli"', self.src)
 
     def test_preview_mode_isolated(self):
         """Overlay.is_preview() must provide mock data and inert actions without spawn."""
@@ -130,10 +133,10 @@ class TestBluetoothParity(unittest.TestCase):
         self.assertIn('Overlay.register("Bluetooth",', self.src)
         self.assertIn("return BluetoothOverlay()", self.src)
 
-    def test_pure_parse_devices_defined(self):
-        """Pure function parse_devices must be defined."""
-        self.assertIn("local function parse_devices", self.src)
-        self.assertIn("Device", self.src)
+    def test_no_bluetoothctl_text_parser(self):
+        """A lista de dispositivos vem estruturada do BlueZ (sem parse de `bluetoothctl devices`)."""
+        self.assertNotIn("local function parse_devices", self.src)
+        self.assertIn('"ephemeral:bluetooth.discovered"', self.src)
 
     def test_control_bar_and_unnamed_filter(self):
         """Control bar must render power, scan, filter toggle for unnamed BLE devices, and advanced settings."""
@@ -158,16 +161,14 @@ class TestBluetoothParity(unittest.TestCase):
         self.assertIn("Theme.warning", self.src)
         self.assertIn("battery <= 20", self.src)
 
-    def test_bluetoothctl_commands_spawned_safely(self):
-        """Bluetoothctl commands must be spawned without shell wrappers."""
-        self.assertIn('Zenith.spawn("bluetoothctl"', self.src)
+    def test_native_bluez_actions(self):
+        """Scan/pair (pair→trust→connect no engine)/remove pelo BlueZ nativo, sem bluetoothctl nem shell."""
+        self.assertIn('Common.service("BluetoothScan"', self.src)
+        self.assertIn('Common.service("BluetoothPair", mac)', self.src)
+        self.assertIn('Common.service("BluetoothRemove", mac)', self.src)
+        self.assertNotIn('Zenith.spawn("bluetoothctl"', self.src)
         self.assertNotIn('sh", { "-c"', self.src)
         self.assertNotIn('bash", { "-c"', self.src)
-        self.assertIn('"scan"', self.src)
-        self.assertIn('"pair"', self.src)
-        self.assertIn('"trust"', self.src)
-        self.assertIn('"connect"', self.src)
-        self.assertIn('"remove"', self.src)
 
     def test_keys_and_preview(self):
         """Keys.on must handle Escape and 'r' for scan, and preview mode must be isolated."""

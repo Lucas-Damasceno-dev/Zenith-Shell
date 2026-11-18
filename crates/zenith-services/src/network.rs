@@ -2,6 +2,7 @@
 //!
 //! Queries active network connections, IP routing, and Wi-Fi access points.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
@@ -226,6 +227,125 @@ impl NetworkService {
                 zenith_core::process::reap_child(child);
             }
         });
+    }
+
+    /// `nmcli_connect_args` para rede oculta (`hidden yes`): o SSID não aparece na varredura.
+    pub fn nmcli_connect_hidden_args(ssid: &str, password: Option<&str>) -> Vec<String> {
+        let mut args = Self::nmcli_connect_args(ssid, password);
+        args.insert(4, "hidden".to_string());
+        args.insert(5, "yes".to_string());
+        args
+    }
+
+    /// Conecta a uma rede oculta em segundo plano (resultado por notificação, como `connect_wifi_async`).
+    pub fn connect_hidden_wifi_async(ssid: &str, password: Option<&str>) {
+        let args = Self::nmcli_connect_hidden_args(ssid, password);
+        let ssid = ssid.to_string();
+        let _ = std::thread::Builder::new().name("zenith-wifi-hidden".into()).spawn(move || {
+            let (title, body) = match std::process::Command::new("nmcli").args(&args).output() {
+                Ok(out) if out.status.success() => ("Wi-Fi conectado".to_string(), ssid.clone()),
+                Ok(out) => {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    (format!("Wi-Fi: {}", ssid), if err.is_empty() { "falha ao conectar".to_string() } else { err })
+                }
+                Err(e) => ("Wi-Fi".to_string(), format!("nmcli indisponível: {}", e)),
+            };
+            if let Ok(child) = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn() {
+                zenith_core::process::reap_child(child);
+            }
+        });
+    }
+
+    /// Força a próxima leitura de status/varredura a consultar o NetworkManager.
+    fn invalidate_cache() {
+        if let Some(cache_arc) = CACHE.get() {
+            if let Ok(mut g) = cache_arc.lock() {
+                g.last_status_scan = Instant::now() - Duration::from_secs(120);
+                g.last_wifi_scan = Instant::now() - Duration::from_secs(120);
+            }
+        }
+    }
+
+    fn nm_proxy<'a>(conn: &'a zbus::blocking::Connection, path: &'a str, iface: &'a str) -> Result<zbus::blocking::Proxy<'a>, String> {
+        zbus::blocking::Proxy::new(conn, "org.freedesktop.NetworkManager", path, iface).map_err(|e| e.to_string())
+    }
+
+    /// Desativa a conexão ativa cujo `Id` é `id` (`nmcli connection down id <id>`), via D-Bus.
+    pub fn disconnect(id: &str) -> Result<(), String> {
+        let conn = crate::dbus::get_shared_system_connection().map_err(|e| e.to_string())?;
+        let nm = Self::nm_proxy(&conn, "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager")?;
+        let actives = nm
+            .get_property::<Vec<zbus::zvariant::OwnedObjectPath>>("ActiveConnections")
+            .map_err(|e| e.to_string())?;
+        for path in actives {
+            let active = Self::nm_proxy(&conn, path.as_str(), "org.freedesktop.NetworkManager.Connection.Active")?;
+            if active.get_property::<String>("Id").is_ok_and(|i| i == id) {
+                nm.call_method("DeactivateConnection", &(&path,)).map_err(|e| e.to_string())?;
+                Self::invalidate_cache();
+                return Ok(());
+            }
+        }
+        Err(format!("Nenhuma conexão ativa '{}'", id))
+    }
+
+    /// Apaga os perfis salvos cujo `connection.id` é `id` (`nmcli connection delete id <id>`), via D-Bus.
+    pub fn forget(id: &str) -> Result<(), String> {
+        let conn = crate::dbus::get_shared_system_connection().map_err(|e| e.to_string())?;
+        let settings = Self::nm_proxy(&conn, "/org/freedesktop/NetworkManager/Settings", "org.freedesktop.NetworkManager.Settings")?;
+        let reply = settings.call_method("ListConnections", &()).map_err(|e| e.to_string())?;
+        let paths: Vec<zbus::zvariant::OwnedObjectPath> = reply.body().deserialize().map_err(|e| e.to_string())?;
+        let mut deleted = 0;
+        for path in paths {
+            let profile = Self::nm_proxy(&conn, path.as_str(), "org.freedesktop.NetworkManager.Settings.Connection")?;
+            let Ok(reply) = profile.call_method("GetSettings", &()) else { continue };
+            let Ok(cfg) = reply
+                .body()
+                .deserialize::<HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>>()
+            else {
+                continue;
+            };
+            if Self::settings_id(&cfg).as_deref() == Some(id) {
+                profile.call_method("Delete", &()).map_err(|e| e.to_string())?;
+                deleted += 1;
+            }
+        }
+        Self::invalidate_cache();
+        if deleted == 0 { Err(format!("Nenhum perfil salvo '{}'", id)) } else { Ok(()) }
+    }
+
+    /// `connection.id` de um mapa de configurações do NetworkManager (`GetSettings`).
+    pub fn settings_id(cfg: &HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>) -> Option<String> {
+        match cfg.get("connection")?.get("id").map(|v| &**v) {
+            Some(zbus::zvariant::Value::Str(s)) => Some(s.as_str().to_string()),
+            _ => None,
+        }
+    }
+
+    /// Pede nova varredura a todo dispositivo Wi-Fi (`Device.Wireless.RequestScan`), via D-Bus.
+    pub fn request_scan() -> Result<(), String> {
+        let conn = crate::dbus::get_shared_system_connection().map_err(|e| e.to_string())?;
+        let nm = Self::nm_proxy(&conn, "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager")?;
+        let devices = nm
+            .get_property::<Vec<zbus::zvariant::OwnedObjectPath>>("Devices")
+            .map_err(|e| e.to_string())?;
+        let mut scanned = false;
+        for path in devices {
+            let dev = Self::nm_proxy(&conn, path.as_str(), "org.freedesktop.NetworkManager.Device")?;
+            // NM_DEVICE_TYPE_WIFI = 2
+            if dev.get_property::<u32>("DeviceType").ok() != Some(2) {
+                continue;
+            }
+            let wifi = Self::nm_proxy(&conn, path.as_str(), "org.freedesktop.NetworkManager.Device.Wireless")?;
+            let opts: HashMap<String, zbus::zvariant::Value> = HashMap::new();
+            // NotAllowed = varredura recente; o NM limita a frequência, não é falha
+            match wifi.call_method("RequestScan", &(opts,)) {
+                Ok(_) => scanned = true,
+                Err(e) if e.to_string().contains("NotAllowed") => scanned = true,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Self::invalidate_cache();
+        if scanned { Ok(()) } else { Err("Nenhum dispositivo Wi-Fi".to_string()) }
     }
 
     /// Rádio Wi-Fi ligado? NetworkManager (`WirelessEnabled`) e, sem NM, rfkill `soft` do wlan.
@@ -522,6 +642,31 @@ impl NetworkService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_nmcli_connect_hidden_args() {
+        assert_eq!(
+            NetworkService::nmcli_connect_hidden_args("Casa; rm -rf ~", Some("s3nha")),
+            vec!["device", "wifi", "connect", "Casa; rm -rf ~", "hidden", "yes", "password", "s3nha"]
+        );
+        assert_eq!(
+            NetworkService::nmcli_connect_hidden_args("Oculta", None),
+            vec!["device", "wifi", "connect", "Oculta", "hidden", "yes"]
+        );
+    }
+
+    #[test]
+    fn test_settings_id_from_nm_settings() {
+        let mut con = HashMap::new();
+        con.insert(
+            "id".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("Casa")).expect("valor"),
+        );
+        let mut cfg = HashMap::new();
+        cfg.insert("connection".to_string(), con);
+        assert_eq!(NetworkService::settings_id(&cfg).as_deref(), Some("Casa"));
+        assert_eq!(NetworkService::settings_id(&HashMap::new()), None);
+    }
 
     #[test]
     fn test_network_status_query() {

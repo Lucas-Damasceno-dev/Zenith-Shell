@@ -74,14 +74,14 @@ local function disconnect_wifi(ssid: string)
     if Overlay.is_preview() then
         return
     end
-    Zenith.spawn("nmcli", { "connection", "down", "id", ssid })
+    Common.service("WifiDisconnect", ssid)
 end
 
 local function forget_wifi(ssid: string)
     if Overlay.is_preview() then
         return
     end
-    Zenith.spawn("nmcli", { "connection", "delete", "id", ssid })
+    Common.service("WifiForget", ssid)
     Store.set("ephemeral:network.forget." .. ssid, nil)
 end
 
@@ -110,12 +110,7 @@ local function connect_hidden(ssid: string, password: string?)
     if ssid == "" then
         return
     end
-    local args = { "device", "wifi", "connect", ssid, "hidden", "yes" }
-    if password and password ~= "" then
-        table.insert(args, "password")
-        table.insert(args, password)
-    end
-    Zenith.spawn("nmcli", args)
+    Common.service("ConnectHiddenWifi", ssid, if password and password ~= "" then password else nil)
     Store.set("ephemeral:network.show_hidden", false)
     Store.set("ephemeral:network.hidden_ssid", "")
     Store.set("ephemeral:network.hidden_pass", "")
@@ -133,8 +128,10 @@ local function rescan_wifi()
             Store.set("ephemeral:network.rescanning", false)
         end
     end
-    local p = Zenith.spawn("nmcli", { "device", "wifi", "rescan" }, 5000)
-    p:finally(finish)
+    local p = Common.service("WifiRescan")
+    if p then
+        p:finally(finish)
+    end
     local d = Zenith.delay(5000)
     d:finally(finish)
 end

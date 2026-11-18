@@ -157,6 +157,40 @@ impl MprisService {
 
     /// Dispatch media transport control command with rich error diagnostics.
     pub fn try_control(cmd: &str) -> Result<(), MprisError> {
+        match cmd.to_ascii_lowercase().as_str() {
+            "shuffle" => return Self::with_player(|p| {
+                let cur = p.get_property::<bool>("Shuffle")?;
+                p.set_property("Shuffle", !cur).map_err(zbus::Error::from)?;
+                Ok(())
+            }),
+            "loop" => return Self::with_player(|p| {
+                let cur = p.get_property::<String>("LoopStatus")?;
+                p.set_property("LoopStatus", Self::next_loop_status(&cur)).map_err(zbus::Error::from)?;
+                Ok(())
+            }),
+            // Volume do player (MPRIS Volume ±5%); player sem Volume → volume do sistema
+            c @ ("volume_up" | "volume_down") => {
+                let delta = if c == "volume_up" { 0.05 } else { -0.05 };
+                let res = Self::with_player(|p| {
+                    let cur = p.get_property::<f64>("Volume")?;
+                    p.set_property("Volume", (cur + delta).clamp(0.0, 1.0)).map_err(zbus::Error::from)?;
+                    Ok(())
+                });
+                if res.is_err() {
+                    crate::AudioService::adjust_volume(if delta > 0.0 { 5 } else { -5 });
+                }
+                return Ok(());
+            }
+            // Seek relativo de 10 s (substitui `playerctl position 10±`)
+            c @ ("seek_forward" | "seek_back") => {
+                let offset: i64 = if c == "seek_forward" { 10_000_000 } else { -10_000_000 };
+                return Self::with_player(|p| {
+                    p.call_method("Seek", &(offset,))?;
+                    Ok(())
+                });
+            }
+            _ => {}
+        }
         let dbus_method = match cmd.to_ascii_lowercase().as_str() {
             "play-pause" | "playpause" | "play_pause" | "toggle" => "PlayPause",
             "next" => "Next",
@@ -212,6 +246,54 @@ impl MprisService {
         }
 
         Ok(())
+    }
+
+    /// Próximo `LoopStatus` no ciclo None → Track → Playlist → None.
+    pub fn next_loop_status(cur: &str) -> &'static str {
+        match cur {
+            "None" => "Track",
+            "Track" => "Playlist",
+            _ => "None",
+        }
+    }
+
+    /// Roda `f` contra o proxy `Player` do player ativo e invalida o cache.
+    fn with_player<F>(f: F) -> Result<(), MprisError>
+    where
+        F: FnOnce(&zbus::blocking::Proxy) -> Result<(), MprisError>,
+    {
+        let bus = CACHE
+            .get()
+            .and_then(|c| c.read().ok().and_then(|r| r.active_bus_name.clone()))
+            .or_else(|| Self::find_mpris_players().into_iter().next())
+            .ok_or(MprisError::NoPlayerActive)?;
+        let conn = Self::get_session_connection()
+            .ok_or_else(|| MprisError::Dbus(crate::error::DbusError::ServiceUnavailable("D-Bus session bus unavailable".into())))?;
+        let proxy = zbus::blocking::Proxy::new(&conn, bus, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player")?;
+        f(&proxy)?;
+        if let Some(c) = CACHE.get() {
+            if let Ok(mut w) = c.write() {
+                w.last_query = Instant::now() - Duration::from_secs(5);
+            }
+        }
+        Ok(())
+    }
+
+    /// Vai para `seconds` da faixa atual: `SetPosition(trackid)` e, sem `mpris:trackid`,
+    /// `Seek` relativo à posição atual (substitui `playerctl position`).
+    pub fn set_position(seconds: f64) -> Result<(), MprisError> {
+        let target = (seconds.max(0.0) * 1_000_000.0) as i64;
+        Self::with_player(|p| {
+            let meta: std::collections::HashMap<String, zbus::zvariant::OwnedValue> =
+                p.get_property("Metadata").unwrap_or_default();
+            if let Some(zbus::zvariant::Value::ObjectPath(track)) = meta.get("mpris:trackid").map(|v| &**v) {
+                p.call_method("SetPosition", &(track.clone(), target))?;
+            } else {
+                let cur = p.get_property::<i64>("Position")?;
+                p.call_method("Seek", &(target - cur))?;
+            }
+            Ok(())
+        })
     }
 
     /// Dispatch media transport control command ("play-pause", "next", "prev").
@@ -503,6 +585,14 @@ impl MprisController for MprisService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_next_loop_status_cycle() {
+        assert_eq!(MprisService::next_loop_status("None"), "Track");
+        assert_eq!(MprisService::next_loop_status("Track"), "Playlist");
+        assert_eq!(MprisService::next_loop_status("Playlist"), "None");
+        assert_eq!(MprisService::next_loop_status("?"), "None");
+    }
 
     #[test]
     fn test_parse_metadata() {

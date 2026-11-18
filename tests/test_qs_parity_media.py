@@ -61,8 +61,9 @@ class TestQSParityMedia(unittest.TestCase):
     def test_media_overlay_lyrics_synchronization_and_seek(self):
         """Media.luau must highlight active lyric line from MediaPosition and allow click-to-seek."""
         self.assertIn("MediaPosition", self.media_src)
-        self.assertIn("playerctl", self.media_src)
-        self.assertIn('"position"', self.media_src)
+        # Seek absoluto pelo MPRIS nativo (SetPosition), sem playerctl
+        self.assertIn('Common.service("MediaSeek", line.time)', self.media_src)
+        self.assertNotIn("playerctl", self.media_src)
         self.assertIn("active_idx", self.media_src)
 
     def test_media_overlay_dynamic_album_colors(self):

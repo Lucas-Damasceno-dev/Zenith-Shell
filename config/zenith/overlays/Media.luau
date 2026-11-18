@@ -199,22 +199,22 @@ Keys.on("media", function(key: string, mods: any): any
         return true
     end
     if key == "s" or key == "S" then
-        Zenith.spawn("bash", { "-c", "playerctl shuffle Toggle 2>/dev/null || true" })
+        Common.service("MediaControl", "shuffle")
         return true
     end
     if key == "l" or key == "L" then
-        Zenith.spawn("bash", { "-c", "playerctl loop Track 2>/dev/null || true" })
+        Common.service("MediaControl", "loop")
         return true
     end
     if key == "Up" or key == "+" or key == "=" then
-        Zenith.spawn("bash", { "-c", "playerctl volume 0.05+ 2>/dev/null || pactl set-sink-volume @DEFAULT_SINK@ +5%" })
+        Common.service("MediaControl", "volume_up")
         return true
     elseif key == "Down" or key == "-" then
-        Zenith.spawn("bash", { "-c", "playerctl volume 0.05- 2>/dev/null || pactl set-sink-volume @DEFAULT_SINK@ -5%" })
+        Common.service("MediaControl", "volume_down")
         return true
     end
     if key == "m" or key == "M" then
-        Zenith.spawn("bash", { "-c", "pactl set-sink-mute @DEFAULT_SINK@ toggle" })
+        Common.service("ToggleMute")
         return true
     end
     return nil
@@ -519,13 +519,13 @@ local function MediaOverlay()
             gap = 6,
             width = "100%",
             children = {
-                Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "cmd:playerctl shuffle Toggle", { grow = false }),
-                Overlay.button("media_step_back", "󰒮", "-10s", if is_prev then nil else "cmd:playerctl position 10-", { grow = false }),
+                Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "media:shuffle", { grow = false }),
+                Overlay.button("media_step_back", "󰒮", "-10s", if is_prev then nil else "media:seek_back", { grow = false }),
                 Overlay.button("media_prev", "󰒮", "Anterior", "media:previous", { grow = true }),
                 Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", if playing then "Pausar" else "Tocar", "media:play_pause", { accent = true, grow = true }),
                 Overlay.button("media_next", "󰒭", "Próxima", "media:next", { grow = true }),
-                Overlay.button("media_step_fwd", "󰒭", "+10s", if is_prev then nil else "cmd:playerctl position 10+", { grow = false }),
-                Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "cmd:playerctl loop Track", { grow = false }),
+                Overlay.button("media_step_fwd", "󰒭", "+10s", if is_prev then nil else "media:seek_forward", { grow = false }),
+                Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "media:loop", { grow = false }),
             },
         }))
 
@@ -675,7 +675,7 @@ local function MediaOverlay()
                             border_radius = Theme.radius.xs,
                             cursor = if (line.time >= 0) then "pointer" else "default",
                             on_click = if (line.time >= 0) then function()
-                                Zenith.spawn("playerctl", { "position", string.format("%.2f", line.time) })
+                                Common.service("MediaSeek", line.time)
                             end else nil,
                             children = {
                                 Zenith.Text({

@@ -8,7 +8,7 @@ Validates:
 4. Calendar non-today non-selected days have hover_background = Theme.hover.
 5. Calendar selected date formatted in Portuguese caption below grid ("Theme.font.caption", "Theme.text_muted").
 6. Network empty state contains rescan button with id "network_rescan".
-7. Network rescan button calls Zenith.spawn("nmcli", {"device", "wifi", "rescan"}).
+7. Network rescan button calls Services.WifiRescan (NetworkManager RequestScan via D-Bus, sem nmcli).
 8. Network rescan button displays "Procurando…" during rescan via "ephemeral:network.rescanning".
 9. Absence of obsolete "reabra em instantes" message in Network.luau.
 """
@@ -83,10 +83,10 @@ class TestOverlaysCalendarNetwork(unittest.TestCase):
         self.assertIn('"Procurando…"', self.network_text)
         self.assertIn('"ephemeral:network.rescanning"', self.network_text)
 
-    def test_network_spawn_nmcli_table_args(self):
-        """Network rescan must call Zenith.spawn with 'nmcli' and table args without shell."""
-        # Check Zenith.spawn call with nmcli and args
-        self.assertIn('Zenith.spawn("nmcli", { "device", "wifi", "rescan"', self.network_text)
+    def test_network_rescan_native(self):
+        """Rescan vai pelo NetworkManager nativo (Services.WifiRescan), nunca por nmcli/shell."""
+        self.assertIn('Common.service("WifiRescan")', self.network_text)
+        self.assertNotIn('Zenith.spawn("nmcli"', self.network_text)
 
     def test_network_absence_of_reopen_text(self):
         """The legacy text 'reabra em instantes' must be completely absent."""

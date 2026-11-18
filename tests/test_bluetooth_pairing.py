@@ -2,8 +2,9 @@
 """Automated anti-regression tests for Bluetooth overlay pairing, discovery, and removal.
 
 Validates:
-1. Pure function parse_devices parses 'bluetoothctl devices' output correctly.
-2. Bluetooth.luau uses Zenith.spawn for 'scan', 'pair', 'trust', 'connect', 'remove' without shell.
+1. Varredura/pareamento/remoção pelo BlueZ D-Bus nativo (Services.BluetoothScan/Pair/Remove);
+   o parser Rust de Device1 é testado em crates/zenith-services (test_discovered_from_device1_props).
+2. Nenhum Zenith.spawn("bluetoothctl") no overlay.
 3. Ephemeral state keys: 'ephemeral:bluetooth.discovered', scanning, pairing, and forget.
 4. is_preview provides sample data (1 paired, 2 available) with inert actions and no spawn.
 5. Absence of 'sh", { "-c"' across execution.
@@ -18,62 +19,22 @@ ROOT = Path(__file__).resolve().parent.parent
 ZENITH_DIR = ROOT / "config" / "zenith"
 
 
-def parse_devices(text: str):
-    """Pure helper replicating parse_devices contract from Bluetooth.luau."""
-    result = []
-    seen = set()
-    for line in text.splitlines():
-        m = re.match(
-            r"^\s*Device\s+([0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2})\s*(.*)",
-            line,
-        )
-        if m:
-            mac = m.group(1)
-            name = m.group(2).strip()
-            upper_mac = mac.upper()
-            if upper_mac not in seen:
-                seen.add(upper_mac)
-                result.append({"mac": mac, "name": name if name else mac})
-    return result
-
-
 class TestBluetoothPairing(unittest.TestCase):
     def setUp(self):
         self.bt_path = ZENITH_DIR / "overlays" / "Bluetooth.luau"
         self.bt_text = self.bt_path.read_text(encoding="utf-8")
 
-    def test_parse_devices_logic(self):
-        """parse_devices parses valid lines, handles missing names, and ignores invalid lines."""
-        raw_output = """
-Device 00:11:22:33:44:55 Sony WH-1000XM4
-Device AA:BB:CC:DD:EE:FF Keychron K2
-Device 11:22:33:44:55:66
-Device AA:BB:CC:DD:EE:FF Keychron K2 Duplicate
-[CHG] Device 00:11:22:33:44:55 RSSI: -60
-Random log line
-Device invalid:mac:here Invalid
-"""
-        devices = parse_devices(raw_output)
-        self.assertEqual(len(devices), 3)
-        self.assertEqual(devices[0], {"mac": "00:11:22:33:44:55", "name": "Sony WH-1000XM4"})
-        self.assertEqual(devices[1], {"mac": "AA:BB:CC:DD:EE:FF", "name": "Keychron K2"})
-        self.assertEqual(devices[2], {"mac": "11:22:33:44:55:66", "name": "11:22:33:44:55:66"})
-
-    def test_strict_mode_and_parse_devices_defined(self):
-        """Bluetooth.luau must maintain --!strict and define parse_devices."""
+    def test_strict_mode_and_no_text_parser(self):
+        """Bluetooth.luau mantém --!strict; a lista vem estruturada do engine (sem parse de bluetoothctl)."""
         self.assertTrue(self.bt_text.startswith("--!strict"), "Bluetooth.luau must start with --!strict")
-        self.assertIn("local function parse_devices", self.bt_text)
+        self.assertNotIn("local function parse_devices", self.bt_text)
 
-    def test_bluetoothctl_commands_spawned(self):
-        """Bluetooth.luau must spawn 'scan', 'pair', 'trust', 'connect', 'remove' without shell."""
-        self.assertIn('"scan"', self.bt_text)
-        self.assertIn('"pair"', self.bt_text)
-        self.assertIn('"trust"', self.bt_text)
-        self.assertIn('"connect"', self.bt_text)
-        self.assertIn('"remove"', self.bt_text)
-
-        # Confirm direct table args with Zenith.spawn, no shell wrapper
-        self.assertIn('Zenith.spawn("bluetoothctl"', self.bt_text)
+    def test_native_bluez_actions(self):
+        """Varredura, pareamento e remoção vão pelos serviços nativos, nunca por bluetoothctl/shell."""
+        self.assertIn('Common.service("BluetoothScan"', self.bt_text)
+        self.assertIn('Common.service("BluetoothPair", mac)', self.bt_text)
+        self.assertIn('Common.service("BluetoothRemove", mac)', self.bt_text)
+        self.assertNotIn('Zenith.spawn("bluetoothctl"', self.bt_text)
         self.assertNotIn('sh", { "-c"', self.bt_text)
         self.assertNotIn('bash", { "-c"', self.bt_text)
 

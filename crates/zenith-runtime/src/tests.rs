@@ -1,6 +1,32 @@
 use super::*;
 
     #[test]
+    fn test_native_service_actions_registered_and_inert_when_isolated() {
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        // Toda ação nativa existe (PascalCase + snake_case) e, isolada, devolve Promise sem tocar BlueZ/NM/PipeWire
+        let script = r#"
+            local S = Zenith.Services
+            for _, n in ipairs({ "AudioSource", "audio_source", "AudioStreams", "audio_streams",
+                                 "SetSourceVolume", "toggle_source_mute", "SetStreamVolume", "ToggleStreamMute",
+                                 "BluetoothScan", "bluetooth_pair", "BluetoothRemove", "WifiDisconnect",
+                                 "wifi_forget", "WifiRescan", "ConnectHiddenWifi", "MediaSeek" }) do
+                assert(type(S[n]) == "function", "faltando: " .. n)
+            end
+            for _, n in ipairs({ "BluetoothScan", "BluetoothPair", "BluetoothRemove", "WifiDisconnect",
+                                 "WifiForget", "WifiRescan" }) do
+                local p = S[n]("AA:BB:CC:DD:EE:FF")
+                assert(type(p) == "table" and type(p.andThen) == "function", n .. " deve devolver Promise")
+            end
+            local src = S.AudioSource()
+            assert(type(src.volume) == "number" and type(src.muted) == "boolean")
+            assert(type(S.AudioStreams()) == "table")
+            return true
+        "#;
+        let ok: bool = runtime.lua.load(script).eval().expect("ações nativas");
+        assert!(ok);
+    }
+
+    #[test]
     fn test_workspaces_and_active_window_luau() {
         let runtime = LuauRuntime::new_isolated().expect("Failed to create LuauRuntime");
         let script = r#"

@@ -122,15 +122,20 @@ class TestQSParitySystem(unittest.TestCase):
         # Input / Source (Microphone) section
         self.assertIn("audio_source_slider", src)
         self.assertIn("audio_source_mute", src)
-        self.assertIn("wpctl", src)
+        # Microfone real do engine (não valor guardado no Store)
+        self.assertIn('Common.service("AudioSource")', src)
+        self.assertIn('Common.service("SetSourceVolume", val)', src)
+        self.assertIn('Common.service("ToggleSourceMute")', src)
+        self.assertNotIn('Store.get("audio.source.volume"', src)
 
-        # Real App volume mixer section via pactl
+        # Mixer real por aplicativo: sink-inputs vêm estruturados do engine
         self.assertIn("audio_app_", src)
         self.assertIn("audio_app_slider_", src)
-        self.assertIn("parse_sink_inputs", src)
-        self.assertIn('"pactl"', src)
-        self.assertIn('"set-sink-input-volume"', src)
-        self.assertIn('"set-sink-input-mute"', src)
+        self.assertIn('Common.service("AudioStreams")', src)
+        self.assertIn('Common.service("SetStreamVolume", app.id, val)', src)
+        self.assertIn('Common.service("ToggleStreamMute", app.id)', src)
+        self.assertNotIn("Zenith.spawn(\"pactl\"", src)
+        self.assertNotIn("Zenith.spawn(\"wpctl\"", src)
 
         # Keyboard shortcuts
         self.assertIn('key == "Tab"', src)
