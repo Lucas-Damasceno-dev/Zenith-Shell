@@ -412,12 +412,17 @@ impl HyprlandService {
                 // Direct socket rediscovery (zero-subprocess)
                 if let Some(fresh_dir) = resolve_hypr_dir() {
                     let cmd_sock = fresh_dir.join(".socket.sock");
-                    let _ = send_socket_command(&cmd_sock, &cmd);
+                    sent = send_socket_command(&cmd_sock, &cmd).is_ok();
                 }
             }
+            if !sent {
+                return Err(format!("Hyprland socket indisponível para keyword '{key}'"));
+            }
+            return Ok(());
         }
 
-        Ok(())
+        // Fora do Hyprland nada é aplicado: o chamador (ex.: Services.HyprKeyword) precisa saber
+        Err("not running under Hyprland".to_string())
     }
 
     /// Automatically configure hardware-accelerated dual-kawase blur layer rules in Hyprland

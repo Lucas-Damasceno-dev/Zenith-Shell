@@ -25,6 +25,7 @@ pub const MUTATING_ACTIONS: &[&str] = &[
     "SetStreamVolume",
     "ToggleStreamMute",
     "MediaSeek",
+    "HyprKeyword",
 ];
 
 fn done(res: Result<(), String>) -> Result<TaskOutput, String> {
@@ -148,6 +149,13 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
         Ok(())
     })?;
     set_both(services, "MediaSeek", "media_seek", f)?;
+
+    // ── Hyprland: opção de config em runtime (`hyprctl keyword` → hl.config no 0.57) ──
+    // Não é dispatcher: `Zenith.dispatch("blur", 0)` falha ("unknown dispatcher").
+    let f = lua.create_function(|_, (key, value): (String, String)| {
+        Ok(zenith_services::HyprlandService::keyword(&key, &value).is_ok())
+    })?;
+    set_both(services, "HyprKeyword", "hypr_keyword", f)?;
 
     Ok(())
 }

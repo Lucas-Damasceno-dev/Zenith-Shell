@@ -99,9 +99,8 @@ end
 
 function View.build_calc_card(calc_str: string, is_selected: boolean): any
     local sanitized_calc = Calc.sanitize_copy_val(calc_str)
-    local copy_cmd = if string.sub(sanitized_calc, 1, 1) == "-"
-        then "cmd:wl-copy -- " .. sanitized_calc
-        else "cmd:wl-copy " .. sanitized_calc
+    -- copy: = wl-copy por argv (sem shell; "--" já protege resultados negativos)
+    local copy_cmd = "copy:" .. sanitized_calc
 
     return Zenith.Box({
         id = "launcher_calc_result",
@@ -406,7 +405,7 @@ function View.build_web_search_card(
         gap = 8,
         hover_background = if is_selected then nil else Theme.hover,
         cursor = "pointer",
-        on_click = "cmd:xdg-open '" .. search_url .. "'",
+        on_click = "open:" .. search_url,
         children = {
             Zenith.Box({
                 direction = "row",
@@ -499,7 +498,7 @@ function View.build_emoji_item(
     effective_item_h: number,
     icon_box_size: number
 ): any
-    local copy_action = if is_prev then nil else "cmd:wl-copy '" .. tostring(emoji.char or "") .. "'"
+    local copy_action = if is_prev then nil else "copy:" .. tostring(emoji.char or "")
 
     return Zenith.Box({
         id = "launcher_emoji_" .. tostring(index),
@@ -735,7 +734,7 @@ function View.build_unicode_item(
     effective_item_h: number,
     icon_box_size: number
 ): any
-    local copy_action = if is_prev then nil else "cmd:wl-copy '" .. tostring(uni.char or "") .. "'"
+    local copy_action = if is_prev then nil else "copy:" .. tostring(uni.char or "")
 
     return Zenith.Box({
         id = "launcher_unicode_" .. tostring(index),

@@ -20,6 +20,11 @@ pub struct DecodedImage {
 type ImageCache = Arc<RwLock<HashMap<String, (DecodedImage, Instant)>>>;
 static IMAGE_CACHE: OnceLock<ImageCache> = OnceLock::new();
 
+/// Limites do cache de imagens decodificadas: quantidade E bytes (antes só quantidade: 128 capturas
+/// de tela em resolução cheia = ~1 GB; o Clipboard sozinho somava +68 MB ao RSS).
+const IMAGE_CACHE_MAX_ENTRIES: usize = 128;
+const IMAGE_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+
 pub struct ImageService;
 
 impl ImageService {
@@ -37,8 +42,9 @@ impl ImageService {
         let cache = IMAGE_CACHE.get_or_init(|| Arc::new(RwLock::new(HashMap::new())));
         let key = format!("{}_{:?}_{:?}", src, target_width, target_height);
 
-        if let Ok(guard) = cache.read() {
-            if let Some((img, _)) = guard.get(&key) {
+        if let Ok(mut guard) = cache.write() {
+            if let Some((img, last_used)) = guard.get_mut(&key) {
+                *last_used = Instant::now(); // LRU por acesso, não por inserção
                 return Ok(img.clone());
             }
         }
@@ -57,8 +63,8 @@ impl ImageService {
             let rgba = SystemService::render_svg_file(p, w, h)?;
             DecodedImage { width: w, height: h, rgba }
         } else if src.ends_with(".png") || Path::new(src).exists() {
-            // PNG or raster file
-            Self::decode_png_file(Path::new(src))?
+            // PNG or raster file: reduzido ao tamanho da caixa (o renderer já estica para ela)
+            Self::fit_to_target(Self::decode_png_file(Path::new(src))?, target_width, target_height)
         } else if let Some(icon_path) = crate::icon::XdgIconResolver::resolve(src, target_width.unwrap_or(32)) {
             let path_str = icon_path.to_string_lossy();
             if path_str.ends_with(".svg") {
@@ -67,25 +73,72 @@ impl ImageService {
                 let rgba = SystemService::render_svg_file(&icon_path, w, h)?;
                 DecodedImage { width: w, height: h, rgba }
             } else {
-                Self::decode_png_file(&icon_path)?
+                Self::fit_to_target(Self::decode_png_file(&icon_path)?, target_width, target_height)
             }
         } else {
             return Err(format!("Unsupported or non-existent image source: {}", src).into());
         };
 
         if let Ok(mut guard) = cache.write() {
-            // Keep memory bounded: evict 16 oldest LRU items if cache exceeds 128 images
-            if guard.len() > 128 {
-                let mut entries: Vec<(String, Instant)> = guard.iter().map(|(k, (_, inst))| (k.clone(), *inst)).collect();
-                entries.sort_unstable_by_key(|(_, inst)| *inst);
-                for (k, _) in entries.into_iter().take(16) {
-                    guard.remove(&k);
-                }
-            }
             guard.insert(key, (decoded.clone(), Instant::now()));
+            Self::evict_to_budget(&mut guard, IMAGE_CACHE_MAX_ENTRIES, IMAGE_CACHE_MAX_BYTES);
         }
 
         Ok(decoded)
+    }
+
+    /// Remove as entradas de acesso mais antigo até caber em `max_entries` e `max_bytes`
+    /// (a mais recente sempre fica, mesmo sozinha acima do orçamento).
+    fn evict_to_budget(cache: &mut HashMap<String, (DecodedImage, Instant)>, max_entries: usize, max_bytes: usize) {
+        let mut bytes: usize = cache.values().map(|(img, _)| img.rgba.len()).sum();
+        while cache.len() > 1 && (cache.len() > max_entries || bytes > max_bytes) {
+            let Some(oldest) = cache.iter().min_by_key(|(_, (_, t))| *t).map(|(k, _)| k.clone()) else { break };
+            if let Some((img, _)) = cache.remove(&oldest) {
+                bytes -= img.rgba.len();
+            }
+        }
+    }
+
+    /// Reduz (nunca amplia) para `target_w×target_h` com média por área — o renderer desenha a
+    /// imagem esticada para a caixa, então o resultado visual é o mesmo com uma fração da memória
+    /// (captura 1920×1080 numa miniatura de 120×68: 8,3 MB → 32 KB) e sem o serrilhado do bilinear.
+    pub fn fit_to_target(img: DecodedImage, target_w: Option<u32>, target_h: Option<u32>) -> DecodedImage {
+        let (Some(tw), Some(th)) = (target_w, target_h) else { return img };
+        let (sw, sh) = (img.width, img.height);
+        if tw == 0 || th == 0 || (tw >= sw && th >= sh) || img.rgba.len() < (sw * sh * 4) as usize {
+            return img;
+        }
+        let (tw, th) = (tw.min(sw), th.min(sh));
+        let mut out = vec![0u8; (tw * th * 4) as usize];
+        for ty in 0..th {
+            let y0 = (ty as u64 * sh as u64 / th as u64) as u32;
+            let y1 = (((ty + 1) as u64 * sh as u64).div_ceil(th as u64) as u32).clamp(y0 + 1, sh);
+            for tx in 0..tw {
+                let x0 = (tx as u64 * sw as u64 / tw as u64) as u32;
+                let x1 = (((tx + 1) as u64 * sw as u64).div_ceil(tw as u64) as u32).clamp(x0 + 1, sw);
+                let mut acc = [0u64; 4];
+                for y in y0..y1 {
+                    let row = (y * sw * 4) as usize;
+                    for x in x0..x1 {
+                        let i = row + (x * 4) as usize;
+                        // cor ponderada pelo alfa: bordas transparentes não escurecem
+                        let a = img.rgba[i + 3] as u64;
+                        acc[0] += img.rgba[i] as u64 * a;
+                        acc[1] += img.rgba[i + 1] as u64 * a;
+                        acc[2] += img.rgba[i + 2] as u64 * a;
+                        acc[3] += a;
+                    }
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as u64;
+                let o = ((ty * tw + tx) * 4) as usize;
+                for c in 0..3 {
+                    // totalmente transparente (alfa 0): cor 0
+                    out[o + c] = acc[c].checked_div(acc[3]).unwrap_or(0).min(255) as u8;
+                }
+                out[o + 3] = (acc[3] / n).min(255) as u8;
+            }
+        }
+        DecodedImage { width: tw, height: th, rgba: out }
     }
 
     /// Decode PNG file bytes into RGBA pixel buffer using the native `png` crate.
@@ -97,7 +150,9 @@ impl ImageService {
 
     /// Decode PNG stream into RGBA pixel buffer.
     pub fn decode_png_reader<R: std::io::BufRead + std::io::Seek>(reader: R) -> Result<DecodedImage, Box<dyn std::error::Error>> {
-        let decoder = png::Decoder::new(reader);
+        let mut decoder = png::Decoder::new(reader);
+        // Paleta (comum em ícones) → RGB(A) e 16 bits → 8: antes indexado falhava e 16 bits era lido errado
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
         let mut reader = decoder.read_info()?;
         let buf_size = reader.output_buffer_size().unwrap_or((reader.info().width * reader.info().height * 4) as usize);
         let mut buf = vec![0; buf_size];
@@ -131,7 +186,8 @@ impl ImageService {
                 rgba
             }
             png::ColorType::Indexed => {
-                return Err("Indexed PNG colors not directly supported, convert to RGBA".into());
+                // Inalcançável com normalize_to_color8 (paleta já expandida)
+                return Err("Indexed PNG colors not expanded".into());
             }
         };
 
@@ -150,6 +206,48 @@ mod tests {
         assert_eq!(img.width, 16);
         assert_eq!(img.height, 16);
         assert_eq!(img.rgba.len(), 16 * 16 * 4);
+    }
+
+    fn solid(w: u32, h: u32, px: [u8; 4]) -> DecodedImage {
+        DecodedImage { width: w, height: h, rgba: px.iter().copied().cycle().take((w * h * 4) as usize).collect() }
+    }
+
+    #[test]
+    fn test_fit_to_target_downscales_only() {
+        // Captura de tela numa miniatura: 1920×1080 → 120×68 (8,3 MB → 32 KB)
+        let big = ImageService::fit_to_target(solid(1920, 1080, [10, 20, 30, 255]), Some(120), Some(68));
+        assert_eq!((big.width, big.height, big.rgba.len()), (120, 68, 120 * 68 * 4));
+        assert_eq!(&big.rgba[..4], &[10, 20, 30, 255]);
+        // Nunca amplia; sem alvo, intacta
+        let small = ImageService::fit_to_target(solid(16, 16, [1, 2, 3, 255]), Some(64), Some(64));
+        assert_eq!((small.width, small.height), (16, 16));
+        let same = ImageService::fit_to_target(solid(40, 40, [0; 4]), None, Some(8));
+        assert_eq!(same.width, 40);
+    }
+
+    #[test]
+    fn test_fit_to_target_alpha_weighted_average() {
+        // Metade opaca vermelha + metade transparente preta → 1 px vermelho com alfa 50%
+        let mut img = solid(2, 1, [255, 0, 0, 255]);
+        img.rgba[4..8].copy_from_slice(&[0, 0, 0, 0]);
+        let out = ImageService::fit_to_target(img, Some(1), Some(1));
+        assert_eq!(out.rgba, vec![255, 0, 0, 127]);
+    }
+
+    #[test]
+    fn test_evict_to_budget_bounds_bytes_and_count() {
+        let mut cache = HashMap::new();
+        let t0 = Instant::now();
+        for i in 0..5u64 {
+            cache.insert(format!("img{i}"), (solid(512, 512, [0; 4]), t0 + std::time::Duration::from_millis(i)));
+        }
+        // 5 × 1 MB num orçamento de 2,5 MB: ficam as 2 mais recentes
+        ImageService::evict_to_budget(&mut cache, 128, 2_600_000);
+        let mut keys: Vec<_> = cache.keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, vec!["img3", "img4"]);
+        ImageService::evict_to_budget(&mut cache, 1, usize::MAX);
+        assert_eq!(cache.keys().collect::<Vec<_>>(), vec!["img4"]);
     }
 
     #[test]

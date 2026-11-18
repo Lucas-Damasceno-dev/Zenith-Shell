@@ -546,6 +546,24 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 
 - [x] **`lib.rs` (5034 → 1114 linhas):** fica `WaylandApp` (struct + `init`), estado de hover/tooltip, recarga de scripts e idle-inhibit. O `impl WaylandApp` foi repartido por área em `bar`, `autohide`, `dock`, `popup`, `osd`, `focus`, `draw` (pipeline SHM/GPU, damage, subsuperfícies), `actions` (`execute_action`) e `session_lock` (+ `Dispatch` do ext-session-lock e PAM, reexportado `verify_pam_password`); `protocols` (delegates SCTK e `Dispatch` de data device/escala/viewporter/gestos/idle/cursor) e `handlers` (Seat/Compositor/Output/Shm/LayerShell).
 - [x] **Movimento mecânico verificado por script:** multiconjunto de linhas não vazias idêntico (só entram cabeçalhos `//!`, `use super::*`, wrappers `impl WaylandApp` e `mod`); itens privados movidos viram `pub(crate)` (7 métodos + 2 funções do PAM). Módulo de desenho chama-se `draw` (o crate já reexporta `zenith_render as render`).
+
+### Milestone 36: Auditoria de Shell na Config (Novembro 2026) ✅
+**Goal:** Nenhum dado vindo de fora (janela, dispositivo, busca, emoji) concatenado numa string de shell.
+
+- [x] **Auditoria:** os `bash -c` da config já passavam dados como `$1` (QR do Wi-Fi, wl-copy da Mídia/Tradutor, scripts de wallpaper por argv). O risco estava nas ações `cmd:` montadas com `..`: `cmd:wl-copy <classe>` e `cmd:killall -9 <classe>` no DockMenu (classe de janela é controlada pelo app → `x;rm -rf ~` executaria), ID do KDE Connect, URL de busca, emoji/símbolo/cálculo no Launcher (um `'` quebrava a citação).
+- [x] **Engine:** ações `copy:<texto>` e `open:<alvo>` (argv, sem shell; `spawner::data_action_argv`), contadas em `actionable_indices`; `spawn_enabled` deixa `cmd:`/`copy:`/`open:` inertes em `new_isolated()`.
+- [x] **Config:** Launcher (cálculo, busca web, emoji, símbolo, prévia), DockMenu (copiar classe; SIGKILL por `Zenith.spawn("killall", {"-9", "--", classe})`), KDE Connect (ID só `[%w_]`). Botões "Terminal" usam `Strings.shell_quote` em vez de apagar aspas (comando `echo 'a b'` chegava como `echo a b`).
+
+### Milestone 37: Onda de Uso Diário (Novembro 2026) ✅
+**Goal:** Conferir o que se usa todo dia no desktop real (1366×768, SHM) e corrigir o que não funcionava como devia.
+
+- [x] **`just smoke` (`scripts/daily-smoke.sh`):** sway headless + D-Bus de sessão isolados (ambiente preparado ANTES do barramento: serviços ativados não alcançam o Wayland/Hyprland reais; encerrados no fim). Abre os 36 overlays e fotografa (grim), notificação real, serviços nativos via `zenith eval`, recarga; falha com ERROR/panic no log. RSS por overlay em `target/smoke/rss-per-overlay.txt`.
+- [x] **Memória (Clipboard +68 MB):** `ImageService` decodificava raster em resolução cheia (captura 1920×1080 = 8,3 MB numa miniatura) e o cache limitava por quantidade. Agora `fit_to_target` reduz ao tamanho da caixa (média por área ponderada pelo alfa), cache ≤ 32 MB e ≤ 128 entradas com LRU por acesso; PNG indexado/16 bits normalizado (antes falhava/era lido errado). RSS após os 36 overlays: 146 → 72 MB (o serviço tem `MemoryHigh=120M`).
+- [x] **Abertura de popups:** a mola escalava cada caixa em torno do próprio centro (cartão encolhia ~40 px, texto não: rodapé do Launcher "vazava"); `zenith_render::spring_rect` aplica uma transformação em torno da raiz (SHM e GLES). Imagens decodificadas no tamanho final da caixa: antes cada frame da mola re-rasterizava todo ícone SVG (abertura em câmera lenta).
+- [x] **Modo Jogo:** `Zenith.dispatch("animations"/"blur")` não é dispatcher (log: "unknown dispatcher"); `Services.HyprKeyword("animations:enabled"|"decoration:blur:enabled", ...)`. `HyprlandService::keyword` passa a devolver erro fora do Hyprland/sem socket.
+- [x] **Textos:** `Signals.Date` em pt-BR (`SystemService::format_date_pt`, "Qua, 18 Nov" — era "Wed, Nov 18"); `MediaSnapshot` sem player tem título vazio (o ControlCenter exibia cartão falso "No Media Playing" com botões inertes).
+- [x] **Diagnóstico de crash:** `strip = "debuginfo"` no release mantém a tabela de símbolos (3 abortos "panic in a function that cannot unwind" de 10–13/11 só mostravam `zenith + 0x…`).
+- [ ] **Pendente:** avaliar o Luau do Launcher custa ~25 ms por tecla; o tick de 1 s da barra custa ~0,75% de CPU ociosa.
 ---
 
 ## 📊 Acceptance Criteria & Benchmark Gates

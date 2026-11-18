@@ -223,13 +223,13 @@ impl WaylandApp {
         Ok(())
     }
 
-    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`/`focus:`), na ordem de
+    /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`/`focus:`/`copy:`/`open:`), na ordem de
     /// `selected_index` (Enter, setas e rolagem até a seleção usam a mesma contagem)
     pub(crate) fn actionable_indices(boxes: &[zenith_layout::ComputedBox]) -> Vec<usize> {
         boxes
             .iter()
             .enumerate()
-            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| a.starts_with("launch:") || a.starts_with("cmd:") || a.starts_with("focus:")))
+            .filter(|(_, b)| b.on_click.as_deref().is_some_and(|a| ["launch:", "cmd:", "focus:", "copy:", "open:"].iter().any(|p| a.starts_with(p))))
             .map(|(i, _)| i)
             .collect()
     }

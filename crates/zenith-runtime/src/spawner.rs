@@ -117,9 +117,50 @@ pub fn spawn_detached(cmd: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Lança `program` com argumentos literais (sem shell), destacado e colhido ao sair.
+/// Para dados que vêm de fora (classe de janela, texto copiado, URL): nunca passam por `sh -c`.
+pub fn spawn_argv_detached(program: &str, args: &[&str]) -> std::io::Result<()> {
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    reap_child(command.spawn()?);
+    Ok(())
+}
+
+/// Argumentos (sem shell) das ações de dados: `copy:<texto>` → `wl-copy -- <texto>`,
+/// `open:<url|caminho>` → `xdg-open <alvo>`. `None` para outras ações ou alvo vazio.
+pub fn data_action_argv(action: &str) -> Option<(&'static str, Vec<&str>)> {
+    if let Some(text) = action.strip_prefix("copy:") {
+        return Some(("wl-copy", vec!["--", text]));
+    }
+    let target = action.strip_prefix("open:")?;
+    if target.is_empty() {
+        return None;
+    }
+    Some(("xdg-open", vec![target]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_data_actions_never_use_shell() {
+        // Classe de janela/emoji/URL com metacaracteres vira um único argumento literal
+        assert_eq!(data_action_argv("copy:x;rm -rf ~"), Some(("wl-copy", vec!["--", "x;rm -rf ~"])));
+        assert_eq!(data_action_argv("copy:'"), Some(("wl-copy", vec!["--", "'"])));
+        assert_eq!(data_action_argv("copy:-n"), Some(("wl-copy", vec!["--", "-n"])));
+        assert_eq!(
+            data_action_argv("open:https://x.org/?q=a'b&c=$(id)"),
+            Some(("xdg-open", vec!["https://x.org/?q=a'b&c=$(id)"]))
+        );
+        assert_eq!(data_action_argv("open:"), None);
+        assert_eq!(data_action_argv("cmd:ls"), None);
+    }
 
     #[test]
     fn test_parse_simple_command() {

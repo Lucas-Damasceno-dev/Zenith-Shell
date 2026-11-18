@@ -108,7 +108,8 @@ local function KdeConnect(props: any?)
     local hide_when_disconnected = Store.get("bar.kdeconnect.hide_when_disconnected", true) ~= false
 
     local d_name = tostring(Store.get("ephemeral:kdeconnect.device_name", "") or "")
-    local dev_id = tostring(Store.get("ephemeral:kdeconnect.device_id", "") or "")
+    -- ID vem da saída do kdeconnect-cli e entra numa ação cmd: (shell): só [A-Za-z0-9_]
+    local dev_id = (string.gsub(tostring(Store.get("ephemeral:kdeconnect.device_id", "") or ""), "[^%w_]", ""))
     local is_connected = Store.get("ephemeral:kdeconnect.connected", false) == true
     local is_paired = Store.get("ephemeral:kdeconnect.paired", false) == true
     local battery = tonumber(Store.get("ephemeral:kdeconnect.battery", -1)) or -1

@@ -129,6 +129,8 @@ pub struct LuauRuntime {
     pub lock_password: Arc<RwLock<SecurePasswordBuffer>>,
     pub lockout: Arc<RwLock<LockoutManager>>,
     pub system_signals: SystemSignals,
+    /// false em `new_isolated()`: cliques nas ações `cmd:`/`copy:`/`open:` não lançam processos (testes)
+    pub spawn_enabled: bool,
 }
 
 /// Chave de contagem de uso de um `exec` do Launcher: bytes fora de `[A-Za-z0-9_-]` viram `_`
@@ -148,7 +150,8 @@ impl LuauRuntime {
 
     /// Runtime com storage isolado em diretório temporário (testes e HeadlessEngine).
     pub fn new_isolated() -> Result<Self, LuaError> {
-        let runtime = Self::with_storage(StorageEngine::new_isolated())?;
+        let mut runtime = Self::with_storage(StorageEngine::new_isolated())?;
+        runtime.spawn_enabled = false;
         // Testes avaliam overlays e acionam handlers de verdade: Zenith.spawn/exec não podem
         // lançar processos no desktop de quem roda a suíte (scripts de wallpaper, xdg-open, matugen...).
         runtime
@@ -1860,6 +1863,7 @@ impl LuauRuntime {
             lock_password,
             lockout,
             system_signals,
+            spawn_enabled: true,
         })
     }
 
@@ -2390,7 +2394,13 @@ impl LuauRuntime {
         } else if let Some(addr) = action.strip_prefix("window:toggle_minimize:") {
             let _ = zenith_services::HyprlandService::toggle_minimize_or_focus(addr);
         } else if let Some(cmd) = action.strip_prefix("cmd:") {
-            let _ = spawner::spawn_detached(cmd);
+            if self.spawn_enabled {
+                let _ = spawner::spawn_detached(cmd);
+            }
+        } else if let Some((program, args)) = spawner::data_action_argv(action) {
+            if self.spawn_enabled {
+                let _ = spawner::spawn_argv_detached(program, &args);
+            }
         } else if let Some(cmd) = action.strip_prefix("launch:") {
             let _ = zenith_services::LauncherService::launch(cmd);
             self.record_launcher_launch(cmd);

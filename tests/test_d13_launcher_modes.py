@@ -8,13 +8,13 @@ Requisitos verificados:
 2. Modo calculadora:
    - Avaliador seguro de expressões aritméticas (+, -, *, /, %, ^, parênteses, vírgula decimal)
    - Chave launcher.enable_calc_mode (default true)
-   - Card de resultado com id 'launcher_calc_result' e ação 'cmd:wl-copy <valor>' sanitizada
+   - Card de resultado com id 'launcher_calc_result' e ação 'copy:<valor>' sanitizada (wl-copy por argv)
    - Inclusão como 1º item e sincronização com actionable_indices
 3. Busca web:
    - Fallback de busca na web (sem resultados ou último item)
    - Chaves launcher.web_search_fallback (default true) e launcher.web_search_engine (default 'https://duckduckgo.com/?q=')
    - Codificação percent-encoding (RFC 3986)
-   - Card com id 'launcher_web_search' e ação 'cmd:xdg-open <url>'
+   - Card com id 'launcher_web_search' e ação 'open:<url>' (xdg-open por argv, sem shell)
 4. Atalhos de teclado em Keys.on('launcher'):
    - Readline/Vim: Ctrl+N / Ctrl+J (baixo), Ctrl+P / Ctrl+K (cima)
    - Configuração launcher.tab_behavior ('categories' padrão vs 'items')
@@ -22,6 +22,7 @@ Requisitos verificados:
 """
 
 import os
+from pathlib import Path
 import re
 import subprocess
 import unittest
@@ -65,19 +66,21 @@ class TestD13LauncherModes(unittest.TestCase):
         )
 
     def test_calculator_card_element(self):
-        """Verifica a presença do card de calculadora com id launcher_calc_result e ação cmd:wl-copy."""
+        """Verifica a presença do card de calculadora com id launcher_calc_result e ação copy:."""
         self.assertIn('"launcher_calc_result"', self.view_src, "ID launcher_calc_result ausente")
-        self.assertIn("cmd:wl-copy", self.view_src, "Ação cmd:wl-copy ausente no card de calculadora")
+        self.assertIn('"copy:"', self.view_src, "Ação copy: ausente no card de calculadora")
+        self.assertNotIn("cmd:wl-copy", self.view_src, "texto copiado não passa por shell")
         self.assertIn("sanitize_copy_val", self.view_src, "Função sanitize_copy_val ausente")
         self.assertIn("Resultado: ", self.view_src, "Texto de resultado ausente no card")
         self.assertIn("↵ COPIAR", self.view_src, "Selo ↵ COPIAR ausente no card de calculadora")
 
     def test_calculator_actionable_indices_contract(self):
-        """Garante que a ação do card de calculadora usa o prefixo cmd: (regra actionable_indices do AGENTS.md)."""
+        """Card de calculadora usa copy: (wl-copy -- por argv), contado em actionable_indices (popup.rs)."""
         calc_action_pattern = r'on_click\s*=\s*copy_cmd'
         self.assertRegex(self.view_src, calc_action_pattern, "on_click do card de calculadora deve apontar para copy_cmd")
-        self.assertIn('then "cmd:wl-copy -- "', self.view_src, "copy_cmd deve usar cmd:wl-copy -- para valores negativos")
-        self.assertIn('else "cmd:wl-copy "', self.view_src, "copy_cmd deve usar cmd:wl-copy para valores positivos")
+        self.assertIn('local copy_cmd = "copy:" .. sanitized_calc', self.view_src)
+        popup_rs = (Path(__file__).resolve().parent.parent / "crates" / "zenith-wayland" / "src" / "popup.rs").read_text(encoding="utf-8")
+        self.assertIn('"copy:", "open:"', popup_rs, "actionable_indices deve contar copy:/open:")
 
     def test_web_search_configuration_and_keys(self):
         """Verifica chaves launcher.web_search_fallback e launcher.web_search_engine."""
@@ -92,9 +95,10 @@ class TestD13LauncherModes(unittest.TestCase):
         )
 
     def test_web_search_card_element(self):
-        """Verifica o card de busca web com id launcher_web_search e ação cmd:xdg-open."""
+        """Verifica o card de busca web com id launcher_web_search e ação open: (sem shell)."""
         self.assertIn('"launcher_web_search"', self.view_src, "ID launcher_web_search ausente")
-        self.assertIn("\"cmd:xdg-open '\"", self.view_src, "Ação cmd:xdg-open ausente")
+        self.assertIn('on_click = "open:" .. search_url', self.view_src, "Ação open: ausente")
+        self.assertNotIn("cmd:xdg-open '", self.view_src)
         self.assertIn("url_encode", self.src, "Função url_encode ausente")
         self.assertIn("Pesquisar na web: ", self.view_src, "Texto 'Pesquisar na web:' ausente")
         self.assertIn("↵ PESQUISAR", self.view_src, "Selo ↵ PESQUISAR ausente no card")

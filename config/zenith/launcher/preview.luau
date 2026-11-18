@@ -5,6 +5,7 @@
 local Theme = Zenith.import("core/theme")
 local Apps = Zenith.import("launcher/apps")
 local Modes = Zenith.import("launcher/modes")
+local Strings = Zenith.import("core/strings")
 
 local Preview = {}
 
@@ -117,7 +118,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     background = Theme.surface_variant,
                     border_radius = Theme.radius.xs,
                     cursor = if is_prev then "default" else "pointer",
-                    on_click = if is_prev then nil else "cmd:wl-copy '" .. string.gsub(exec_str, "'", "") .. "'",
+                    on_click = if is_prev then nil else "copy:" .. exec_str,
                     tooltip = "Copiar comando",
                     children = {
                         Zenith.Text({ text = "󰆏", font_size = Theme.font.caption, color = Theme.text }),
@@ -303,7 +304,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             },
         }))
 
-        table.insert(footer_buttons, action_btn("btn_preview_calc_copy", "󰆏", "Copiar Resultado", "cmd:wl-copy '" .. string.gsub(calc_val, "'", "") .. "'", true, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_calc_copy", "󰆏", "Copiar Resultado", "copy:" .. calc_val, true, is_prev))
 
     elseif p_type == "cmd" and data then
         header_icon = "󰞷"
@@ -358,8 +359,8 @@ function Preview.build_panel(ctx: PreviewContext): any
         }))
 
         table.insert(footer_buttons, action_btn("btn_preview_cmd_run", "󰐊", "Executar", "cmd:" .. cmd_str, not is_dang, is_prev))
-        table.insert(footer_buttons, action_btn("btn_preview_cmd_term", "󰞷", "Terminal", "cmd:foot -- bash -lc '" .. string.gsub(cmd_str, "'", "") .. "'", is_dang, is_prev))
-        table.insert(footer_buttons, action_btn("btn_preview_cmd_copy", "󰆏", "Copiar", "cmd:wl-copy '" .. string.gsub(cmd_str, "'", "") .. "'", false, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_cmd_term", "󰞷", "Terminal", "cmd:foot -- bash -lc " .. Strings.shell_quote(cmd_str), is_dang, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_cmd_copy", "󰆏", "Copiar", "copy:" .. cmd_str, false, is_prev))
 
     elseif p_type == "emoji" and data then
         header_icon = "󰞅"
@@ -392,7 +393,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             },
         }))
 
-        table.insert(footer_buttons, action_btn("btn_preview_emoji_copy", "󰆏", "Copiar Emoji", "cmd:wl-copy '" .. (data.char or "") .. "'", true, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_emoji_copy", "󰆏", "Copiar Emoji", "copy:" .. (data.char or ""), true, is_prev))
 
     elseif p_type == "snippet" and data then
         header_icon = data.icon or "󰈮"
@@ -420,8 +421,8 @@ function Preview.build_panel(ctx: PreviewContext): any
         }))
 
         table.insert(footer_buttons, action_btn("btn_preview_snip_exec", "󰐊", "Executar", "cmd:" .. (data.cmd or ""), true, is_prev))
-        table.insert(footer_buttons, action_btn("btn_preview_snip_term", "󰞷", "Terminal", "cmd:foot -- bash -lc '" .. string.gsub(data.cmd or "", "'", "") .. "'", false, is_prev))
-        table.insert(footer_buttons, action_btn("btn_preview_snip_copy", "󰆏", "Copiar", "cmd:wl-copy '" .. string.gsub(data.cmd or "", "'", "") .. "'", false, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_snip_term", "󰞷", "Terminal", "cmd:foot -- bash -lc " .. Strings.shell_quote(data.cmd or ""), false, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_snip_copy", "󰆏", "Copiar", "copy:" .. (data.cmd or ""), false, is_prev))
 
     elseif p_type == "unicode" and data then
         header_icon = "󰬚"
@@ -455,7 +456,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             },
         }))
 
-        table.insert(footer_buttons, action_btn("btn_preview_uni_copy", "󰆏", "Copiar Símbolo", "cmd:wl-copy '" .. (data.char or "") .. "'", true, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_uni_copy", "󰆏", "Copiar Símbolo", "copy:" .. (data.char or ""), true, is_prev))
 
     elseif p_type == "web" and data then
         header_icon = "󰖟"
@@ -482,7 +483,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             },
         }))
 
-        table.insert(footer_buttons, action_btn("btn_preview_web_search", "󰖟", "Pesquisar", "cmd:xdg-open '" .. (data.url or "") .. "'", true, is_prev))
+        table.insert(footer_buttons, action_btn("btn_preview_web_search", "󰖟", "Pesquisar", "open:" .. (data.url or ""), true, is_prev))
         table.insert(footer_buttons, action_btn("btn_preview_web_copy", "󰆏", "Copiar URL", function() Zenith.spawn("wl-copy", { tostring(data.url or "") }, 2000) end, false, is_prev))
 
     elseif p_type == "clipboard" and data then

@@ -693,6 +693,15 @@ mod tests {
             legacy_keyword_to_lua("misc:disable_hyprland_logo", "true").unwrap(),
             "hl.config({ misc = { disable_hyprland_logo = true } })"
         );
+        // Modo Jogo (ControlCenter): opções de config, não dispatchers
+        assert_eq!(
+            legacy_keyword_to_lua("animations:enabled", "false").unwrap(),
+            "hl.config({ animations = { enabled = false } })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("decoration:blur:enabled", "false").unwrap(),
+            "hl.config({ decoration = { blur = { enabled = false } } })"
+        );
         assert_eq!(
             legacy_keyword_to_lua("input:touchpad:disable_while_typing", "true").unwrap(),
             "hl.config({ input = { touchpad = { disable_while_typing = true } } })"

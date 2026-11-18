@@ -144,7 +144,10 @@ class TestQSParityLauncher(unittest.TestCase):
         self.assertIn('"btn_preview_file_open"', self.preview_src)
         self.assertIn('"JANELAS ABERTAS', self.preview_src)
         self.assertIn('"focus:"', self.preview_src)
-        self.assertIn('"cmd:wl-copy', self.preview_src)
+        self.assertIn('"copy:" .. ', self.preview_src)
+        self.assertNotIn('"cmd:wl-copy', self.preview_src)
+        # Terminal: comando citado (Strings.shell_quote), não mais com aspas removidas
+        self.assertIn('Strings.shell_quote(cmd_str)', self.preview_src)
 
     def test_dangerous_command_detection(self):
         """Modo de comandos deve detectar padrões perigosos conforme LauncherDangerousPatterns.js."""
@@ -160,7 +163,7 @@ class TestQSParityLauncher(unittest.TestCase):
         self.assertIn("EMOJI_DB", self.emojis_src)
         self.assertIn("function Emojis.search", self.emojis_src)
         self.assertIn('"launcher_emoji_"', self.view_src)
-        self.assertIn("cmd:wl-copy", self.view_src)
+        self.assertIn('"copy:" .. tostring(emoji.char', self.view_src)
 
     def test_snippets_database_and_search(self):
         """Catálogo de snippets do sistema deve incluir ações de NixOS e Hyprland."""

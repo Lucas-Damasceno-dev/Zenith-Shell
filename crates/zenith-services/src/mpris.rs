@@ -36,7 +36,9 @@ impl Default for MediaSnapshot {
             is_available: false,
             player_name: String::new(),
             status: "Stopped".to_string(),
-            title: "No Media Playing".to_string(),
+            // Vazio: cada UI mostra o próprio estado vazio (pt-BR). Um título fixo fazia o ControlCenter
+            // e o Dock tratarem "nada tocando" como mídia (`title ~= ""`) e exibir cartão falso.
+            title: String::new(),
             artist: "".to_string(),
             album: "".to_string(),
             art_url: "".to_string(),
@@ -610,7 +612,7 @@ mod tests {
         let snap = MediaSnapshot::default();
         assert!(!snap.is_available);
         assert_eq!(snap.status, "Stopped");
-        assert_eq!(snap.title, "No Media Playing");
+        assert_eq!(snap.title, "", "sem player: título vazio (UIs escondem o cartão de mídia)");
     }
 
     #[test]

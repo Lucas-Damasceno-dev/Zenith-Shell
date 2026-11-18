@@ -1,6 +1,30 @@
 use super::*;
 
     #[test]
+    fn test_strings_shell_quote_is_posix_safe() {
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        let q: String = runtime
+            .lua
+            .load(r#"return Zenith.import("core/strings").shell_quote("echo 'a b'; rm -rf ~")"#)
+            .eval()
+            .expect("shell_quote");
+        assert_eq!(q, r#"'echo '\''a b'\''; rm -rf ~'"#);
+        // O próprio sh devolve o texto original intacto
+        let out = std::process::Command::new("sh").arg("-c").arg(format!("printf %s {}", q)).output().expect("sh");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "echo 'a b'; rm -rf ~");
+    }
+
+    #[test]
+    fn test_data_actions_inert_when_isolated() {
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        assert!(!runtime.spawn_enabled);
+        // Não lança wl-copy/xdg-open no desktop de quem roda a suíte, e não falha
+        assert!(runtime.trigger_click("copy:x;touch /tmp/zenith-pwned").is_ok());
+        assert!(runtime.trigger_click("open:https://example.org").is_ok());
+        assert!(!std::path::Path::new("/tmp/zenith-pwned").exists());
+    }
+
+    #[test]
     fn test_native_service_actions_registered_and_inert_when_isolated() {
         let runtime = LuauRuntime::new_isolated().expect("runtime");
         // Toda ação nativa existe (PascalCase + snake_case) e, isolada, devolve Promise sem tocar BlueZ/NM/PipeWire

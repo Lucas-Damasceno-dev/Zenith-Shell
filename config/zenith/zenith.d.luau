@@ -619,6 +619,9 @@ type ZenithStatic = {
         set_stream_volume: (id: number, percent: number) -> (),
         ToggleStreamMute: (id: number) -> (),
         toggle_stream_mute: (id: number) -> (),
+        -- Opção do Hyprland em runtime ("animations:enabled", "false"); true = aplicada
+        HyprKeyword: (key: string, value: string) -> boolean,
+        hypr_keyword: (key: string, value: string) -> boolean,
 
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },

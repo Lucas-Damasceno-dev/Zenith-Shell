@@ -23,7 +23,9 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
-strip = true
+# Mantém a tabela de símbolos (fora dos segmentos carregados: não pesa no RSS) para o coredump
+# nomear a função; `strip = true` deixava só `zenith + 0x…` nos crashes de 10–13/11.
+strip = "debuginfo"
 
 [profile.bench]
 opt-level = 3

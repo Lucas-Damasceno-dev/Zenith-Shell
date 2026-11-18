@@ -374,6 +374,11 @@ impl GlesRenderer {
         let alpha_factor = surface_alpha;
         let scale_y = (0.88 + 0.12 * spring_val.clamp(0.0, 1.15)).max(0.0);
         let scale_x = (0.95 + 0.05 * spring_val.clamp(0.0, 1.15)).max(0.0);
+        // Centro horizontal e topo da raiz: origem da escala de abertura/fechamento
+        let spring_anchor = boxes
+            .first()
+            .map(|r| ((r.x + r.width * 0.5) * scale_factor, r.y * scale_factor))
+            .unwrap_or((width as f32 * 0.5, 0.0));
 
         let root_max_y = if !boxes.is_empty() {
             (boxes[0].y + boxes[0].height) * scale_factor
@@ -430,18 +435,14 @@ impl GlesRenderer {
                     continue;
                 }
 
-                let cx = bx + bw * 0.5;
-                let cy = by;
-                let box_w = bw * scale_x;
-                let mut box_h = bh * scale_y;
-                if i > 0 && cy + box_h > root_max_y {
-                    box_h = (root_max_y - cy).max(0.0);
+                // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                let (box_x, box_y, box_w, mut box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
+                if i > 0 && box_y + box_h > root_max_y {
+                    box_h = (root_max_y - box_y).max(0.0);
                     if box_h <= 1.0 {
                         continue;
                     }
                 }
-                let box_x = cx - box_w * 0.5;
-                let box_y = cy;
 
                 let shadow_spec = b.shadow.as_ref().and_then(|s| {
                     if s.color.a > 0 && s.blur > 0.0 {
@@ -710,15 +711,14 @@ impl GlesRenderer {
                             continue;
                         }
                     }
-                    let cx = bx + bw * 0.5;
-                    let cy = by;
-                    let box_w = bw * scale_x;
-                    let box_h = bh * scale_y;
-                    let box_x = cx - box_w * 0.5;
-                    let box_y = cy;
+                    // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                    let (box_x, box_y, box_w, box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
 
-                    let target_w = (box_w.round() as u32).max(1);
-                    let target_h = (box_h.round() as u32).max(1);
+                    // Decodifica no tamanho FINAL da caixa (sem a mola): durante a abertura o tamanho
+                    // escalado muda a cada frame e re-rasterizava todo ícone SVG por frame (abertura em
+                    // câmera lenta). A transformação abaixo estica para `box_w × box_h`.
+                    let target_w = (bw.round() as u32).max(1);
+                    let target_h = (bh.round() as u32).max(1);
 
                     let has_scissor = clip_rect.is_some();
                     if let Some([cx, cy, cw, ch]) = clip_rect {
@@ -841,12 +841,8 @@ impl GlesRenderer {
                             continue;
                         }
                     }
-                    let cx = bx + bw * 0.5;
-                    let cy = by;
-                    let box_w = bw * scale_x;
-                    let box_h = bh * scale_y;
-                    let box_x = cx - box_w * 0.5;
-                    let box_y = cy;
+                    // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                    let (box_x, box_y, box_w, box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
 
                     let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
                         [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
@@ -950,12 +946,8 @@ impl GlesRenderer {
                     let layout = self.get_or_shape_text_wrapped(&text, font_size, b.font_family.as_deref(), b.font_weight, wrap_w, font_system);
                     let line_height = layout.line_height;
 
-                    let cx = bx + bw * 0.5;
-                    let cy = by;
-                    let box_w = bw * scale_x;
-                    let box_h = bh * scale_y;
-                    let box_x = cx - box_w * 0.5;
-                    let box_y = cy;
+                    // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                    let (box_x, box_y, box_w, box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
 
                     let text_offset_y = ((box_h - line_height) / 2.0).max(0.0);
                     let base_y = box_y + text_offset_y;

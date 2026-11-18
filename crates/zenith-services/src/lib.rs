@@ -305,18 +305,19 @@ impl SystemService {
                 tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec
             );
 
-            let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-            let m_idx = (tm_buf.tm_mon as usize).min(11);
-            let d_idx = (tm_buf.tm_wday as usize).min(6);
-
-            let date_str = format!(
-                "{}, {} {:02}",
-                days[d_idx], months[m_idx], tm_buf.tm_mday
-            );
-
+            let date_str = Self::format_date_pt(tm_buf.tm_wday, tm_buf.tm_mday, tm_buf.tm_mon);
             (time_str, date_str)
         }
+    }
+
+    /// Data curta pt-BR do sinal `Zenith.Signals.Date` ("Qua, 18 Nov"), idêntica ao formato
+    /// "standard" de `bar/clock.luau` (antes vinha em inglês: "Wed, Nov 18").
+    pub fn format_date_pt(wday: i32, mday: i32, mon0: i32) -> String {
+        const DAYS: [&str; 7] = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+        const MONTHS: [&str; 12] = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+        let d = DAYS[(wday.rem_euclid(7)) as usize];
+        let m = MONTHS[(mon0.clamp(0, 11)) as usize];
+        format!("{}, {:02} {}", d, mday, m)
     }
 
     /// Get current calendar components: (year, month 1-12, day 1-31, weekday 0-6 where 0=Sun).
@@ -973,6 +974,16 @@ fn dirs_home_path(sub: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_date_signal_is_pt_br_like_clock_widget() {
+        // Quarta, 18 de novembro (tm_mon 0-based = 10)
+        assert_eq!(SystemService::format_date_pt(3, 18, 10), "Qua, 18 Nov");
+        assert_eq!(SystemService::format_date_pt(6, 1, 1), "Sáb, 01 Fev");
+        assert_eq!(SystemService::format_date_pt(0, 31, 11), "Dom, 31 Dez");
+        let (_, d) = SystemService::current_time();
+        assert!(!["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].iter().any(|e| d.starts_with(e)), "{d}");
+    }
 
     #[test]
     fn test_render_svg_caching() {

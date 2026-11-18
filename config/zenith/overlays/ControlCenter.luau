@@ -141,8 +141,10 @@ local function ControlCenterOverlay()
                 if not is_preview then
                     local nxt = not is_game
                     Store.set("system.game_mode", nxt)
-                    Zenith.dispatch("animations", if nxt then 0 else 1)
-                    Zenith.dispatch("blur", if nxt then 0 else 1)
+                    -- Opções de config (não dispatchers): sem animações e sem blur enquanto o modo estiver ligado
+                    local enabled = if nxt then "false" else "true"
+                    Zenith.Services.HyprKeyword("animations:enabled", enabled)
+                    Zenith.Services.HyprKeyword("decoration:blur:enabled", enabled)
                 end
             end, { accent = is_game, grow = true }),
         },

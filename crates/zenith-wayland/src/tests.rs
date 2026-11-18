@@ -10,6 +10,9 @@ use super::*;
         // Janelas abertas (focus:) contam na seleção, antes dos apps
         let boxes = vec![mk(Some("focus:0xabc")), mk(Some("launch:foot"))];
         assert_eq!(WaylandApp::actionable_indices(&boxes), vec![0, 1]);
+        // Calculadora/emoji (copy:) e busca web (open:) são linhas selecionáveis como antes (cmd:wl-copy/xdg-open)
+        let boxes = vec![mk(Some("copy:42")), mk(Some("launch:foot")), mk(Some("open:https://duckduckgo.com/?q=x"))];
+        assert_eq!(WaylandApp::actionable_indices(&boxes), vec![0, 1, 2]);
     }
 
     #[test]

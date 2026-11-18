@@ -169,6 +169,11 @@ impl ShmFallbackRenderer {
         let surface_alpha = spring_val.clamp(0.0, 1.0);
         let scale_y = (0.88 + 0.12 * spring_val.clamp(0.0, 1.15)).max(0.0);
         let scale_x = (0.95 + 0.05 * spring_val.clamp(0.0, 1.15)).max(0.0);
+        // Centro horizontal e topo da raiz: origem da escala de abertura/fechamento
+        let spring_anchor = boxes
+            .first()
+            .map(|r| ((r.x + r.width * 0.5) * scale_factor, r.y * scale_factor))
+            .unwrap_or((width as f32 * 0.5, 0.0));
 
         let root_max_y = if !boxes.is_empty() {
             (boxes[0].y + boxes[0].height) * scale_factor
@@ -212,18 +217,14 @@ impl ShmFallbackRenderer {
                     }
                 }
 
-                let cx = bx + bw * 0.5;
-                let cy = by;
-                let box_w = bw * scale_x;
-                let mut box_h = bh * scale_y;
-                if i > 0 && cy + box_h > root_max_y {
-                    box_h = (root_max_y - cy).max(0.0);
+                // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                let (box_x, box_y, box_w, mut box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
+                if i > 0 && box_y + box_h > root_max_y {
+                    box_h = (root_max_y - box_y).max(0.0);
                     if box_h <= 1.0 {
                         continue;
                     }
                 }
-                let box_x = cx - box_w * 0.5;
-                let box_y = cy;
 
                 if box_x + box_w <= 0.0 || box_x >= width as f32 || box_y + box_h <= 0.0 || box_y >= height as f32 {
                     continue;
@@ -329,8 +330,11 @@ impl ShmFallbackRenderer {
 
                 // Images
                 if let Some(ref src) = b.image {
-                    let target_w = (box_w.round() as u32).max(1);
-                    let target_h = (box_h.round() as u32).max(1);
+                    // Decodifica no tamanho FINAL da caixa (sem a mola): durante a abertura o tamanho
+                    // escalado muda a cada frame e re-rasterizava todo ícone SVG por frame (abertura em
+                    // câmera lenta). A transformação abaixo estica para `box_w × box_h`.
+                    let target_w = (bw.round() as u32).max(1);
+                    let target_h = (bh.round() as u32).max(1);
                     SHM_IMAGE_CACHE.with(|cache_cell| {
                         let mut cache = cache_cell.borrow_mut();
                         if cache.len() >= 128 {
@@ -536,12 +540,8 @@ impl ShmFallbackRenderer {
                     let default_font = FONT.get_or_init(|| std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string()));
                     let font_family = b.font_family.as_deref().unwrap_or(default_font);
                     let font_weight = b.font_weight.unwrap_or(400);
-                    let cx = bx_orig + bw_orig * 0.5;
-                    let cy = by_orig;
-                    let box_w = bw_orig * scale_x;
-                    let box_h = bh_orig * scale_y;
-                    let box_x = cx - box_w * 0.5;
-                    let box_y = cy;
+                    // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+                    let (box_x, box_y, box_w, box_h) = crate::spring_rect(bx_orig, by_orig, bw_orig, bh_orig, spring_anchor, scale_x, scale_y);
 
                     let bx = box_x as i32;
                     let text_offset_y = ((box_h - line_height) / 2.0).max(0.0) as i32;

@@ -179,3 +179,30 @@ mod tests {
         assert!(canvas.iter().any(|&b| b != 0));
     }
 }
+
+/// Retângulo de uma caixa durante a mola de abertura/fechamento do popup: UMA transformação em torno
+/// de `anchor` (centro horizontal e topo da raiz), igual para todas as caixas. Antes cada caixa escalava
+/// em torno do próprio centro: o cartão do Launcher encolhia ~40 px enquanto o texto (caixas pequenas)
+/// quase não se movia, e o rodapé "vazava" da moldura durante a abertura. Mola = 1 → identidade.
+#[inline]
+pub fn spring_rect(bx: f32, by: f32, bw: f32, bh: f32, anchor: (f32, f32), scale_x: f32, scale_y: f32) -> (f32, f32, f32, f32) {
+    (anchor.0 + (bx - anchor.0) * scale_x, anchor.1 + (by - anchor.1) * scale_y, bw * scale_x, bh * scale_y)
+}
+
+#[cfg(test)]
+mod spring_rect_tests {
+    use super::spring_rect;
+
+    #[test]
+    fn test_spring_rect_keeps_children_inside_parent() {
+        let anchor = (500.0, 0.0);
+        let (sx, sy) = (0.95, 0.88);
+        // cartão 0..580 e rodapé 546..558 dentro dele
+        let card = spring_rect(180.0, 0.0, 640.0, 580.0, anchor, sx, sy);
+        let footer = spring_rect(200.0, 546.0, 144.0, 12.0, anchor, sx, sy);
+        assert!(footer.1 >= card.1 && footer.1 + footer.3 <= card.1 + card.3, "rodapé dentro do cartão: {footer:?} em {card:?}");
+        assert!(footer.0 >= card.0 && footer.0 + footer.2 <= card.0 + card.2);
+        // mola assentada = identidade
+        assert_eq!(spring_rect(10.0, 20.0, 30.0, 40.0, anchor, 1.0, 1.0), (10.0, 20.0, 30.0, 40.0));
+    }
+}

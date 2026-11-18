@@ -111,6 +111,11 @@ measure-rss settle="5":
     {{cargo_bin}} build --release -p zenith-cli
     nix shell nixpkgs#sway -c ./scripts/measure-rss.sh target/release/zenith {{settle}}
 
+# Smoke de uso diário: sway headless + D-Bus isolados, abre todo overlay, notificação real, serviços nativos
+smoke:
+    {{cargo_bin}} build --release -p zenith-cli
+    nix shell nixpkgs#sway nixpkgs#grim nixpkgs#libnotify nixpkgs#dbus -c ./scripts/daily-smoke.sh target/release/zenith target/smoke
+
 # Run entire QA test suite via nix develop
 qa:
     nix develop --command cargo test --workspace -- --nocapture

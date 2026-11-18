@@ -16,4 +16,11 @@ function Strings.truncate(s: string, max_chars: number, suffix: string?): string
     return s
 end
 
+-- Aspas simples POSIX para embutir texto arbitrário num comando de shell (`'` → `'\''`).
+-- Prefira as ações `copy:`/`open:` (argv, sem shell); use isto só quando o shell é o objetivo
+-- (ex.: rodar no terminal o comando que a pessoa digitou).
+function Strings.shell_quote(s: string): string
+    return "'" .. (string.gsub(s, "'", "'\\''")) .. "'"
+end
+
 return Strings

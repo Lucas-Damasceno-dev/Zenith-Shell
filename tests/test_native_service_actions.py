@@ -18,7 +18,7 @@ CMD_RE = re.compile(r'"cmd:(%s)\b' % "|".join(CLIS))
 NATIVE = (
     "BluetoothScan", "BluetoothPair", "BluetoothRemove", "WifiDisconnect", "WifiForget", "WifiRescan",
     "ConnectHiddenWifi", "AudioSource", "SetSourceVolume", "ToggleSourceMute", "AudioStreams",
-    "SetStreamVolume", "ToggleStreamMute", "MediaSeek",
+    "SetStreamVolume", "ToggleStreamMute", "MediaSeek", "HyprKeyword",
 )
 
 
@@ -30,6 +30,16 @@ class TestNativeServiceActions(unittest.TestCase):
                 if SPAWN_RE.search(line) or CMD_RE.search(line):
                     hits.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
         self.assertEqual(hits, [], "use Zenith.Services.* / media:* em vez de CLI:\n" + "\n".join(hits))
+
+    def test_data_never_concatenated_into_shell_copy_open(self):
+        """Texto/URL/classe de janela vão por copy:/open: (argv); `cmd:wl-copy ..`/`cmd:xdg-open ..` com dado = injeção."""
+        bad = re.compile(r'"cmd:(wl-copy|xdg-open|killall)[^"]*"\s*\.\.')
+        hits = []
+        for f in sorted(ZENITH.rglob("*.luau")):
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                if bad.search(line):
+                    hits.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
+        self.assertEqual(hits, [], "use copy:/open: ou Zenith.spawn(prog, {args}):\n" + "\n".join(hits))
 
     def test_native_actions_declared_and_registered(self):
         defs = (ZENITH / "zenith.d.luau").read_text(encoding="utf-8")
@@ -48,6 +58,13 @@ class TestNativeServiceActions(unittest.TestCase):
             self.assertIn(f'"{name}"', block, f"{name} precisa estar em MUTATING_ACTIONS")
         lib = (ROOT / "crates" / "zenith-runtime" / "src" / "lib.rs").read_text(encoding="utf-8")
         self.assertIn("native_actions::MUTATING_ACTIONS", lib)
+
+    def test_game_mode_uses_keywords_not_dispatch(self):
+        """animations/blur são opções de config: Zenith.dispatch("blur", ...) falha no Hyprland ("unknown dispatcher")."""
+        cc = (ZENITH / "overlays" / "ControlCenter.luau").read_text(encoding="utf-8")
+        self.assertIn('HyprKeyword("animations:enabled", enabled)', cc)
+        self.assertIn('HyprKeyword("decoration:blur:enabled", enabled)', cc)
+        self.assertNotRegex(cc, r'Zenith\.dispatch\("(animations|blur)"')
 
     def test_mpris_engine_commands(self):
         mpris = (ROOT / "crates" / "zenith-services" / "src" / "mpris.rs").read_text(encoding="utf-8")

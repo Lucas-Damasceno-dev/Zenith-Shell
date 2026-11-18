@@ -585,7 +585,7 @@ local function DockMenuOverlay(): any
     sections_count += 1
     content_height += BTN_H
 
-    local on_copy_id: any = if is_prev then nil else ("cmd:wl-copy " .. app.class)
+    local on_copy_id: any = if is_prev then nil else ("copy:" .. app.class)
     table.insert(body, Overlay.button("dock_menu_copy_class", "󰅍", "Copiar ID da classe", on_copy_id, { grow = true }))
     sections_count += 1
     content_height += BTN_H
@@ -608,7 +608,11 @@ local function DockMenuOverlay(): any
         content_height += BTN_H
     end
 
-    local on_kill: any = if is_prev then nil else ("cmd:killall -9 " .. app.class)
+    -- Classe vem da janela (controlada pelo app): argv, nunca string de shell
+    local on_kill: any = if is_prev then nil else function()
+        Zenith.spawn("killall", { "-9", "--", app.class })
+        Zenith.close()
+    end
     table.insert(body, Overlay.button("dock_menu_kill", "󰚌", "Forçar encerramento (SIGKILL)", on_kill, { danger = true, grow = true }))
     sections_count += 1
     content_height += BTN_H
