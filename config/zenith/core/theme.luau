@@ -86,6 +86,18 @@ local ACCENTS: { { name: string, label: string, dark: string, light: string } } 
 -- popup: raio da moldura dos overlays (Quickshell: radius 18 nos popups)
 local RADIUS = { xs = 4, sm = 6, md = 8, lg = 12, xl = 16, popup = 18, full = 999 }
 local FONT = { caption = 10, label = 11, body = 12, title = 14, headline = 16, display = 20 }
+-- Espaçamento (densidade "compacta e arejada"): só estes valores em gap/padding de componentes novos
+local SPACE = { xxs = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 24 }
+-- Controles (botões, chips, campos): altura e raio únicos
+local CONTROL = { height = 32, height_sm = 26, radius = 8 }
+-- Tipografia: sans proporcional (appearance.fontUI, padrão Inter) no texto; mono para números,
+-- relógio e código — dígitos de largura igual + `width_template` = valores que não dançam.
+-- Os ícones Nerd Font vêm por fallback da própria mono (glifos de uso privado).
+local MONO = "JetBrainsMono Nerd Font"
+-- Abaixo desta saturação (HSL) o destaque do Matugen é "cinza": wallpaper monocromático gera
+-- primary = #ffffff e a seleção some. Estados ativos precisam de cor: cai num destaque Catppuccin.
+local MIN_ACCENT_SATURATION = 0.25
+local FALLBACK_ACCENT = "mauve"
 
 local function channels(color: string): (number?, number?, number?)
     if type(color) ~= "string" or string.sub(color, 1, 1) ~= "#" or #color < 7 then
@@ -134,6 +146,22 @@ local function alpha(color: string, alpha_val: number): string
     return string.format("#%02x%02x%02x%02x", r, g, b, math.max(0, math.min(255, a)))
 end
 
+-- Saturação HSL (0–1) de "#rrggbb[aa]"; 0 quando não é hex
+local function saturation(color: string): number
+    local r, g, b = channels(color)
+    if not r or not g or not b then
+        return 0
+    end
+    local mx = math.max(r, g, b) / 255
+    local mn = math.min(r, g, b) / 255
+    local l = (mx + mn) / 2
+    if mx == mn then
+        return 0
+    end
+    local d = mx - mn
+    return if l > 0.5 then d / (2 - mx - mn) else d / (mx + mn)
+end
+
 local function is_hex(v: any): boolean
     return type(v) == "string" and channels(v) ~= nil
 end
@@ -180,7 +208,11 @@ end
 local Theme: any = {
     radius = RADIUS,
     font = FONT,
+    space = SPACE,
+    control = CONTROL,
+    mono = MONO,
     is_dark = true,
+    accent_fallback = false,
 }
 
 local ROLE_KEYS = {
@@ -206,6 +238,12 @@ function Theme.refresh()
     -- appearance.accentColor: "auto" segue a paleta; nome (ACCENTS) ou hex sobrescreve o destaque
     -- (texto sobre ele escolhido por contraste)
     local accent = Store.get("appearance.accentColor", "auto")
+    -- "auto" com paleta dessaturada: o destaque vira o tom Catppuccin (o resto segue o wallpaper)
+    Theme.accent_fallback = false
+    if (accent == "auto" or accent == nil) and saturation(Theme.primary) < MIN_ACCENT_SATURATION then
+        accent = FALLBACK_ACCENT
+        Theme.accent_fallback = true
+    end
     for _, a in ipairs(ACCENTS) do
         if a.name == accent then
             accent = if dark then a.dark else a.light
@@ -217,7 +255,8 @@ function Theme.refresh()
         local c_light = contrast(accent, BUILTIN.light.on_primary)
         Theme.on_primary = if c_dark >= c_light then BUILTIN.dark.on_primary else BUILTIN.light.on_primary
     end
-    Theme.primary_container = alpha(Theme.primary, if dark then 0.16 else 0.14)
+    -- Seleção: véu do destaque forte o bastante para ler "ativo" num relance (era 0.16/0.14)
+    Theme.primary_container = alpha(Theme.primary, if dark then 0.22 else 0.18)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
     -- Anel de foco do teclado e cor primária para engine (dock/overlays): direto no Storage, sem notificar ouvintes
     local storage = (Zenith :: any).Storage
@@ -258,6 +297,11 @@ end
 
 function Theme.contrast(a: string, b: string): number
     return contrast(a, b)
+end
+
+-- Saturação HSL (0–1): usada para decidir se a paleta tem cor de destaque
+function Theme.saturation(color: string): number
+    return saturation(color)
 end
 
 function Theme.glass(opacity: number?): string

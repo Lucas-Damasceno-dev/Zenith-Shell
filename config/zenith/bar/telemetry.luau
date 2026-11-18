@@ -96,7 +96,8 @@ local function Telemetry(props: TelemetryWidgetProps?)
         table.insert(cpu_row_children, Zenith.Text({
             id = "telemetry_cpu_text",
             text = cpu_text,
-            width_template = "100%", -- sinal Cpu muda o texto a cada tick: largura fixa, sem empurrar a barra
+            width_template = "100%", -- sinal Cpu muda o texto a cada tick: largura fixa,
+            font_family = Theme.mono, -- dígitos de largura igual sem empurrar a barra
             font_size = Common.text_size(is_compact),
             font_weight = "bold",
             color = Theme.text,
@@ -129,6 +130,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
         table.insert(mem_row_children, Zenith.Text({
             id = "telemetry_memory_text",
             width_template = if memory_format == "gigabytes" then "00.0 GB" else "100%",
+            font_family = Theme.mono, -- dígitos de largura igual
             text = mem_text,
             font_size = Common.text_size(is_compact),
             font_weight = "bold",

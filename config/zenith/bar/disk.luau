@@ -39,7 +39,7 @@ local function Disk(props: any?)
         on_click = "cmd:xdg-open ~",
         children = {
             Zenith.Text({ id = "disk_widget_icon", text = "󰋊", font_size = Common.icon_size(compact), color = if alert then Theme.error else Theme.primary }),
-            Zenith.Text({ id = "disk_widget_text", text = text, width_template = if display == "free" then "000 G livres" elseif display == "used" then "000 G" else "100%", font_size = Common.text_size(compact), font_weight = "bold", color = if alert then Theme.error else Theme.text }),
+            Zenith.Text({ id = "disk_widget_text", text = text, width_template = if display == "free" then "000 G livres" elseif display == "used" then "000 G" else "100%", font_family = Theme.mono, font_size = Common.text_size(compact), font_weight = "bold", color = if alert then Theme.error else Theme.text }),
         },
     })
 end

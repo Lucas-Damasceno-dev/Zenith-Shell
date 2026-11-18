@@ -367,27 +367,33 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
     local armed = o.danger == true and o.accent == true
     local fg = if armed then Theme.background elseif o.accent then Theme.primary else Theme.text
     local icon_fg = if armed then fg elseif o.danger then Theme.error elseif o.accent then Theme.primary else Theme.text_muted
+    -- Inativo = superfície com contorno sutil; ativo = véu do destaque + contorno e texto no destaque
+    -- (um único "ligado" legível num relance em toda a shell)
     local bg = if armed then Theme.error elseif o.accent then Theme.primary_container else Theme.surface_variant
-    local border = if armed then Theme.error elseif o.accent then Theme.primary elseif o.danger then Theme.alpha(Theme.error, 0.5) else Theme.border
+    local border = if armed then Theme.error
+        elseif o.accent then Theme.alpha(Theme.primary, 0.6)
+        elseif o.danger then Theme.alpha(Theme.error, 0.5)
+        else Theme.alpha(Theme.outline, 0.18)
     local content: { any } = { Zenith.Text({ text = icon, font_size = Theme.font.title, color = icon_fg }) }
     if label ~= "" then
-        table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if o.accent then "bold" else "medium", color = fg }))
+        table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = if o.accent then "semibold" else "medium", color = fg }))
     end
     return Zenith.Box({
         id = id,
         direction = "row",
         align_items = "center",
         justify_content = "center",
-        gap = 6,
+        gap = Theme.space.sm,
         flex_grow = if o.grow then 1 else nil,
-        height = 34,
-        padding = { horizontal = 10, vertical = 4 },
+        flex_basis = if o.grow then 0 else nil, -- colunas iguais numa linha (grade uniforme)
+        height = Theme.control.height,
+        padding = { horizontal = Theme.space.md, vertical = Theme.space.xs },
         background = bg,
         border_width = 1,
         border_color = border,
-        border_radius = Theme.radius.md,
+        border_radius = Theme.control.radius,
         hover_background = if armed or o.accent then nil elseif o.danger then Theme.alpha(Theme.error, 0.12) else Theme.surface_container_high,
-        hover_border_color = if armed then nil elseif o.accent then Theme.primary elseif o.danger then Theme.error else Theme.outline,
+        hover_border_color = if armed then nil elseif o.accent then Theme.primary elseif o.danger then Theme.error else Theme.alpha(Theme.outline, 0.4),
         cursor = "pointer",
         on_click = on_click,
         children = content,

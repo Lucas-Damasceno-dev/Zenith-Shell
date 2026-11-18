@@ -92,7 +92,8 @@ test:
 # PNGs da barra (todos os presets) e de cada overlay com a paleta ativa, para revisão visual
 # (dados de serviço fixos: nada da sessão real aparece). Ex.: just snapshots /tmp/zenith-snap
 snapshots dir="target/snapshots":
-    ZENITH_SNAPSHOT_DIR={{dir}} {{cargo_bin}} test -q -p zenith-tests --test visual_snapshots -- --ignored --nocapture
+    # Mesma fonte do daemon (appearance.fontUI do config.json; o teste não lê a config)
+    ZENITH_FONT="${ZENITH_FONT:-$(python3 -c 'import json; print(json.load(open("config/zenith/config.json"))["appearance"].get("fontUI", "Inter"))')}" ZENITH_SNAPSHOT_DIR={{dir}} {{cargo_bin}} test -q -p zenith-tests --test visual_snapshots -- --ignored --nocapture
 
 # Run IPC socket integration tests
 test-ipc:

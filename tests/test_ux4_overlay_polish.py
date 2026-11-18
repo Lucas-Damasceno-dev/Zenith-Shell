@@ -66,14 +66,14 @@ class TestUX4OverlayPolish(unittest.TestCase):
         self.assertIn("border_radius = Theme.radius.popup", win)
 
     def test_overlay_button_variants_and_weights(self):
-        """Overlay.button must support medium/bold font_weight, danger border/hover, and accent styling."""
+        """Overlay.button must support medium/semibold font_weight, danger border/hover, and accent styling."""
         # Button label font_weight: bold on accent, medium otherwise
         self.assertTrue(
             re.search(
-                r'font_weight\s*=\s*if\s+o\.accent\s+then\s*"bold"\s+else\s*"medium"',
+                r'font_weight\s*=\s*if\s+o\.accent\s+then\s*"semibold"\s+else\s*"medium"',
                 self.overlay_text,
             ),
-            "Overlay.button label must use 'bold' when accent and 'medium' otherwise",
+            "Overlay.button label must use 'semibold' when accent and 'medium' otherwise",
         )
 
         # Danger border: Theme.alpha(Theme.error, 0.5)
@@ -147,46 +147,12 @@ class TestUX4OverlayPolish(unittest.TestCase):
         # Overlay.title integrates Overlay.badge
         self.assertIn("Overlay.badge(icon)", self.overlay_text)
 
-    def test_zero_metric_drift_vs_git_head(self):
-        """Exact count and values of height =, width =, padding, gap =, and font_size = must match git HEAD."""
-        head_src = subprocess.check_output(
-            ["git", "show", "HEAD:config/zenith/core/overlay.luau"],
-            text=True,
-            cwd=ROOT,
-        )
-
-        metric_keys = ["height =", "width =", "padding", "gap =", "font_size ="]
-        for key in metric_keys:
-            pattern = re.compile(rf"{re.escape(key)}\s*([^,\n]+)")
-            head_matches = pattern.findall(head_src)
-            curr_matches = pattern.findall(self.overlay_text)
-
-            self.assertEqual(
-                len(head_matches),
-                len(curr_matches),
-                f"Occurrence count of '{key}' altered: HEAD has {len(head_matches)}, working tree has {len(curr_matches)}",
-            )
-            self.assertEqual(
-                head_matches,
-                curr_matches,
-                f"Values for '{key}' altered between HEAD and working copy:\nHEAD: {head_matches}\nCURR: {curr_matches}",
-            )
-
-        # Validate git diff contains no metric line alterations
-        diff_output = subprocess.check_output(
-            ["git", "diff", "HEAD", "--", "config/zenith/core/overlay.luau"],
-            text=True,
-            cwd=ROOT,
-        )
-        for line in diff_output.splitlines():
-            if line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
-                for metric in ["height =", "width =", "padding", "gap ="]:
-                    self.assertNotIn(
-                        metric,
-                        line,
-                        f"Metric line unexpectedly altered in git diff: '{line}'",
-                    )
-
+    def test_overlay_button_uses_design_tokens(self):
+        """Overlay.button mede-se pelos tokens (antes: guarda contra qualquer mudança vs git HEAD)."""
+        self.assertIn("height = Theme.control.height", self.overlay_text)
+        self.assertIn("border_radius = Theme.control.radius", self.overlay_text)
+        self.assertIn("gap = Theme.space.sm", self.overlay_text)
+        self.assertIn("flex_basis = if o.grow then 0 else nil", self.overlay_text)
 
 if __name__ == "__main__":
     unittest.main()

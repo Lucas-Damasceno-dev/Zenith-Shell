@@ -18,7 +18,7 @@ local ISLAND_WIDTH = 380 -- largura padrão da pílula central (~380-420 px)
 local IDLE_CONTENT_H = 32   -- altura do conteúdo no estado idle
 local ALERT_CONTENT_H = 36  -- altura do conteúdo no estado de alerta/OSD/notificação/gravação
 local MEDIA_TOP_H = 32      -- altura da linha de título/artista
-local MEDIA_BTN_H = 34      -- altura da linha de transporte (Overlay.button)
+local MEDIA_BTN_H = 32      -- altura da linha de transporte (Overlay.button) = Theme.control.height
 
 Keys.on("dynamicisland", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then

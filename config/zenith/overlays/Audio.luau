@@ -16,9 +16,9 @@ local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local TAB_H = 30 -- altura da barra de abas
-local SLIDER_ROW_H = 34 -- altura da linha do slider (botão mudo Overlay.button)
+local SLIDER_ROW_H = 32 -- altura da linha do slider (botão mudo Overlay.button) = Theme.control.height
 local LABEL_H = 16 -- altura de Overlay.label
-local SINK_ITEM_H = 34 -- altura de cada item de saída (Overlay.button)
+local SINK_ITEM_H = 32 -- altura de cada item de saída (Overlay.button) = Theme.control.height
 local EMPTY_H = 46 -- altura de Overlay.empty
 
 type AudioTab = "all" | "sink" | "source" | "mixer"

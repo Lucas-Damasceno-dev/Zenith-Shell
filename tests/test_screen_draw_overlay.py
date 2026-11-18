@@ -141,7 +141,7 @@ class TestScreenDrawOverlay(unittest.TestCase):
         self.assertIn("local PAD_Y = 28", self.overlay_text)
         self.assertIn("local GAP = 10", self.overlay_text)
         self.assertIn("local TITLE_H = 30", self.overlay_text)
-        self.assertIn("local BTN_H = 34", self.overlay_text)
+        self.assertIn("local BTN_H = 32", self.overlay_text)  # Theme.control.height
         self.assertIn("win_height", self.overlay_text)
 
 

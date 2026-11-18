@@ -41,7 +41,7 @@ local ROW_H = 18 -- altura da linha de rótulo e valor
 local METER_GAP = 6 -- respiro entre a linha de texto e o meter
 local METER_H = 8 -- altura de Overlay.meter
 local METRIC_H = ROW_H + METER_GAP + METER_H -- altura de cada seção métrica (32)
-local BTN_H = 34 -- altura do botão de ação Overlay.button
+local BTN_H = 32 -- altura do botão de ação Overlay.button = Theme.control.height
 local SPARK_H = 46 -- altura do cartão de sparklines
 
 type ProcessRow = {

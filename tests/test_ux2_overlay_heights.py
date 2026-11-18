@@ -54,8 +54,8 @@ class TestOverlayHeights(unittest.TestCase):
         self.assertIn("grid_h", src)
         self.assertIn("win_height", src)
         self.assertTrue(
-            re.search(r"win_height\s*=\s*PAD_Y\s*\+\s*NAV_H\s*\+\s*grid_h", src),
-            "Calendar deve somar PAD_Y + NAV_H + grid_h na fórmula de win_height",
+            re.search(r"win_height\s*=\s*PAD_Y\s*\+\s*TABS_H\s*\+\s*GAP\s*\+\s*NAV_H\s*\+\s*grid_h", src),
+            "Calendar deve somar PAD_Y + TABS_H + GAP + NAV_H + grid_h (a barra de abas conta)",
         )
 
     def test_bluetooth_named_constants_and_formula(self):

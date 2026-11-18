@@ -12,7 +12,7 @@ local Keys = Zenith.import("core/keys")
 local PAD_Y = 28   -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10     -- gap entre filhos diretos do cartão de Overlay.window
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
-local BTN_H = 34   -- altura da linha de botões da barra de ferramentas (Overlay.button)
+local BTN_H = 32   -- altura da linha de botões da barra de ferramentas (Overlay.button) = Theme.control.height
 local TOOLS_H = 32 -- altura da barra de ferramentas/modos de desenho
 local PROPS_H = 28 -- altura da linha de propriedades (espessura e paleta)
 local HINT_H = 28  -- altura do rodapé informativo com atalhos

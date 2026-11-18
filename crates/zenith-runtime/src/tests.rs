@@ -2252,7 +2252,30 @@ fn test_all_concave_bar_presets_eval() {
             -- Mesmo objeto importado reflete o modo claro sem hot-reload (Store.subscribe em core/theme)
             Store.set("appearance.darkMode", false)
             return table.concat({{ dark_bg, dark_teal, T.background, T.primary, T.primary_container, tostring(T.is_dark) }}, ",")"#, MATUGEN_DARK)).eval().unwrap();
-        assert_eq!(out, "#181825,#94e2d5,#eff1f5,#179299,#17929924,false");
+        // Seleção no claro: véu de 18% (0x2e) — legível num relance (era 14%)
+        assert_eq!(out, "#181825,#94e2d5,#eff1f5,#179299,#1792992e,false");
+    }
+
+    #[test]
+    fn test_theme_grayscale_matugen_gets_vivid_accent() {
+        // Wallpaper monocromático: Matugen entrega primary = #ffffff e a seleção some. Com
+        // accentColor "auto" o destaque vira o tom Catppuccin (malva); o resto segue o wallpaper.
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let out: String = runtime.lua.load(r##"
+            Zenith.Theme = function() return { background = "#131313F2", on_surface = "#ffffff", primary = "#ffffff",
+                surface_container = "#1e1e1e", surface_container_high = "#343434", outline = "#9b9b9b" } end
+            local Store = Zenith.import("core/store")
+            local T = Zenith.import("core/theme")
+            Store.set("appearance.palette", "matugen")
+            Store.set("appearance.darkMode", true)
+            Store.set("appearance.accentColor", "auto")
+            T.refresh()
+            local gray = table.concat({ T.source, T.primary, tostring(T.accent_fallback) }, ",")
+            -- Destaque explícito continua mandando
+            Store.set("appearance.accentColor", "#ffffff")
+            T.refresh()
+            return gray .. "|" .. T.primary .. "," .. tostring(T.accent_fallback)"##).eval().unwrap();
+        assert_eq!(out, "matugen,#cba6f7,true|#ffffff,false");
     }
 
     #[test]

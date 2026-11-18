@@ -16,7 +16,7 @@ local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local LABEL_H = 16 -- altura de Overlay.label
-local BTN_H = 34 -- altura de cada linha de botão em grade (Overlay.button)
+local BTN_H = 32 -- altura de cada linha de botão em grade (Overlay.button) = Theme.control.height
 local SLIDER_ROW_H = 34 -- altura de cada linha de slider (Zenith.Slider + ícone + texto)
 local MEDIA_H = 52 -- altura do reprodutor MPRIS compacto
 local FOOTER_H = 32 -- altura do rodapé com status de bateria e atalhos

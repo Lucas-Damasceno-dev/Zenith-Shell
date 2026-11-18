@@ -51,13 +51,13 @@ class TestQSParityCalendarAndMedia(unittest.TestCase):
             self.assertIn("Overlay.window(", text, f"{name} must call Overlay.window")
 
     def test_calendar_tab_bar_and_navigation(self):
-        """Calendar must offer 4 tabs matching Quickshell: Mês, Tarefas, Pomodoro, Cronômetro."""
+        """Calendar must offer 4 tabs (Quickshell): Mês, Tarefas, Foco (Pomodoro), Crono (Cronômetro) — rótulos curtos cabem em 320 px."""
         self.assertIn("calendar_tab_bar", self.calendar_text)
         self.assertIn('"calendar_tab_"', self.calendar_text)
         self.assertIn('"ui.calendar.tab"', self.calendar_text)
         self.assertIn('"Tarefas"', self.calendar_text)
-        self.assertIn('"Pomodoro"', self.calendar_text)
-        self.assertIn('"Cronômetro"', self.calendar_text)
+        self.assertIn('label = "Foco"', self.calendar_text)
+        self.assertIn('label = "Crono"', self.calendar_text)
 
     def test_calendar_month_grid_and_events(self):
         """Calendar month grid must highlight today, selected day, hover, and show event indicators."""

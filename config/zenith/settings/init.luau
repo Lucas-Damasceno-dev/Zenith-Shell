@@ -130,6 +130,7 @@ local function Settings()
             right = Zenith.Box({
                 direction = "row",
                 align_items = "center",
+                flex_shrink = 0,
                 padding = { horizontal = 6, vertical = 1 },
                 background = if badge_on then Theme.primary_container else Theme.surface_variant,
                 border_radius = Theme.radius.full,
@@ -142,7 +143,7 @@ local function Settings()
         end
         local label: { any } = {
             Zenith.Text({ text = cat.icon, font_size = if compact then Theme.font.title else Theme.font.headline, color = if is_active then Theme.primary else Theme.text_muted }),
-            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.body else Theme.font.title, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text }),
+            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.body else Theme.font.title, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text, truncate = true }),
         }
         if modified(cat) > 0 then
             table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.warning }))
@@ -164,7 +165,8 @@ local function Settings()
                 Store.set("ui.settings.category", cat.id)
             end,
             children = {
-                Zenith.Box({ direction = "row", align_items = "center", gap = 10, children = label }),
+                -- Rótulo encolhe e trunca; o selo à direita nunca sai da sidebar
+                Zenith.Box({ direction = "row", align_items = "center", gap = 10, flex_grow = 1, flex_basis = 0, min_width = 0, children = label }),
                 right,
             },
         })

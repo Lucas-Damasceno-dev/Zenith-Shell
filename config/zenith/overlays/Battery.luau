@@ -24,7 +24,7 @@ local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local METER_H = 8 -- altura de Overlay.meter
 local LABEL_H = 16 -- altura de Overlay.label
 local ROW_H = 24 -- altura de cada linha em detail_row
-local PROFILES_H = 34 -- altura da linha de perfis de energia (Overlay.button)
+local PROFILES_H = 32 -- altura da linha de perfis de energia (Overlay.button) = Theme.control.height
 local EMPTY_H = 46 -- altura de Overlay.empty
 local DETAILS_CARD_H = 16 + 2 + 6 * ROW_H + 5 * 4 -- padding vertical (16) + borda (2) + 6 linhas (144) + 5 gaps (20) = 182
 

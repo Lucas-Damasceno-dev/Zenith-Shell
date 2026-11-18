@@ -74,6 +74,7 @@ local function Battery(props: any?)
             id = "battery_widget_text",
             text = table.concat(text_parts, " "),
             width_template = "100%",
+            font_family = Theme.mono, -- dígitos de largura igual
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = accent,

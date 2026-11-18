@@ -44,6 +44,7 @@ local function Pomodoro(props: any?)
         Zenith.Text({
             id = "pomodoro_widget_time",
             width_template = "00:00",
+            font_family = Theme.mono, -- dígitos de largura igual
             text = format_timer(remaining),
             font_size = Common.text_size(compact),
             font_weight = "bold",

@@ -17,7 +17,7 @@ local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local SEARCH_H = 34 -- altura do campo de busca Overlay.search
 local FILTER_H = 28 -- altura dos chips de filtro
-local BTN_ROW_H = 34 -- altura da linha de botões de controle (Overlay.button)
+local BTN_ROW_H = 32 -- altura da linha de botões de controle (Overlay.button) = Theme.control.height
 local ITEM_H = 62 -- altura de cada item de notificação (Overlay.item)
 local GROUP_HEADER_H = 26 -- altura do cabeçalho de grupo por app
 local EMPTY_H = 46 -- altura de Overlay.empty

@@ -57,12 +57,12 @@ end
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
-local NAV_H = 34 -- altura da barra de navegação de mês (Overlay.button)
+local NAV_H = 32 -- altura da barra de navegação de mês (Overlay.button) = Theme.control.height
 local HEADER_H = 20 -- altura do cabeçalho de dias da semana
 local DAY_H = 30 -- altura da célula de cada dia
 local ROW_GAP = 2 -- gap entre linhas de semanas
 local SELECTED_LABEL_H = 16 -- altura da linha de data selecionada
-local TODAY_BTN_H = 34 -- altura do botão "Hoje" (Overlay.button)
+local TODAY_BTN_H = 32 -- altura do botão "Hoje" (Overlay.button) = Theme.control.height
 local TABS_H = 30 -- altura da barra de abas
 
 export type CalendarEvent = {
@@ -367,8 +367,8 @@ local function Calendar()
     local tab_defs: { TabDef } = {
         { idx = 0, label = "Mês", icon = "󰸗", badge = nil },
         { idx = 1, label = "Tarefas", icon = "󰄬", badge = if pending_todos_count > 0 then tostring(pending_todos_count) else nil },
-        { idx = 2, label = "Pomodoro", icon = if pom_running then "󰔛" else "󰄉", badge = if pom_running then "●" else nil },
-        { idx = 3, label = "Cronômetro", icon = "󰅐", badge = if sw_running then "●" else nil },
+        { idx = 2, label = "Foco", icon = if pom_running then "󰔛" else "󰄉", badge = if pom_running then "●" else nil },
+        { idx = 3, label = "Crono", icon = "󰅐", badge = if sw_running then "●" else nil },
     }
     local tab_pills: { any } = {}
     for _, t in ipairs(tab_defs) do
@@ -381,9 +381,10 @@ local function Calendar()
             }),
             Zenith.Text({
                 text = t.label,
-                font_size = Theme.font.caption,
-                font_weight = if is_active then "bold" else "medium",
-                color = if is_active then Theme.text else Theme.text_muted,
+                font_size = Theme.font.label,
+                font_weight = if is_active then "semibold" else "medium",
+                color = if is_active then Theme.primary else Theme.text_muted,
+                truncate = true, -- 4 abas em 320 px: nunca vaza da janela
             }),
         }
         if t.badge then
@@ -411,10 +412,10 @@ local function Calendar()
             flex_basis = 0,
             min_width = 0,
             height = TABS_H,
-            background = if is_active then Theme.alpha(Theme.primary, 0.18) else Theme.surface_variant,
+            background = if is_active then Theme.primary_container else Theme.surface_variant,
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.border,
-            border_radius = Theme.radius.sm,
+            border_color = if is_active then Theme.alpha(Theme.primary, 0.6) else Theme.alpha(Theme.outline, 0.18),
+            border_radius = Theme.control.radius,
             hover_background = if not is_active then Theme.hover else nil,
             cursor = "pointer",
             on_click = function()
@@ -871,7 +872,8 @@ local function Calendar()
     local POMO_TAB_H = 260
     local SW_TAB_H = 230
 
-    local win_height = PAD_Y + NAV_H + grid_h + (if active_tab == 0 then (selected_h + TODAY_BTN_H + gaps_h + 4) elseif active_tab == 1 then (TODO_TAB_H - grid_h + gaps_h) elseif active_tab == 2 then (POMO_TAB_H - grid_h + gaps_h) else (SW_TAB_H - grid_h + gaps_h))
+    -- TABS_H + GAP: a barra de abas entrou depois desta conta e o botão "Hoje" saía da janela
+    local win_height = PAD_Y + TABS_H + GAP + NAV_H + grid_h + (if active_tab == 0 then (selected_h + TODAY_BTN_H + gaps_h + 4) elseif active_tab == 1 then (TODO_TAB_H - grid_h + gaps_h) elseif active_tab == 2 then (POMO_TAB_H - grid_h + gaps_h) else (SW_TAB_H - grid_h + gaps_h))
     return Overlay.window({ width = 320, height = win_height }, win_children)
 end
 
