@@ -445,6 +445,7 @@ impl Drop for BarInstance {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TooltipSurface {
     Popup,
+    Osd,
     Dock,
     Bar(usize),
 }
@@ -465,6 +466,7 @@ pub struct WaylandApp {
     /// Assinatura dos parâmetros que exigem recriar as superfícies da barra (camada, monitores).
     bar_surface_sig: String,
     pub popup: Option<PopupWindow>,
+    pub osd: Option<PopupWindow>,
     pub dock: Option<PopupWindow>,
     pub dock_autohide: bool,
     pub dock_hovered: bool,
@@ -513,9 +515,12 @@ pub struct WaylandApp {
     pub tooltip_hover: Option<((TooltipSurface, usize), std::time::Instant)>,
     /// Prazo de fechamento automático do popup atual (`auto_close_ms` do `Zenith.Window`).
     pub popup_deadline: Option<std::time::Instant>,
+    /// Prazo de fechamento automático do slot independente de OSD/Toast.
+    pub osd_deadline: Option<std::time::Instant>,
     pub session_lock: SessionLockState,
     pub needs_redraw_bars: bool,
     pub needs_redraw_popup: bool,
+    pub needs_redraw_osd: bool,
     pub needs_redraw_dock: bool,
     pub dock_magnification: zenith_core::MagnificationModel,
     pub dock_spring_tracker: zenith_core::MagnificationSpringTracker,
@@ -630,6 +635,7 @@ impl WaylandApp {
             bars: Vec::new(),
             bar_surface_sig: String::new(),
             popup: None,
+            osd: None,
             dock: None,
             dock_autohide: false,
             dock_hovered: false,
@@ -674,9 +680,11 @@ impl WaylandApp {
             current_cursor_shape: None,
             tooltip_hover: None,
             popup_deadline: None,
+            osd_deadline: None,
             session_lock,
             needs_redraw_bars: false,
             needs_redraw_popup: false,
+            needs_redraw_osd: false,
             needs_redraw_dock: false,
             dock_magnification: zenith_core::MagnificationModel::new(zenith_core::MagnificationConfig::default()),
             dock_spring_tracker: zenith_core::MagnificationSpringTracker::new(16),
@@ -1109,6 +1117,7 @@ impl WaylandApp {
         };
         let bars_changed = self.bars.iter().any(|b| b.configured && changed(&b.computed_boxes, b.surface.wl_surface()));
         let popup_changed = self.popup.as_ref().is_some_and(|p| p.configured && !p.closing && changed(&p.computed_boxes, p.surface.wl_surface()));
+        let osd_changed = self.osd.as_ref().is_some_and(|o| o.configured && !o.closing && changed(&o.computed_boxes, o.surface.wl_surface()));
         let dock_changed = self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface()));
 
         if bars_changed {
@@ -1128,6 +1137,16 @@ impl WaylandApp {
                 } else {
                     popup.frame_callback_pending = true;
                     let _ = self.draw_popup();
+                }
+            }
+        }
+        if osd_changed {
+            if let Some(ref mut osd) = self.osd {
+                if osd.frame_callback_pending {
+                    self.needs_redraw_osd = true;
+                } else {
+                    osd.frame_callback_pending = true;
+                    let _ = self.draw_osd();
                 }
             }
         }
@@ -1201,6 +1220,22 @@ impl WaylandApp {
             }
         }
 
+        if let Some(ref mut osd) = self.osd {
+            if osd.configured {
+                if !osd.frame_callback_pending {
+                    osd.frame_callback_pending = true;
+                    self.needs_redraw_osd = false;
+                    if !osd.closing {
+                        let _ = self.reload_osd();
+                    } else {
+                        let _ = self.draw_osd();
+                    }
+                } else {
+                    self.needs_redraw_osd = true;
+                }
+            }
+        }
+
         if let Some(ref mut dock) = self.dock {
             if dock.configured {
                 if !dock.frame_callback_pending {
@@ -1229,6 +1264,10 @@ impl WaylandApp {
             let _ = self.reload_popup(&id);
             let _ = self.draw_popup();
         }
+        if self.osd.is_some() {
+            let _ = self.reload_osd();
+            let _ = self.draw_osd();
+        }
         if self.dock.is_some() {
             let _ = self.update_dock_visibility();
             if !self.dock_hidden {
@@ -1237,6 +1276,7 @@ impl WaylandApp {
         }
         self.needs_redraw_bars = false;
         self.needs_redraw_popup = false;
+        self.needs_redraw_osd = false;
         self.needs_redraw_dock = false;
         Ok(())
     }
@@ -1261,6 +1301,16 @@ impl WaylandApp {
                     TooltipSurface::Popup => {
                         if let Some(ref mut popup) = self.popup {
                             if let Some(b) = popup.computed_boxes.get_mut(box_idx) {
+                                if b.tooltip.is_some() && !b.tooltip_active {
+                                    b.tooltip_active = true;
+                                    activated = true;
+                                }
+                            }
+                        }
+                    }
+                    TooltipSurface::Osd => {
+                        if let Some(ref mut osd) = self.osd {
+                            if let Some(b) = osd.computed_boxes.get_mut(box_idx) {
                                 if b.tooltip.is_some() && !b.tooltip_active {
                                     b.tooltip_active = true;
                                     activated = true;
@@ -1553,6 +1603,19 @@ impl WaylandApp {
             let _ = self.reload_popup(&popup_id);
         }
 
+        // Reload OSD/Toast if active
+        if let Some(ref osd) = self.osd {
+            let osd_id = osd.id.clone();
+            if let Some(cached_path) = self.overlay_path_cache.get(&osd_id) {
+                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
+                    if let Some(ref mut o) = self.osd {
+                        o.script = new_content;
+                    }
+                }
+            }
+            let _ = self.reload_osd();
+        }
+
         // Reload dock if active
         if self.dock.is_some() {
             if let Some(cached_path) = self.overlay_path_cache.get("dock") {
@@ -1591,6 +1654,18 @@ impl WaylandApp {
             let _ = self.reload_popup(&popup_id);
         }
 
+        if let Some(ref osd) = self.osd {
+            let osd_id = osd.id.clone();
+            if let Some(cached_path) = self.overlay_path_cache.get(&osd_id) {
+                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
+                    if let Some(ref mut o) = self.osd {
+                        o.script = new_content;
+                    }
+                }
+            }
+            let _ = self.reload_osd();
+        }
+
         if self.dock.is_some() {
             if let Some(cached_path) = self.overlay_path_cache.get("dock") {
                 if let Ok(new_content) = std::fs::read_to_string(cached_path) {
@@ -1621,13 +1696,244 @@ impl WaylandApp {
         Ok(content)
     }
 
-    /// Opens or switches to a popup window by overlay id.
-    pub fn open_popup(&mut self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
-        if id.eq_ignore_ascii_case("dock") {
-            return self.open_dock();
+    /// Returns true if `name` is a non-interactive transient surface routed to `self.osd`.
+    #[inline]
+    pub fn is_osd_overlay(name: &str) -> bool {
+        name.eq_ignore_ascii_case("OSD") || name.eq_ignore_ascii_case("Toast")
+    }
+
+    /// Opens or refreshes a transient non-interactive OSD/Toast surface in `self.osd`
+    /// without closing, unmounting, or stealing focus from `self.popup`.
+    pub fn open_osd(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let id = canonical.as_str();
+
+        if let Some(o) = self.osd.as_ref().filter(|o| o.id.eq_ignore_ascii_case(id) && !o.closing) {
+            let auto_close = o.root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
+            self.reload_osd()?;
+            self.osd_deadline = Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close as u64));
+            return Ok(());
         }
 
-        // Reabrir o overlay já aberto (ex.: OSD a cada tecla de volume) só reavalia o conteúdo e
+        self.destroy_osd_immediately();
+
+        let content = self.resolve_overlay_script(id, id)?;
+        let root_ui = self.runtime.eval_ui_for_tree("osd", &content)?;
+
+        let mut anchor = Anchor::TOP | Anchor::RIGHT;
+        let (mut width, mut height) = (320u32, 84u32);
+        let (mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (48, 14, 0, 0);
+        let mut exclusive = 0;
+        let mut auto_close_ms = 2500u32;
+        let mut ui_scale = 1.0f32;
+
+        if let Some(meta) = root_ui.window_meta().cloned() {
+            let mut dynamic_anchor = Anchor::empty();
+            if meta.anchor_top { dynamic_anchor |= Anchor::TOP; }
+            if meta.anchor_bottom { dynamic_anchor |= Anchor::BOTTOM; }
+            if meta.anchor_left { dynamic_anchor |= Anchor::LEFT; }
+            if meta.anchor_right { dynamic_anchor |= Anchor::RIGHT; }
+            if !dynamic_anchor.is_empty() {
+                anchor = dynamic_anchor;
+            }
+            margin_top = meta.margin_top;
+            margin_right = meta.margin_right;
+            margin_bottom = meta.margin_bottom;
+            margin_left = meta.margin_left;
+            if let Some(w) = meta.width { width = w; }
+            if let Some(h) = meta.height { height = h; }
+            if let Some(ez) = meta.exclusive_zone { exclusive = ez; }
+            if let Some(ms) = meta.auto_close_ms { auto_close_ms = ms; }
+            ui_scale = meta.ui_scale.unwrap_or(1.0);
+        }
+
+        self.osd_deadline = Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close_ms as u64));
+
+        match &root_ui {
+            UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
+                if let Some(dim) = style.width {
+                    if let zenith_layout::ExpandedDimension::Length(w) = dim.expand() {
+                        width = width.max(w.ceil() as u32 + 24);
+                    }
+                }
+                if let Some(dim) = style.height {
+                    if let zenith_layout::ExpandedDimension::Length(h) = dim.expand() {
+                        height = height.max(h.ceil() as u32 + 30);
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        if (ui_scale - 1.0).abs() > f32::EPSILON {
+            width = (width as f32 * ui_scale).ceil() as u32;
+            height = (height as f32 * ui_scale).ceil() as u32;
+        }
+
+        let wl_surface = self.compositor_state.create_surface(&self.qh);
+        let layer_surface = self.layer_shell.create_layer_surface(
+            &self.qh,
+            wl_surface,
+            Layer::Overlay,
+            Some("zenith-osd"),
+            None,
+        );
+
+        layer_surface.set_anchor(anchor);
+        layer_surface.set_margin(margin_top, margin_right, margin_bottom, margin_left);
+        layer_surface.set_size(width, height);
+        layer_surface.set_exclusive_zone(exclusive);
+        layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer_surface.commit();
+
+        layer_surface.wl_surface().frame(&self.qh, layer_surface.wl_surface().clone());
+        layer_surface.commit();
+
+        info!("Created independent OSD layer surface for '{}' ({}x{})", id, width, height);
+
+        let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
+        anim.config.stiffness = 580.0;
+        anim.config.damping = 36.0;
+        anim.config.precision = 0.005;
+
+        let scale_tracker = Some(self.fractional_scale_mgr.attach_surface(&self.qh, layer_surface.wl_surface()));
+
+        self.osd = Some(PopupWindow {
+            id: id.to_string(),
+            script: content,
+            surface: layer_surface,
+            width,
+            height,
+            configured: false,
+            root_ui,
+            computed_boxes: Vec::new(),
+            scratch_boxes: Vec::new(),
+            canvas_cache: Vec::new(),
+            egl_surface: None,
+            scale_tracker,
+            spring: Some(anim),
+            closing: false,
+            damage_ring: crate::render::damage::DamageRing::new(),
+            frame_callback_pending: false,
+            layout_engine: LayoutEngine::new(),
+            last_frame_instant: None,
+            ui_scale,
+            focus_box: None,
+            transitions: std::collections::HashMap::new(),
+            layout_anims: std::collections::HashMap::new(),
+            transitions_primed: false,
+            drag: None,
+        });
+
+        Ok(())
+    }
+
+    /// Re-evaluates open OSD/Toast Luau script in `tree_id = "osd"` and redraws.
+    pub fn reload_osd(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let script = match self.osd.as_ref() {
+            Some(o) => o.script.clone(),
+            None => return Ok(()),
+        };
+        let root_ui = self.runtime.eval_ui_for_tree("osd", &script)?;
+        let new_scale = root_ui.window_meta().and_then(|m| m.ui_scale).unwrap_or(1.0);
+        let new_size = root_ui.window_meta().and_then(|m| Some((m.width?, m.height?)));
+
+        if let Some(ref mut osd) = self.osd {
+            if (new_scale - osd.ui_scale).abs() > f32::EPSILON {
+                osd.ui_scale = new_scale;
+                osd.computed_boxes.clear();
+                osd.damage_ring.reset();
+                if let Some((w, h)) = new_size {
+                    osd.surface.set_size((w as f32 * new_scale).ceil() as u32, (h as f32 * new_scale).ceil() as u32);
+                    osd.surface.commit();
+                }
+            }
+            osd.root_ui = root_ui;
+            if osd.spring.as_ref().is_some_and(|s| !s.is_settled()) {
+                osd.computed_boxes.clear();
+            }
+            let _ = self.draw_osd();
+        }
+        Ok(())
+    }
+
+    /// Immediately destroys the active OSD/Toast surface without touching `self.popup`.
+    pub fn destroy_osd_immediately(&mut self) {
+        self.osd_deadline = None;
+        if let Some(osd) = self.osd.take() {
+            self.runtime.unmount_tree("osd");
+            info!("Destroyed OSD immediately: {}", osd.id);
+        }
+    }
+
+    /// Closes the active OSD/Toast surface with smooth spring exit physics.
+    pub fn close_osd(&mut self) {
+        self.osd_deadline = None;
+        if let Some(ref mut osd) = self.osd {
+            if osd.closing {
+                return;
+            }
+            osd.closing = true;
+            if let Some(ref mut anim) = osd.spring {
+                anim.target = 0.0;
+                anim.config.stiffness = 700.0;
+                anim.config.damping = 40.0;
+                anim.config.precision = 0.01;
+            } else {
+                let mut anim = zenith_core::SpringAnimation::new(1.0, 0.0);
+                anim.config.stiffness = 700.0;
+                anim.config.damping = 40.0;
+                anim.config.precision = 0.01;
+                osd.spring = Some(anim);
+            }
+            osd.surface.wl_surface().frame(&self.qh, osd.surface.wl_surface().clone());
+            let _ = self.draw_osd();
+        }
+    }
+
+    /// Holds OSD/Toast auto-close deadline while hovered by pointer.
+    pub fn hold_osd_deadline_while_hovered(&mut self) -> bool {
+        let Some(osd) = self.osd.as_ref() else { return false };
+        let hovered = self.pointer_surface.as_ref() == Some(osd.surface.wl_surface());
+        let auto_close_ms = osd.root_ui.window_meta().and_then(|m| m.auto_close_ms).or(Some(2500));
+        match held_popup_deadline(self.osd_deadline, hovered, auto_close_ms, std::time::Instant::now()) {
+            Some(d) => {
+                self.osd_deadline = Some(d);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Checks auto-close deadlines for both `self.popup` and `self.osd` independently.
+    pub fn check_popup_auto_close(&mut self, now: std::time::Instant) -> bool {
+        let mut closed_any = false;
+        self.hold_popup_deadline_while_hovered();
+        if self.popup_deadline.is_some_and(|d| now >= d) {
+            self.close_popup();
+            closed_any = true;
+        }
+        self.hold_osd_deadline_while_hovered();
+        if self.osd_deadline.is_some_and(|d| now >= d) {
+            self.close_osd();
+            closed_any = true;
+        }
+        closed_any
+    }
+
+    /// Opens or switches to a popup window by overlay id (routing `OSD`/`Toast` to `self.osd`).
+    pub fn open_popup(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        if raw_id.eq_ignore_ascii_case("dock") {
+            return self.open_dock();
+        }
+        if Self::is_osd_overlay(raw_id) {
+            return self.open_osd(raw_id);
+        }
+
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let id = canonical.as_str();
+
+        // Reabrir o overlay já aberto só reavalia o conteúdo e
         // renova o prazo de auto-fechamento — sem destruir/recriar a superfície (sem flicker).
         if let Some(p) = self.popup.as_ref().filter(|p| p.id.eq_ignore_ascii_case(id) && !p.closing) {
             let popup_id = p.id.clone();
@@ -3061,9 +3367,9 @@ impl WaylandApp {
         }
     }
 
-    /// Toggles a popup window by id.
-    pub fn toggle_popup(&mut self, id: &str) {
-        if id.eq_ignore_ascii_case("dock") {
+    /// Toggles a popup window by id (routing `OSD`/`Toast` to `self.osd` and resolving `*Popup`/`*Menu` aliases).
+    pub fn toggle_popup(&mut self, raw_id: &str) {
+        if raw_id.eq_ignore_ascii_case("dock") {
             if self.dock.is_some() {
                 self.destroy_dock();
             } else {
@@ -3071,6 +3377,34 @@ impl WaylandApp {
             }
             return;
         }
+
+        if Self::is_osd_overlay(raw_id) {
+            let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+            if let Some(ref mut osd) = self.osd {
+                if osd.id.eq_ignore_ascii_case(&canonical) {
+                    if osd.closing {
+                        osd.closing = false;
+                        if let Some(ref mut anim) = osd.spring {
+                            anim.target = 1.0;
+                        }
+                        let auto_close = osd.root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
+                        self.osd_deadline = Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close as u64));
+                        osd.surface.wl_surface().frame(&self.qh, osd.surface.wl_surface().clone());
+                        let _ = self.draw_osd();
+                    } else {
+                        self.close_osd();
+                    }
+                    return;
+                }
+            }
+            if let Err(e) = self.open_osd(&canonical) {
+                error!("Failed to open OSD '{}': {}", canonical, e);
+            }
+            return;
+        }
+
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let id = canonical.as_str();
 
         if let Some(ref mut popup) = self.popup {
             if popup.id.eq_ignore_ascii_case(id) {
@@ -3517,6 +3851,126 @@ impl WaylandApp {
         Ok(())
     }
 
+    /// Draw the computed Luau layout for the independent OSD/Toast surface into SHM or EGL buffer.
+    pub fn draw_osd(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.monitor_manager.should_pause_rendering() {
+            return Ok(());
+        }
+        let osd = match self.osd.as_mut() {
+            Some(o) if o.configured => o,
+            Some(o) => {
+                o.frame_callback_pending = false;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+
+        let width = osd.width.max(1);
+        let height = osd.height.max(1);
+
+        let (spring_val, is_spring_animating) = if let Some(ref s) = osd.spring {
+            (s.current, !s.is_settled())
+        } else {
+            (1.0, false)
+        };
+
+        if osd.closing && (spring_val <= 0.04 || !is_spring_animating) {
+            self.osd = None;
+            self.runtime.unmount_tree("osd");
+            return Ok(());
+        }
+
+        let mut transition_animating = false;
+        let damage = if is_spring_animating && !osd.computed_boxes.is_empty() {
+            Some((0, 0, width as i32, height as i32))
+        } else {
+            let s = osd.ui_scale.max(0.1);
+            osd.layout_engine.compute_into(
+                &osd.root_ui,
+                width as f32 / s,
+                height as f32 / s,
+                &mut osd.scratch_boxes,
+                Some(&mut self.font_system),
+            );
+            zenith_layout::scale_boxes(&mut osd.scratch_boxes, s);
+
+            let now = std::time::Instant::now();
+            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
+            for b in osd.scratch_boxes.iter() {
+                if let Some((ord, key, _)) = b.transition {
+                    match osd.transitions.get(&ord) {
+                        Some((k, _)) if *k == key => {}
+                        _ => {
+                            osd.transitions.insert(ord, (key, if osd.transitions_primed { now } else { settled }));
+                        }
+                    }
+                }
+            }
+            osd.transitions_primed = true;
+            let transitions = &osd.transitions;
+            zenith_layout::apply_transitions(&mut osd.scratch_boxes, |ord, key| match transitions.get(&ord) {
+                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
+                _ => 1.0,
+            });
+            transition_animating = osd.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
+
+            let pointer = (self.pointer_surface.as_ref() == Some(osd.surface.wl_surface()))
+                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
+            zenith_layout::apply_hover(&mut osd.scratch_boxes, pointer);
+            transition_animating |= zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
+            let is_animating = is_spring_animating || transition_animating;
+            let d = if is_animating {
+                Some((0, 0, width as i32, height as i32))
+            } else {
+                Self::compute_damage_rect(&osd.computed_boxes, &osd.scratch_boxes, width, height)
+            };
+            if !is_animating && d.is_none() && !osd.computed_boxes.is_empty() {
+                osd.frame_callback_pending = false;
+                return Ok(());
+            }
+            std::mem::swap(&mut osd.computed_boxes, &mut osd.scratch_boxes);
+            d
+        };
+
+        let scale_factor = osd.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+        if let Some(ref tracker) = osd.scale_tracker {
+            tracker.apply_destination(width as i32, height as i32);
+        }
+
+        let is_animating = is_spring_animating || transition_animating;
+        let wl_surf = osd.surface.wl_surface().clone();
+        let egl_surf = &mut osd.egl_surface;
+        let damage_ring = &mut osd.damage_ring;
+        let canvas_cache = &mut osd.canvas_cache;
+        let attach_frame = is_animating || osd.frame_callback_pending;
+
+        Self::render_surface_pipeline_helper(
+            &self.egl_context,
+            &mut self.gles_renderer,
+            &mut self.font_system,
+            &mut self.swash_cache,
+            &mut self.pool,
+            &self.qh,
+            &wl_surf,
+            egl_surf,
+            damage_ring,
+            canvas_cache,
+            &osd.computed_boxes,
+            damage,
+            scale_factor,
+            width,
+            height,
+            spring_val,
+            attach_frame,
+        )?;
+
+        if is_animating {
+            osd.frame_callback_pending = true;
+        }
+
+        Ok(())
+    }
+
     fn compute_damage_rect(
         old_boxes: &[zenith_layout::ComputedBox],
         new_boxes: &[zenith_layout::ComputedBox],
@@ -3712,6 +4166,14 @@ impl Dispatch<WpFractionalScaleV1, crate::fractional_scale::SurfaceData> for Way
                     if tracker.surface_id == surf_id {
                         tracker.scale_factor = factor;
                         info!("Popup '{}' fractional scale updated to {:.2}x", popup.id, factor);
+                    }
+                }
+            }
+            if let Some(ref mut osd) = state.osd {
+                if let Some(ref mut tracker) = osd.scale_tracker {
+                    if tracker.surface_id == surf_id {
+                        tracker.scale_factor = factor;
+                        info!("OSD '{}' fractional scale updated to {:.2}x", osd.id, factor);
                     }
                 }
             }
@@ -4022,9 +4484,66 @@ impl CompositorHandler for WaylandApp {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _surface: &wl_surface::WlSurface,
-        _new_scale: i32,
-    ) {}
+        surface: &wl_surface::WlSurface,
+        new_scale: i32,
+    ) {
+        let factor = (new_scale.max(1)) as f32;
+        for bar in &mut self.bars {
+            if bar.surface.wl_surface() == surface {
+                if let Some(ref mut tracker) = bar.scale_tracker {
+                    if self.fractional_scale_mgr.manager.is_none() {
+                        tracker.scale_factor = factor;
+                    }
+                }
+                bar.computed_boxes.clear();
+                bar.damage_ring.reset();
+                self.needs_redraw_bars = true;
+                let _ = self.request_redraw();
+                return;
+            }
+        }
+        if let Some(ref mut popup) = self.popup {
+            if popup.surface.wl_surface() == surface {
+                if let Some(ref mut tracker) = popup.scale_tracker {
+                    if self.fractional_scale_mgr.manager.is_none() {
+                        tracker.scale_factor = factor;
+                    }
+                }
+                popup.computed_boxes.clear();
+                popup.damage_ring.reset();
+                self.needs_redraw_popup = true;
+                let _ = self.request_redraw();
+                return;
+            }
+        }
+        if let Some(ref mut osd) = self.osd {
+            if osd.surface.wl_surface() == surface {
+                if let Some(ref mut tracker) = osd.scale_tracker {
+                    if self.fractional_scale_mgr.manager.is_none() {
+                        tracker.scale_factor = factor;
+                    }
+                }
+                osd.computed_boxes.clear();
+                osd.damage_ring.reset();
+                self.needs_redraw_osd = true;
+                let _ = self.request_redraw();
+                return;
+            }
+        }
+        if let Some(ref mut dock) = self.dock {
+            if dock.surface.wl_surface() == surface {
+                if let Some(ref mut tracker) = dock.scale_tracker {
+                    if self.fractional_scale_mgr.manager.is_none() {
+                        tracker.scale_factor = factor;
+                    }
+                }
+                dock.computed_boxes.clear();
+                dock.damage_ring.reset();
+                self.needs_redraw_dock = true;
+                let _ = self.request_redraw();
+            }
+        }
+    }
 
     fn transform_changed(
         &mut self,
@@ -4082,6 +4601,37 @@ impl CompositorHandler for WaylandApp {
                         let _ = self.reload_popup(&id);
                     } else {
                         let _ = self.draw_popup();
+                    }
+                }
+                return;
+            }
+        }
+
+        // Step active spring animations on independent OSD/Toast surface (`wl_callback::Event::Done`)
+        if let Some(ref mut osd) = self.osd {
+            if osd.surface.wl_surface() == surface {
+                osd.frame_callback_pending = false;
+                let mut should_draw = self.needs_redraw_osd;
+                let now = std::time::Instant::now();
+                let dt = osd.last_frame_instant.map(|prev| (now - prev).as_secs_f32()).unwrap_or(0.016).clamp(0.001, 0.05);
+                osd.last_frame_instant = Some(now);
+
+                if let Some(ref mut anim) = osd.spring {
+                    anim.step(dt);
+                    should_draw = true;
+                    if osd.closing && (anim.is_settled() || anim.current <= 0.04) {
+                        self.osd = None;
+                        self.runtime.unmount_tree("osd");
+                        return;
+                    }
+                }
+                if should_draw {
+                    let needs_reload = self.needs_redraw_osd && !osd.closing;
+                    self.needs_redraw_osd = false;
+                    if needs_reload {
+                        let _ = self.reload_osd();
+                    } else {
+                        let _ = self.draw_osd();
                     }
                 }
                 return;
@@ -4268,7 +4818,18 @@ impl LayerShellHandler for WaylandApp {
         if let Some(ref popup) = self.popup {
             if popup.surface.wl_surface() == layer.wl_surface() {
                 info!("Layer surface closed by compositor: popup '{}'", popup.id);
+                let closed_id = popup.id.clone();
                 self.popup = None;
+                self.runtime.unmount_tree(&format!("popup_{}", closed_id));
+                return;
+            }
+        }
+
+        if let Some(ref osd) = self.osd {
+            if osd.surface.wl_surface() == layer.wl_surface() {
+                info!("Layer surface closed by compositor: OSD '{}'", osd.id);
+                self.osd = None;
+                self.runtime.unmount_tree("osd");
                 return;
             }
         }
@@ -4330,6 +4891,28 @@ impl LayerShellHandler for WaylandApp {
                 info!("Popup surface configured '{}': {}x{}", popup.id, popup.width, popup.height);
                 if let Err(e) = self.draw_popup() {
                     error!("Failed to render popup buffer on configure: {}", e);
+                }
+                return;
+            }
+        }
+
+        if let Some(ref mut osd) = self.osd {
+            if osd.surface.wl_surface() == layer.wl_surface() {
+                if new_width > 0 {
+                    osd.width = new_width;
+                }
+                if new_height > 0 {
+                    osd.height = new_height;
+                }
+                if let Some(ref mut egl_surf) = osd.egl_surface {
+                    egl_surf.resize(osd.width, osd.height);
+                }
+                osd.configured = true;
+                osd.computed_boxes.clear();
+                osd.damage_ring.reset();
+                info!("OSD surface configured '{}': {}x{}", osd.id, osd.width, osd.height);
+                if let Err(e) = self.draw_osd() {
+                    error!("Failed to render OSD buffer on configure: {}", e);
                 }
                 return;
             }

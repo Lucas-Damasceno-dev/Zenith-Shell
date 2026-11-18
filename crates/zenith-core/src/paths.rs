@@ -51,9 +51,7 @@ pub fn find_config_file(relative: impl AsRef<Path>) -> Option<PathBuf> {
     config_dirs().into_iter().map(|d| d.join(relative)).find(|p| p.is_file())
 }
 
-/// Script de overlay `overlays/<Name>.luau` (`.lua` legado), sem diferenciar maiúsculas:
-/// `zenith toggle settings` e `zenith toggle Settings` abrem `overlays/Settings.luau`.
-pub fn find_overlay_script(name: &str) -> Option<PathBuf> {
+fn find_overlay_script_exact(name: &str) -> Option<PathBuf> {
     config_dirs().into_iter().find_map(|dir| {
         std::fs::read_dir(dir.join("overlays")).ok()?.flatten().map(|e| e.path()).find(|p| {
             let ext_ok = matches!(p.extension().and_then(|e| e.to_str()), Some("luau") | Some("lua"));
@@ -61,6 +59,56 @@ pub fn find_overlay_script(name: &str) -> Option<PathBuf> {
             ext_ok && stem_ok && p.is_file()
         })
     })
+}
+
+/// Resolve friendly/legacy overlay aliases (e.g. `AudioPopup` -> `Audio`, `PowerMenu` -> `Power`)
+/// when no direct `overlays/<name>.luau` exists.
+pub fn overlay_alias_fallback(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let mapped = match lower.as_str() {
+        "lock" => Some("LockScreen"),
+        "frame" => Some("ScreenFrame"),
+        "audiopopup" => Some("Audio"),
+        "networkpopup" => Some("Network"),
+        "bluetoothpopup" => Some("Bluetooth"),
+        "batterypopup" => Some("Battery"),
+        "calendarpopup" => Some("Calendar"),
+        "wallpaperpopup" => Some("Wallpaper"),
+        "clipboardpopup" => Some("Clipboard"),
+        "systemmonitorpopup" => Some("SystemMonitor"),
+        "powermenu" => Some("Power"),
+        _ => None,
+    };
+    if let Some(m) = mapped {
+        return Some(m.to_string());
+    }
+    if lower.ends_with("popup") && name.len() > 5 {
+        return Some(name[..name.len() - 5].to_string());
+    }
+    if lower.ends_with("menu") && name.len() > 4 {
+        return Some(name[..name.len() - 4].to_string());
+    }
+    None
+}
+
+/// Script de overlay `overlays/<Name>.luau` (`.lua` legado), sem diferenciar maiúsculas:
+/// `zenith toggle settings` e `zenith toggle Settings` abrem `overlays/Settings.luau`.
+/// Aceita fallback amigável para aliases `*Popup` / `*Menu` apenas se o nome direto não existir.
+pub fn find_overlay_script(name: &str) -> Option<PathBuf> {
+    find_overlay_script_exact(name).or_else(|| {
+        let fallback = overlay_alias_fallback(name)?;
+        find_overlay_script_exact(&fallback)
+    })
+}
+
+/// Retorna o nome canônico do overlay (stem do arquivo resolvido em `overlays/`, ou `name` se não encontrado).
+pub fn resolve_overlay_canonical_id(name: &str) -> String {
+    if let Some(path) = find_overlay_script(name) {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            return stem.to_string();
+        }
+    }
+    overlay_alias_fallback(name).unwrap_or_else(|| name.to_string())
 }
 
 #[cfg(test)]
@@ -84,6 +132,10 @@ mod tests {
         // Executado a partir de crates/zenith-core: ../../config/zenith é o fallback do repositório.
         assert!(find_overlay_script("Launcher").is_some());
         assert_eq!(find_overlay_script("launcher"), find_overlay_script("Launcher"));
+        assert_eq!(find_overlay_script("AudioPopup"), find_overlay_script("Audio"));
+        assert_eq!(find_overlay_script("PowerMenu"), find_overlay_script("Power"));
+        assert_eq!(resolve_overlay_canonical_id("DockMenu"), "DockMenu");
+        assert_eq!(resolve_overlay_canonical_id("SystemMonitorPopup"), "SystemMonitor");
         assert!(find_overlay_script("DefinitelyMissingOverlay").is_none());
     }
 }

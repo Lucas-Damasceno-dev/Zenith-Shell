@@ -114,6 +114,7 @@ impl PointerHandler for WaylandApp {
                     self.pointer_pos = event.position;
                     let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
                     let is_popup = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
+                    let is_osd = self.osd.as_ref().is_some_and(|o| event.surface == *o.surface.wl_surface());
                     let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
 
                     if is_dock {
@@ -149,6 +150,11 @@ impl PointerHandler for WaylandApp {
                         if let Some(ref popup) = self.popup {
                             (desired_shape, hovered_box_target) =
                                 resolve_cursor_and_tooltip(&popup.computed_boxes, px, py, TooltipSurface::Popup);
+                        }
+                    } else if is_osd {
+                        if let Some(ref osd) = self.osd {
+                            (desired_shape, hovered_box_target) =
+                                resolve_cursor_and_tooltip(&osd.computed_boxes, px, py, TooltipSurface::Osd);
                         }
                     } else if is_dock {
                         if let Some(ref dock) = self.dock {
@@ -195,6 +201,15 @@ impl PointerHandler for WaylandApp {
                     if let Some(ref mut popup) = self.popup {
                         for (idx, b) in popup.computed_boxes.iter_mut().enumerate() {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Popup, idx));
+                            if b.tooltip_active != should_be {
+                                b.tooltip_active = should_be;
+                                redraw_for_tooltip = true;
+                            }
+                        }
+                    }
+                    if let Some(ref mut osd) = self.osd {
+                        for (idx, b) in osd.computed_boxes.iter_mut().enumerate() {
+                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Osd, idx));
                             if b.tooltip_active != should_be {
                                 b.tooltip_active = should_be;
                                 redraw_for_tooltip = true;
@@ -401,6 +416,14 @@ impl PointerHandler for WaylandApp {
                             }
                         }
                     }
+                    if let Some(ref mut osd) = self.osd {
+                        for b in &mut osd.computed_boxes {
+                            if b.tooltip_active {
+                                b.tooltip_active = false;
+                                cleared_tooltip = true;
+                            }
+                        }
+                    }
                     if let Some(ref mut dock) = self.dock {
                         for b in &mut dock.computed_boxes {
                             if b.tooltip_active {
@@ -491,6 +514,41 @@ impl PointerHandler for WaylandApp {
 
                             if let Some(action) = target_action {
                                 self.execute_action(&action);
+                            }
+                            return;
+                        }
+                    }
+
+                    // Check if click was on independent OSD/Toast surface (never dismisses self.popup)
+                    if let Some(ref osd) = self.osd {
+                        if event.surface == *osd.surface.wl_surface() {
+                            for b in osd.computed_boxes.iter().rev() {
+                                if box_contains_point(b, px, py) {
+                                    let action_opt = if is_middle {
+                                        b.on_middle_click.as_ref()
+                                    } else if is_right {
+                                        b.on_right_click.as_ref()
+                                    } else {
+                                        b.on_click.as_ref()
+                                    };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some(action) = target_action {
+                                if action.as_ref() == "popup:close" || action.as_ref() == "close" || action.as_ref() == "action:close" {
+                                    self.close_osd();
+                                } else {
+                                    let _ = self.runtime.trigger_click(&action);
+                                    if self.runtime.check_close_requested() {
+                                        self.close_osd();
+                                    } else {
+                                        let _ = self.reload_osd();
+                                    }
+                                    let _ = self.request_redraw();
+                                }
                             }
                             return;
                         }

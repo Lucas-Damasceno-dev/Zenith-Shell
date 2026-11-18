@@ -354,6 +354,10 @@ local function SystemMonitorOverlay()
     local ram_hist = (Store.get("ephemeral:sysmon.ram_hist", nil) :: any) or {}
 
     local term_cmd = tostring(Store.get("overlays.system_monitor.terminal_command", "foot -e htop"))
+    local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
+    if env_term and env_term ~= "" and env_term ~= "foot" and term_cmd == "foot -e htop" then
+        term_cmd = env_term .. " -e htop"
+    end
 
     -- ── Barra de Abas (Hardware / Processos / Serviços) ──
     local tab_buttons: { any } = {}

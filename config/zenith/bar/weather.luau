@@ -1,7 +1,6 @@
 --!strict
--- Zenith Desktop Shell — Widget de Clima (wttr.in, cache no engine)
--- Temperatura e condição da cidade configurada (services.weatherCity). Desativado por padrão:
--- consulta um serviço externo.
+-- Zenith Desktop Shell — Widget de Clima (Open-Meteo HTTPS, cache no engine)
+-- Temperatura e condição da cidade configurada (services.weatherCity; fallback Feira de Santana).
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")

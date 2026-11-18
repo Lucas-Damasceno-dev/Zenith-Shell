@@ -69,7 +69,7 @@ local function detect_role(class: string, name: string?, exec: string?): string
     if has_any({ "webbrowser", "browser", "chrome", "chromium", "firefox", "brave", "vivaldi", "opera", "edge", "zen", "librewolf" }) then
         return "browser"
     end
-    if has_any({ "filemanager", "file manager", "files", "folder", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm" }) then
+    if has_any({ "filemanager", "file manager", "files", "folder", "yazi", "floating-yazi", "nautilus", "thunar", "dolphin", "nemo", "pcmanfm" }) then
         return "filemanager"
     end
     if has_any({ "spotify", "spotube", "tidal", "deezer", "music" }) then
@@ -96,14 +96,26 @@ local function detect_role(class: string, name: string?, exec: string?): string
     return "generic"
 end
 
--- Abre caminho/URI no app padrão sem shell e sem passar pelo `launch:` (que divide por espaços, não
--- expande "~" e contaria a abertura na frecência do Launcher). "~/x" vira "$HOME/x" via argumento posicional.
+-- Abre diretórios diretamente no `yazi` (TUI em `foot --app-id floating-yazi -e yazi`) e URIs especiais via `xdg-open`.
 local function open_path(target: string): () -> ()
     return function()
-        if string.sub(target, 1, 1) == "~" then
-            Zenith.spawn("bash", { "-c", 'exec xdg-open "$HOME${1#\~}"', "_", target }, 3000)
-        else
+        local is_uri = string.find(target, "://", 1, true) ~= nil
+        if is_uri then
             Zenith.spawn("xdg-open", { target }, 3000)
+            return
+        end
+        local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
+            or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+        local resolved = if target == "~"
+            then home
+            elseif string.sub(target, 1, 2) == "~/"
+            then home .. string.sub(target, 2)
+            else target
+        local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        if term == "foot" then
+            Zenith.spawn("foot", { "--app-id", "floating-yazi", "-e", "yazi", resolved }, 3000)
+        else
+            Zenith.spawn(term, { "-e", "yazi", resolved }, 3000)
         end
     end
 end
@@ -492,7 +504,8 @@ local function DockMenuOverlay(): any
         sections_count += 1
         content_height += BTN_H
 
-        local on_term: any = if is_prev then nil else ("launch:foot -e " .. app.exec)
+        local term_bin = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        local on_term: any = if is_prev then nil else ("launch:" .. term_bin .. " -e " .. app.exec)
         table.insert(body, Overlay.button("dock_menu_terminal", "󰞷", "Rodar no Terminal", on_term, { grow = true }))
         sections_count += 1
         content_height += BTN_H

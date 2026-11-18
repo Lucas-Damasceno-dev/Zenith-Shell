@@ -187,8 +187,8 @@ local SAMPLE_APPS = {
     {
         name = "Gerenciador de Arquivos",
         comment = "Acesse e organize seus arquivos",
-        exec = "nautilus",
-        icon = "org.gnome.Nautilus",
+        exec = "foot --app-id floating-yazi -e yazi",
+        icon = "yazi",
         categories = { "System", "FileManager" },
     },
     {

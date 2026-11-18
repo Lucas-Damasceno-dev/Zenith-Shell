@@ -238,62 +238,331 @@ impl WeatherService {
         Some(encoded)
     }
 
-    fn fetch_wttr_native(city: &str, _units: &str) -> Option<String> {
-        use std::io::{Read, Write};
-        use std::net::{TcpStream, ToSocketAddrs};
+    pub const DEFAULT_LATITUDE: f64 = -12.2664;
+    pub const DEFAULT_LONGITUDE: f64 = -38.9663;
+    pub const DEFAULT_CITY: &'static str = "Feira de Santana";
 
-        let addr = "wttr.in:80".to_socket_addrs().ok()?.next()?;
-        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).ok()?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+    /// Converts wind direction degrees `[0..360)` into a 16-point compass label.
+    pub fn degrees_to_compass(deg: f32) -> &'static str {
+        const DIRS: [&str; 16] = [
+            "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+        ];
+        let normalized = deg.rem_euclid(360.0);
+        let idx = ((normalized + 11.25) / 22.5).floor() as usize % 16;
+        DIRS[idx]
+    }
 
-        let sanitized = Self::sanitize_city(city)?;
-        let path = if sanitized.is_empty() {
-            "/?format=j1".to_string()
-        } else {
-            format!("/{}?format=j1", sanitized)
+    /// Exhaustive WMO weather interpretation code (`0..=99`) mapping to Portuguese description and Nerd Font icon.
+    pub fn wmo_code_to_condition_and_icon(code: u32, is_day: bool) -> (String, String) {
+        let sun_or_moon = if is_day { "󰖙" } else { "󰖔" };
+        let partly_icon = if is_day { "󰖕" } else { "󰼱" };
+        let (desc, icon) = match code {
+            0 => ("Céu limpo", sun_or_moon),
+            1 => ("Predominantemente limpo", sun_or_moon),
+            2 => ("Parcialmente nublado", partly_icon),
+            3 => ("Encoberto", "󰖐"),
+            4..=9 => ("Névoa seca", "󰖑"),
+            10..=12 => ("Névoa úmida", "󰖑"),
+            13 | 17 => ("Relâmpagos distantes", "󰖓"),
+            14..=16 => ("Precipitação à vista", "󰖖"),
+            18 | 19 => ("Rajadas de vento", "󰖐"),
+            20 => ("Garoa recente", "󰖖"),
+            21 | 25 => ("Chuva recente", "󰖖"),
+            22..=24 | 26 | 27 => ("Neve ou granizo recente", "󰖘"),
+            28 => ("Neblina recente", "󰖑"),
+            29 => ("Tempestade recente", "󰖓"),
+            30..=35 => ("Poeira ou areia", "󰖑"),
+            36..=39 => ("Neve soprada", "󰖘"),
+            40..=47 => ("Neblina", "󰖑"),
+            48 | 49 => ("Neblina com geada", "󰖑"),
+            50 | 51 => ("Garoa leve", "󰖖"),
+            52 | 53 => ("Garoa moderada", "󰖖"),
+            54 | 55 => ("Garoa densa", "󰖖"),
+            56 | 57 => ("Garoa congelante", "󰖘"),
+            58 | 59 => ("Garoa e chuva", "󰖖"),
+            60 | 61 => ("Chuva leve", "󰖖"),
+            62 | 63 => ("Chuva moderada", "󰖖"),
+            64 | 65 => ("Chuva forte", "󰖖"),
+            66 | 67 => ("Chuva congelante", "󰖘"),
+            68 | 69 => ("Chuva com neve", "󰖘"),
+            70 | 71 => ("Neve leve", "󰖘"),
+            72 | 73 => ("Neve moderada", "󰖘"),
+            74 | 75 => ("Neve intensa", "󰖘"),
+            76..=79 => ("Grãos de neve", "󰖘"),
+            80 => ("Pancadas leves de chuva", "󰖖"),
+            81 => ("Pancadas moderadas de chuva", "󰖖"),
+            82 => ("Pancadas fortes de chuva", "󰖖"),
+            83 | 84 => ("Pancadas mistas", "󰖘"),
+            85 | 86 => ("Pancadas de neve", "󰖘"),
+            87..=90 => ("Granizo leve", "󰖘"),
+            91..=94 => ("Chuva pós-tempestade", "󰖖"),
+            95 => ("Tempestade", "󰖓"),
+            96..=99 => ("Tempestade com granizo", "󰖓"),
+            _ => ("Nublado", "󰖐"),
         };
+        (desc.to_string(), icon.to_string())
+    }
 
-        let req = format!("GET {} HTTP/1.1\r\nHost: wttr.in\r\nUser-Agent: Zenith-Shell\r\nConnection: close\r\n\r\n", path);
-        stream.write_all(req.as_bytes()).ok()?;
+    /// Builds the Open-Meteo HTTPS forecast URL for the given coordinates and units.
+    pub fn build_open_meteo_forecast_url(lat: f64, lon: f64, units: &str) -> String {
+        let mut url = format!(
+            "https://api.open-meteo.com/v1/forecast?latitude={:.4}&longitude={:.4}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7",
+            lat, lon
+        );
+        if units.eq_ignore_ascii_case("imperial") {
+            url.push_str("&temperature_unit=fahrenheit&wind_speed_unit=mph");
+        }
+        url
+    }
 
-        let mut resp = Vec::new();
-        stream.read_to_end(&mut resp).ok()?;
-
-        let header_end = resp.windows(4).position(|w| w == b"\r\n\r\n")?;
-        let header_bytes = &resp[..header_end];
-        let body_bytes = &resp[header_end + 4..];
-
-        let header_str = String::from_utf8_lossy(header_bytes);
-        let status_line = header_str.lines().next()?;
-        if !status_line.contains(" 200 ") && !status_line.ends_with(" 200") {
+    /// Builds the Open-Meteo HTTPS geocoding URL for a nominal city query.
+    pub fn build_open_meteo_geocoding_url(city: &str) -> Option<String> {
+        let encoded = Self::sanitize_city(city)?;
+        if encoded.is_empty() {
             return None;
         }
+        Some(format!(
+            "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=pt&format=json",
+            encoded
+        ))
+    }
 
-        let decoded_body_bytes = if header_str.to_lowercase().contains("transfer-encoding: chunked") {
-            Self::decode_chunked_bytes(body_bytes)
-        } else {
-            body_bytes.to_vec()
-        };
+    /// Parses Open-Meteo Geocoding JSON into `(latitude, longitude, display_name)`.
+    pub fn parse_open_meteo_geocoding(raw_json: &str) -> Option<(f64, f64, String)> {
+        let v: serde_json::Value = serde_json::from_str(raw_json).ok()?;
+        let first = v.get("results")?.as_array()?.first()?;
+        let lat = first.get("latitude")?.as_f64()?;
+        let lon = first.get("longitude")?.as_f64()?;
+        if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+            return None;
+        }
+        let name = first
+            .get("name")
+            .and_then(|n| n.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(Self::DEFAULT_CITY)
+            .to_string();
+        Some((lat, lon, name))
+    }
 
-        let decoded_body = String::from_utf8_lossy(&decoded_body_bytes);
-        let body_trimmed = decoded_body.trim();
-        if !body_trimmed.is_empty() {
-            return Some(body_trimmed.to_string());
+    /// Parses Open-Meteo Forecast JSON into `WeatherSnapshot`.
+    pub fn parse_open_meteo_forecast(
+        raw_json: &str,
+        display_city: &str,
+        _units_cfg: &str,
+    ) -> Option<WeatherSnapshot> {
+        let v: serde_json::Value = serde_json::from_str(raw_json).ok()?;
+        let cur = v.get("current")?;
+
+        let temp = cur.get("temperature_2m")?.as_f64()? as f32;
+        let wmo_code = cur.get("weather_code").and_then(|c| c.as_u64()).unwrap_or(0) as u32;
+        let is_day = cur
+            .get("is_day")
+            .and_then(|d| d.as_u64())
+            .map(|d| d != 0)
+            .unwrap_or(true);
+        let (condition, icon) = Self::wmo_code_to_condition_and_icon(wmo_code, is_day);
+
+        let feels_like = cur.get("apparent_temperature").and_then(|x| x.as_f64()).map(|x| x as f32);
+        let humidity = cur.get("relative_humidity_2m").and_then(|x| x.as_u64()).map(|x| x as u32);
+        let wind_kmh = cur.get("wind_speed_10m").and_then(|x| x.as_f64()).map(|x| x as f32);
+        let wind_dir = cur
+            .get("wind_direction_10m")
+            .and_then(|x| x.as_f64())
+            .map(|deg| Self::degrees_to_compass(deg as f32).to_string());
+        let pressure = cur.get("surface_pressure").and_then(|x| x.as_f64()).map(|x| x as f32);
+        let cur_time = cur.get("time").and_then(|t| t.as_str()).unwrap_or("");
+
+        let mut uv: Option<u32> = cur
+            .get("uv_index")
+            .and_then(|x| x.as_f64())
+            .map(|x| x.round().max(0.0) as u32);
+        let mut sunrise = None;
+        let mut sunset = None;
+        let mut hourly = Vec::new();
+        let mut daily = Vec::new();
+
+        if let Some(h_obj) = v.get("hourly") {
+            let times = h_obj.get("time").and_then(|a| a.as_array());
+            let temps = h_obj.get("temperature_2m").and_then(|a| a.as_array());
+            let probs = h_obj.get("precipitation_probability").and_then(|a| a.as_array());
+            let codes = h_obj.get("weather_code").and_then(|a| a.as_array());
+            let uvs = h_obj.get("uv_index").and_then(|a| a.as_array());
+
+            if let (Some(times), Some(temps)) = (times, temps) {
+                let start_idx = if !cur_time.is_empty() {
+                    let prefix = &cur_time[..cur_time.len().min(13)];
+                    times
+                        .iter()
+                        .position(|t| t.as_str().is_some_and(|s| s >= prefix))
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+
+                if uv.is_none() {
+                    uv = uvs
+                        .and_then(|arr| arr.get(start_idx))
+                        .and_then(|x| x.as_f64())
+                        .map(|x| x.round().max(0.0) as u32);
+                }
+
+                for i in start_idx..(start_idx + 8).min(times.len()).min(temps.len()) {
+                    let raw_t = times[i].as_str().unwrap_or("00:00");
+                    let hhmm = raw_t.split('T').nth(1).unwrap_or(raw_t).to_string();
+                    let h_temp = temps[i].as_f64().unwrap_or(0.0) as f32;
+                    let h_code = codes
+                        .and_then(|arr| arr.get(i))
+                        .and_then(|c| c.as_u64())
+                        .unwrap_or(wmo_code as u64) as u32;
+                    let (_, h_icon) = Self::wmo_code_to_condition_and_icon(h_code, true);
+                    let rain_pct = probs
+                        .and_then(|arr| arr.get(i))
+                        .and_then(|p| p.as_u64())
+                        .unwrap_or(0);
+
+                    hourly.push(HourlyForecast {
+                        time: hhmm,
+                        temp: h_temp,
+                        icon: h_icon,
+                        rain: format!("{}%", rain_pct),
+                    });
+                }
+            }
         }
 
-        None
+        if let Some(d_obj) = v.get("daily") {
+            let dates = d_obj.get("time").and_then(|a| a.as_array());
+            let mins = d_obj.get("temperature_2m_min").and_then(|a| a.as_array());
+            let maxs = d_obj.get("temperature_2m_max").and_then(|a| a.as_array());
+            let codes = d_obj.get("weather_code").and_then(|a| a.as_array());
+            let sunrises = d_obj.get("sunrise").and_then(|a| a.as_array());
+            let sunsets = d_obj.get("sunset").and_then(|a| a.as_array());
+            let uv_maxs = d_obj.get("uv_index_max").and_then(|a| a.as_array());
+
+            sunrise = sunrises
+                .and_then(|a| a.first())
+                .and_then(|s| s.as_str())
+                .map(|s| s.split('T').nth(1).unwrap_or(s).to_string());
+            sunset = sunsets
+                .and_then(|a| a.first())
+                .and_then(|s| s.as_str())
+                .map(|s| s.split('T').nth(1).unwrap_or(s).to_string());
+
+            if uv.is_none() {
+                uv = uv_maxs
+                    .and_then(|a| a.first())
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x.round().max(0.0) as u32);
+            }
+
+            if let (Some(dates), Some(mins), Some(maxs)) = (dates, mins, maxs) {
+                let len = dates.len().min(mins.len()).min(maxs.len()).min(7);
+                for idx in 0..len {
+                    let date_str = dates[idx].as_str().unwrap_or("");
+                    let day_label = Self::format_day_name(date_str, idx == 0);
+                    let min_t = mins[idx].as_f64().unwrap_or(0.0) as f32;
+                    let max_t = maxs[idx].as_f64().unwrap_or(0.0) as f32;
+                    let d_code = codes
+                        .and_then(|a| a.get(idx))
+                        .and_then(|c| c.as_u64())
+                        .unwrap_or(wmo_code as u64) as u32;
+                    let (_, d_icon) = Self::wmo_code_to_condition_and_icon(d_code, true);
+
+                    daily.push(DailyForecast {
+                        day: day_label,
+                        min: min_t,
+                        max: max_t,
+                        icon: d_icon,
+                    });
+                }
+            }
+        }
+
+        let city = if display_city.trim().is_empty()
+            || display_city.eq_ignore_ascii_case("auto")
+            || display_city.eq_ignore_ascii_case("local")
+        {
+            Self::DEFAULT_CITY.to_string()
+        } else {
+            display_city.trim().to_string()
+        };
+
+        Some(WeatherSnapshot {
+            temp_c: temp,
+            condition,
+            icon,
+            city,
+            feels_like,
+            humidity,
+            wind_kmh,
+            wind_dir,
+            uv,
+            pressure,
+            sunrise,
+            sunset,
+            hourly,
+            daily,
+        })
+    }
+
+    /// Executes an HTTPS GET via `curl` with separated argv (`-fsSL --max-time 8 -- <url>`),
+    /// rejecting any non-HTTPS URL or control characters (zero shell injection).
+    fn curl_get_https(url: &str) -> Option<String> {
+        if !url.starts_with("https://") || url.chars().any(|c| c.is_control()) {
+            return None;
+        }
+        let out = std::process::Command::new("curl")
+            .args(["-fsSL", "--max-time", "8", "--", url])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() || out.stdout.is_empty() {
+            return None;
+        }
+        let slice = &out.stdout[..out.stdout.len().min(Self::MAX_WEATHER_PAYLOAD)];
+        let body = String::from_utf8_lossy(slice).trim().to_string();
+        if body.is_empty() {
+            None
+        } else {
+            Some(body)
+        }
+    }
+
+    fn resolve_coordinates(city_cfg: &str) -> Option<(f64, f64, String)> {
+        let trimmed = city_cfg.trim();
+        if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("auto")
+            || trimmed.eq_ignore_ascii_case("local")
+        {
+            return Some((
+                Self::DEFAULT_LATITUDE,
+                Self::DEFAULT_LONGITUDE,
+                Self::DEFAULT_CITY.to_string(),
+            ));
+        }
+
+        if let Some((lat_s, lon_s)) = trimmed.split_once(',') {
+            if let (Ok(lat), Ok(lon)) = (lat_s.trim().parse::<f64>(), lon_s.trim().parse::<f64>()) {
+                if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
+                    return Some((lat, lon, trimmed.to_string()));
+                }
+            }
+        }
+
+        let geo_url = Self::build_open_meteo_geocoding_url(trimmed)?;
+        let geo_body = Self::curl_get_https(&geo_url)?;
+        Self::parse_open_meteo_geocoding(&geo_body)
     }
 
     fn fetch_remote() -> Option<WeatherSnapshot> {
         let (city_cfg, units_cfg) = Self::get_config();
-        let body = Self::fetch_wttr_native(&city_cfg, &units_cfg)?;
-
-        if let Some(snap) = Self::parse_j1(&body, &city_cfg, &units_cfg) {
-            return Some(snap);
-        }
-
-        Self::parse_legacy_text(&body, &city_cfg)
+        let (lat, lon, resolved_city) = Self::resolve_coordinates(&city_cfg)?;
+        let forecast_url = Self::build_open_meteo_forecast_url(lat, lon, &units_cfg);
+        let body = Self::curl_get_https(&forecast_url)?;
+        Self::parse_open_meteo_forecast(&body, &resolved_city, &units_cfg)
     }
 
     /// Formats weekday label in Portuguese ("Hoje", "Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb").
@@ -525,32 +794,6 @@ impl WeatherService {
             hourly,
             daily,
         })
-    }
-
-    fn parse_legacy_text(text: &str, city_cfg: &str) -> Option<WeatherSnapshot> {
-        let parts: Vec<&str> = text.split_whitespace().collect();
-        if !parts.is_empty() {
-            let temp_str = parts[0]
-                .trim_end_matches("°C")
-                .trim_end_matches("°F")
-                .trim_start_matches('+');
-            let temp = temp_str.parse::<f32>().unwrap_or(22.0);
-            let condition = if parts.len() > 1 { parts[1..].join(" ") } else { "Clear".to_string() };
-            let icon = Self::resolve_icon(&condition);
-            let display_city = if city_cfg.is_empty() || city_cfg.eq_ignore_ascii_case("auto") {
-                "Local".to_string()
-            } else {
-                city_cfg.to_string()
-            };
-            return Some(WeatherSnapshot {
-                temp_c: temp,
-                condition,
-                icon,
-                city: display_city,
-                ..Default::default()
-            });
-        }
-        None
     }
 
     /// Resolves Nerd Font icon based on WWO weatherCode or condition name.
@@ -881,5 +1124,132 @@ mod tests {
         let malicious = b"FFFFFFFF\r\nboom\r\n";
         let res = WeatherService::decode_chunked_bytes(malicious);
         assert!(res.is_empty(), "Chunk size bomb should be rejected");
+    }
+
+    const FIXTURE_OPEN_METEO_GEO: &str = r#"{
+        "results": [
+            {
+                "id": 3463648,
+                "name": "Feira de Santana",
+                "latitude": -12.2664,
+                "longitude": -38.9663,
+                "country": "Brasil",
+                "admin1": "Bahia"
+            }
+        ]
+    }"#;
+
+    const FIXTURE_OPEN_METEO_FORECAST: &str = r#"{
+        "latitude": -12.25,
+        "longitude": -39.0,
+        "current": {
+            "time": "2026-11-18T14:00",
+            "temperature_2m": 29.4,
+            "relative_humidity_2m": 61,
+            "apparent_temperature": 31.2,
+            "is_day": 1,
+            "weather_code": 2,
+            "surface_pressure": 1012.5,
+            "wind_speed_10m": 16.8,
+            "wind_direction_10m": 135
+        },
+        "hourly": {
+            "time": [
+                "2026-11-18T13:00",
+                "2026-11-18T14:00",
+                "2026-11-18T15:00",
+                "2026-11-18T16:00",
+                "2026-11-18T17:00",
+                "2026-11-18T18:00",
+                "2026-11-18T19:00",
+                "2026-11-18T20:00",
+                "2026-11-18T21:00"
+            ],
+            "temperature_2m": [28.0, 29.4, 28.8, 27.5, 26.0, 24.5, 23.8, 23.1, 22.6],
+            "precipitation_probability": [5, 10, 35, 65, 40, 20, 10, 5, 0],
+            "weather_code": [1, 2, 3, 61, 80, 2, 1, 0, 0],
+            "uv_index": [8.0, 7.4, 5.2, 2.8, 0.8, 0.0, 0.0, 0.0, 0.0]
+        },
+        "daily": {
+            "time": ["2026-11-18", "2026-11-19", "2026-11-20"],
+            "weather_code": [2, 61, 0],
+            "temperature_2m_max": [30.5, 27.0, 31.2],
+            "temperature_2m_min": [21.0, 20.4, 21.5],
+            "sunrise": ["2026-11-18T05:08", "2026-11-19T05:08", "2026-11-20T05:08"],
+            "sunset": ["2026-11-18T17:49", "2026-11-19T17:49", "2026-11-20T17:50"],
+            "uv_index_max": [9.2, 6.5, 10.1]
+        }
+    }"#;
+
+    #[test]
+    fn test_open_meteo_geocoding_and_url_builders() {
+        let (lat, lon, name) = WeatherService::parse_open_meteo_geocoding(FIXTURE_OPEN_METEO_GEO)
+            .expect("geocoding fixture must parse");
+        assert!((lat - (-12.2664)).abs() < 1e-4);
+        assert!((lon - (-38.9663)).abs() < 1e-4);
+        assert_eq!(name, "Feira de Santana");
+
+        let geo_url = WeatherService::build_open_meteo_geocoding_url("São Paulo")
+            .expect("geocoding url");
+        assert!(geo_url.starts_with("https://geocoding-api.open-meteo.com/v1/search?name=S%C3%A3o+Paulo"));
+        assert!(WeatherService::build_open_meteo_geocoding_url("auto").is_none());
+        assert!(WeatherService::build_open_meteo_geocoding_url("evil\nheader").is_none());
+
+        let forecast_metric = WeatherService::build_open_meteo_forecast_url(
+            WeatherService::DEFAULT_LATITUDE,
+            WeatherService::DEFAULT_LONGITUDE,
+            "metric",
+        );
+        assert!(forecast_metric.starts_with("https://api.open-meteo.com/v1/forecast?latitude=-12.2664&longitude=-38.9663"));
+        assert!(forecast_metric.contains("timezone=auto"));
+        assert!(!forecast_metric.contains("fahrenheit"));
+
+        let forecast_imp = WeatherService::build_open_meteo_forecast_url(-12.2664, -38.9663, "imperial");
+        assert!(forecast_imp.contains("temperature_unit=fahrenheit"));
+        assert!(forecast_imp.contains("wind_speed_unit=mph"));
+    }
+
+    #[test]
+    fn test_open_meteo_forecast_parser_and_exhaustive_wmo_codes() {
+        let snap = WeatherService::parse_open_meteo_forecast(FIXTURE_OPEN_METEO_FORECAST, "", "metric")
+            .expect("Open-Meteo forecast fixture must parse");
+
+        assert_eq!(snap.city, "Feira de Santana");
+        assert!((snap.temp_c - 29.4).abs() < 1e-3);
+        assert_eq!(snap.condition, "Parcialmente nublado");
+        assert_eq!(snap.icon, "󰖕");
+        assert_eq!(snap.feels_like, Some(31.2));
+        assert_eq!(snap.humidity, Some(61));
+        assert_eq!(snap.wind_kmh, Some(16.8));
+        assert_eq!(snap.wind_dir.as_deref(), Some("SE"));
+        assert_eq!(snap.uv, Some(7));
+        assert_eq!(snap.pressure, Some(1012.5));
+        assert_eq!(snap.sunrise.as_deref(), Some("05:08"));
+        assert_eq!(snap.sunset.as_deref(), Some("17:49"));
+
+        assert_eq!(snap.hourly.len(), 8);
+        assert_eq!(snap.hourly[0].time, "14:00");
+        assert_eq!(snap.hourly[0].rain, "10%");
+        assert_eq!(snap.hourly[2].time, "16:00");
+        assert_eq!(snap.hourly[2].rain, "65%");
+        assert_eq!(snap.hourly[2].icon, "󰖖");
+
+        assert_eq!(snap.daily.len(), 3);
+        assert_eq!(snap.daily[0].day, "Hoje");
+        assert_eq!(snap.daily[0].min, 21.0);
+        assert_eq!(snap.daily[0].max, 30.5);
+
+        // Exhaustive check across all WMO codes 0..=99 (day and night)
+        for code in 0..=99 {
+            let (desc_d, icon_d) = WeatherService::wmo_code_to_condition_and_icon(code, true);
+            let (desc_n, icon_n) = WeatherService::wmo_code_to_condition_and_icon(code, false);
+            assert!(!desc_d.is_empty() && !icon_d.is_empty(), "WMO {} day empty", code);
+            assert!(!desc_n.is_empty() && !icon_n.is_empty(), "WMO {} night empty", code);
+        }
+        assert_eq!(WeatherService::wmo_code_to_condition_and_icon(0, true).1, "󰖙");
+        assert_eq!(WeatherService::wmo_code_to_condition_and_icon(45, true).1, "󰖑");
+        assert_eq!(WeatherService::wmo_code_to_condition_and_icon(63, true).1, "󰖖");
+        assert_eq!(WeatherService::wmo_code_to_condition_and_icon(75, true).1, "󰖘");
+        assert_eq!(WeatherService::wmo_code_to_condition_and_icon(95, true).1, "󰖓");
     }
 }

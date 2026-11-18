@@ -4,9 +4,22 @@
 //! requiring an active Wayland compositor or physical display connection.
 
 use cosmic_text::{FontSystem, SwashCache};
-use zenith_layout::{ComputedBox, LayoutEngine};
+use smithay_client_toolkit::shell::wlr_layer::{KeyboardInteractivity, Layer};
+use zenith_layout::{ComputedBox, LayoutEngine, UiNode};
 use zenith_runtime::LuauRuntime;
 use crate::render::shm::ShmFallbackRenderer;
+
+/// Headless representation of an open popup or OSD surface slot.
+#[derive(Debug)]
+pub struct HeadlessOverlaySlot {
+    pub id: String,
+    pub tree_id: String,
+    pub namespace: String,
+    pub layer: Layer,
+    pub keyboard_interactivity: KeyboardInteractivity,
+    pub root_ui: UiNode,
+    pub deadline: Option<std::time::Instant>,
+}
 
 /// Headless rendering engine capable of executing Luau scripts and rendering off-screen.
 pub struct HeadlessEngine {
@@ -14,6 +27,8 @@ pub struct HeadlessEngine {
     pub layout_engine: LayoutEngine,
     pub font_system: FontSystem,
     pub swash_cache: SwashCache,
+    pub popup: Option<HeadlessOverlaySlot>,
+    pub osd: Option<HeadlessOverlaySlot>,
 }
 
 impl HeadlessEngine {
@@ -29,7 +44,75 @@ impl HeadlessEngine {
             layout_engine,
             font_system,
             swash_cache,
+            popup: None,
+            osd: None,
         })
+    }
+
+    /// Opens an overlay script into `popup` or independent `osd` slot following `WaylandApp` routing rules.
+    pub fn open_popup(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        let path = zenith_core::paths::find_overlay_script(&canonical)
+            .or_else(|| zenith_core::paths::find_overlay_script(raw_id))
+            .ok_or_else(|| format!("Cannot find overlay script for '{}'", raw_id))?;
+        let content = std::fs::read_to_string(&path)?;
+
+        if crate::WaylandApp::is_osd_overlay(&canonical) || crate::WaylandApp::is_osd_overlay(raw_id) {
+            if self.osd.take().is_some() {
+                self.runtime.unmount_tree("osd");
+            }
+            let root_ui = self.runtime.eval_ui_for_tree("osd", &content)?;
+            let auto_close_ms = root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
+            self.osd = Some(HeadlessOverlaySlot {
+                id: canonical,
+                tree_id: "osd".to_string(),
+                namespace: "zenith-osd".to_string(),
+                layer: Layer::Overlay,
+                keyboard_interactivity: KeyboardInteractivity::None,
+                root_ui,
+                deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close_ms as u64)),
+            });
+            return Ok(());
+        }
+
+        if let Some(prev) = self.popup.take() {
+            self.runtime.unmount_tree(&prev.tree_id);
+        }
+        let tree_id = format!("popup_{}", canonical);
+        let root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
+        let auto_close_ms = root_ui.window_meta().and_then(|m| m.auto_close_ms);
+        let focus_input = root_ui.window_meta().and_then(|m| m.focus.clone());
+        if let Some(inp) = focus_input {
+            self.runtime.set_focused_input(Some(inp));
+        }
+        self.popup = Some(HeadlessOverlaySlot {
+            namespace: format!("zenith-popup-{}", canonical),
+            id: canonical,
+            tree_id,
+            layer: Layer::Overlay,
+            keyboard_interactivity: KeyboardInteractivity::OnDemand,
+            root_ui,
+            deadline: auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64)),
+        });
+        Ok(())
+    }
+
+    /// Checks auto-close deadlines on both `popup` and `osd` slots independently.
+    pub fn check_popup_auto_close(&mut self, now: std::time::Instant) -> bool {
+        let mut closed = false;
+        if self.popup.as_ref().and_then(|p| p.deadline).is_some_and(|d| now >= d) {
+            if let Some(p) = self.popup.take() {
+                self.runtime.unmount_tree(&p.tree_id);
+            }
+            closed = true;
+        }
+        if self.osd.as_ref().and_then(|o| o.deadline).is_some_and(|d| now >= d) {
+            if self.osd.take().is_some() {
+                self.runtime.unmount_tree("osd");
+            }
+            closed = true;
+        }
+        closed
     }
 
     /// Evaluates a Luau UI script and computes layout boxes for the given dimensions.

@@ -218,7 +218,14 @@ local function NetworkOverlay()
             Overlay.button("network_quick_rescan", if rescanning then "󰑮" else "󰑐",
                 if rescanning then "Buscando…" else "Buscar", rescan_wifi, { accent = rescanning }),
             Overlay.button("network_advanced", "󰒓", "Avançado",
-                "cmd:" .. tostring(Store.get("services.networkSettings", "foot -e nmtui"))),
+                "cmd:" .. (function()
+                    local raw = tostring(Store.get("services.networkSettings", "foot -e nmtui"))
+                    local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
+                    if env_term and env_term ~= "" and env_term ~= "foot" and raw == "foot -e nmtui" then
+                        return env_term .. " -e nmtui"
+                    end
+                    return raw
+                end)()),
         },
     })
 

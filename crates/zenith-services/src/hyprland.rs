@@ -430,13 +430,15 @@ impl HyprlandService {
         }
     }
 
-    /// Canonical Hyprland layer rules for Zenith bar, popups, and dock.
-    pub const fn glassmorphism_layer_rules() -> [(&'static str, &'static str); 6] {
+    /// Canonical Hyprland layer rules for Zenith bar, popups, OSD/Toast, and dock.
+    pub const fn glassmorphism_layer_rules() -> [(&'static str, &'static str); 8] {
         [
             ("layerrule", "blur, zenith-bar"),
             ("layerrule", "ignorezero, zenith-bar"),
             ("layerrule", "blur, zenith-popup-.*"),
             ("layerrule", "ignorezero, zenith-popup-.*"),
+            ("layerrule", "blur, zenith-osd"),
+            ("layerrule", "ignorezero, zenith-osd"),
             ("layerrule", "blur, zenith-dock"),
             ("layerrule", "ignorezero, zenith-dock"),
         ]
@@ -1457,6 +1459,8 @@ mod tests {
         let rules = HyprlandService::glassmorphism_layer_rules();
         assert!(rules.contains(&("layerrule", "blur, zenith-bar")));
         assert!(rules.contains(&("layerrule", "blur, zenith-popup-.*")));
+        assert!(rules.contains(&("layerrule", "blur, zenith-osd")));
+        assert!(rules.contains(&("layerrule", "ignorezero, zenith-osd")));
         assert!(rules.contains(&("layerrule", "blur, zenith-dock")));
         assert!(rules.contains(&("layerrule", "ignorezero, zenith-dock")));
         for (k, v) in rules {

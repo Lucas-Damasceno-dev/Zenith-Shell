@@ -129,7 +129,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - `appearance.fontUI`: fonte padrão do renderer (aplicada ao iniciar o daemon). `fontSizeScale` (0,75–1,5) escala textos e ícones da barra.
 - `bar.layer` e `bar.monitor_mode` (`all`/`primary`) recriam as superfícies da barra em runtime.
 - `notifications.daemon`: registra `org.freedesktop.Notifications` (opt-in, reiniciar a shell).
-- `notifications.toasts` (padrão `true`): com o daemon ativo, mostra o Toast quando chega notificação e nenhum outro overlay está aberto. Não Perturbe só deixa passar urgência crítica.
+- `notifications.toasts` (padrão `true`): exibe o `Toast` no slot dedicado `zenith-osd` (`KeyboardInteractivity::None`) sem fechar nem roubar foco de outros overlays abertos (`Settings`, `Launcher`, etc.). Não Perturbe só deixa passar urgência crítica.
 - `services.networkSettings` / `services.bluetoothSettings`: comando do botão "Avançado"/"Parear…" (padrões `foot -e nmtui` / `foot -e bluetoothctl`).
 
 ### 3.3. Painel Interativo de Configurações (`settings/pages/bar.luau`)
@@ -182,13 +182,13 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   | Widget | Fonte | Chaves próprias (`bar.<id>.*`) |
   |---|---|---|
   | `media` | `Services.Media()` (MPRIS) | `show_artist`, `max_chars`, `hide_when_idle`, `click_action` (toggle/popup) |
-  | `tray` | `Services.Tray()` (SNI, `icon_path` resolvido) | `icon_size`, `max_items` |
+  | `tray` | `Services.Tray()` (SNI Watcher/Host standalone, `IconName` + PNG `IconPixmap`, `ItemIsMenu`) | `icon_size`, `max_items` |
   | `bluetooth` | `Services.Bluetooth()` | `show_device`, `hide_when_off`, `format` (icon/name/name_battery) |
   | `brightness` | `Services.Brightness()` | `show_percent`, `scroll_step`, `min_brightness` (piso de segurança 0–30%, oculto sem backlight) |
   | `keyboard` | `Services.KeyboardLayout()` | `show_name`, `show_icon`, `uppercase`, `format` (iso/code/name/flag), `aliases` |
   | `notifications` | `Services.NotificationHistory()`, `IsDND()` | `show_count`, `hide_when_empty` |
   | `power` | `Services.PowerProfile()` → overlay Power | `show_profile` |
-  | `weather` | `Services.Weather()` (wttr.in, `services.weatherCity`) | `show_condition`, `show_city` |
+  | `weather` | `Services.Weather()` (Open-Meteo HTTPS + WMO `0..99`, `services.weatherCity`) | `show_condition`, `show_city` |
   | `clipboard` | `Services.ClipboardHistory()` → overlay Clipboard | `show_count` |
   | `recorder` | `Services.IsRecording()` | `hide_when_idle`, `show_label`, `audio`, `fps` (30/60), `mode` (screen/region), `dir` |
   | `caffeine` | `ephemeral:idle_inhibitors` (espelhado pelo engine) | `show_label`, `duration_min` (0/15/30/60/120 min), `icon_style` (coffee/eye/moon), `notify` |

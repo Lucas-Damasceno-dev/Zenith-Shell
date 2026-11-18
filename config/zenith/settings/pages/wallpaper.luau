@@ -41,12 +41,33 @@ local MODES = {
 local function WallpaperPage()
     local is_preview = Overlay.is_preview()
 
+    local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+    local default_script = home .. "/.config/hypr/scripts/random-wallpaper.sh"
+
+    local function resolve_script_path(): string
+        local custom = tostring(Store.get("wallpaper.script_path", "") or "")
+        if custom ~= "" then
+            return custom
+        end
+        local candidates = {
+            default_script,
+            home .. "/.local/bin/random-wallpaper.sh",
+            "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh",
+        }
+        if type(Zenith.file_exists) == "function" then
+            for _, c in ipairs(candidates) do
+                if Zenith.file_exists(c) then
+                    return c
+                end
+            end
+        end
+        return default_script
+    end
+
     local function run_script_cmd(args: { string }, timeout: number?)
         if is_preview then return end
-        local script = tostring(Store.get("wallpaper.script_path", "") or "")
-        if script == "" then
-            script = "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh"
-        end
+        local script = resolve_script_path()
         local cmd_args = { script }
         for _, a in ipairs(args) do
             table.insert(cmd_args, a)
@@ -58,9 +79,14 @@ local function WallpaperPage()
         if is_preview then return end
         local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
         if wp_dir == "" then
-            wp_dir = "/home/lucas/.local/share/wallpapers"
+            wp_dir = home .. "/.local/share/wallpapers"
         end
-        pcall(Zenith.spawn, "xdg-open", { wp_dir }, 3000)
+        local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        if term == "foot" then
+            pcall(Zenith.spawn, "foot", { "--app-id", "floating-yazi", "-e", "yazi", wp_dir }, 3000)
+        else
+            pcall(Zenith.spawn, term, { "-e", "yazi", wp_dir }, 3000)
+        end
     end
 
     return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria de wallpapers, troca dinâmica, geração de paleta Matugen e integração com o sistema.", {
@@ -81,7 +107,7 @@ local function WallpaperPage()
                 C.text_field("input_wallpaper_fav_dir", "wallpaper.favorites_directory", "/home/lucas/.local/share/wallpapers/favorites", "󰓎", "Pasta de Favoritos", "Subpasta para links de favoritos"),
             }),
             C.row({
-                C.text_field("input_wallpaper_script", "wallpaper.script_path", "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
+                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
             }),
         }),
         C.section("Backend e Transições", "Mecanismo gráfico do Wayland para renderizar o papel de parede e efeitos de troca.", {

@@ -240,7 +240,14 @@ local function BluetoothOverlay()
             Overlay.button("bluetooth_filter", if filter_unnamed then "󰈲" else "󰈳", if filter_unnamed then "Filtrado" else "Todos", function()
                 Store.set("ephemeral:bluetooth.filter_unnamed", not filter_unnamed)
             end, { accent = filter_unnamed }),
-            Overlay.button("bluetooth_advanced", "󰒓", "Avançado", if is_preview then nil else ("cmd:" .. tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl")))),
+            Overlay.button("bluetooth_advanced", "󰒓", "Avançado", if is_preview then nil else ("cmd:" .. (function()
+                local raw = tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl"))
+                local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
+                if env_term and env_term ~= "" and env_term ~= "foot" and raw == "foot -e bluetoothctl" then
+                    return env_term .. " -e bluetoothctl"
+                end
+                return raw
+            end)())),
         },
     })
 

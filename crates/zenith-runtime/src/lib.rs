@@ -359,6 +359,49 @@ impl LuauRuntime {
         zenith_table.set("host", host_fn.clone())?;
         zenith_table.set("hostname", host_fn)?;
 
+        // Zenith.env(key) -> string? (safe non-secret desktop environment variables)
+        let env_fn = lua.create_function(|_, key: String| -> mlua::Result<Option<String>> {
+            let allowed = matches!(
+                key.as_str(),
+                "HOME"
+                    | "TERMINAL"
+                    | "USER"
+                    | "XDG_CONFIG_HOME"
+                    | "XDG_DATA_HOME"
+                    | "XDG_STATE_HOME"
+                    | "XDG_CACHE_HOME"
+                    | "XDG_RUNTIME_DIR"
+            );
+            if !allowed {
+                return Ok(None);
+            }
+            Ok(std::env::var(&key).ok().filter(|s| !s.trim().is_empty()))
+        })?;
+        zenith_table.set("env", env_fn)?;
+
+        // Zenith.file_exists(path) -> boolean (expands leading `~/`)
+        let file_exists_fn = lua.create_function(|_, raw_path: String| -> mlua::Result<bool> {
+            let trimmed = raw_path.trim();
+            if trimmed.is_empty() {
+                return Ok(false);
+            }
+            let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+                if let Ok(home) = std::env::var("HOME") {
+                    std::path::PathBuf::from(home).join(rest)
+                } else {
+                    std::path::PathBuf::from(trimmed)
+                }
+            } else if trimmed == "~" {
+                std::env::var("HOME")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|_| std::path::PathBuf::from(trimmed))
+            } else {
+                std::path::PathBuf::from(trimmed)
+            };
+            Ok(expanded.exists())
+        })?;
+        zenith_table.set("file_exists", file_exists_fn)?;
+
         // Zenith.rgba(r, g, b, a)
         let rgba_fn = lua.create_function(|lua, (r, g, b, a): (u8, u8, u8, Option<u8>)| {
             let table = lua.create_table()?;
@@ -1003,10 +1046,14 @@ impl LuauRuntime {
                 let item_tbl = lua.create_table()?;
                 item_tbl.set("id", item.id.clone())?;
                 item_tbl.set("title", item.title.clone())?;
-                item_tbl.set("icon", item.icon_name.clone())?;
+                item_tbl.set("icon", item.icon.clone())?;
                 item_tbl.set("icon_name", item.icon_name.clone())?;
-                // Caminho resolvido no tema de ícones (Zenith.Image precisa de arquivo, não de nome)
-                if let Some(path) = zenith_services::XdgIconResolver::resolve(&item.icon_name, 22) {
+                item_tbl.set("item_is_menu", item.item_is_menu)?;
+                // Se `item.icon` já é um PNG gerado de IconPixmap (ou arquivo absoluto existente),
+                // usa diretamente; senão resolve `icon_name` no tema XDG.
+                if std::path::Path::new(&item.icon).is_absolute() {
+                    item_tbl.set("icon_path", item.icon.clone())?;
+                } else if let Some(path) = zenith_services::XdgIconResolver::resolve(&item.icon_name, 22) {
                     item_tbl.set("icon_path", path.to_string_lossy().into_owned())?;
                 }
                 item_tbl.set("service", item.service.clone())?;

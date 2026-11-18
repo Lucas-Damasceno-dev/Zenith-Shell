@@ -687,3 +687,68 @@ use super::*;
         dock_row_space(&mut rt, DockEdge::Right, 58.0, false);
         assert_eq!((rt[0].x, rt[0].y, rt[0].width, rt[0].height), (4.0, 50.0, 40.0, 40.0));
     }
+
+    #[test]
+    fn test_osd_and_toast_preserve_open_popup_and_focus() {
+        let mut engine = crate::headless::HeadlessEngine::new().expect("HeadlessEngine init");
+        engine.runtime.set_current_output_geometry("eDP-1", 1920, 1080);
+
+        // 1. Open Launcher popup and simulate active user search + input focus
+        engine.open_popup("Launcher").expect("open Launcher");
+        engine.runtime.set_search_query("firefox");
+        engine.runtime.set_focused_input(Some("launcher_search_input".to_string()));
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Launcher"));
+        assert!(engine.osd.is_none());
+
+        // 2. Volume/Brightness hotkey triggers OSD -> goes to `osd` slot without closing Launcher
+        engine.open_popup("OSD").expect("open OSD");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Launcher"));
+        assert_eq!(engine.runtime.get_search_query(), "firefox");
+        assert_eq!(engine.runtime.get_focused_input().as_deref(), Some("launcher_search_input"));
+        let osd_slot = engine.osd.as_ref().expect("OSD slot must be populated");
+        assert_eq!(osd_slot.id, "OSD");
+        assert_eq!(osd_slot.tree_id, "osd");
+        assert_eq!(osd_slot.namespace, "zenith-osd");
+        assert_eq!(osd_slot.layer, Layer::Overlay);
+        assert_eq!(osd_slot.keyboard_interactivity, KeyboardInteractivity::None);
+        assert!(osd_slot.deadline.is_some());
+
+        // 3. Notification arrives -> Toast replaces OSD in `osd` slot while Settings stays open in `popup`
+        engine.open_popup("Settings").expect("open Settings");
+        engine.open_popup("Toast").expect("open Toast");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Settings"));
+        assert_eq!(engine.osd.as_ref().map(|o| o.id.as_str()), Some("Toast"));
+
+        // 4. Expiring OSD deadline closes only Toast, leaving Settings untouched
+        let future = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        assert!(engine.check_popup_auto_close(future));
+        assert!(engine.osd.is_none(), "expired Toast must close");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Settings"), "Settings popup must remain open");
+    }
+
+    #[test]
+    fn test_friendly_overlay_popup_aliases_resolve() {
+        let mut engine = crate::headless::HeadlessEngine::new().expect("HeadlessEngine init");
+        engine.runtime.set_current_output_geometry("eDP-1", 1920, 1080);
+
+        let aliases = [
+            ("AudioPopup", "Audio"),
+            ("NetworkPopup", "Network"),
+            ("BluetoothPopup", "Bluetooth"),
+            ("BatteryPopup", "Battery"),
+            ("CalendarPopup", "Calendar"),
+            ("WallpaperPopup", "Wallpaper"),
+            ("ClipboardPopup", "Clipboard"),
+            ("SystemMonitorPopup", "SystemMonitor"),
+            ("PowerMenu", "Power"),
+        ];
+        for (alias, expected) in aliases {
+            assert_eq!(zenith_core::paths::resolve_overlay_canonical_id(alias), expected);
+            assert!(zenith_core::paths::find_overlay_script(alias).is_some(), "alias {} must resolve", alias);
+        }
+        // Direct overlay with Menu suffix (`DockMenu.luau`) must NOT strip to `Dock`
+        assert_eq!(zenith_core::paths::resolve_overlay_canonical_id("DockMenu"), "DockMenu");
+
+        engine.open_popup("AudioPopup").expect("open AudioPopup alias");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Audio"));
+    }

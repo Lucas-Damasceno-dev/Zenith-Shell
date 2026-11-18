@@ -73,12 +73,13 @@ class TestQSParityWeather(unittest.TestCase):
         self.assertIn('tbl.set("daily"', self.runtime_lib)
 
     def test_weather_rs_engine_architecture(self):
-        """zenith-services weather.rs must implement j1 parsing and forecast structures."""
+        """zenith-services weather.rs must implement Open-Meteo HTTPS + WMO forecast structures."""
         self.assertIn("pub struct HourlyForecast", self.weather_rs)
         self.assertIn("pub struct DailyForecast", self.weather_rs)
-        self.assertIn("pub fn parse_j1", self.weather_rs)
-        self.assertIn("format=j1", self.weather_rs)
-        self.assertIn("icon_for_code_or_condition", self.weather_rs)
+        self.assertIn("parse_open_meteo_forecast", self.weather_rs)
+        self.assertIn("https://api.open-meteo.com/v1/forecast", self.weather_rs)
+        self.assertIn("https://geocoding-api.open-meteo.com/v1/search", self.weather_rs)
+        self.assertIn("wmo_code_to_condition_and_icon", self.weather_rs)
         self.assertIn("format_day_name", self.weather_rs)
 
     def test_overlay_layout_ids_and_parity(self):

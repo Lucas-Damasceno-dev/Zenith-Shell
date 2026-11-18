@@ -257,6 +257,11 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
         zenith_services::NotificationService::start_server();
     }
 
+    // Standalone SNI Tray Watcher / Host: assume org.kde.StatusNotifierWatcher se livre ou registra-se como Host.
+    if app.runtime.storage.get("bar.tray.enabled").and_then(|v| v.as_bool()).unwrap_or(true) {
+        zenith_services::TrayService::start_daemon();
+    }
+
     // Set up calloop event loop
     let mut event_loop: EventLoop<WaylandApp> = EventLoop::try_new()?;
     let loop_handle = event_loop.handle();
@@ -333,6 +338,9 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                         if let Some(id) = app.popup.as_ref().filter(|p| !p.closing).map(|p| p.id.clone()) {
                             let _ = app.reload_popup(&id);
                         }
+                        if app.osd.as_ref().is_some_and(|o| !o.closing) {
+                            let _ = app.reload_osd();
+                        }
                         needs_redraw_cb.store(true, Ordering::Release);
                     }
                     app.sync_autohide_settings();
@@ -345,19 +353,20 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                         let _ = app.update_dock_visibility();
                     }
                     let visibility_changed = prev_bar_hidden != app.bar_hidden || prev_dock_hidden != app.dock_hidden;
-                    let has_visible = !app.bar_hidden || !app.dock_hidden || app.popup.is_some();
+                    let has_visible = !app.bar_hidden || !app.dock_hidden || app.popup.is_some() || app.osd.is_some();
                     if (has_visible || visibility_changed) && !app.runtime.is_idle() {
                         needs_redraw_cb.store(true, Ordering::Release);
                     }
                 }
                 AppEvent::StateChanged => {
                     state_dirty_cb.store(true, Ordering::Release);
-                    // Notificação nova: toast só se nada estiver aberto (ou o próprio toast, que renova
-                    // o prazo); nunca rouba o lugar de Configurações/Launcher. notifications.toasts = false desliga.
+                    // Notificação nova: usa o slot independente `app.osd` ("Toast"), nunca fechando
+                    // nem roubando foco de `app.popup` (Launcher/Settings/Audio/Calendar).
                     if zenith_services::NotificationService::take_pending_toast().is_some() {
                         let toasts_on = app.runtime.storage.get("notifications.toasts").and_then(|v| v.as_bool()).unwrap_or(true);
-                        let free = app.popup.as_ref().is_none_or(|p| p.closing || p.id.eq_ignore_ascii_case("Toast"));
-                        if toasts_on && free {
+                        let screen_locked = app.session_lock.locked
+                            || app.popup.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case("lock") || p.id.eq_ignore_ascii_case("lockscreen"));
+                        if toasts_on && !screen_locked {
                             let _ = app.open_popup("Toast");
                         }
                     }
@@ -594,6 +603,12 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
         let _ = mpris_sender.send(AppEvent::StateChanged);
     });
 
+    // Hook System Tray (SNI Watcher/Host) change listener for instant tray updates
+    let tray_sender = event_sender.clone();
+    zenith_services::TrayService::set_change_listener(move || {
+        let _ = tray_sender.send(AppEvent::StateChanged);
+    });
+
     // Hook Theme change listener for instant theme updates (zero polling)
     let theme_sender = event_sender.clone();
     zenith_services::ThemeWatcher::set_change_listener(move || {
@@ -693,7 +708,10 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
 
         let any_frame_pending = app.bars.iter().any(|b| b.frame_callback_pending)
             || app.dock.as_ref().map(|d| d.frame_callback_pending).unwrap_or(false)
-            || app.popup.as_ref().map(|p| p.frame_callback_pending).unwrap_or(false);
+            || app.popup.as_ref().map(|p| p.frame_callback_pending).unwrap_or(false)
+            || app.osd.as_ref().map(|o| o.frame_callback_pending).unwrap_or(false);
+
+        let next_deadline = [app.popup_deadline, app.osd_deadline].into_iter().flatten().min();
 
         let timeout = if needs_redraw.load(Ordering::Acquire) {
             if !any_frame_pending {
@@ -701,7 +719,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             } else {
                 Some(Duration::from_millis(8))
             }
-        } else if let Some(deadline) = app.popup_deadline {
+        } else if let Some(deadline) = next_deadline {
             Some(deadline.saturating_duration_since(std::time::Instant::now()).max(Duration::from_millis(1)))
         } else if let Some(lt) = leave_timeout {
             Some(lt.max(Duration::from_millis(1)))
@@ -725,9 +743,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             app.close_popup();
             needs_redraw.store(true, Ordering::Release);
         }
-        app.hold_popup_deadline_while_hovered();
-        if app.popup_deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-            app.close_popup();
+        if app.check_popup_auto_close(std::time::Instant::now()) {
             needs_redraw.store(true, Ordering::Release);
         }
 

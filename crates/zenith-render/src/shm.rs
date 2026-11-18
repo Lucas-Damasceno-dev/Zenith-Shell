@@ -66,6 +66,73 @@ impl ShmFallbackRenderer {
         Self::build_rect_path_radii(x, y, w, h, radius, radius, radius, radius)
     }
 
+    /// Returns a guaranteed valid UTF-8 prefix slice up to `cursor_pos` bytes without panicking
+    /// even if `cursor_pos` falls inside a multi-byte UTF-8 codepoint or exceeds `text.len()`.
+    #[inline]
+    pub fn safe_utf8_prefix(text: &str, cursor_pos: usize) -> &str {
+        let mut idx = cursor_pos.min(text.len());
+        while idx > 0 && !text.is_char_boundary(idx) {
+            idx -= 1;
+        }
+        &text[..idx]
+    }
+
+    /// Measures single-line prefix pixel width via `cosmic-text`, falling back to character-width
+    /// estimation only when no system font glyphs are available.
+    fn measure_prefix_width(
+        buffer: &mut Buffer,
+        font_system: &mut FontSystem,
+        prefix: &str,
+        font_size: f32,
+        font_family: &str,
+        font_weight: u16,
+    ) -> f32 {
+        if prefix.is_empty() {
+            return 0.0;
+        }
+        let line_height = font_size * 1.3;
+        buffer.set_metrics(Metrics::new(font_size, line_height));
+        buffer.set_size(None, None);
+        let shaping = if !prefix.is_ascii() {
+            Shaping::Advanced
+        } else {
+            Shaping::Basic
+        };
+        buffer.set_text(
+            prefix,
+            &cosmic_text::Attrs::new()
+                .family(cosmic_text::Family::Name(font_family))
+                .weight(cosmic_text::Weight(font_weight)),
+            shaping,
+            None,
+        );
+        buffer.shape_until_scroll(font_system, false);
+        let shaped_w = buffer.layout_runs().next().map(|r| r.line_w).unwrap_or(0.0);
+        if shaped_w > 0.0 {
+            shaped_w
+        } else {
+            prefix.chars().count() as f32 * (font_size * 0.60)
+        }
+    }
+
+    #[inline]
+    fn blend_premultiplied_pixel(canvas: &mut [u8], idx: usize, r: u8, g: u8, b: u8, alpha: u8) {
+        let a = alpha as u32;
+        if a == 0 || idx + 3 >= canvas.len() {
+            return;
+        }
+        let bg_r = canvas[idx] as u32;
+        let bg_g = canvas[idx + 1] as u32;
+        let bg_b = canvas[idx + 2] as u32;
+        let bg_a = canvas[idx + 3] as u32;
+        let inv_a = 255 - a;
+
+        canvas[idx] = ((((r as u32) * a + bg_r * inv_a + 128) * 257) >> 16) as u8;
+        canvas[idx + 1] = ((((g as u32) * a + bg_g * inv_a + 128) * 257) >> 16) as u8;
+        canvas[idx + 2] = ((((b as u32) * a + bg_b * inv_a + 128) * 257) >> 16) as u8;
+        canvas[idx + 3] = (((a * 255 + bg_a * inv_a + 128) * 257) >> 16) as u8;
+    }
+
     /// Máscara retangular do clip de um container rolável (reaproveitada entre caixas do mesmo clip).
     fn clip_mask(rect: [f32; 4], width: u32, height: u32) -> Option<tiny_skia::Mask> {
         thread_local! {
@@ -292,14 +359,14 @@ impl ShmFallbackRenderer {
                     });
                 }
 
-                // TextInput focus outline
+                // TextInput focus outline & semi-transparent selection rectangle (drawn before glyphs)
                 if let Some(ref input) = b.text_input {
+                    let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
                     if input.active {
                         let mut focus_paint = tiny_skia::Paint {
                             anti_alias: true,
                             ..Default::default()
                         };
-                        let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
                         // Alfa do destaque controla só o anel (0 = container já sinaliza o foco)
                         focus_paint.set_color_rgba8(accent.r, accent.g, accent.b, (accent.a as f32 * 0.86 * alpha_factor) as u8);
                         let focus_stroke = tiny_skia::Stroke {
@@ -307,6 +374,29 @@ impl ShmFallbackRenderer {
                             ..Default::default()
                         };
                         pixmap.stroke_path(&path, &focus_paint, &focus_stroke, tiny_skia::Transform::identity(), None);
+                    }
+                    if let Some((sel_rx, sel_ry, sel_rw, sel_rh)) = input.selection_rect {
+                        if sel_rw > 0.0 && sel_rh > 0.0 {
+                            let sx = box_x + sel_rx * scale_factor * scale_x;
+                            let sy = box_y + sel_ry * scale_factor * scale_y;
+                            let sw = sel_rw * scale_factor * scale_x;
+                            let sh = sel_rh * scale_factor * scale_y;
+                            if let Some(sel_path) = Self::build_rounded_rect_path(sx, sy, sw, sh, 2.0 * scale_factor) {
+                                let mut sel_paint = tiny_skia::Paint {
+                                    anti_alias: true,
+                                    ..Default::default()
+                                };
+                                let sel_alpha = ((102.0 * alpha_factor).clamp(0.0, 255.0)) as u8;
+                                sel_paint.set_color_rgba8(accent.r, accent.g, accent.b, sel_alpha);
+                                pixmap.fill_path(
+                                    &sel_path,
+                                    &sel_paint,
+                                    tiny_skia::FillRule::Winding,
+                                    tiny_skia::Transform::identity(),
+                                    clip_mask.as_ref(),
+                                );
+                            }
+                        }
                     }
                 }
 
@@ -426,8 +516,6 @@ impl ShmFallbackRenderer {
                 } else if let Some(ref input) = b.text_input {
                     let (txt, col) = if input.text.is_empty() {
                         (std::borrow::Cow::Borrowed(input.placeholder.as_str()), input.placeholder_color)
-                    } else if input.active {
-                        (std::borrow::Cow::Owned(format!("{}|", input.text)), input.color)
                     } else {
                         (std::borrow::Cow::Borrowed(input.text.as_str()), input.color)
                     };
@@ -442,28 +530,12 @@ impl ShmFallbackRenderer {
                     buffer.set_metrics(metrics);
                     // Texto com quebra usa a largura da caixa; o resto, linha única
                     buffer.set_size(if b.wrap { Some(bw_orig) } else { None }, None);
-                    let is_complex = text.chars().any(|c| c as u32 > 0x0600);
+                    let is_complex = !text.is_ascii();
                     let shaping = if is_complex { Shaping::Advanced } else { Shaping::Basic };
                     static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
                     let default_font = FONT.get_or_init(|| std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string()));
                     let font_family = b.font_family.as_deref().unwrap_or(default_font);
                     let font_weight = b.font_weight.unwrap_or(400);
-                    buffer.set_text(
-                        &text,
-                        &cosmic_text::Attrs::new()
-                            .family(cosmic_text::Family::Name(font_family))
-                            .weight(cosmic_text::Weight(font_weight)),
-                        shaping,
-                        None,
-                    );
-                    buffer.shape_until_scroll(font_system, false);
-
-                    let cosmic_color = cosmic_text::Color::rgba(
-                        color.r,
-                        color.g,
-                        color.b,
-                        (color.a as f32 * alpha_factor) as u8,
-                    );
                     let cx = bx_orig + bw_orig * 0.5;
                     let cy = by_orig;
                     let box_w = bw_orig * scale_x;
@@ -471,65 +543,313 @@ impl ShmFallbackRenderer {
                     let box_x = cx - box_w * 0.5;
                     let box_y = cy;
 
-                let bx = box_x as i32;
-                let text_offset_y = ((box_h - line_height) / 2.0).max(0.0) as i32;
-                let by = box_y as i32 + text_offset_y;
+                    let bx = box_x as i32;
+                    let text_offset_y = ((box_h - line_height) / 2.0).max(0.0) as i32;
+                    let by = box_y as i32 + text_offset_y;
 
-                let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
-                    [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
-                }).or(Some([box_x, box_y, box_w, box_h]));
-                buffer.draw(
-                    font_system,
-                    swash_cache,
-                    cosmic_color,
-                    |gx, gy, _gw, _gh, glyph_color| {
-                        let px = bx + gx;
-                        let py = by + gy;
-                        if let Some([cx, cy, cw, ch]) = clip_rect {
-                            let pxf = px as f32;
-                            let pyf = py as f32;
-                            if pxf < cx || pxf > cx + cw || pyf < cy || pyf > cy + ch {
-                                return;
-                            }
-                        }
-                        if px >= 0 && px < width as i32 && py >= 0 && (py as f32) < root_max_y {
-                            if let Some(rect) = damage_rect {
-                                if !rect.contains_point(px, py) {
-                                    return;
+                    let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
+                        [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
+                    }).or(Some([box_x, box_y, box_w, box_h]));
+
+                    if !text.is_empty() {
+                        buffer.set_text(
+                            &text,
+                            &cosmic_text::Attrs::new()
+                                .family(cosmic_text::Family::Name(font_family))
+                                .weight(cosmic_text::Weight(font_weight)),
+                            shaping,
+                            None,
+                        );
+                        buffer.shape_until_scroll(font_system, false);
+
+                        let cosmic_color = cosmic_text::Color::rgba(
+                            color.r,
+                            color.g,
+                            color.b,
+                            (color.a as f32 * alpha_factor) as u8,
+                        );
+                        buffer.draw(
+                            font_system,
+                            swash_cache,
+                            cosmic_color,
+                            |gx, gy, _gw, _gh, glyph_color| {
+                                let px = bx + gx;
+                                let py = by + gy;
+                                if let Some([cx, cy, cw, ch]) = clip_rect {
+                                    let pxf = px as f32;
+                                    let pyf = py as f32;
+                                    if pxf < cx || pxf > cx + cw || pyf < cy || pyf > cy + ch {
+                                        return;
+                                    }
+                                }
+                                if px >= 0 && px < width as i32 && py >= 0 && (py as f32) < root_max_y {
+                                    if let Some(rect) = damage_rect {
+                                        if !rect.contains_point(px, py) {
+                                            return;
+                                        }
+                                    }
+                                    let idx = (py as usize * width as usize + px as usize) * 4;
+                                    Self::blend_premultiplied_pixel(
+                                        canvas,
+                                        idx,
+                                        glyph_color.r(),
+                                        glyph_color.g(),
+                                        glyph_color.b(),
+                                        glyph_color.a(),
+                                    );
+                                }
+                            },
+                        );
+                    }
+
+                    // Draw exact 2px vertical cursor bar at `input.cursor_pos` when TextInput is active
+                    if let Some(ref input) = b.text_input {
+                        if input.active && alpha_factor > 0.0 && box_w > 0.0 && box_h > 0.0 {
+                            let prefix = Self::safe_utf8_prefix(&input.text, input.cursor_pos);
+                            let prefix_w = Self::measure_prefix_width(
+                                &mut buffer,
+                                font_system,
+                                prefix,
+                                font_size,
+                                font_family,
+                                font_weight,
+                            ) * scale_x;
+                            let cur_w = (2.0 * scale_factor).round().max(2.0) as i32;
+                            let cur_h = (line_height.round() as i32).max(2);
+                            let max_cur_x = ((box_x + box_w).floor() as i32 - cur_w).max(bx);
+                            let cur_x = (box_x + prefix_w).round() as i32;
+                            let cur_x = cur_x.clamp(bx, max_cur_x);
+                            let cur_alpha = ((input.color.a.max(220) as f32 * alpha_factor).clamp(0.0, 255.0)) as u8;
+
+                            for dy in 0..cur_h {
+                                let py = by + dy;
+                                if py < 0 || py >= height as i32 || (py as f32) >= root_max_y {
+                                    continue;
+                                }
+                                for dx in 0..cur_w {
+                                    let px = cur_x + dx;
+                                    if px < 0 || px >= width as i32 {
+                                        continue;
+                                    }
+                                    if let Some([cx, cy, cw, ch]) = clip_rect {
+                                        let pxf = px as f32;
+                                        let pyf = py as f32;
+                                        if pxf < cx || pxf > cx + cw || pyf < cy || pyf > cy + ch {
+                                            continue;
+                                        }
+                                    }
+                                    if let Some(rect) = damage_rect {
+                                        if !rect.contains_point(px, py) {
+                                            continue;
+                                        }
+                                    }
+                                    let idx = (py as usize * width as usize + px as usize) * 4;
+                                    Self::blend_premultiplied_pixel(
+                                        canvas,
+                                        idx,
+                                        input.color.r,
+                                        input.color.g,
+                                        input.color.b,
+                                        cur_alpha,
+                                    );
                                 }
                             }
-                            let idx = (py as usize * width as usize + px as usize) * 4;
-                            let alpha = glyph_color.a() as u32;
-                            if alpha > 0 && idx + 3 < canvas.len() {
-                                // tiny-skia SHM canvas stores premultiplied RGBA in memory:
-                                let bg_r = canvas[idx] as u32;
-                                let bg_g = canvas[idx + 1] as u32;
-                                let bg_b = canvas[idx + 2] as u32;
-                                let bg_a = canvas[idx + 3] as u32;
-
-                                let fg_r = glyph_color.r() as u32;
-                                let fg_g = glyph_color.g() as u32;
-                                let fg_b = glyph_color.b() as u32;
-                                let inv_a = 255 - alpha;
-
-                                let out_r = (((fg_r * alpha + bg_r * inv_a + 128) * 257) >> 16) as u8;
-                                let out_g = (((fg_g * alpha + bg_g * inv_a + 128) * 257) >> 16) as u8;
-                                let out_b = (((fg_b * alpha + bg_b * inv_a + 128) * 257) >> 16) as u8;
-                                let out_a = (((alpha * 255 + bg_a * inv_a + 128) * 257) >> 16) as u8;
-
-                                canvas[idx] = out_r;
-                                canvas[idx + 1] = out_g;
-                                canvas[idx + 2] = out_b;
-                                canvas[idx + 3] = out_a;
-                            }
                         }
-                    },
-                );
+                    }
+                }
             }
-        }
         });
 
+        // Pass 3 (Tooltip overlay pass): floating dark rounded pill + subtle border + readable text
+        // clamped strictly within `0..width` and `0..height`.
+        if boxes.iter().any(|b| b.tooltip_active && b.tooltip.as_deref().is_some_and(|t| !t.is_empty())) {
+            SHM_TEXT_BUFFER.with(|buf_cell| {
+                let mut buffer = buf_cell.borrow_mut();
+                static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+                let default_font = FONT.get_or_init(|| {
+                    std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string())
+                });
+
+                for b in boxes {
+                    if !b.tooltip_active || b.opacity <= 0.0 {
+                        continue;
+                    }
+                    let Some(ref tip_text) = b.tooltip else { continue };
+                    if tip_text.is_empty() {
+                        continue;
+                    }
+                    let alpha_factor = (surface_alpha * b.opacity).clamp(0.0, 1.0);
+                    if alpha_factor <= 0.0 {
+                        continue;
+                    }
+
+                    let font_sz = (12.0 * scale_factor).max(8.0);
+                    let line_h = font_sz * 1.35;
+                    buffer.set_metrics(Metrics::new(font_sz, line_h));
+                    buffer.set_size(None, None);
+                    let shaping = if !tip_text.is_ascii() {
+                        Shaping::Advanced
+                    } else {
+                        Shaping::Basic
+                    };
+                    buffer.set_text(
+                        tip_text,
+                        &cosmic_text::Attrs::new()
+                            .family(cosmic_text::Family::Name(default_font))
+                            .weight(cosmic_text::Weight(500)),
+                        shaping,
+                        None,
+                    );
+                    buffer.shape_until_scroll(font_system, false);
+
+                    let line_count = tip_text.lines().count().max(1);
+                    let shaped_max_w = buffer
+                        .layout_runs()
+                        .map(|r| r.line_w)
+                        .fold(0.0f32, f32::max);
+                    let est_w = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(1) as f32 * font_sz * 0.62;
+                    let text_w = if shaped_max_w > 0.0 { shaped_max_w } else { est_w };
+
+                    let pad_x = 8.0 * scale_factor;
+                    let pad_y = 5.0 * scale_factor;
+                    let tip_w = (text_w + pad_x * 2.0)
+                        .max(36.0 * scale_factor)
+                        .min(width as f32);
+                    let tip_h = (line_count as f32 * line_h + pad_y * 2.0)
+                        .max(22.0 * scale_factor)
+                        .min(height as f32);
+
+                    let bx = b.x * scale_factor;
+                    let by = b.y * scale_factor;
+                    let bw = b.width * scale_factor;
+                    let bh = b.height * scale_factor;
+
+                    let raw_x = bx + bw * 0.5 - tip_w * 0.5;
+                    let raw_y = if by >= tip_h + 6.0 * scale_factor {
+                        by - tip_h - 6.0 * scale_factor
+                    } else {
+                        by + bh + 6.0 * scale_factor
+                    };
+                    let tip_x = raw_x.clamp(0.0, (width as f32 - tip_w).max(0.0));
+                    let tip_y = raw_y.clamp(0.0, (height as f32 - tip_h).max(0.0));
+
+                    if let Some(rect) = damage_rect {
+                        if !rect.intersects_rect(
+                            tip_x.floor() as i32,
+                            tip_y.floor() as i32,
+                            tip_w.ceil() as i32,
+                            tip_h.ceil() as i32,
+                        ) {
+                            continue;
+                        }
+                    }
+
+                    if let Some(mut pixmap) = tiny_skia::PixmapMut::from_bytes(canvas, width, height) {
+                        if let Some(pill_path) = Self::build_rounded_rect_path(tip_x, tip_y, tip_w, tip_h, 6.0 * scale_factor) {
+                            let mut bg_paint = tiny_skia::Paint {
+                                anti_alias: true,
+                                ..Default::default()
+                            };
+                            bg_paint.set_color_rgba8(24, 24, 34, ((245.0 * alpha_factor).clamp(0.0, 255.0)) as u8);
+                            pixmap.fill_path(
+                                &pill_path,
+                                &bg_paint,
+                                tiny_skia::FillRule::Winding,
+                                tiny_skia::Transform::identity(),
+                                None,
+                            );
+
+                            let mut border_paint = tiny_skia::Paint {
+                                anti_alias: true,
+                                ..Default::default()
+                            };
+                            border_paint.set_color_rgba8(115, 90, 190, ((215.0 * alpha_factor).clamp(0.0, 255.0)) as u8);
+                            let stroke = tiny_skia::Stroke {
+                                width: (1.0 * scale_factor).max(1.0),
+                                ..Default::default()
+                            };
+                            pixmap.stroke_path(
+                                &pill_path,
+                                &border_paint,
+                                &stroke,
+                                tiny_skia::Transform::identity(),
+                                None,
+                            );
+                        }
+                    }
+
+                    let text_x = (tip_x + pad_x).round() as i32;
+                    let text_y = (tip_y + pad_y).round() as i32;
+                    let tip_max_x = (tip_x + tip_w).ceil() as i32;
+                    let tip_max_y = (tip_y + tip_h).ceil() as i32;
+                    let tip_fg = cosmic_text::Color::rgba(
+                        242,
+                        244,
+                        250,
+                        ((255.0 * alpha_factor).clamp(0.0, 255.0)) as u8,
+                    );
+                    buffer.draw(
+                        font_system,
+                        swash_cache,
+                        tip_fg,
+                        |gx, gy, _gw, _gh, glyph_color| {
+                            let px = text_x + gx;
+                            let py = text_y + gy;
+                            if px >= 0
+                                && px < width as i32
+                                && px < tip_max_x
+                                && py >= 0
+                                && py < height as i32
+                                && py < tip_max_y
+                            {
+                                if let Some(rect) = damage_rect {
+                                    if !rect.contains_point(px, py) {
+                                        return;
+                                    }
+                                }
+                                let idx = (py as usize * width as usize + px as usize) * 4;
+                                Self::blend_premultiplied_pixel(
+                                    canvas,
+                                    idx,
+                                    glyph_color.r(),
+                                    glyph_color.g(),
+                                    glyph_color.b(),
+                                    glyph_color.a(),
+                                );
+                            }
+                        },
+                    );
+                }
+            });
+        }
+
         Ok(())
+    }
+
+    /// Convenience alias for `render_boxes`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        canvas: &mut [u8],
+        boxes: &[ComputedBox],
+        width: u32,
+        height: u32,
+        spring_val: f32,
+        font_system: &mut FontSystem,
+        swash_cache: &mut SwashCache,
+        damage_rect: Option<crate::damage::DamageRect>,
+        scale_factor: f32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        Self::render_boxes(
+            canvas,
+            boxes,
+            width,
+            height,
+            spring_val,
+            font_system,
+            swash_cache,
+            damage_rect,
+            scale_factor,
+        )
     }
 }
 
@@ -1025,6 +1345,177 @@ mod tests {
             1.0,
         );
         assert!(res_zero_h.is_err(), "Zero height must return Err");
+    }
+
+    #[test]
+    fn test_text_input_utf8_cursor_mid_string_and_boundary_safety() {
+        let s = "Olá 🦀 mundo";
+        // Mid-emoji byte index must safely clamp back to char boundary without panicking
+        let mid_emoji_pos = "Olá ".len() + 2;
+        assert_eq!(ShmFallbackRenderer::safe_utf8_prefix(s, mid_emoji_pos), "Olá ");
+        assert_eq!(ShmFallbackRenderer::safe_utf8_prefix(s, usize::MAX), s);
+        assert_eq!(ShmFallbackRenderer::safe_utf8_prefix(s, 0), "");
+
+        let width = 240u32;
+        let height = 60u32;
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // Render active TextInput with bright red cursor/text color at cursor_pos = 0 vs after "Olá 🦀"
+        // Use distinct cursor color so we can pinpoint the exact 2px vertical cursor bar.
+        let mk_boxes = |cursor_pos: usize| {
+            vec![ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 220.0,
+                height: 36.0,
+                background_color: Color::rgba(20, 20, 28, 255),
+                opacity: 1.0,
+                text_input: Some(zenith_layout::ComputedTextInput {
+                    id: Some("search".to_string()),
+                    text: s.to_string(),
+                    placeholder: String::new(),
+                    font_size: 14.0,
+                    color: Color::rgba(255, 40, 60, 255),
+                    placeholder_color: Color::rgba(120, 120, 120, 255),
+                    active: true,
+                    cursor_pos,
+                    selection_range: None,
+                    cursor_offset_x: 0.0,
+                    selection_rect: None,
+                    accent_color: Some(Color::rgba(80, 120, 255, 0)),
+                    secret: false,
+                    on_change: None,
+                    on_submit: None,
+                }),
+                ..Default::default()
+            }]
+        };
+
+        let mut canvas_start = vec![0u8; (width * height * 4) as usize];
+        let mut canvas_mid = vec![0u8; (width * height * 4) as usize];
+        let mut canvas_end = vec![0u8; (width * height * 4) as usize];
+        let mut canvas_invalid_utf8 = vec![0u8; (width * height * 4) as usize];
+
+        let mid_boundary = "Olá 🦀".len();
+        ShmFallbackRenderer::render(&mut canvas_start, &mk_boxes(0), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+        ShmFallbackRenderer::render(&mut canvas_mid, &mk_boxes(mid_boundary), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+        ShmFallbackRenderer::render(&mut canvas_end, &mk_boxes(s.len()), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+        // Must never panic on non-char-boundary cursor_pos
+        ShmFallbackRenderer::render(&mut canvas_invalid_utf8, &mk_boxes(mid_emoji_pos), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        assert_ne!(canvas_start, canvas_mid, "Cursor at 0 vs mid UTF-8 string must render at different X positions");
+        assert_ne!(canvas_mid, canvas_end, "Cursor at mid UTF-8 string must not be stuck at end of text");
+
+        // Verify the diff between `canvas_start` and `canvas_mid` is exclusively the 2px cursor bar moving right
+        let find_cursor_x = |a: &[u8], b: &[u8]| -> Option<u32> {
+            (10..230).find(|&px| {
+                let col_diff: i32 = (18..36)
+                    .map(|py| {
+                        let idx = ((py * width + px) * 4) as usize;
+                        (a[idx] as i32) - (b[idx] as i32)
+                    })
+                    .sum();
+                col_diff > 800
+            })
+        };
+        let x0 = find_cursor_x(&canvas_start, &canvas_mid).expect("cursor bar at pos 0");
+        let xm = find_cursor_x(&canvas_mid, &canvas_start).expect("cursor bar at mid UTF-8 pos");
+        let xe = find_cursor_x(&canvas_end, &canvas_mid).expect("cursor bar at end pos");
+        assert_eq!(x0, 10, "cursor at byte 0 starts at box left edge");
+        assert!(xm > x0 + 15, "mid UTF-8 cursor xm={} must be right of x0={}", xm, x0);
+        assert!(xe > xm + 15, "end cursor xe={} must be right of mid xm={}", xe, xm);
+    }
+
+    #[test]
+    fn test_text_input_selection_rect_rendered_semi_transparent() {
+        let width = 200u32;
+        let height = 60u32;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 180.0,
+            height: 36.0,
+            background_color: Color::rgba(20, 20, 20, 255),
+            opacity: 1.0,
+            text_input: Some(zenith_layout::ComputedTextInput {
+                id: Some("inp".to_string()),
+                text: String::new(),
+                placeholder: String::new(),
+                font_size: 14.0,
+                color: Color::rgba(255, 255, 255, 255),
+                placeholder_color: Color::rgba(120, 120, 120, 255),
+                active: false,
+                cursor_pos: 0,
+                selection_range: Some((0, 5)),
+                cursor_offset_x: 0.0,
+                selection_rect: Some((20.0, 6.0, 50.0, 20.0)),
+                accent_color: Some(Color::rgba(60, 160, 255, 255)),
+                secret: false,
+                on_change: None,
+                on_submit: None,
+            }),
+            ..Default::default()
+        }];
+
+        ShmFallbackRenderer::render(&mut canvas, &boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        // Inside selection_rect: (10 + 20 + 25, 10 + 6 + 10) = (55, 26)
+        let sel_idx = ((26 * width + 55) * 4) as usize;
+        // Outside selection_rect (still inside input box): (10 + 120, 26) = (130, 26)
+        let bg_idx = ((26 * width + 130) * 4) as usize;
+
+        assert_eq!(&canvas[bg_idx..bg_idx + 4], &[20, 20, 20, 255]);
+        assert!(canvas[sel_idx + 2] > 90, "Blue channel inside selection_rect must reflect semi-transparent accent blend: {}", canvas[sel_idx + 2]);
+        assert!(canvas[sel_idx + 2] < 255, "Selection must be semi-transparent over dark background, not opaque");
+    }
+
+    #[test]
+    fn test_tooltip_active_renders_dark_pill_and_clamps_to_surface() {
+        let width = 160u32;
+        let height = 80u32;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // Root bar box (only 32px tall) with an item near right/top edge having `tooltip_active = true`
+        let boxes = vec![
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 160.0,
+                height: 32.0,
+                background_color: Color::rgba(10, 10, 12, 255),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 135.0,
+                y: 2.0,
+                width: 24.0,
+                height: 28.0,
+                background_color: Color::rgba(40, 40, 50, 255),
+                opacity: 1.0,
+                tooltip: Some("Volume: 85% (PipeWire)".into()),
+                tooltip_active: true,
+                ..Default::default()
+            },
+        ];
+
+        ShmFallbackRenderer::render(&mut canvas, &boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        // Tooltip cannot fit above y=2.0, so it renders below y=30+6=36, clamped within 0..width (160) and 0..height (80)!
+        let mut tooltip_pixels = 0usize;
+        for py in 34..height {
+            for px in 0..width {
+                let idx = ((py * width + px) * 4) as usize;
+                if canvas[idx + 3] > 0 {
+                    tooltip_pixels += 1;
+                }
+            }
+        }
+        assert!(tooltip_pixels > 400, "Active tooltip must paint clamped pill below bar inside surface bounds (painted {} px)", tooltip_pixels);
     }
 }
 

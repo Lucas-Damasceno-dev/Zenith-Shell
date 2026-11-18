@@ -189,25 +189,28 @@ for it in wallpapers:
     print(f'{p}\t{t}\t{ti}\t{nm}\t{fav}\t{cat}\t{is_curr}\t{is_vid}\t{sz}')
 ]]
 
--- Localiza o script principal de wallpaper
+-- Localiza o script principal de wallpaper (priorizando ~/.config/hypr/scripts/random-wallpaper.sh)
 local function resolve_script_path(): string
     local custom = tostring(Store.get("wallpaper.script_path", "") or "")
     if #custom > 0 then
         return custom
     end
+    local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+    local primary = home .. "/.config/hypr/scripts/random-wallpaper.sh"
     local candidates = {
+        primary,
+        home .. "/.local/bin/random-wallpaper.sh",
         "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh",
-        "/home/lucas/modules/desktop/scripts/random-wallpaper.sh",
-        "/home/lucas/.local/bin/random-wallpaper.sh",
     }
-    for _, c in ipairs(candidates) do
-        local p = c
-        -- Teste estático ou fallback
-        if string.sub(p, 1, 10) == "/etc/nixos" then
-            return p
+    if type(Zenith.file_exists) == "function" then
+        for _, c in ipairs(candidates) do
+            if Zenith.file_exists(c) then
+                return c
+            end
         end
     end
-    return "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh"
+    return primary
 end
 
 -- Busca e parser da biblioteca
@@ -373,11 +376,18 @@ end
 
 local function open_wallpaper_folder()
     if Overlay.is_preview() then return end
+    local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
     local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
     if wp_dir == "" then
-        wp_dir = "/home/lucas/.local/share/wallpapers"
+        wp_dir = home .. "/.local/share/wallpapers"
     end
-    pcall(Zenith.spawn, "xdg-open", { wp_dir }, 3000)
+    local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+    if term == "foot" then
+        pcall(Zenith.spawn, "foot", { "--app-id", "floating-yazi", "-e", "yazi", wp_dir }, 3000)
+    else
+        pcall(Zenith.spawn, term, { "-e", "yazi", wp_dir }, 3000)
+    end
 end
 
 local function copy_current_path(path: string)

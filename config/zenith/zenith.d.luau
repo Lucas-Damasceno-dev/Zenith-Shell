@@ -316,6 +316,8 @@ type TrayItem = {
     title: string,
     icon: string,
     icon_name: string?,
+    icon_path: string?,
+    item_is_menu: boolean?,
     service: string,
     action: string?,
     context_action: string?,
@@ -485,6 +487,12 @@ type ZenithStatic = {
     close: () -> (),
     action: (action: string) -> (),
     reload_popup: (id: string?) -> (),
+    user: () -> string,
+    User: () -> string,
+    host: () -> string,
+    hostname: () -> string,
+    env: (key: string) -> string?,
+    file_exists: (path: string) -> boolean,
     
     Services: {
         -- System Tray (StatusNotifierItem)

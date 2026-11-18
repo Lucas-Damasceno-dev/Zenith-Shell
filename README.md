@@ -23,9 +23,9 @@
 - 🛡️ **VM Luau com limites:** heap limitado (128 MB) e orçamento de execução por entrada (1 s): um loop infinito num widget é interrompido em vez de congelar a shell (`pcall` não suprime). A stdlib Luau não tem `io`/`os.execute`; `Zenith.exec` é a capacidade explícita de spawn.
 - 📐 **14 Formatos da Barra:** 10 normativos (`continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + 4 experimentais (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` (`CONCAVE_BEZEL_SPEC.md`).
 - 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 21 widgets (workspaces, janela, relógio, telemetria, volume, rede, bateria, mídia, bandeja, bluetooth, brilho, teclado, notificações, energia, clima, clipboard, gravação, cafeína, disco, central de controle, usb) cada um com página própria de configurações e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca, restauração por página e página Sistema (overrides × `config.json`), perfis nomeados, desfazer/refazer, navegação completa por teclado, sliders, seletor de cor, arrastar-e-soltar na alocação, prévias de overlays e widgets personalizados por comando.
-- 🪟 **Overlays declarativos:** cada overlay declara sua `Zenith.Window` (âncora, tamanho, teclado, foco, `auto_close_ms`) — o engine não tem geometria de overlay hardcoded.
-- 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Por padrão utiliza o rasterizador SHM em CPU (`tiny-skia`) com `DamageRing` incremental por superfície e blur Dual-Kawase nativo do compositor via `layerrule` (`zenith-bar`, `zenith-popup-.*`, `zenith-dock`), mantendo ~21 MB VmRSS. O pipeline GPU via Wayland EGL + OpenGL ES 3.0 (`glow` + Texture Atlas + `eglSwapBuffersWithDamageEXT/KHR`) está disponível de forma opt-in via `ZENITH_RENDERER=gpu`.
-- 🔍 **Telemetria Honesta (Zero Theater Mocks):** Serviços de rede (`NetworkService`), áudio (`AudioService`), janelas (`HyprlandService`), bandeja SNI e clipboard retornam listas vazias reais quando o hardware/daemon está ausente — dados demonstrativos existem exclusivamente em `Overlay.is_preview()` para miniaturas das Configurações e fixtures de teste.
+- 🪟 **Overlays declarativos & Superfície OSD Independente:** cada overlay declara sua `Zenith.Window` (âncora, tamanho, teclado, foco, `auto_close_ms`), com aliases amigáveis (`AudioPopup` → `Audio`, `PowerMenu` → `Power`, etc.). `OSD` e `Toast` rodam em um slot Wayland dedicado (`zenith-osd`, `Layer::Overlay`, `KeyboardInteractivity::None`), nunca fechando nem roubando foco de `Launcher`, `Settings` ou `Calendar` abertos.
+- 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Por padrão utiliza o rasterizador SHM em CPU (`tiny-skia` + `cosmic-text`) com cursor UTF-8 posicional de 2px, retângulo de seleção, passe flutuante de tooltips, `DamageRing` incremental por superfície e blur Dual-Kawase nativo do compositor via `layerrule` (`zenith-bar`, `zenith-popup-.*`, `zenith-osd`, `zenith-dock`), mantendo ~21 MB VmRSS. O pipeline GPU via Wayland EGL + OpenGL ES 3.0 (`glow` + Texture Atlas + `eglSwapBuffersWithDamageEXT/KHR`) está disponível de forma opt-in via `ZENITH_RENDERER=gpu`.
+- 🔍 **Telemetria Honesta & Serviços Standalone:** Bandeja SNI completa (assume `org.kde.StatusNotifierWatcher` standalone na sessão D-Bus quando livre ou anexa-se como `StatusNotifierHost`, limpa clientes via `NameOwnerChanged`, converte `IconPixmap` ARGB32 em PNG RGBA8 `0700` e respeita `ItemIsMenu`), clima confiável via **Open-Meteo HTTPS** (geocoding + códigos WMO `0..99`, fallback Feira de Santana), rede (`NetworkService`), áudio (`AudioService`), janelas (`HyprlandService`) e clipboard retornam estados reais — dados demonstrativos existem apenas em `Overlay.is_preview()` e fixtures de teste.
 - 🎨 **Sincronização Dinâmica de Cores (Material You):** Integração com **Matugen** e Stylix gerando paletas tonais em tempo real com recarga automática via `theme_watcher`.
 - 🔍 **Launcher Inteligente & Editor Interativo:** Busca rápida de aplicativos XDG com fuzzy search, navegação por teclado e editor de texto multilinhas integrado em `zenith-layout` com cursor, seleção e histórico undo/redo.
 - 🖥️ **Multi-Monitor:** uma barra por monitor ou só no primário (`bar.monitor_mode`), recriada em runtime ao mudar camada/modo; tracking de janelas via `zwlr_foreign_toplevel_manager_v1` e DPMS.
@@ -177,11 +177,11 @@ No seu `flake.nix`:
 
 - **Monitores:** Crie o arquivo `~/.config/hypr/monitors.conf` para sobrescrever as taxas de atualização e resoluções dos seus monitores.
 - **Wallpapers:** Coloque suas imagens em `~/.local/share/wallpapers/`. O script `random-wallpaper.sh` selecionará automaticamente e extrairá a paleta de cores.
-- **Terminais & Apps padrão:** Edite o topo de `~/.config/hypr/hyprland.conf`:
+- **Terminais & Apps padrão (Stack TUI `foot`/`yazi`):** Edite o topo de `~/.config/hypr/hyprland.conf`:
   ```ini
-  $terminal = kitty
+  $terminal = foot
   $browser = brave
-  $fileManager = thunar
+  $fileManager = foot --app-id floating-yazi -e yazi
   ```
 
 ---

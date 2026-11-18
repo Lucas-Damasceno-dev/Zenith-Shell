@@ -16,7 +16,7 @@ local SAMPLE_PINNED: { PinnedApp } = {
     { name = "Terminal", exec = "foot", class = "foot", icon = "foot" },
     { name = "Navegador", exec = "brave", class = "brave-browser", icon = "brave-browser" },
     { name = "Editor", exec = "code", class = "code", icon = "code" },
-    { name = "Arquivos", exec = "nautilus", class = "org.gnome.Nautilus", icon = "org.gnome.Nautilus" },
+    { name = "Arquivos", exec = "foot --app-id floating-yazi -e yazi", class = "floating-yazi", icon = "yazi" },
 }
 
 local SAMPLE_RUNNING_MAP: { [string]: any } = {
