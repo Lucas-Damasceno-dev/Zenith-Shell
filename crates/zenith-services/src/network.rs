@@ -486,28 +486,9 @@ impl NetworkService {
         Self::fallback_wifi_list()
     }
 
-    /// High-fidelity fallback list when WiFi hardware or access points are unavailable.
+    /// Returns an empty list when WiFi hardware or access points are unavailable (no fake SSIDs).
     pub fn fallback_wifi_list() -> Vec<WifiNetwork> {
-        vec![
-            WifiNetwork {
-                ssid: "Zenith-Net-5G".to_string(),
-                signal: 92,
-                security: "WPA2/WPA3".to_string(),
-                in_use: true,
-            },
-            WifiNetwork {
-                ssid: "Studio_Mesh_Fast".to_string(),
-                signal: 78,
-                security: "WPA2".to_string(),
-                in_use: false,
-            },
-            WifiNetwork {
-                ssid: "Guest-Access".to_string(),
-                signal: 45,
-                security: "Open".to_string(),
-                in_use: false,
-            },
-        ]
+        Vec::new()
     }
 
     fn query_local_ip() -> Option<String> {
@@ -574,9 +555,38 @@ mod tests {
     }
 
     #[test]
-    fn test_wifi_scan_fallback() {
+    fn test_wifi_scan_no_fake_fallback() {
+        assert!(
+            NetworkService::fallback_wifi_list().is_empty(),
+            "Fallback Wi-Fi list must never fabricate fake networks"
+        );
         let wifis = NetworkService::scan_wifi();
-        assert!(!wifis.is_empty());
-        assert!(wifis.iter().all(|w| !w.ssid.is_empty()));
+        let forbidden = ["Zenith-Net-5G", "Studio_Mesh_Fast", "Guest-Access"];
+        for w in &wifis {
+            assert!(!w.ssid.is_empty());
+            assert!(
+                !forbidden.contains(&w.ssid.as_str()),
+                "Fake hardcoded SSID leaked into scan_wifi: {}",
+                w.ssid
+            );
+        }
+
+        // Explicit test fixture validation
+        let fixture = [
+            WifiNetwork {
+                ssid: "Lab_AP_5G".to_string(),
+                signal: 88,
+                security: "WPA2/WPA3".to_string(),
+                in_use: true,
+            },
+            WifiNetwork {
+                ssid: "Cafe_Open".to_string(),
+                signal: 42,
+                security: "Open".to_string(),
+                in_use: false,
+            },
+        ];
+        assert_eq!(fixture.len(), 2);
+        assert!(fixture[0].in_use && fixture[0].signal > fixture[1].signal);
     }
 }

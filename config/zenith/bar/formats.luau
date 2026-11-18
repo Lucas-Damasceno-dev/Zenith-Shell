@@ -157,6 +157,7 @@ Formats["island"] = {
         widget_background = false,
         compact_mode = false,
         auto_width_center = true,
+        auto_compact_width = 1366,
     },
 }
 
@@ -299,6 +300,7 @@ Formats["notch_hugger"] = {
         widget_background = false,
         compact_mode = false,
         auto_width_center = true,
+        auto_compact_width = 1366,
     },
 }
 

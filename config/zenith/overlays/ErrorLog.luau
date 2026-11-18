@@ -121,18 +121,54 @@ local function copy_logs_to_clipboard()
     end
 end
 
+local function format_diagnostic_prompt(): string
+    local raw_lines = Store.get("ephemeral:errorlog.lines", nil)
+    local out_lines: { string } = {}
+    if type(raw_lines) == "table" then
+        for _, entry in ipairs(raw_lines :: { LogLine }) do
+            if type(entry) == "table" and entry.issue and type(entry.text) == "string" then
+                table.insert(out_lines, entry.text)
+            end
+        end
+    end
+    if #out_lines == 0 then
+        local snap = tostring(Store.get("ephemeral:errorlog.snapshot", "") or "")
+        if snap ~= "" then
+            table.insert(out_lines, snap)
+        end
+    end
+    if #out_lines == 0 then
+        return ""
+    end
+    return "Analise os seguintes erros/avisos recentes do systemd/journalctl (--user) e sugira causa raiz e correção:\n\n```log\n"
+        .. table.concat(out_lines, "\n")
+        .. "\n```"
+end
+
 local function explain_errors_with_ai()
     if Overlay.is_preview() then
         return
     end
     local spawn = (Zenith :: any).spawn
-    if type(spawn) == "function" then
-        pcall(spawn, "notify-send", {
-            "-a", "Zenith AI",
-            "Diagnóstico de Erros",
-            "Analisando ocorrências do sistema com assistente inteligente...",
-        }, 3000)
+    if type(spawn) ~= "function" then
+        return
     end
+    local prompt_payload = format_diagnostic_prompt()
+    if prompt_payload == "" then
+        fetch_system_logs()
+        pcall(spawn, "notify-send", {
+            "-a", "Painel de Erros",
+            "Nenhum erro capturado",
+            "Atualizando logs recentes; tente novamente se houver ocorrências.",
+        }, 3000)
+        return
+    end
+    pcall(spawn, "bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", prompt_payload }, 3000)
+    pcall(spawn, "notify-send", {
+        "-a", "Painel de Erros",
+        "Erros copiados para análise",
+        "Log formatado copiado para o clipboard (wl-copy) para colar no seu assistente de IA.",
+    }, 3000)
 end
 
 Keys.on("errorlog", function(key: string): any

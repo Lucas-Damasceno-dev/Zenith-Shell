@@ -133,6 +133,11 @@ class TestDesktopCanvasOverlay(unittest.TestCase):
             f"overlays/DesktopCanvas.luau must not contain hardcoded hex colors: {hex_matches}",
         )
 
+    def test_no_hardcoded_personal_username(self):
+        """DesktopCanvas greeting must use dynamic USER / neutral greeting and never hardcode 'Lucas'."""
+        self.assertNotIn("Lucas", self.overlay_text)
+        self.assertIn("resolve_user_name", self.overlay_text)
+
 
 if __name__ == "__main__":
     unittest.main()

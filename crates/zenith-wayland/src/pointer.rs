@@ -8,6 +8,53 @@ use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::
 
 use crate::{FocusedInputState, TooltipSurface, WaylandApp};
 
+/// Returns true iff `(px, py)` lies within `b`'s bounds and is not culled by `b.clip_rect`.
+/// Mirrors `zenith_layout::interaction::hover_target` so scrolled-out items never hijack
+/// clicks, cursor shapes, tooltips, drag-and-drop, or wheel actions.
+#[inline]
+pub(crate) fn box_contains_point(b: &zenith_layout::ComputedBox, px: f64, py: f64) -> bool {
+    let fx = px as f32;
+    let fy = py as f32;
+    let clipped = b.clip_rect.is_some_and(|[cx, cy, cw, ch]| {
+        fx < cx || fx > cx + cw || fy < cy || fy > cy + ch
+    });
+    !clipped
+        && px >= b.x as f64
+        && px <= (b.x + b.width) as f64
+        && py >= b.y as f64
+        && py <= (b.y + b.height) as f64
+}
+
+pub(crate) fn resolve_cursor_and_tooltip(
+    boxes: &[zenith_layout::ComputedBox],
+    px: f64,
+    py: f64,
+    surface: TooltipSurface,
+) -> (Shape, Option<(TooltipSurface, usize)>) {
+    let mut desired_shape = Shape::Default;
+    let mut hovered_box_target: Option<(TooltipSurface, usize)> = None;
+    for (idx, b) in boxes.iter().enumerate().rev() {
+        if box_contains_point(b, px, py) {
+            if desired_shape == Shape::Default {
+                if let Some(ref inp) = b.text_input {
+                    if inp.active {
+                        desired_shape = Shape::Text;
+                    }
+                } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
+                    desired_shape = Shape::Pointer;
+                }
+            }
+            if hovered_box_target.is_none() && b.tooltip.is_some() {
+                hovered_box_target = Some((surface, idx));
+            }
+            if desired_shape != Shape::Default && hovered_box_target.is_some() {
+                break;
+            }
+        }
+    }
+    (desired_shape, hovered_box_target)
+}
+
 fn measure_text_cursor_idx(
     buffer: &mut cosmic_text::Buffer,
     font_system: &mut cosmic_text::FontSystem,
@@ -100,70 +147,23 @@ impl PointerHandler for WaylandApp {
 
                     if is_popup {
                         if let Some(ref popup) = self.popup {
-                            for (idx, b) in popup.computed_boxes.iter().enumerate().rev() {
-                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                    if desired_shape == Shape::Default {
-                                        if let Some(ref inp) = b.text_input {
-                                            if inp.active {
-                                                desired_shape = Shape::Text;
-                                            }
-                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                            desired_shape = Shape::Pointer;
-                                        }
-                                    }
-                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                        hovered_box_target = Some((TooltipSurface::Popup, idx));
-                                    }
-                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                        break;
-                                    }
-                                }
-                            }
+                            (desired_shape, hovered_box_target) =
+                                resolve_cursor_and_tooltip(&popup.computed_boxes, px, py, TooltipSurface::Popup);
                         }
                     } else if is_dock {
                         if let Some(ref dock) = self.dock {
-                            for (idx, b) in dock.computed_boxes.iter().enumerate().rev() {
-                                if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                    if desired_shape == Shape::Default {
-                                        if let Some(ref inp) = b.text_input {
-                                            if inp.active {
-                                                desired_shape = Shape::Text;
-                                            }
-                                        } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                            desired_shape = Shape::Pointer;
-                                        }
-                                    }
-                                    if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                        hovered_box_target = Some((TooltipSurface::Dock, idx));
-                                    }
-                                    if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                        break;
-                                    }
-                                }
-                            }
+                            (desired_shape, hovered_box_target) =
+                                resolve_cursor_and_tooltip(&dock.computed_boxes, px, py, TooltipSurface::Dock);
                         }
                     } else if is_bar {
                         for (bar_idx, bar) in self.bars.iter().enumerate() {
                             if event.surface == *bar.surface.wl_surface() {
-                                for (idx, b) in bar.computed_boxes.iter().enumerate().rev() {
-                                    if px >= b.x as f64 && px <= (b.x + b.width) as f64 && py >= b.y as f64 && py <= (b.y + b.height) as f64 {
-                                        if desired_shape == Shape::Default {
-                                            if let Some(ref inp) = b.text_input {
-                                                if inp.active {
-                                                    desired_shape = Shape::Text;
-                                                }
-                                            } else if b.on_click.is_some() || b.slider.is_some() || b.switch.is_some() {
-                                                desired_shape = Shape::Pointer;
-                                            }
-                                        }
-                                        if hovered_box_target.is_none() && b.tooltip.is_some() {
-                                            hovered_box_target = Some((TooltipSurface::Bar(bar_idx), idx));
-                                        }
-                                        if desired_shape != Shape::Default && hovered_box_target.is_some() {
-                                            break;
-                                        }
-                                    }
-                                }
+                                (desired_shape, hovered_box_target) = resolve_cursor_and_tooltip(
+                                    &bar.computed_boxes,
+                                    px,
+                                    py,
+                                    TooltipSurface::Bar(bar_idx),
+                                );
                                 break;
                             }
                         }
@@ -349,9 +349,7 @@ impl PointerHandler for WaylandApp {
                             // Alvo = caixa mais ao topo sob o cursor com on_drop
                             let target = self.popup.as_ref().and_then(|p| {
                                 p.computed_boxes.iter().rev().find(|b| {
-                                    b.on_drop.is_some()
-                                        && px >= b.x as f64 && px <= (b.x + b.width) as f64
-                                        && py >= b.y as f64 && py <= (b.y + b.height) as f64
+                                    b.on_drop.is_some() && box_contains_point(b, px, py)
                                 }).and_then(|b| b.on_drop.clone())
                             });
                             if let Some(cb) = target {
@@ -455,11 +453,7 @@ impl PointerHandler for WaylandApp {
                         for s in &mut self.session_lock.surfaces {
                             if event.surface == s.wl_surface {
                                 for b in s.computed_boxes.iter().rev() {
-                                    if px >= b.x as f64
-                                        && px <= (b.x + b.width) as f64
-                                        && py >= b.y as f64
-                                        && py <= (b.y + b.height) as f64
-                                    {
+                                    if box_contains_point(b, px, py) {
                                         let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
                                         if let Some(action) = action_opt {
                                             target_action = Some(action.clone());
@@ -486,11 +480,7 @@ impl PointerHandler for WaylandApp {
                                 return;
                             }
                             for b in dock.computed_boxes.iter().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
+                                if box_contains_point(b, px, py) {
                                     let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
                                     if let Some(action) = action_opt {
                                         target_action = Some(action.clone());
@@ -521,11 +511,7 @@ impl PointerHandler for WaylandApp {
 
                         if let Some(ref mut popup) = self.popup {
                             for b in popup.computed_boxes.iter_mut().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
+                                if box_contains_point(b, px, py) {
                                     _clicked_box = true;
                                     if let Some(ref input) = b.text_input {
                                         let id = input.id.clone().unwrap_or_else(|| "text_input".to_string());
@@ -579,9 +565,7 @@ impl PointerHandler for WaylandApp {
                         if let Some(mut drag) = drag_candidate {
                             if let Some(ref mut popup) = self.popup {
                                 drag.source = popup.computed_boxes.iter().rposition(|b| {
-                                    b.drag_id.as_ref() == Some(&drag.id)
-                                        && px >= b.x as f64 && px <= (b.x + b.width) as f64
-                                        && py >= b.y as f64 && py <= (b.y + b.height) as f64
+                                    b.drag_id.as_ref() == Some(&drag.id) && box_contains_point(b, px, py)
                                 }).unwrap_or(0);
                                 popup.drag = Some(drag);
                             }
@@ -669,11 +653,7 @@ impl PointerHandler for WaylandApp {
                             let mut bar_clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
 
                             for b in bar.computed_boxes.iter_mut().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
+                                if box_contains_point(b, px, py) {
                                     if let Some(ref mut sw) = b.switch {
                                         sw.checked = !sw.checked;
                                         bar_toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
@@ -758,11 +738,7 @@ impl PointerHandler for WaylandApp {
                             let delta = if is_up { -48.0 } else { 48.0 };
                             for idx in (0..popup.computed_boxes.len()).rev() {
                                 let b = &popup.computed_boxes[idx];
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
+                                if box_contains_point(b, px, py) {
                                     // Rola o container sob o cursor (não o 1º da árvore), até o conteúdo real
                                     if b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0 {
                                         if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, idx) {
@@ -812,11 +788,7 @@ impl PointerHandler for WaylandApp {
                     for bar in &self.bars {
                         if event.surface == *bar.surface.wl_surface() {
                             for b in bar.computed_boxes.iter().rev() {
-                                if px >= b.x as f64
-                                    && px <= (b.x + b.width) as f64
-                                    && py >= b.y as f64
-                                    && py <= (b.y + b.height) as f64
-                                {
+                                if box_contains_point(b, px, py) {
                                     let action_opt = if is_up {
                                         b.on_scroll_up.as_ref()
                                     } else {
@@ -857,6 +829,81 @@ mod cursor_idx_tests {
             assert!(text.is_char_boundary(idx), "idx {} não é char boundary em x={}", idx, x);
         }
         assert_eq!(measure_text_cursor_idx(&mut buffer, &mut fs, text, 14.0, 400.0), text.len());
+    }
+
+    #[test]
+    fn test_scrolled_out_box_outside_clip_rect_never_steals_click_cursor_or_tooltip() {
+        use std::sync::Arc;
+        use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
+        use zenith_layout::ComputedBox;
+        use crate::TooltipSurface;
+        use super::{box_contains_point, resolve_cursor_and_tooltip};
+
+        // Header button at y = 10..40 (unclipped)
+        let header_btn = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 120.0,
+            height: 30.0,
+            on_click: Some(Arc::from("click_header")),
+            tooltip: Some(Arc::from("Header Action")),
+            clip_rect: None,
+            ..Default::default()
+        };
+
+        // Scrollable list item scrolled UP so its layout box sits at y = 12..42 (overlapping header!),
+        // clipped to scroll viewport y = 50..250.
+        let scrolled_out_item = ComputedBox {
+            x: 10.0,
+            y: 12.0,
+            width: 120.0,
+            height: 30.0,
+            on_click: Some(Arc::from("click_scrolled_out")),
+            tooltip: Some(Arc::from("Stale Scrolled Tooltip")),
+            clip_rect: Some([0.0, 50.0, 200.0, 200.0]),
+            ..Default::default()
+        };
+
+        // Visible list item inside clip_rect at y = 60..90
+        let visible_item = ComputedBox {
+            x: 10.0,
+            y: 60.0,
+            width: 120.0,
+            height: 30.0,
+            on_click: Some(Arc::from("click_visible_item")),
+            tooltip: Some(Arc::from("Visible Item Tooltip")),
+            clip_rect: Some([0.0, 50.0, 200.0, 200.0]),
+            ..Default::default()
+        };
+
+        let boxes = vec![header_btn, scrolled_out_item, visible_item];
+
+        // 1. Point (30, 20) overlaps scrolled_out_item's raw (x,y,w,h), but is outside its clip_rect!
+        assert!(!box_contains_point(&boxes[1], 30.0, 20.0));
+        assert!(box_contains_point(&boxes[0], 30.0, 20.0));
+
+        // Reverse click resolution must hit header_btn ("click_header"), NEVER scrolled_out_item
+        let clicked = boxes
+            .iter()
+            .rev()
+            .find(|b| box_contains_point(b, 30.0, 20.0))
+            .and_then(|b| b.on_click.as_deref());
+        assert_eq!(clicked, Some("click_header"));
+
+        // Cursor & tooltip at (30, 20) must target header_btn (idx 0), NOT scrolled_out_item (idx 1)
+        let (shape, tip) = resolve_cursor_and_tooltip(&boxes, 30.0, 20.0, TooltipSurface::Popup);
+        assert_eq!(shape, Shape::Pointer);
+        assert_eq!(tip, Some((TooltipSurface::Popup, 0)));
+
+        // 2. Point (30, 45) where scrolled_out_item would spill if unclipped and no header is underneath
+        let (empty_shape, empty_tip) = resolve_cursor_and_tooltip(&boxes[1..], 30.0, 20.0, TooltipSurface::Popup);
+        assert_eq!(empty_shape, Shape::Default);
+        assert_eq!(empty_tip, None);
+
+        // 3. Point (30, 75) inside clip_rect hits visible_item (idx 2)
+        let (vis_shape, vis_tip) = resolve_cursor_and_tooltip(&boxes, 30.0, 75.0, TooltipSurface::Popup);
+        assert_eq!(vis_shape, Shape::Pointer);
+        assert_eq!(vis_tip, Some((TooltipSurface::Popup, 2)));
     }
 }
 

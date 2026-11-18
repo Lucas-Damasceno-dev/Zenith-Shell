@@ -10,6 +10,49 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
+local PomoEngine = Zenith.import("core/pomodoro")
+
+local function toggle_stopwatch()
+    local now = os.time()
+    local sw_run = Store.get("ui.calendar.sw_running", false) == true
+    if sw_run then
+        local started_at = tonumber(Store.get("ui.calendar.sw_started_at", 0)) or 0
+        local elapsed = if started_at > 0
+            then math.max(0, now - started_at)
+            else (tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0)
+        Store.set("ui.calendar.sw_running", false)
+        Store.set("ui.calendar.sw_started_at", 0)
+        Store.set("ui.calendar.sw_elapsed", elapsed)
+    else
+        local elapsed = tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0
+        Store.set("ui.calendar.sw_started_at", now - elapsed)
+        Store.set("ui.calendar.sw_running", true)
+    end
+end
+
+local function sync_stopwatch(is_prev: boolean): (boolean, number)
+    local sw_running = Store.get("ui.calendar.sw_running", false) == true
+    local sw_elapsed = tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0
+    if is_prev then
+        return sw_running, sw_elapsed
+    end
+    local now = os.time()
+    local started_at = tonumber(Store.get("ui.calendar.sw_started_at", 0)) or 0
+    if sw_running then
+        if started_at <= 0 then
+            started_at = now - sw_elapsed
+            Store.set("ui.calendar.sw_started_at", started_at)
+        end
+        local new_elapsed = math.max(0, now - started_at)
+        if new_elapsed ~= sw_elapsed then
+            sw_elapsed = new_elapsed
+            Store.set("ui.calendar.sw_elapsed", sw_elapsed)
+        end
+    elseif started_at > 0 then
+        Store.set("ui.calendar.sw_started_at", 0)
+    end
+    return sw_running, sw_elapsed
+end
 
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
@@ -280,12 +323,10 @@ Keys.on("calendar", function(key: string, mods: any): any
     if key == "space" or key == "Space" or key == " " then
         local tab = tonumber(Store.get("ui.calendar.tab", 0)) or 0
         if tab == 2 then
-            local run = Store.get("services.pomodoro.running", false) == true
-            Store.set("services.pomodoro.running", not run)
+            PomoEngine.toggle()
             return true
         elseif tab == 3 then
-            local sw_run = Store.get("ui.calendar.sw_running", false) == true
-            Store.set("ui.calendar.sw_running", not sw_run)
+            toggle_stopwatch()
             return true
         end
     end
@@ -311,14 +352,14 @@ local function Calendar()
         end
     end
 
-    local pom_running = Store.get("services.pomodoro.running", false) == true
-    local pom_is_break = Store.get("services.pomodoro.is_break", false) == true
-    local pom_remaining = tonumber(Store.get("services.pomodoro.remaining", 1500)) or 1500
-    local pom_session = tonumber(Store.get("services.pomodoro.session", 1)) or 1
-    local pom_duration = if pom_is_break then 300 else 1500
+    local pomo_state = PomoEngine.tick(is_prev)
+    local pom_running = pomo_state.running
+    local pom_is_break = pomo_state.is_break
+    local pom_remaining = pomo_state.remaining
+    local pom_session = pomo_state.session
+    local pom_duration = pomo_state.duration
 
-    local sw_running = Store.get("ui.calendar.sw_running", false) == true
-    local sw_elapsed = tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0
+    local sw_running, sw_elapsed = sync_stopwatch(is_prev)
     local sw_laps_raw = Store.get("ui.calendar.sw_laps", nil)
     local sw_laps: { string } = if type(sw_laps_raw) == "table" then (sw_laps_raw :: any) else {}
 
@@ -704,14 +745,17 @@ local function Calendar()
                 Overlay.button("pomo_mode_work", "󰔛", "Foco 25m", function()
                     Store.set("services.pomodoro.is_break", false)
                     Store.set("services.pomodoro.remaining", 1500)
+                    PomoEngine.set_mode(false, 1500)
                 end, { accent = not pom_is_break }),
                 Overlay.button("pomo_mode_break", "󰄉", "Pausa 5m", function()
                     Store.set("services.pomodoro.is_break", true)
                     Store.set("services.pomodoro.remaining", 300)
+                    PomoEngine.set_mode(true, 300)
                 end, { accent = pom_is_break }),
                 Overlay.button("pomo_mode_long", "󰒲", "Longa 15m", function()
                     Store.set("services.pomodoro.is_break", true)
                     Store.set("services.pomodoro.remaining", 900)
+                    PomoEngine.set_mode(true, 900)
                 end),
             },
         }))
@@ -726,10 +770,10 @@ local function Calendar()
             children = {
                 Overlay.button("pomo_reset", "󰑖", "Reset", function()
                     Store.set("services.pomodoro.running", false)
-                    Store.set("services.pomodoro.remaining", if pom_is_break then 300 else 1500)
+                    PomoEngine.reset(true)
                 end, { grow = false }),
                 Overlay.button("pomo_toggle", if pom_running then "󰏤" else "󰐊", if pom_running then "Pausar" else "Iniciar", function()
-                    Store.set("services.pomodoro.running", not pom_running)
+                    PomoEngine.toggle()
                 end, { accent = true, grow = true }),
             },
         }))
@@ -773,19 +817,21 @@ local function Calendar()
             children = {
                 Overlay.button("sw_reset", "󰑖", "Reset", function()
                     Store.set("ui.calendar.sw_running", false)
+                    Store.set("ui.calendar.sw_started_at", 0)
                     Store.set("ui.calendar.sw_elapsed", 0)
                     Store.set("ui.calendar.sw_laps", {})
                 end, { grow = false }),
                 Overlay.button("sw_lap", "󰑐", "Volta", function()
+                    local _, live_elapsed = sync_stopwatch(false)
                     local cur_laps: { string } = if type(sw_laps_raw) == "table" then (sw_laps_raw :: any) else {}
-                    local updated: { string } = { format_stopwatch(sw_elapsed) }
+                    local updated: { string } = { format_stopwatch(live_elapsed) }
                     for _, l in ipairs(cur_laps) do
                         table.insert(updated, l)
                     end
                     Store.set("ui.calendar.sw_laps", updated)
                 end, { grow = false }),
                 Overlay.button("sw_toggle", if sw_running then "󰏤" else "󰐊", if sw_running then "Parar" else "Iniciar", function()
-                    Store.set("ui.calendar.sw_running", not sw_running)
+                    toggle_stopwatch()
                 end, { accent = true, grow = true }),
             },
         }))

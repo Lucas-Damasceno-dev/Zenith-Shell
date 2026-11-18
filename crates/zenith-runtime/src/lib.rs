@@ -437,6 +437,7 @@ impl LuauRuntime {
         let reactive_sig = reactive.clone();
         let signal_fn = lua.create_function(move |lua, initial: LuaValue| {
             let sig_id = crate::reactive::ReactiveGraph::next_signal_id();
+            reactive_sig.register_tree_signal(sig_id);
             let sig_tbl = lua.create_table()?;
             sig_tbl.set("__type", "Signal")?;
             sig_tbl.set("__signal_id", sig_id)?;
@@ -1751,7 +1752,14 @@ impl LuauRuntime {
                 // recompila os arquivos que mudaram (compilar dominava o custo do reload da barra).
                 let bytecode = compiled_module_bytecode(&content)?;
                 let chunk = lua.load(&bytecode[..]).set_name(format!("@{}", path));
-                let val: LuaValue = chunk.eval()?;
+                // Modules cached in __zenith_modules outlive individual tree mounts; suspend tree scope
+                // while evaluating module top-level so shared module signals/effects are not reaped by clear_tree.
+                let prev_tree = crate::reactive::CURRENT_MOUNTING_TREE.with(|t| t.borrow_mut().take());
+                let eval_res = chunk.eval::<LuaValue>();
+                crate::reactive::CURRENT_MOUNTING_TREE.with(|t| {
+                    *t.borrow_mut() = prev_tree;
+                });
+                let val: LuaValue = eval_res?;
                 let _ = modules_tbl.set(path.as_str(), val.clone());
                 Ok(val)
             } else {
@@ -1961,10 +1969,16 @@ impl LuauRuntime {
     /// Clears cached callbacks for a specific UI tree before re-evaluation, preventing memory leaks.
     pub fn clear_tree_callbacks(&self, tree_id: &str) {
         if let Ok(callbacks) = self.lua.globals().get::<LuaTable>("__zenith_callbacks") {
-            if let Ok(empty_tbl) = self.lua.create_table() {
-                let _ = callbacks.set(tree_id, empty_tbl);
-            }
+            let _ = callbacks.set(tree_id, LuaValue::Nil);
         }
+    }
+
+    /// Completely unmounts a closed UI tree (e.g., dismissed popup or dock), freeing its callbacks,
+    /// reactive bindings, tree-local signals, mounted root, and expired Lua registry keys.
+    pub fn unmount_tree(&self, tree_id: &str) {
+        self.clear_tree_callbacks(tree_id);
+        self.reactive.clear_tree(tree_id);
+        self.lua.expire_registry_values();
     }
 
     pub(crate) fn find_callback(lua: &Lua, key: &str) -> Option<LuaFunction> {

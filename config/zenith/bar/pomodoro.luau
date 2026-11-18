@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
+local PomoEngine = Zenith.import("core/pomodoro")
 
 local function format_timer(secs: number): string
     local s = math.max(0, math.floor(secs))
@@ -21,9 +22,10 @@ local function Pomodoro(props: any?)
     local compact = Common.style(props)
     local hide_when_idle = Store.get("bar.pomodoro.hide_when_idle", false) == true
 
-    local running = Store.get("services.pomodoro.running", false) == true
-    local is_break = Store.get("services.pomodoro.is_break", false) == true
-    local remaining = tonumber(Store.get("services.pomodoro.remaining", 1500)) or 1500
+    local state = PomoEngine.tick(false)
+    local running = state.running
+    local is_break = state.is_break
+    local remaining = state.remaining
 
     if not running and hide_when_idle then
         return Common.hidden("zenith_pomodoro_widget")
@@ -55,8 +57,7 @@ local function Pomodoro(props: any?)
         children = children,
         tooltip = string.format("Pomodoro: %s (%s)\n• Clique: Iniciar / Pausar\n• Botão Direito: Calendário", state_label, format_timer(remaining)),
         on_click = function()
-            local cur = Store.get("services.pomodoro.running", false) == true
-            Store.set("services.pomodoro.running", not cur)
+            PomoEngine.toggle()
         end,
         on_right_click = "popup:toggle:Calendar",
     })

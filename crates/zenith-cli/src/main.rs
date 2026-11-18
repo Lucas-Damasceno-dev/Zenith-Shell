@@ -319,12 +319,17 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                 AppEvent::Tick => {
                     zenith_services::NotificationService::clean_expired();
                     app.runtime.update_system_signals();
+                    let pomo_running = app.runtime.storage.get("services.pomodoro.running").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let sw_running = app.runtime.storage.get("ui.calendar.sw_running").and_then(|v| v.as_bool()).unwrap_or(false);
+                    if pomo_running {
+                        let _ = app.runtime.eval_code("Zenith.import('core/pomodoro').tick()");
+                    }
                     let status_fp = zenith_services::SystemService::bar_status_fingerprint();
-                    if status_fp != last_status_fp {
+                    if status_fp != last_status_fp || pomo_running || sw_running {
                         last_status_fp = status_fp;
-                        // Estado mudou (volume/bateria/rede): reavalia barra e overlay aberto com os módulos
-                        // em cache. Antes era reload_script → clear_module_cache + barra avaliada 2×.
-                        let _ = app.reload_bar();
+                        // Estado mudou (volume/bateria/rede/pomodoro/cronômetro): reavalia barra e overlay aberto
+                        // com os módulos em cache e DamageRing preservado.
+                        let _ = app.refresh_bar();
                         if let Some(id) = app.popup.as_ref().filter(|p| !p.closing).map(|p| p.id.clone()) {
                             let _ = app.reload_popup(&id);
                         }
@@ -708,20 +713,8 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
 
         event_loop.dispatch(timeout, &mut app)?;
         if state_dirty.swap(false, Ordering::AcqRel) {
-            let script = app.bar_script.clone();
-            let _ = app.reload_script(&script);
-            app.sync_autohide_settings();
-            if app.bar_last_leave.is_none() {
-                let _ = app.update_bar_visibility();
-            }
-            if app.dock_last_leave.is_none() {
-                let _ = app.update_dock_visibility();
-            }
-            if !app.dock_hidden {
-                let _ = app.reload_dock();
-            }
+            app.refresh_state();
             needs_redraw.store(true, Ordering::Release);
-            let _ = app.request_redraw();
         }
 
         if app.tooltip_hover.is_some() && app.check_tooltip_timer() {

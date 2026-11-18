@@ -993,6 +993,42 @@ use super::*;
     }
 
     #[test]
+    fn test_clear_tree_zero_leak_preserving_global_signals() {
+        let runtime = LuauRuntime::new_isolated().expect("Failed to initialize runtime");
+        let popup_script = r#"
+            local local_sig, set_local = Zenith.signal(1)
+            set_local(2)
+            Zenith.effect(function()
+                local _ = local_sig()
+                local _t = Zenith.Signals.Time()
+            end)
+            return Zenith.Box({
+                on_click = function() set_local(3) end,
+                children = {
+                    Zenith.Text({ text = local_sig }),
+                    Zenith.Text({ text = Zenith.Signals.Time }),
+                }
+            })
+        "#;
+
+        let baseline = runtime.reactive.stats();
+        for _ in 0..100 {
+            let _ = runtime.mount_tree("popup_ephemeral", popup_script).expect("mount popup");
+            runtime.unmount_tree("popup_ephemeral");
+        }
+        let after = runtime.reactive.stats();
+
+        assert_eq!(after.0, baseline.0, "node_bindings leaked empty/stale entries across clear_tree");
+        assert_eq!(after.1, baseline.1, "subscribers leaked empty/stale entries across clear_tree");
+        assert_eq!(after.2, baseline.2, "effects leaked across clear_tree");
+        assert_eq!(after.3, baseline.3, "mounted_trees leaked across clear_tree");
+        assert_eq!(after.4, baseline.4, "tree-local signal_values leaked across clear_tree");
+
+        let global_time = runtime.eval_code("return Zenith.Signals.Time()").expect("global signal alive");
+        assert!(!global_time.is_empty(), "Global Zenith.Signals.Time must remain intact after clear_tree");
+    }
+
+    #[test]
     fn test_update_system_signals_second_precision_truncation() {
         let runtime = LuauRuntime::new_isolated().expect("Failed to initialize runtime");
         let script = r#"
@@ -2942,4 +2978,62 @@ fn test_all_concave_bar_presets_eval() {
         "#;
         let ok: bool = runtime.lua.load(script).eval().unwrap();
         assert!(ok);
+    }
+
+    #[test]
+    fn test_pomodoro_and_stopwatch_real_epoch_progression_and_notify() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let calendar_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../config/zenith/overlays/Calendar.luau"
+        ))
+        .expect("read Calendar.luau");
+
+        let eval_script = format!(
+            r##"
+            local spawned = {{}}
+            Zenith.spawn = function(cmd, args, _timeout)
+                table.insert(spawned, {{ cmd = cmd, args = args }})
+                return {{ andThen = function() end }}
+            end
+
+            local Store = Zenith.import("core/store")
+            local Pomo = Zenith.import("core/pomodoro")
+
+            -- 1. Start Pomodoro with 42s remaining -> target_end_at anchored at os.time() + 42
+            Pomo.set_mode(false, 42)
+            Pomo.toggle()
+            assert(Store.get("services.pomodoro.running", false) == true, "Pomodoro must be running")
+            local target = tonumber(Store.get("services.pomodoro.target_end_at", 0)) or 0
+            assert(target >= os.time() + 40, "target_end_at must be epoch + remaining")
+
+            -- Simulate 12 seconds elapsed by shifting target_end_at back 12s
+            Store.set("services.pomodoro.target_end_at", os.time() + 30)
+            local st = Pomo.tick(false)
+            assert(st.running == true, "Pomodoro still running")
+            assert(st.remaining >= 29 and st.remaining <= 30, "remaining must decrement from epoch delta")
+
+            -- Simulate timer reaching zero -> stops running and dispatches notify-send
+            Store.set("services.pomodoro.target_end_at", os.time() - 1)
+            local done_st = Pomo.tick(false)
+            assert(done_st.running == false, "Pomodoro must stop at 0")
+            assert(done_st.remaining == 0, "Pomodoro remaining must hit 0")
+            assert(#spawned == 1 and spawned[1].cmd == "notify-send", "notify-send must fire on Pomodoro completion")
+
+            -- 2. Stopwatch real epoch progression in Calendar.luau
+            Store.set("ui.calendar.tab", 3)
+            Store.set("ui.calendar.sw_running", true)
+            Store.set("ui.calendar.sw_elapsed", 0)
+            Store.set("ui.calendar.sw_started_at", os.time() - 65)
+
+            local cal_fn = assert(loadstring([===[{calendar_src}]===]))
+            local _win = cal_fn()
+            local sw_elapsed = tonumber(Store.get("ui.calendar.sw_elapsed", 0)) or 0
+            assert(sw_elapsed >= 64 and sw_elapsed <= 66, "Stopwatch sw_elapsed must advance via sw_started_at epoch, got " .. tostring(sw_elapsed))
+            return "ok"
+        "##
+        );
+
+        let res: String = runtime.lua.load(&eval_script).eval().expect("pomodoro/stopwatch epoch eval");
+        assert_eq!(res, "ok");
     }

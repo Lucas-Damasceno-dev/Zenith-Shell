@@ -79,7 +79,7 @@ Measured numbers (memory, reload) are in the README section "Desempenho Medido" 
 - [x] **GPU Rendering Backend Evaluation:**
   - Evaluated Mesa/EGL/WGPU vs Tiny-Skia SHM. Mesa driver overhead (+20-35 MB dirty heap) exceeds 15MB VmRSS target. Selected sub-1.2ms CPU rasterization + Compositor GPU hardware blur.
 - [x] **Fast Dual-Kawase Blur:**
-  - Dynamic compositor hardware blur via Hyprland IPC `keyword layerrule blur` and `ignorezero` on `zenith-bar` and `zenith-popup-.*` at 0 client CPU/RAM cost.
+  - Dynamic compositor hardware blur via Hyprland IPC `keyword layerrule blur` and `ignorezero` on `zenith-bar`, `zenith-popup-.*`, and `zenith-dock` at 0 client CPU/RAM cost.
 - [x] **Spring Physics Animation Engine (`zenith-core` / `zenith-layout`):**
   - Analytical damped harmonic oscillator (`SpringAnimation` with `gentle`, `wobbly`, `stiff` presets).
   - Luau runtime bindings in `Zenith.Spring`.

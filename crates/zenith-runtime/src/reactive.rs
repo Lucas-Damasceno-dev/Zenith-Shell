@@ -113,6 +113,8 @@ pub struct ReactiveGraph {
     signal_values: RwLock<HashMap<SignalId, SignalValue>>,
     /// Associated effects per mounted tree ID for zero-leak cleanup
     tree_effects: RwLock<HashMap<String, Vec<EffectId>>>,
+    /// Local signals created directly during a tree mount (excludes global/module signals)
+    tree_signals: RwLock<HashMap<String, Vec<SignalId>>>,
 }
 
 impl Default for ReactiveGraph {
@@ -130,7 +132,33 @@ impl ReactiveGraph {
             mounted_trees: RwLock::new(HashMap::new()),
             signal_values: RwLock::new(HashMap::new()),
             tree_effects: RwLock::new(HashMap::new()),
+            tree_signals: RwLock::new(HashMap::new()),
         }
+    }
+
+    /// Associates a newly created local signal with the currently mounting tree (if any).
+    pub fn register_tree_signal(&self, signal_id: SignalId) {
+        CURRENT_MOUNTING_TREE.with(|tree| {
+            if let Some(ref t) = *tree.borrow() {
+                self.tree_signals
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .entry(t.clone())
+                    .or_default()
+                    .push(signal_id);
+            }
+        });
+    }
+
+    /// Returns internal table cardinalities `(node_bindings, subscribers, effects, mounted_trees, signal_values)` for leak testing.
+    pub fn stats(&self) -> (usize, usize, usize, usize, usize) {
+        (
+            self.node_bindings.read().unwrap_or_else(PoisonError::into_inner).len(),
+            self.subscribers.read().unwrap_or_else(PoisonError::into_inner).len(),
+            self.effects.read().unwrap_or_else(PoisonError::into_inner).len(),
+            self.mounted_trees.read().unwrap_or_else(PoisonError::into_inner).len(),
+            self.signal_values.read().unwrap_or_else(PoisonError::into_inner).len(),
+        )
     }
 
     pub fn next_signal_id() -> SignalId {
@@ -212,17 +240,18 @@ impl ReactiveGraph {
         bindings.entry(signal_id).or_default().push(binding);
     }
 
-    /// Cleans stale node bindings and effects for a specific tree before re-evaluation.
-    /// Preserves signal values and global state across tree re-evaluation and hot reloads.
+    /// Cleans stale node bindings, tree-local signals, mounted root, and effects for a specific tree.
+    /// Preserves global/module signal values across tree re-evaluation and hot reloads.
     pub fn clear_tree(&self, tree_id: &str) {
-        // 1. Clean stale node bindings
+        // 1. Clean stale node bindings and prune empty signal buckets
         {
             let mut bindings = self.node_bindings.write().unwrap_or_else(PoisonError::into_inner);
-            for list in bindings.values_mut() {
+            bindings.retain(|_, list| {
                 list.retain(|b| b.tree_id != tree_id);
-            }
+                !list.is_empty()
+            });
         }
-        // 2. Clean stale effects
+        // 2. Clean stale effects and prune empty subscriber buckets
         {
             let mut tree_effs = self.tree_effects.write().unwrap_or_else(PoisonError::into_inner);
             if let Some(eff_ids) = tree_effs.remove(tree_id) {
@@ -231,10 +260,30 @@ impl ReactiveGraph {
                 for id in &eff_ids {
                     effects.remove(id);
                 }
-                for list in subs.values_mut() {
+                subs.retain(|_, list| {
                     list.retain(|id| !eff_ids.contains(id));
+                    !list.is_empty()
+                });
+            }
+        }
+        // 3. Clean tree-local signal values (leaves global Zenith.Signals.* untouched)
+        {
+            let mut tree_sigs = self.tree_signals.write().unwrap_or_else(PoisonError::into_inner);
+            if let Some(sig_ids) = tree_sigs.remove(tree_id) {
+                let mut vals = self.signal_values.write().unwrap_or_else(PoisonError::into_inner);
+                let mut bindings = self.node_bindings.write().unwrap_or_else(PoisonError::into_inner);
+                let mut subs = self.subscribers.write().unwrap_or_else(PoisonError::into_inner);
+                for sig_id in &sig_ids {
+                    vals.remove(sig_id);
+                    bindings.remove(sig_id);
+                    subs.remove(sig_id);
                 }
             }
+        }
+        // 4. Drop stale mounted UiNode tree
+        {
+            let mut trees = self.mounted_trees.write().unwrap_or_else(PoisonError::into_inner);
+            trees.remove(tree_id);
         }
     }
 

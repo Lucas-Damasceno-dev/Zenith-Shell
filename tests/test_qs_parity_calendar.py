@@ -166,6 +166,16 @@ class TestQSParityCalendarAndMedia(unittest.TestCase):
         self.assertIn('"Down"', self.media_text)
         self.assertIn('"m"', self.media_text)
 
+    def test_pomodoro_and_stopwatch_epoch_progression_contract(self):
+        """Pomodoro and Stopwatch must persist real epoch timestamps (target_end_at / sw_started_at) and notify on zero."""
+        pomo_engine = (ZENITH_DIR / "core" / "pomodoro.luau").read_text(encoding="utf-8")
+        self.assertTrue(pomo_engine.startswith("--!strict"))
+        self.assertIn("services.pomodoro.target_end_at", pomo_engine)
+        self.assertIn("os.time()", pomo_engine)
+        self.assertIn('"notify-send"', pomo_engine)
+        self.assertIn('Zenith.import("core/pomodoro")', self.calendar_text)
+        self.assertIn("ui.calendar.sw_started_at", self.calendar_text)
+
 
 if __name__ == "__main__":
     unittest.main()

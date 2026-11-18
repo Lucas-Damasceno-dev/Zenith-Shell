@@ -407,9 +407,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_tray_list() {
-        let items = TrayService::list();
-        assert!(items.is_empty() || !items.is_empty());
+    fn test_tray_cache_snapshot_retention() {
+        let cache = TrayService::cache();
+        let fixture = TrayItem {
+            id: "sni-fixture-app".to_string(),
+            title: "Fixture Tray App".to_string(),
+            icon_name: "network-wireless".to_string(),
+            service: "org.kde.StatusNotifierItem-9999-1/StatusNotifierItem".to_string(),
+        };
+        let prev = {
+            let mut guard = cache.lock().unwrap();
+            let prev_items = guard.items.clone();
+            guard.items = vec![fixture.clone()];
+            guard.last_query = Instant::now();
+            prev_items
+        };
+
+        let listed = TrayService::list();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, fixture.id);
+        assert_eq!(listed[0].title, fixture.title);
+        assert_eq!(listed[0].icon_name, fixture.icon_name);
+
+        {
+            let mut guard = cache.lock().unwrap();
+            guard.items = prev;
+        }
     }
 
     #[test]

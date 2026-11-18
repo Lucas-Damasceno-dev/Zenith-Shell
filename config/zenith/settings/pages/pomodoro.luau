@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
+local PomoEngine = Zenith.import("core/pomodoro")
 
 local function PomodoroPage()
     return C.page("settings_page_pomodoro", "Pomodoro", "Temporizador de foco, ciclos de trabalho e pausas na barra de status.", {
@@ -34,14 +35,15 @@ local function PomodoroPage()
         C.section("Controles Rápidos", "Iniciar, pausar ou reiniciar o temporizador de foco.", {
             C.row({
                 C.button("btn_pomodoro_toggle", "󰔛", "Iniciar / Pausar Timer", function()
-                    local r = Store.get("services.pomodoro.running", false) == true
-                    Store.set("services.pomodoro.running", not r)
+                    local _ = Store.get("services.pomodoro.running", false)
+                    PomoEngine.toggle()
                 end),
                 C.button("btn_pomodoro_reset", "󰦨", "Resetar Timer", function()
                     Store.set("services.pomodoro.running", false)
                     Store.set("services.pomodoro.is_break", false)
                     local dur = tonumber(Store.get("services.pomodoro.work_duration_min", 25)) or 25
                     Store.set("services.pomodoro.remaining", dur * 60)
+                    PomoEngine.reset(false)
                 end),
                 C.button("btn_pomodoro_calendar", "󰃶", "Abrir Calendário", function()
                     Zenith.action("popup:toggle:Calendar")

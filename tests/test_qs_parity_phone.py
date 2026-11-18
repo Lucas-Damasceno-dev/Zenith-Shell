@@ -137,6 +137,8 @@ class TestQuickshellParityPhoneAndErrorLog(unittest.TestCase):
         # Log inspection & formatting
         self.assertIn("journalctl", src, "ErrorLog.luau deve inspecionar journalctl")
         self.assertIn("wl-copy", src, "ErrorLog.luau deve copiar logs via wl-copy")
+        self.assertIn("format_diagnostic_prompt", src, "AI Explain deve formatar e copiar prompt diagnóstico real")
+        self.assertNotIn("Analisando ocorrências do sistema com assistente inteligente", src)
         self.assertIn("is_issue_line", src, "ErrorLog.luau deve classificar linhas com is_issue_line")
         self.assertIn("Overlay.list", src, "ErrorLog.luau deve utilizar lista rolável Overlay.list")
 

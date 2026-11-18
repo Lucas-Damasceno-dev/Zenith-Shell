@@ -415,6 +415,8 @@ pub struct BarInstance {
     pub surface: LayerSurface,
     pub width: u32,
     pub height: u32,
+    pub applied_anchor: Anchor,
+    pub applied_exclusive_zone: i32,
     pub configured: bool,
     pub is_hidden: bool,
     pub computed_boxes: Vec<zenith_layout::ComputedBox>,
@@ -838,9 +840,11 @@ impl WaylandApp {
             output,
         );
 
-        layer_surface.set_anchor(self.get_bar_anchor());
+        let initial_anchor = self.get_bar_anchor();
+        let initial_ez = self.height as i32;
+        layer_surface.set_anchor(initial_anchor);
         layer_surface.set_size(0, self.height);
-        layer_surface.set_exclusive_zone(self.height as i32);
+        layer_surface.set_exclusive_zone(initial_ez);
         layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
 
         // Bar spans the full screen width (edge-to-edge status bar)
@@ -860,6 +864,8 @@ impl WaylandApp {
             surface: layer_surface,
             width: self.width,
             height: self.height,
+            applied_anchor: initial_anchor,
+            applied_exclusive_zone: initial_ez,
             configured: false,
             is_hidden: false,
             computed_boxes: Vec::new(),
@@ -1291,8 +1297,9 @@ impl WaylandApp {
         activated
     }
 
-    /// Re-evaluates the bar Luau script and updates the root UI tree immediately.
-    pub fn reload_bar(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+    /// Incrementally re-evaluates the bar Luau UI tree using warm `__zenith_modules` and `script_cache`,
+    /// preserving `computed_boxes` and `DamageRing` unless surface geometry (`anchor`, `height`, `exclusive_zone`) changed.
+    pub fn refresh_bar(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let script = self.bar_script.clone();
         if script.is_empty() {
             return Ok(());
@@ -1320,7 +1327,7 @@ impl WaylandApp {
                 Err(e) => {
                     tracing::warn!("Failed to re-evaluate bar script ({}): {}", tree_id, e);
                     if i == 0 {
-                        return Ok(());
+                        return Err(Box::new(e));
                     }
                 }
             }
@@ -1330,20 +1337,58 @@ impl WaylandApp {
         let ez = self.compute_effective_exclusive_zone();
 
         for bar in &mut self.bars {
-            bar.surface.set_anchor(target_anchor);
-            if bar.is_hidden {
-                bar.surface.set_size(0, 12);
-                bar.surface.set_exclusive_zone(0);
+            let (expected_h, expected_ez) = if bar.is_hidden {
+                (12, 0)
             } else {
-                bar.surface.set_size(0, target_height);
-                bar.surface.set_exclusive_zone(ez);
+                (target_height, ez)
+            };
+            if bar.applied_anchor != target_anchor
+                || bar.height != expected_h
+                || bar.applied_exclusive_zone != expected_ez
+            {
+                bar.applied_anchor = target_anchor;
+                bar.height = expected_h;
+                bar.applied_exclusive_zone = expected_ez;
+                bar.surface.set_anchor(target_anchor);
+                bar.surface.set_size(0, expected_h);
+                bar.surface.set_exclusive_zone(expected_ez);
+                bar.surface.commit();
+                bar.computed_boxes.clear();
+                bar.damage_ring.reset();
             }
-            bar.surface.commit();
-            bar.computed_boxes.clear();
-            bar.damage_ring.reset();
         }
         self.runtime.mark_tree_dirty("bar");
         Ok(())
+    }
+
+    /// Re-evaluates the bar Luau script and updates the root UI tree immediately.
+    pub fn reload_bar(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let _ = self.refresh_bar();
+        Ok(())
+    }
+
+    /// Incremental state refresh for `StateChanged` (`state_dirty`) events:
+    /// updates bar, open popup, and visible dock from warm in-memory scripts without clearing
+    /// `__zenith_modules`, without reading `.luau` files from disk, and without resetting `DamageRing`.
+    pub fn refresh_state(&mut self) {
+        let _ = self.refresh_bar();
+        self.sync_autohide_settings();
+        if self.bar_last_leave.is_none() {
+            let _ = self.update_bar_visibility();
+        }
+        if self.dock_last_leave.is_none() {
+            let _ = self.update_dock_visibility();
+        }
+        if !self.dock_hidden {
+            if let Some(script) = self.dock.as_ref().map(|d| d.script.clone()) {
+                if let Ok(root_ui) = self.runtime.eval_ui_for_tree("dock", &script) {
+                    if let Some(ref mut dock) = self.dock {
+                        dock.root_ui = root_ui;
+                    }
+                }
+            }
+        }
+        let _ = self.request_redraw();
     }
 
     /// Reloads Luau active component trees after file modifications.
@@ -1523,12 +1568,41 @@ impl WaylandApp {
         let _ = self.request_redraw();
     }
 
-    /// Re-evaluates Luau script and updates the UI tree on hot-reload.
+    /// Re-evaluates Luau script and updates the UI tree on real file-watcher / `zenith reload` hot-reload.
     /// Preserves the last rendered frame if syntax or evaluation error occurs (Error Boundary).
     pub fn reload_script(&mut self, script: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let prev_script = self.bar_script.clone();
+        self.runtime.clear_module_cache();
         self.bar_script = script.to_string();
-        self.reload_bar()?;
-        self.reload_active_trees();
+        if let Err(e) = self.refresh_bar() {
+            self.bar_script = prev_script;
+            return Err(e);
+        }
+
+        if let Some(ref popup) = self.popup {
+            let popup_id = popup.id.clone();
+            if let Some(cached_path) = self.overlay_path_cache.get(&popup_id) {
+                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
+                    if let Some(ref mut p) = self.popup {
+                        p.script = new_content;
+                    }
+                }
+            }
+            let _ = self.reload_popup(&popup_id);
+        }
+
+        if self.dock.is_some() {
+            if let Some(cached_path) = self.overlay_path_cache.get("dock") {
+                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
+                    if let Some(ref mut d) = self.dock {
+                        d.script = new_content;
+                    }
+                }
+            }
+            let _ = self.reload_dock();
+        }
+
+        let _ = self.request_redraw();
         Ok(())
     }
 
@@ -1783,6 +1857,8 @@ impl WaylandApp {
             // Escala de UI mudou com o overlay aberto: a superfície acompanha (configure atualiza o tamanho)
             if (new_scale - popup.ui_scale).abs() > f32::EPSILON {
                 popup.ui_scale = new_scale;
+                popup.computed_boxes.clear();
+                popup.damage_ring.reset();
                 if let Some((w, h)) = new_size {
                     popup.surface.set_size((w as f32 * new_scale).ceil() as u32, (h as f32 * new_scale).ceil() as u32);
                     popup.surface.commit();
@@ -1794,7 +1870,9 @@ impl WaylandApp {
             self.scroll_focus_into_view(index);
         }
         if let Some(ref mut popup) = self.popup {
-            popup.computed_boxes.clear();
+            if popup.spring.as_ref().is_some_and(|s| !s.is_settled()) {
+                popup.computed_boxes.clear();
+            }
             let _ = self.draw_popup();
         }
 
@@ -1806,6 +1884,7 @@ impl WaylandApp {
         self.remember_launcher_query();
         self.popup_deadline = None;
         if let Some(popup) = self.popup.take() {
+            self.runtime.unmount_tree(&format!("popup_{}", popup.id));
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
                 let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
             }
@@ -2138,11 +2217,12 @@ impl WaylandApp {
 
         if !autohide {
             self.bar_last_leave = None;
-            if is_hidden || self.bars.iter().any(|b| b.height != target_bar_h) {
+            if is_hidden || self.bars.iter().any(|b| b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
                 self.bar_hidden = false;
                 for bar in &mut self.bars {
                     bar.is_hidden = false;
                     bar.height = target_bar_h;
+                    bar.applied_exclusive_zone = visible_ez;
                     bar.computed_boxes.clear();
                     bar.damage_ring.reset();
                     bar.surface.set_size(0, target_bar_h);
@@ -2167,6 +2247,7 @@ impl WaylandApp {
             for bar in &mut self.bars {
                 bar.is_hidden = true;
                 bar.height = 12;
+                bar.applied_exclusive_zone = 0;
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, 12);
@@ -2186,6 +2267,7 @@ impl WaylandApp {
             for bar in &mut self.bars {
                 bar.is_hidden = false;
                 bar.height = target_bar_h;
+                bar.applied_exclusive_zone = visible_ez;
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, target_bar_h);
@@ -2196,9 +2278,10 @@ impl WaylandApp {
             }
             self.draw()?;
             return Ok(true);
-        } else if !should_hide && !is_hidden && (self.bars.iter().any(|b| b.height != target_bar_h) || self.has_bar_window_collision()) {
+        } else if !should_hide && !is_hidden && self.bars.iter().any(|b| b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
             for bar in &mut self.bars {
                 bar.height = target_bar_h;
+                bar.applied_exclusive_zone = visible_ez;
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, target_bar_h);
@@ -2973,6 +3056,7 @@ impl WaylandApp {
     /// Destroys the persistent dock layer surface.
     pub fn destroy_dock(&mut self) {
         if let Some(_dock) = self.dock.take() {
+            self.runtime.unmount_tree("dock");
             info!("Destroyed persistent dock layer surface");
         }
     }
@@ -3317,7 +3401,9 @@ impl WaylandApp {
         let is_animating = is_spring_animating || is_scroll_animating;
 
         if popup.closing && (spring_val <= 0.04 || !is_animating) {
+            let closed_id = popup.id.clone();
             self.popup = None;
+            self.runtime.unmount_tree(&format!("popup_{}", closed_id));
             return Ok(());
         }
 

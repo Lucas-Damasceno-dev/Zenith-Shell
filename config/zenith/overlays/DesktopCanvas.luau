@@ -28,16 +28,36 @@ local MONTHS = {
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 }
 
-local function get_greeting(hour: number): string
-    if hour >= 5 and hour < 12 then
-        return "Bom dia, Lucas"
-    elseif hour >= 12 and hour < 18 then
-        return "Boa tarde, Lucas"
-    elseif hour >= 18 and hour < 24 then
-        return "Boa noite, Lucas"
-    else
-        return "Boa madrugada, Lucas"
+local function resolve_user_name(): string
+    local custom = Store.get("user.name", nil)
+    if type(custom) == "string" and custom ~= "" then
+        return custom
     end
+    local user_fn = (Zenith :: any).user
+    if type(user_fn) == "function" then
+        local ok, raw = pcall(user_fn)
+        if ok and type(raw) == "string" and raw ~= "" and raw ~= "Zenith User" then
+            return string.upper(string.sub(raw, 1, 1)) .. string.sub(raw, 2)
+        end
+    end
+    return ""
+end
+
+local function get_greeting(hour: number, user_name: string?): string
+    local base: string
+    if hour >= 5 and hour < 12 then
+        base = "Bom dia"
+    elseif hour >= 12 and hour < 18 then
+        base = "Boa tarde"
+    elseif hour >= 18 and hour < 24 then
+        base = "Boa noite"
+    else
+        base = "Boa madrugada"
+    end
+    if type(user_name) == "string" and user_name ~= "" then
+        return base .. ", " .. user_name
+    end
+    return base
 end
 
 local function format_extended_date(is_preview: boolean): string
@@ -67,7 +87,7 @@ local function DesktopCanvasOverlay()
     -- 1. Relógio, Saudação e Data por extenso (DesktopClockWidget)
     local now_tab = if is_preview then { hour = 14 } else (os.date("*t") or { hour = 14 })
     local curr_hour = (type(now_tab) == "table" and tonumber(now_tab.hour)) or 14
-    local greeting_str = if is_preview then "Boa tarde, Lucas" else get_greeting(curr_hour)
+    local greeting_str = if is_preview then "Boa tarde" else get_greeting(curr_hour, resolve_user_name())
 
     local time_str = if is_preview then "12:00" else tostring(os.date("%H:%M") or "12:00")
     local date_str = format_extended_date(is_preview)

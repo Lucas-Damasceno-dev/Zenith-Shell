@@ -67,23 +67,28 @@ impl ClipboardService {
         }
     }
 
-    fn fetch_history_native() -> Vec<ClipboardItem> {
+    pub(crate) fn parse_cliphist_output(out_str: &str) -> Vec<ClipboardItem> {
         let mut items = Vec::new();
-        if let Ok(output) = std::process::Command::new("cliphist").arg("list").output() {
-            if output.status.success() {
-                let out_str = String::from_utf8_lossy(&output.stdout);
-                for line in out_str.lines().take(50) {
-                    if let Some((id, text)) = line.split_once('\t') {
-                        items.push(ClipboardItem {
-                            id: id.to_string(),
-                            text: text.to_string(),
-                            is_image: text.starts_with("[[ binary data"),
-                        });
-                    }
-                }
+        for line in out_str.lines().take(50) {
+            if let Some((id, text)) = line.split_once('\t') {
+                items.push(ClipboardItem {
+                    id: id.to_string(),
+                    text: text.to_string(),
+                    is_image: text.starts_with("[[ binary data"),
+                });
             }
         }
         items
+    }
+
+    fn fetch_history_native() -> Vec<ClipboardItem> {
+        if let Ok(output) = std::process::Command::new("cliphist").arg("list").output() {
+            if output.status.success() {
+                let out_str = String::from_utf8_lossy(&output.stdout);
+                return Self::parse_cliphist_output(&out_str);
+            }
+        }
+        Vec::new()
     }
 
     /// Safely decodes and copies an item by id directly via cliphist and wl-copy
@@ -162,9 +167,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_clipboard_cache_initialization() {
-        let items = ClipboardService::get_history();
-        assert!(items.is_empty() || !items.is_empty());
+    fn test_clipboard_parse_and_cache_retention() {
+        let raw = "104\tcargo test --workspace\n103\t[[ binary data 48 KiB png 1920x1080 ]]\ninvalid_line_without_tab\n";
+        let parsed = ClipboardService::parse_cliphist_output(raw);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].id, "104");
+        assert_eq!(parsed[0].text, "cargo test --workspace");
+        assert!(!parsed[0].is_image);
+        assert_eq!(parsed[1].id, "103");
+        assert!(parsed[1].is_image);
+
+        let cache_arc = ClipboardService::cache();
+        let prev = {
+            let mut guard = cache_arc.lock().unwrap();
+            let prev_items = guard.items.clone();
+            guard.items = parsed.clone();
+            guard.last_fetch = Instant::now();
+            prev_items
+        };
+        assert_eq!(ClipboardService::get_history(), parsed);
+        cache_arc.lock().unwrap().items = prev;
     }
 
     #[test]

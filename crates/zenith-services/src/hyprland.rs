@@ -421,18 +421,25 @@ impl HyprlandService {
     }
 
     /// Automatically configure hardware-accelerated dual-kawase blur layer rules in Hyprland
-    /// for Zenith bar and overlays without CPU/SHM cost.
+    /// for Zenith bar, dock, and overlays without CPU/SHM cost.
     pub fn apply_glassmorphism_rules() {
-        let rules = [
-            ("layerrule", "blur, zenith-bar"),
-            ("layerrule", "ignorezero, zenith-bar"),
-            ("layerrule", "blur, zenith-popup-.*"),
-            ("layerrule", "ignorezero, zenith-popup-.*"),
-        ];
+        let rules = Self::glassmorphism_layer_rules();
 
         for (k, v) in rules {
             let _ = Self::keyword(k, v);
         }
+    }
+
+    /// Canonical Hyprland layer rules for Zenith bar, popups, and dock.
+    pub const fn glassmorphism_layer_rules() -> [(&'static str, &'static str); 6] {
+        [
+            ("layerrule", "blur, zenith-bar"),
+            ("layerrule", "ignorezero, zenith-bar"),
+            ("layerrule", "blur, zenith-popup-.*"),
+            ("layerrule", "ignorezero, zenith-popup-.*"),
+            ("layerrule", "blur, zenith-dock"),
+            ("layerrule", "ignorezero, zenith-dock"),
+        ]
     }
 
     /// Register a callback invoked whenever Hyprland state changes.
@@ -555,13 +562,7 @@ impl HyprlandService {
                 spawn_event_listener(event_sock, cmd_sock.clone(), state.clone());
 
                 // Auto-configure hardware blur and ignorezero rules in Hyprland
-                let rules = [
-                    ("layerrule", "blur, zenith-bar"),
-                    ("layerrule", "ignorezero, zenith-bar"),
-                    ("layerrule", "blur, zenith-popup-.*"),
-                    ("layerrule", "ignorezero, zenith-popup-.*"),
-                ];
-                for (k, v) in rules {
+                for (k, v) in Self::glassmorphism_layer_rules() {
                     if let Ok(lua_code) = legacy_keyword_to_lua(k, v) {
                         let cmd = format!("eval {}\n", lua_code);
                         let _ = send_socket_command(&cmd_sock, &cmd);
@@ -613,60 +614,12 @@ impl HyprlandService {
                     ensure_minimum_workspaces(&mut workspaces, 1, 4);
                 }
 
-                let fallback_clients = vec![
-                    ClientItem {
-                        address: "0x1a2b3c".to_string(),
-                        title: "kitty".to_string(),
-                        class: "kitty".to_string(),
-                        initial_class: "kitty".to_string(),
-                        workspace_id: 1,
-                        workspace_name: "1".to_string(),
-                        floating: false,
-                        fullscreen: false,
-                        hidden: false,
-                        monitor: 0,
-                        pid: 1024,
-                        at: (0, 0),
-                        size: (800, 600),
-                    },
-                    ClientItem {
-                        address: "0x4d5e6f".to_string(),
-                        title: "Firefox — Zenith Shell".to_string(),
-                        class: "firefox".to_string(),
-                        initial_class: "firefox".to_string(),
-                        workspace_id: 2,
-                        workspace_name: "2".to_string(),
-                        floating: false,
-                        fullscreen: false,
-                        hidden: false,
-                        monitor: 0,
-                        pid: 2048,
-                        at: (0, 0),
-                        size: (1920, 1080),
-                    },
-                    ClientItem {
-                        address: "0x7a8b9c".to_string(),
-                        title: "Zenith-Shell — Visual Studio Code".to_string(),
-                        class: "code".to_string(),
-                        initial_class: "code".to_string(),
-                        workspace_id: 3,
-                        workspace_name: "3".to_string(),
-                        floating: false,
-                        fullscreen: false,
-                        hidden: false,
-                        monitor: 0,
-                        pid: 3072,
-                        at: (0, 0),
-                        size: (1920, 1080),
-                    },
-                ];
-
                 Arc::new(RwLock::new(HyprlandState {
                     is_hyprland: false,
                     active_workspace,
                     workspaces,
                     active_window,
-                    clients: fallback_clients,
+                    clients: Vec::new(),
                     monitors: vec![MonitorItem {
                         id: 0,
                         name: "DP-1".to_string(),
@@ -1500,18 +1453,59 @@ mod tests {
     }
 
     #[test]
-    fn test_fallback_clients_and_focus() {
-        if HyprlandService::get_state().read().unwrap().is_hyprland {
+    fn test_glassmorphism_layer_rules_include_dock() {
+        let rules = HyprlandService::glassmorphism_layer_rules();
+        assert!(rules.contains(&("layerrule", "blur, zenith-bar")));
+        assert!(rules.contains(&("layerrule", "blur, zenith-popup-.*")));
+        assert!(rules.contains(&("layerrule", "blur, zenith-dock")));
+        assert!(rules.contains(&("layerrule", "ignorezero, zenith-dock")));
+        for (k, v) in rules {
+            assert!(
+                legacy_keyword_to_lua(k, v).is_ok(),
+                "Layerrule must translate cleanly to Hyprland Lua expression: {} {}",
+                k,
+                v
+            );
+        }
+    }
+
+    #[test]
+    fn test_fallback_clients_empty_and_focus_fixture() {
+        let state = HyprlandService::get_state();
+        if state.read().unwrap().is_hyprland {
             return;
         }
-        let clients = HyprlandService::clients_snapshot();
-        assert!(!clients.is_empty());
-        assert!(clients.iter().any(|c| c.class == "kitty"));
+        assert!(
+            HyprlandService::clients_snapshot().is_empty(),
+            "Outside Hyprland, clients_snapshot must be empty (zero fake clients)"
+        );
 
-        let kitty_addr = &clients[0].address;
-        let _ = HyprlandService::focus_window(kitty_addr);
+        // Inject explicit test fixture client to verify focus_window state transition deterministically
+        {
+            let mut w = state.write().unwrap();
+            w.clients.push(ClientItem {
+                address: "0xfeedcafe".to_string(),
+                title: "Fixture Terminal".to_string(),
+                class: "fixture-term".to_string(),
+                initial_class: "fixture-term".to_string(),
+                workspace_id: 2,
+                workspace_name: "2".to_string(),
+                floating: false,
+                fullscreen: false,
+                hidden: false,
+                monitor: 0,
+                pid: 4242,
+                at: (0, 0),
+                size: (800, 600),
+            });
+        }
+
+        let _ = HyprlandService::focus_window("0xfeedcafe");
         let win = HyprlandService::active_window_snapshot();
-        assert_eq!(win.class, clients[0].class);
+        assert_eq!(win.class, "fixture-term");
+        assert_eq!(win.address, "0xfeedcafe");
+
+        state.write().unwrap().clients.clear();
     }
 
     #[test]

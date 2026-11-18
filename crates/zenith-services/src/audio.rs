@@ -225,21 +225,6 @@ impl AudioService {
             }
         }
 
-        if sinks.is_empty() {
-            sinks = vec![
-                AudioDevice {
-                    id: 47,
-                    name: "Headphones / Jack Audio".to_string(),
-                    is_default: selected_id == 0 || selected_id == 47,
-                },
-                AudioDevice {
-                    id: 48,
-                    name: "Speakers / Line Out".to_string(),
-                    is_default: selected_id == 48,
-                },
-            ];
-        }
-
         sinks
     }
 
@@ -448,10 +433,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_list_sinks_output() {
+    fn test_list_sinks_no_fake_devices_and_wpctl_fixture() {
         let sinks = AudioService::list_sinks();
-        assert!(!sinks.is_empty());
-        assert!(sinks.iter().any(|s| !s.name.is_empty()));
+        for s in &sinks {
+            assert!(!s.name.is_empty());
+            assert_ne!(s.name, "Headphones / Jack Audio");
+            assert_ne!(s.name, "Speakers / Line Out");
+        }
+
+        assert!(AudioService::parse_wpctl_sinks("").is_empty());
+
+        let wpctl_fixture = "\
+Audio
+ ├─ Devices:
+ │      42. Built-in Audio [alsa]
+ ├─ Sinks:
+ │  *   54. Built-in Audio Analog Stereo        [vol: 0.75]
+ │      61. USB DAC Pro                         [vol: 1.00 MUTED]
+ ├─ Sources:
+ │      55. Built-in Audio Analog Mono          [vol: 0.80]
+";
+        let parsed = AudioService::parse_wpctl_sinks(wpctl_fixture);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].id, 54);
+        assert_eq!(parsed[0].name, "Built-in Audio Analog Stereo");
+        assert!(parsed[0].is_default);
+        assert_eq!(parsed[1].id, 61);
+        assert_eq!(parsed[1].name, "USB DAC Pro");
+        assert!(!parsed[1].is_default);
     }
 
     #[test]
