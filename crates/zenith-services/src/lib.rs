@@ -530,6 +530,16 @@ impl SystemService {
         }
     }
 
+    /// Lê o volume real agora (síncrono, ~ms de um `wpctl get-volume`) e grava no cache. Usado ao
+    /// abrir o OSD: a tecla de volume muda o PipeWire por fora (`wpctl set-volume` no bind do
+    /// Hyprland) e o cache de 3 s fazia o OSD mostrar a porcentagem anterior.
+    pub fn refresh_audio_now() -> AudioSnapshot {
+        match Self::query_wpctl_snapshot() {
+            Some(snap) => Self::update_audio_cache(|s| *s = snap),
+            None => Self::audio_snapshot(),
+        }
+    }
+
     /// Atomically mutate cached audio state for 0ms reactive UI feedback.
     pub fn update_audio_cache<F: FnOnce(&mut AudioSnapshot)>(f: F) -> AudioSnapshot {
         let cache_lock = AUDIO_CACHE.get_or_init(|| {
@@ -585,11 +595,17 @@ impl SystemService {
                     .name("audio-cache-update".into())
                     .spawn(move || {
                         if let Some(real_snap) = Self::query_wpctl_snapshot() {
+                            let mut changed = false;
                             if let Some(lock) = AUDIO_CACHE.get() {
                                 if let Ok(mut guard) = lock.write() {
+                                    changed = guard.0 != real_snap;
                                     guard.0 = real_snap;
                                     guard.1 = Instant::now();
                                 }
+                            }
+                            // Valor novo (mudança externa): redesenha já, sem esperar o próximo evento
+                            if changed {
+                                crate::AudioService::notify_change();
                             }
                         }
                         FETCHING.store(false, std::sync::atomic::Ordering::SeqCst);

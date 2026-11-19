@@ -14,6 +14,12 @@ impl WaylandApp {
     pub fn open_osd(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
         let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
         let id = canonical.as_str();
+        // OSD aberto por tecla de volume/brilho: o valor mudou fora da shell (wpctl/brightnessctl no
+        // bind). Lê o estado real antes de avaliar o Luau para o 1º frame já mostrar o número certo.
+        if id.eq_ignore_ascii_case("osd") {
+            zenith_services::SystemService::refresh_audio_now();
+            zenith_services::BrightnessService::invalidate_cache();
+        }
 
         if let Some(o) = self.osd.as_ref().filter(|o| o.id.eq_ignore_ascii_case(id) && !o.closing) {
             let auto_close = o.root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
