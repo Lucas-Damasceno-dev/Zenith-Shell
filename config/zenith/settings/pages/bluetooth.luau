@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function BluetoothPage()
-    return C.page("settings_page_bluetooth", "Bluetooth", "Estado do adaptador BlueZ. Clique no widget abre o painel de dispositivos; a dica lista os dispositivos conectados e suas baterias.", {
+    return C.page("settings_page_bluetooth", "Bluetooth", "Status do adaptador e dispositivos Bluetooth conectados.", {
         C.preview("bluetooth_showcase_banner", "bluetooth"),
         C.section("Menu ao clicar", "Prévia dos dispositivos Bluetooth aberta ao clicar no widget.", {
             C.overlay_preview("preview_bluetooth", "Bluetooth"),
@@ -20,8 +20,8 @@ local function BluetoothPage()
         }),
         C.section("Exibição & Ocultação", "Comportamento quando desligado ou sem conexões.", {
             C.row({
-                C.toggle("toggle_bluetooth_show_device", "bar.bluetooth.show_device", true, "󰂱", "Nome do Dispositivo"),
-                C.toggle("toggle_bluetooth_hide_off", "bar.bluetooth.hide_when_off", false, "󰂲", "Ocultar Desligado"),
+                C.toggle("toggle_bluetooth_show_device", "bar.bluetooth.show_device", true, "󰂱", "Nome do Dispositivo", "Exibe o nome do aparelho conectado"),
+                C.toggle("toggle_bluetooth_hide_off", "bar.bluetooth.hide_when_off", false, "󰂲", "Ocultar Desligado", "Oculta o widget quando o rádio estiver desligado"),
             }),
         }),
     })

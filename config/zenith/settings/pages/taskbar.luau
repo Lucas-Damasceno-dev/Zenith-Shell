@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function TaskbarPage()
-    return C.page("settings_page_taskbar", "Barra de Tarefas", "Lista de aplicativos e janelas abertas no Hyprland diretamente na barra de status.", {
+    return C.page("settings_page_taskbar", "Barra de Tarefas", "Lista de aplicativos e janelas abertas diretamente na barra de status.", {
         C.preview("taskbar_showcase_banner", "taskbar"),
         C.section("Menu ao clicar", "Prévia do alternador Exposé aberto pelo clique direito.", {
             C.overlay_preview("preview_expose_taskbar", "Expose"),

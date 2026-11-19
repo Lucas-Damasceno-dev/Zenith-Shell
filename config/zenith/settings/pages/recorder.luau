@@ -5,12 +5,12 @@
 local C = Zenith.import("settings/components")
 
 local function RecorderPage()
-    return C.page("settings_page_recorder", "Gravação", "Indicador de gravação (wf-recorder). Por padrão só aparece enquanto grava; clique para parar.", {
+    return C.page("settings_page_recorder", "Gravação", "Indicador de gravação de tela. Clique no widget para interromper.", {
         C.preview("recorder_showcase_banner", "recorder"),
         C.enable_card("recorder", "Habilita ou oculta o indicador de gravação."),
         C.section("Exibição", "Quando o indicador aparece e o que é mostrado.", {
             C.row({
-                C.toggle("toggle_recorder_hide_idle", "bar.recorder.hide_when_idle", true, "󰑋", "Ocultar Parado"),
+                C.toggle("toggle_recorder_hide_idle", "bar.recorder.hide_when_idle", true, "󰑋", "Ocultar Parado", "Oculta o widget quando não houver gravação ativa"),
                 C.toggle("toggle_recorder_show_label", "bar.recorder.show_label", false, "󰑊", "Rótulo REC", "Exibe REC durante a gravação"),
             }),
         }),
@@ -20,10 +20,10 @@ local function RecorderPage()
             }),
             C.chips("chip_recorder_mode_", "bar.recorder.mode", "fullscreen", {
                 { value = "fullscreen", label = "Tela Inteira", hint = "Monitor completo" },
-                { value = "region", label = "Região", hint = "Seleção de área com slurp" },
+                { value = "region", label = "Região", hint = "Seleção interativa de área" },
             }),
             C.chips("chip_recorder_fps_", "bar.recorder.fps", 0, {
-                { value = 0, label = "FPS Padrão", hint = "Automático (wf-recorder)" },
+                { value = 0, label = "FPS Padrão", hint = "Automático do sistema" },
                 { value = 30, label = "30 FPS", hint = "Econômico e mais leve" },
                 { value = 60, label = "60 FPS", hint = "Fluidez máxima" },
             }),

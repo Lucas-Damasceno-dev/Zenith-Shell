@@ -4,7 +4,7 @@
 local C = Zenith.import("settings/components")
 
 local function CaffeinePage()
-    return C.page("settings_page_caffeine", "Cafeína", "Impede que a tela apague ou bloqueie por inatividade (zwp_idle_inhibit_manager_v1) enquanto ligado.", {
+    return C.page("settings_page_caffeine", "Cafeína", "Impede que a tela apague ou bloqueie por inatividade.", {
         C.preview("caffeine_showcase_banner", "caffeine"),
         C.enable_card("caffeine", "Habilita ou oculta o botão de cafeína."),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
@@ -30,7 +30,7 @@ local function CaffeinePage()
         }),
         C.section("Notificações", "Avisos e alertas ao atingir o limite.", {
             C.row({
-                C.toggle("toggle_caffeine_notify", "bar.caffeine.notify", false, "󰂚", "Notificar ao Expirar", "Envia notificação na tela quando o temporizador desligar a cafeína"),
+                C.toggle("toggle_caffeine_notify", "bar.caffeine.notify", false, "󰂚", "Notificar ao Expirar", "Avisa na tela quando o tempo esgotar"),
             }),
         }),
     })

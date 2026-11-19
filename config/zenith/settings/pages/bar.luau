@@ -265,7 +265,7 @@ local function BarPage()
                     } }),
                 },
             }),
-            C.section("Catálogo de Formatos", "Clique em um formato para aplicar geometria e estilo de uma vez; ajuste fino nas outras abas.", {
+            C.section("Catálogo de Formatos", "Clique em um formato para aplicar estilo; ajuste nas abas.", {
                 C.grid(normative, cols),
             }),
             C.section("Experimentais", "Formas côncavas em evolução — podem mudar entre versões.", exp_children),
@@ -276,7 +276,7 @@ local function BarPage()
         local height = Store.get("bar.geometry.height", geom.height)
         local radius = Store.get("bar.geometry.radius_top", geom.radius_top)
         return {
-            C.section("Posição", "Borda da tela onde a barra fica (os overlays abrem do mesmo lado).", {
+            C.section("Posição", "Borda da tela onde a barra fica fixada.", {
                 C.chips("chip_bar_position_", "bar.position", "top", {
                     { value = "top", label = "󰁞  Topo" },
                     { value = "bottom", label = "󰁆  Base" },
@@ -284,10 +284,10 @@ local function BarPage()
             }),
             C.section("Dimensões", "Valores do formato ativo; o botão abaixo volta ao padrão dele.", {
                 C.grid({
-                    C.stepper("stepper_bar_height", "Altura", "󰘵", height, 20, 64, 2, { 24, 32, 36, 40, 48 }, function(v: number)
+                    C.stepper("stepper_bar_height", "Altura (px)", "󰘵", height, 20, 64, 2, { 24, 32, 36, 40, 48 }, function(v: number)
                         Store.set("bar.geometry.height", v)
                     end),
-                    C.stepper("stepper_bar_radius", "Arredondamento", "󰺕", radius, 0, 999, 2, { 0, 8, 12, 16, 999 }, function(v: number)
+                    C.stepper("stepper_bar_radius", "Arredondamento (px)", "󰺕", radius, 0, 999, 2, { 0, 8, 12, 16, 999 }, function(v: number)
                         -- Pílula (999) − passo volta a um raio real, não a 997
                         local r = if radius >= 999 and v < 999 then 32 else v
                         Store.batch("Arredondamento", function()
@@ -295,22 +295,22 @@ local function BarPage()
                             Store.set("bar.geometry.radius_bottom", r)
                         end)
                     end, function(v: number) return if v >= 999 then "pílula" else tostring(v) end),
-                    C.stepper("stepper_bar_margin_h", "Margem lateral", "󰖰", Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal), 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
+                    C.stepper("stepper_bar_margin_h", "Margem lateral (px)", "󰖰", Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal), 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
                         Store.set("bar.geometry.margin_horizontal", v)
                     end),
-                    C.stepper("stepper_bar_margin_t", "Margem da borda", "󰹑", Store.get("bar.geometry.margin_top", geom.margin_top), 0, 32, 1, { 0, 4, 8, 12, 16 }, function(v: number)
+                    C.stepper("stepper_bar_margin_t", "Margem da borda (px)", "󰹑", Store.get("bar.geometry.margin_top", geom.margin_top), 0, 32, 1, { 0, 4, 8, 12, 16 }, function(v: number)
                         Store.set("bar.geometry.margin_top", v)
                     end),
-                    C.stepper("stepper_bar_gap", "Espaço entre módulos", "󰕰", Store.get("bar.geometry.module_gap", geom.module_gap), 0, 24, 1, { 4, 6, 8, 12 }, function(v: number)
+                    C.stepper("stepper_bar_gap", "Espaço entre módulos (px)", "󰕰", Store.get("bar.geometry.module_gap", geom.module_gap), 0, 24, 1, { 4, 6, 8, 12 }, function(v: number)
                         Store.set("bar.geometry.module_gap", v)
                     end),
-                    C.stepper("stepper_bar_pad_h", "Preenchimento lateral", "󰖰", Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal), 0, 32, 2, { 0, 8, 12, 16 }, function(v: number)
+                    C.stepper("stepper_bar_pad_h", "Preenchimento lateral (px)", "󰖰", Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal), 0, 32, 2, { 0, 8, 12, 16 }, function(v: number)
                         Store.set("bar.geometry.padding_horizontal", v)
                     end),
-                    C.stepper("stepper_bar_pad_v", "Preenchimento vertical", "󰘵", tonumber(Store.get("bar.geometry.padding_vertical", geom.padding_vertical)) or 0, 0, 16, 1, { 0, 2, 4, 8 }, function(v: number)
+                    C.stepper("stepper_bar_pad_v", "Preenchimento vertical (px)", "󰘵", tonumber(Store.get("bar.geometry.padding_vertical", geom.padding_vertical)) or 0, 0, 16, 1, { 0, 2, 4, 8 }, function(v: number)
                         Store.set("bar.geometry.padding_vertical", v)
                     end),
-                    C.stepper("stepper_bar_border_w", "Espessura da borda", "󰹑", Store.get("bar.geometry.border_width", geom.border_width), 0, 4, 1, { 0, 1, 2 }, function(v: number)
+                    C.stepper("stepper_bar_border_w", "Espessura da borda (px)", "󰹑", Store.get("bar.geometry.border_width", geom.border_width), 0, 4, 1, { 0, 1, 2 }, function(v: number)
                         Store.set("bar.geometry.border_width", v)
                     end),
                 }, 2),
@@ -341,7 +341,7 @@ local function BarPage()
             table.insert(border_rows, C.color_picker("bar_border_color_picker", "bar.border_color_custom", "mauve"))
         end
         return {
-            C.section("Superfície", "Onde o fundo da barra é desenhado. Fundo por seção ou por widget desliga o fundo contínuo.", {
+            C.section("Superfície", "Fundo contínuo, por seção ou por widget individual.", {
                 C.grid({
                     C.toggle("toggle_root_background", "bar.styling_scope.root_background", scope.root_background, "󰘵", "Fundo contínuo", "Uma superfície cobrindo a barra"),
                     C.toggle("toggle_section_background", "bar.styling_scope.section_background", scope.section_background, "󰟀", "Fundo por seção", "Ilhas esquerda, centro e direita"),
@@ -349,21 +349,21 @@ local function BarPage()
                     C.toggle("toggle_compact_mode", "bar.styling_scope.compact_mode", scope.compact_mode, "󰘖", "Modo compacto", "Ícones, textos e paddings menores"),
                     C.toggle("toggle_auto_width_center", "bar.styling_scope.auto_width_center", scope.auto_width_center, "󰺕", "Cápsula centralizada", "Largura pelo conteúdo, no meio da tela"),
                     C.toggle("toggle_hide_center", "bar.styling_scope.hide_center", scope.hide_center or false, "󰓡", "Ocultar centro", "Deixa o meio da tela livre (HUD)"),
-                    C.toggle("toggle_bar_asymmetric_left", "bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false, "󰘵", "Fundo assimétrico", "Aplica fundo sólido de destaque no cluster esquerdo"),
+                    C.toggle("toggle_bar_asymmetric_left", "bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false, "󰘵", "Fundo assimétrico", "Fundo de destaque sólido na seção esquerda"),
                 }, 2),
             }),
             C.section("Seções e acabamento", "Seções visíveis, opacidade e cor da borda.", {
                 C.row({
-                    C.toggle("toggle_cluster_left", "bar.cluster_left_visible", true, "󰘵", "Seção esquerda"),
-                    C.toggle("toggle_cluster_right", "bar.cluster_right_visible", true, "󰘵", "Seção direita"),
+                    C.toggle("toggle_cluster_left", "bar.cluster_left_visible", true, "󰘵", "Seção esquerda", "Exibe os módulos da esquerda"),
+                    C.toggle("toggle_cluster_right", "bar.cluster_right_visible", true, "󰘵", "Seção direita", "Exibe os módulos da direita"),
                 }),
                 C.row({
-                    C.slider("slider_bar_opacity", "bar.opacity", 1.0, 0.1, 1.0, 0.05, "󰺕", "Opacidade do fundo",
+                    C.slider("slider_bar_opacity", "bar.opacity", 1.0, 0.1, 1.0, 0.05, "󰺕", "Opacidade do fundo (%)",
                         function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
                 }),
                 table.unpack(border_rows),
             }),
-            C.section("Quadro da barra", "Arraste as fichas entre as vagas (soltar sobre uma ficha insere antes dela; em Ocultos, desliga). Clique numa ficha para abrir as opções.", {
+            C.section("Quadro da barra", "Arraste as fichas entre as vagas para organizar.", {
                 C.drag_board(),
                 C.row({
                     C.button("btn_add_custom_widget", "󰐕", "Novo widget personalizado (comando)", function()
@@ -371,7 +371,7 @@ local function BarPage()
                     end, true),
                 }),
             }),
-            C.section("Alocação dos widgets", "Lista acessível pelo teclado: seção, vaga, 󰁍󰁔 ordem dentro da vaga, o ponto liga/desliga e 󰒓 abre as opções.", placement_cards()),
+            C.section("Alocação dos widgets", "Organização acessível: seção, vaga e ordem de cada widget.", placement_cards()),
         }
     end
 
@@ -383,7 +383,7 @@ local function BarPage()
                 C.toggle("toggle_exclusive_zone", "bar.exclusive_zone", true, "󰍹", "Reservar espaço", "Janelas não cobrem a barra visível"),
             }),
             C.row({
-                C.toggle("toggle_bar_capsule_autohide", "bar.styling_scope.autohide", scope.autohide or false, "󰺕", "Autohide da cápsula", "Ocultação no estilo dock para formato cápsula"),
+                C.toggle("toggle_bar_capsule_autohide", "bar.styling_scope.autohide", scope.autohide or false, "󰺕", "Ocultar cápsula", "Oculta a cápsula automaticamente"),
             }),
         }
         if autohide then
@@ -405,11 +405,11 @@ local function BarPage()
         end
         return {
             C.section("Visibilidade", "Como a barra divide a tela com as janelas.", behavior),
-            C.section("Camada", "Camada do layer-shell: Overlay fica acima de tudo, inclusive tela cheia.", {
+            C.section("Camada", "Sobreposição da barra em relação às outras janelas.", {
                 C.chips("chip_bar_layer_", "bar.layer", "top", {
-                    { value = "top", label = "Top" },
-                    { value = "bottom", label = "Bottom" },
-                    { value = "overlay", label = "Overlay" },
+                    { value = "top", label = "Acima das janelas" },
+                    { value = "bottom", label = "Abaixo das janelas" },
+                    { value = "overlay", label = "Sobreposição" },
                 }),
             }),
             C.section("Monitores", "Em quais saídas a barra aparece.", {

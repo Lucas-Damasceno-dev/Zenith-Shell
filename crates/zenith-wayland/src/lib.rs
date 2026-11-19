@@ -58,7 +58,7 @@ use smithay_client_toolkit::{
     },
     subcompositor::SubcompositorState,
 };
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_output, wl_shm, wl_surface},
@@ -446,6 +446,9 @@ pub struct WaylandApp {
     pub cursor_measure_buffer: cosmic_text::Buffer,
     pub swash_cache: cosmic_text::SwashCache,
     pub overlay_path_cache: std::collections::HashMap<String, std::path::PathBuf>,
+    /// Campo focado declarado por overlay na última abertura (`Zenith.Window{ focus }`): aplicado
+    /// ANTES da 1ª avaliação na próxima abertura, o que dispensa a reavaliação (~20 ms no Launcher)
+    pub overlay_focus_cache: std::collections::HashMap<String, Option<String>>,
     pub qh: QueueHandle<Self>,
     pub inspect_mode: bool,
     pub modifiers: Modifiers,
@@ -613,6 +616,7 @@ impl WaylandApp {
             cursor_measure_buffer: cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(14.0, 14.0 * 1.3)),
             swash_cache: cosmic_text::SwashCache::new(),
             overlay_path_cache: std::collections::HashMap::new(),
+            overlay_focus_cache: std::collections::HashMap::new(),
             qh: qh.clone(),
             inspect_mode: false,
             modifiers: Modifiers::default(),

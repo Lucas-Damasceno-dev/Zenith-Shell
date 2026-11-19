@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function DiskPage()
-    return C.page("settings_page_disk", "Disco", "Uso do sistema de arquivos (statvfs) no ponto de montagem escolhido.", {
+    return C.page("settings_page_disk", "Disco", "Uso de armazenamento no ponto de montagem escolhido.", {
         C.preview("disk_showcase_banner", "disk"),
         C.enable_card("disk", "Habilita ou oculta o widget de disco."),
         C.section("Modo de Exibição", "Formato do texto mostrado na barra.", {

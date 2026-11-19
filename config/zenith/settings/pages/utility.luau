@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function UtilityPage()
-    return C.page("settings_page_utility", "Hub de Utilidades", "Ferramentas do sistema, capturas com grim/slurp/swappy, gravação com wf-recorder, OCR Tesseract e busca Lens.", {
+    return C.page("settings_page_utility", "Hub de Utilidades", "Capturas de tela, gravação de vídeo, cores e reconhecimento de texto.", {
         C.preview("utility_showcase_banner", "utility"),
         C.section("Menu ao clicar", "Prévia do Hub de Utilidades aberto ao clicar no widget.", {
             C.overlay_preview("preview_utility", "Utility"),
@@ -27,10 +27,10 @@ local function UtilityPage()
                 { value = 10, label = "10 segundos", hint = "10 s" },
             }),
             C.row({
-                C.toggle("toggle_util_copy_only", "overlays.utility.copy_only", false, "󰆏", "Copiar para Área de Transferência", "Não salva arquivo no disco; copia direto para o clipboard (wl-copy)"),
+                C.toggle("toggle_util_copy_only", "overlays.utility.copy_only", false, "󰆏", "Copiar para Área de Transferência", "Copia direto para a área de transferência"),
             }),
         }),
-        C.section("Gravação de Vídeo (Screen Recording)", "Diretório, contêiner de arquivo e taxa de quadros (FPS) via wf-recorder.", {
+        C.section("Gravação de Vídeo", "Diretório, formato do vídeo e taxa de quadros.", {
             C.row({
                 C.text_field("field_util_records_dir", "overlays.utility.records_dir", "$HOME/Videos/ScreenRecords", "󰑋", "Diretório de Gravações", "$HOME/Videos/ScreenRecords"),
             }),
@@ -44,7 +44,7 @@ local function UtilityPage()
                 { value = 60, label = "60 FPS", hint = "Fluido" },
             }),
         }),
-        C.section("Ferramentas, Cores & OCR", "Formato do conta-gotas, idiomas do OCR Tesseract e provedor de busca visual Lens.", {
+        C.section("Ferramentas, Cores & OCR", "Formato do conta-gotas, idiomas de OCR e busca visual.", {
             C.chips("chip_util_color_format_", "overlays.utility.color_format", "hex", {
                 { value = "hex", label = "HEX (#RRGGBB)" },
                 { value = "rgb", label = "RGB (r, g, b)" },

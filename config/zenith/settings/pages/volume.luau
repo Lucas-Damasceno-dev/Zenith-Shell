@@ -13,7 +13,7 @@ local function VolumePage()
         C.enable_card("volume", "Habilita ou oculta o widget de volume sem perder suas preferências."),
         C.section("Exibição", "Porcentagem ao lado do ícone de nível.", {
             C.row({
-                C.toggle("toggle_volume_show_percent", "bar.volume.show_percent", true, "󰏰", "Mostrar Porcentagem"),
+                C.toggle("toggle_volume_show_percent", "bar.volume.show_percent", true, "󰏰", "Mostrar Porcentagem", "Exibe o valor numérico do volume"),
             }),
         }),
         C.section("Passo da Rolagem", "Quanto o volume muda a cada passo da roda do mouse sobre o widget.", {
@@ -33,7 +33,7 @@ local function VolumePage()
         C.section("Ação do Clique", "Comportamento do botão esquerdo sobre o widget.", {
             C.chips("chip_volume_click_", "bar.volume.click_action", "mute", {
                 { value = "mute", label = "Alternar Mudo", hint = "padrão" },
-                { value = "popup:toggle:Audio", label = "Abrir Mixer", hint = "overlay Audio" },
+                { value = "popup:toggle:Audio", label = "Abrir Mixer", hint = "painel de áudio" },
                 { value = "popup:toggle:Settings", label = "Abrir Configurações", hint = "menu" },
             }),
         }),

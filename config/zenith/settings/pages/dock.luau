@@ -174,7 +174,7 @@ local function DockPage()
             C.row({
                 C.slider("slider_dock_magnification_scale", "dock.magnification_scale", 1.55, 1.0, 2.0, 0.05, "󰍉", "Intensidade da ampliação",
                     function(v: number) return string.format("%.2fx", v) end),
-                C.slider("slider_dock_magnification_radius", "dock.magnification_radius", 130, 40, 400, 5, "󰺕", "Raio de influência",
+                C.slider("slider_dock_magnification_radius", "dock.magnification_radius", 130, 40, 400, 5, "󰺕", "Raio de influência (px)",
                     function(v: number) return string.format("%d px", math.floor(v + 0.5)) end),
             }),
             C.grid({
@@ -190,9 +190,9 @@ local function DockPage()
                 { value = "bar", label = "Barra única", hint = "Exibe barra horizontal sob o ícone" },
             }),
         }))
-        table.insert(children, C.section("Acessórios e Módulos", "Módulos integrados ao dock da Quickshell.", {
+        table.insert(children, C.section("Acessórios e Módulos", "Módulos e atalhos integrados ao dock.", {
             C.row({
-                C.toggle("toggle_dock_mpris", "dock.show_mpris", true, "󰝚", "Pílula de Mídia (MPRIS)", "Controles e faixa atual na barra do dock"),
+                C.toggle("toggle_dock_mpris", "dock.show_mpris", true, "󰝚", "Pílula de Mídia (MPRIS)", "Controles e faixa atual no dock"),
                 C.toggle("toggle_dock_trash", "dock.show_trash", true, "󰩺", "Lixeira", "Ícone com contador e esvaziamento rápido"),
             }),
             C.row({
@@ -200,7 +200,7 @@ local function DockPage()
                 C.toggle("toggle_dock_scratchpad", "dock.show_scratchpad", true, "󰖲", "Scratchpad", "Acesso rápido a janelas minimizadas"),
             }),
             C.row({
-                C.toggle("toggle_dock_utilities", "dock.show_utilities", false, "󰈊", "Utilitários Rápidos", "Color picker, screenshot e ferramentas"),
+                C.toggle("toggle_dock_utilities", "dock.show_utilities", false, "󰈊", "Utilitários Rápidos", "Seletor de cor, captura de tela e atalhos"),
             }),
         }))
         table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {

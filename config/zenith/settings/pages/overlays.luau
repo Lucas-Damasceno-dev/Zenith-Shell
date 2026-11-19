@@ -18,7 +18,7 @@ local SIDES = {
 }
 
 local function OverlaysPage()
-    return C.page("settings_page_overlays", "Overlays & Notificações", "OSD de volume/brilho, notificações na tela, calendário, mídia e menu de energia. Abrem do lado da barra (Barra › Posição).", {
+    return C.page("settings_page_overlays", "Overlays & Notificações", "Janelas flutuantes, avisos e controles rápidos da shell.", {
         C.section("Geometria", "Espaçamento em relação à barra, bordas da tela e posição dos menus.", {
             C.grid({
                 C.stepper("stepper_overlays_gap", "Distância da barra (px)", "󰕰", tonumber(Store.get("overlays.geometry.gap", 6)) or 6, 0, 24, 1, { 0, 4, 6, 8, 12, 16 }, function(v: number)
@@ -42,7 +42,7 @@ local function OverlaysPage()
                 C.toggle("toggle_osd_brightness", "overlays.osd.show_brightness", true, "󰃠", "Mostrar brilho", "Linha de brilho quando houver backlight"),
             }),
         }),
-        C.section("Notificações na Tela (Toast)", "Requer o daemon de notificações (Notificações › Daemon). Não perturbe silencia os toasts.", {
+        C.section("Notificações na Tela (Toast)", "Avisos flutuantes ao receber notificações no sistema.", {
             C.row({
                 C.toggle("toggle_toasts_enabled", "notifications.toasts", true, "󰂚", "Mostrar toasts", "Ao chegar uma notificação"),
                 C.toggle("toggle_toast_body", "notifications.toast_show_body", true, "󰦨", "Corpo da mensagem", "Além do título"),
@@ -61,7 +61,7 @@ local function OverlaysPage()
                 { value = "monday", label = "Segunda", hint = "ISO 8601" },
             }),
             C.row({
-                C.toggle("toggle_calendar_weekends", "overlays.calendar.dim_weekends", true, "󰃶", "Esmaecer fins de semana"),
+                C.toggle("toggle_calendar_weekends", "overlays.calendar.dim_weekends", true, "󰃶", "Esmaecer fins de semana", "Reduz o brilho do sábado e domingo"),
             }),
         }),
         C.section("Mídia", "Overlay de controle MPRIS e reprodutor de mídia.", {
@@ -79,14 +79,14 @@ local function OverlaysPage()
             C.overlay_preview("preview_overlay_power", "Power"),
             C.row({
                 C.toggle("toggle_power_confirm", "overlays.power.confirm", true, "󰀦", "Confirmar ações", "Suspender/reiniciar/desligar pedem 2º clique"),
-                C.toggle("toggle_power_profiles", "overlays.power.show_profiles", true, "󰾅", "Perfis de energia", "power-profiles-daemon"),
+                C.toggle("toggle_power_profiles", "overlays.power.show_profiles", true, "󰾅", "Perfis de energia", "Alterne entre economia, equilibrado e desempenho"),
             }),
             C.chips("chip_power_lock_mode_", "overlays.power.lock_mode", "command", {
                 { value = "command", label = "󰌾  Comando externo" },
                 { value = "zenith", label = "󰍁  Tela da Zenith" },
             }),
             if Store.get("overlays.power.lock_mode", "command") == "zenith" then C.row({
-                C.toggle("toggle_lock_show_date", "overlays.lock.show_date", true, "󰃭", "Data na tela de bloqueio"),
+                C.toggle("toggle_lock_show_date", "overlays.lock.show_date", true, "󰃭", "Data na tela de bloqueio", "Exibe o dia e mês na tela de bloqueio"),
                 C.toggle("toggle_lock_show_hint", "overlays.lock.show_hint", true, "󰌌", "Dica de teclas", "Enter desbloqueia · Esc limpa"),
             }) else C.row({
                 C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
@@ -100,16 +100,16 @@ local function OverlaysPage()
                 end),
             }),
             C.row({
-                C.toggle("toggle_cc_wifi", "overlays.control_center.show_wifi", true, "󰤨", "Botão Wi-Fi"),
-                C.toggle("toggle_cc_bluetooth", "overlays.control_center.show_bluetooth", true, "󰂯", "Botão Bluetooth"),
+                C.toggle("toggle_cc_wifi", "overlays.control_center.show_wifi", true, "󰤨", "Botão Wi-Fi", "Botão de conexão Wi-Fi na central"),
+                C.toggle("toggle_cc_bluetooth", "overlays.control_center.show_bluetooth", true, "󰂯", "Botão Bluetooth", "Botão de Bluetooth na central"),
             }),
             C.row({
-                C.toggle("toggle_cc_dark_mode", "overlays.control_center.show_dark_mode", true, "󰔎", "Botão Modo Escuro"),
-                C.toggle("toggle_cc_dnd", "overlays.control_center.show_dnd", true, "󰂛", "Botão Não Perturbe"),
+                C.toggle("toggle_cc_dark_mode", "overlays.control_center.show_dark_mode", true, "󰔎", "Botão Modo Escuro", "Alternância entre modo claro e escuro"),
+                C.toggle("toggle_cc_dnd", "overlays.control_center.show_dnd", true, "󰂛", "Botão Não Perturbe", "Silencia avisos e notificações"),
             }),
             C.row({
-                C.toggle("toggle_cc_volume", "overlays.control_center.show_volume", true, "󰕾", "Controle de Volume"),
-                C.toggle("toggle_cc_brightness", "overlays.control_center.show_brightness", true, "󰃠", "Controle de Brilho"),
+                C.toggle("toggle_cc_volume", "overlays.control_center.show_volume", true, "󰕾", "Controle de Volume", "Controle deslizante de volume de áudio"),
+                C.toggle("toggle_cc_brightness", "overlays.control_center.show_brightness", true, "󰃠", "Controle de Brilho", "Controle deslizante de brilho da tela"),
             }),
         }),
         C.section("Ilha Dinâmica (Dynamic Island)", "Pílula expansível no topo central da tela para mídia, alertas e OSD.", {
@@ -243,7 +243,7 @@ local function OverlaysPage()
                 { value = "ja", label = "Japonês (JA)" },
             }),
         }),
-        C.section("Hub de Utilidades (Utility Menu)", "Capturas com grim/slurp/swappy, gravação wf-recorder, OCR e busca Lens.", {
+        C.section("Hub de Utilidades (Utility Menu)", "Capturas de tela, gravação, reconhecimento de texto e busca.", {
             C.overlay_preview("preview_overlay_utility", "Utility"),
             C.row({
                 C.button("btn_open_utility", "󰚩", "Abrir Hub de Utilidades", function()
@@ -297,7 +297,7 @@ local function OverlaysPage()
                 end),
             }),
         }),
-        C.section("Diagnóstico & Log de Erros", "Visualizador de erros do systemd e journalctl.", {
+        C.section("Diagnóstico & Log de Erros", "Visualizador de registros e falhas do sistema.", {
             C.overlay_preview("preview_overlay_error_log", "ErrorLog"),
             C.row({
                 C.button("btn_open_errorlog_overlay", "󰀦", "Abrir Log de Erros", function()

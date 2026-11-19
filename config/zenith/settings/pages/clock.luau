@@ -19,8 +19,8 @@ local function ClockPage()
                 C.toggle("toggle_clock_seconds", "bar.clock.show_seconds", false, "󱑂", "Mostrar segundos", "Atualiza a cada segundo"),
             }),
             C.row({
-                C.toggle("toggle_clock_show_icon", "bar.clock.show_icon", true, "󰅐", "Ícone do relógio"),
-                C.toggle("toggle_clock_show_date", "bar.clock.show_date", true, "󰃭", "Mostrar data"),
+                C.toggle("toggle_clock_show_icon", "bar.clock.show_icon", true, "󰅐", "Ícone do relógio", "Exibe o símbolo de relógio antes do texto"),
+                C.toggle("toggle_clock_show_date", "bar.clock.show_date", true, "󰃭", "Mostrar data", "Exibe o dia e mês junto ao horário"),
             }),
         }),
     }

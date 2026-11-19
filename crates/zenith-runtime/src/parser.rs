@@ -6,6 +6,92 @@ use zenith_layout::{
     AlignItems, Color, FlexDirection, JustifyContent, NodeStyle, ShadowStyle, UiNode,
 };
 
+/// Conversão rápida de um `LuaValue` lido da tabela: `Some(Some(v))` tipo exato, `Some(None)` tipo
+/// incompatível (sem coerção possível), `None` talvez coercível (cai no caminho do mlua).
+pub(crate) trait FastFrom: Sized {
+    fn fast(v: &LuaValue) -> Option<Option<Self>>;
+}
+impl FastFrom for String {
+    fn fast(v: &LuaValue) -> Option<Option<Self>> {
+        match v {
+            LuaValue::String(s) => Some(s.to_str().ok().map(|s| s.to_string())),
+            LuaValue::Integer(_) | LuaValue::Number(_) => None, // número → string: coerção do mlua
+            _ => Some(None),
+        }
+    }
+}
+macro_rules! fast_float {
+    ($($t:ty),*) => {$(
+        impl FastFrom for $t {
+            fn fast(v: &LuaValue) -> Option<Option<Self>> {
+                match v {
+                    LuaValue::Integer(i) => Some(Some(*i as $t)),
+                    LuaValue::Number(n) => Some(Some(*n as $t)),
+                    LuaValue::String(_) => None, // "12" → número: coerção do mlua
+                    _ => Some(None),
+                }
+            }
+        }
+    )*};
+}
+fast_float!(f32, f64);
+// Inteiros: caminho rápido só quando o valor cabe exatamente no tipo; fora da faixa ou com fração,
+// o mlua decide (mesmo resultado de antes, sem saturar)
+macro_rules! fast_int {
+    ($($t:ty),*) => {$(
+        impl FastFrom for $t {
+            fn fast(v: &LuaValue) -> Option<Option<Self>> {
+                match v {
+                    LuaValue::Integer(i) => <$t>::try_from(*i).ok().map(Some),
+                    LuaValue::Number(n) if n.fract() == 0.0 => <$t>::try_from(*n as i64).ok().map(Some),
+                    LuaValue::Number(_) | LuaValue::String(_) => None,
+                    _ => Some(None),
+                }
+            }
+        }
+    )*};
+}
+fast_int!(u8, u16, u32, u64, i32, i64, usize);
+impl FastFrom for bool {
+    fn fast(v: &LuaValue) -> Option<Option<Self>> {
+        match v {
+            LuaValue::Boolean(b) => Some(Some(*b)),
+            _ => None, // truthiness do mlua (raro)
+        }
+    }
+}
+impl FastFrom for LuaTable {
+    fn fast(v: &LuaValue) -> Option<Option<Self>> {
+        Some(match v {
+            LuaValue::Table(t) => Some(t.clone()),
+            _ => None,
+        })
+    }
+}
+impl FastFrom for LuaFunction {
+    fn fast(v: &LuaValue) -> Option<Option<Self>> {
+        Some(match v {
+            LuaValue::Function(f) => Some(f.clone()),
+            _ => None,
+        })
+    }
+}
+
+/// Lê `key` sem criar erro de conversão quando a chave falta ou tem outro tipo. O `get::<T>` do mlua
+/// formata um erro a cada falha — dezenas por nó, centenas de nós por árvore (o Launcher levava ~20 ms
+/// só convertendo a árvore). Semântica igual: coerções possíveis caem no caminho original.
+#[inline]
+pub(crate) fn opt<T: FromLua + FastFrom>(tbl: &LuaTable, key: &str) -> Option<T> {
+    let v = tbl.get::<LuaValue>(key).ok()?;
+    if v.is_nil() {
+        return None;
+    }
+    match T::fast(&v) {
+        Some(r) => r,
+        None => tbl.get::<T>(key).ok(),
+    }
+}
+
 impl LuauRuntime {
 
     #[allow(dead_code)]
@@ -34,8 +120,8 @@ impl LuauRuntime {
                 ("background", crate::reactive::BoundProperty::Background),
                 ("background_color", crate::reactive::BoundProperty::Background),
             ] {
-                if let Ok(sig_tbl) = tbl.get::<LuaTable>(key) {
-                    if let Ok(sig_id) = sig_tbl.get::<u64>("__signal_id") {
+                if let Some(sig_tbl) = opt::<LuaTable>(tbl, key) {
+                    if let Some(sig_id) = opt::<u64>(&sig_tbl, "__signal_id") {
                         rg.bind_node(
                             sig_id,
                             crate::reactive::NodeBinding {
@@ -50,17 +136,17 @@ impl LuauRuntime {
         }
 
         if node_type == "Text" {
-            let (text, maybe_sig_id): (String, Option<u64>) = if let Ok(sig_tbl) = tbl.get::<LuaTable>("text") {
+            let (text, maybe_sig_id): (String, Option<u64>) = if let Some(sig_tbl) = opt::<LuaTable>(tbl, "text") {
                 let sig_id: Option<u64> = sig_tbl.get("__signal_id").ok();
-                let s = if let Ok(get_fn) = sig_tbl.get::<LuaFunction>("get") {
+                let s = if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
                     get_fn.call::<String>(Some(sig_tbl.clone())).unwrap_or_default()
                 } else {
-                    sig_tbl.get::<String>("value").unwrap_or_default()
+                    opt::<String>(&sig_tbl, "value").unwrap_or_default()
                 };
                 (s, sig_id)
-            } else if let Ok(s) = tbl.get::<String>("text") {
+            } else if let Some(s) = opt::<String>(tbl, "text") {
                 (s, None)
-            } else if let Ok(func) = tbl.get::<LuaFunction>("text") {
+            } else if let Some(func) = opt::<LuaFunction>(tbl, "text") {
                 (func.call::<String>(()).unwrap_or_default(), None)
             } else {
                 (tbl.get::<f64>("text").map(|n| n.to_string()).unwrap_or_default(), None)
@@ -78,8 +164,8 @@ impl LuauRuntime {
             }
 
             if let (Some(rg), Some(tid)) = (reactive, tree_id) {
-                if let Ok(sig_tbl) = tbl.get::<LuaTable>("color") {
-                    if let Ok(sig_id) = sig_tbl.get::<u64>("__signal_id") {
+                if let Some(sig_tbl) = opt::<LuaTable>(tbl, "color") {
+                    if let Some(sig_id) = opt::<u64>(&sig_tbl, "__signal_id") {
                         rg.bind_node(
                             sig_id,
                             crate::reactive::NodeBinding {
@@ -92,10 +178,10 @@ impl LuauRuntime {
                 }
             }
 
-            let font_size: f32 = tbl.get("font_size").unwrap_or(14.0);
+            let font_size: f32 = opt(tbl, "font_size").unwrap_or(14.0);
             let color = tbl.get::<LuaValue>("color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
-            let font_family = tbl.get::<String>("font_family").ok();
-            let font_weight = if let Ok(w_str) = tbl.get::<String>("font_weight") {
+            let font_family = opt::<String>(tbl, "font_family");
+            let font_weight = if let Some(w_str) = opt::<String>(tbl, "font_weight") {
                 match w_str.to_lowercase().as_str() {
                     "thin" => Some(100),
                     "extralight" => Some(200),
@@ -109,7 +195,7 @@ impl LuauRuntime {
                     _ => None,
                 }
             } else {
-                tbl.get::<u16>("font_weight").ok()
+                opt::<u16>(tbl, "font_weight")
             };
 
             Ok(UiNode::Text {
@@ -121,18 +207,18 @@ impl LuauRuntime {
                 style,
             })
         } else if node_type == "TextInput" {
-            let id = tbl.get::<String>("id").ok();
-            let (mut text, maybe_sig_id): (String, Option<u64>) = if let Ok(sig_tbl) = tbl.get::<LuaTable>("text") {
+            let id = opt::<String>(tbl, "id");
+            let (mut text, maybe_sig_id): (String, Option<u64>) = if let Some(sig_tbl) = opt::<LuaTable>(tbl, "text") {
                 let sig_id: Option<u64> = sig_tbl.get("__signal_id").ok();
-                let s = if let Ok(get_fn) = sig_tbl.get::<LuaFunction>("get") {
+                let s = if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
                     get_fn.call::<String>(Some(sig_tbl.clone())).unwrap_or_default()
                 } else {
-                    sig_tbl.get::<String>("value").unwrap_or_default()
+                    opt::<String>(&sig_tbl, "value").unwrap_or_default()
                 };
                 (s, sig_id)
-            } else if let Ok(s) = tbl.get::<String>("text") {
+            } else if let Some(s) = opt::<String>(tbl, "text") {
                 (s, None)
-            } else if let Ok(func) = tbl.get::<LuaFunction>("text") {
+            } else if let Some(func) = opt::<LuaFunction>(tbl, "text") {
                 (func.call::<String>(()).unwrap_or_default(), None)
             } else {
                 (tbl.get::<f64>("text").map(|n| n.to_string()).unwrap_or_default(), None)
@@ -149,13 +235,13 @@ impl LuauRuntime {
                 );
             }
 
-            let placeholder: String = tbl.get("placeholder").unwrap_or_default();
-            let font_size: f32 = tbl.get("font_size").unwrap_or(14.0);
+            let placeholder: String = opt(tbl, "placeholder").unwrap_or_default();
+            let font_size: f32 = opt(tbl, "font_size").unwrap_or(14.0);
             let color = tbl.get::<LuaValue>("color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
             let placeholder_color = tbl.get::<LuaValue>("placeholder_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgba(255, 255, 255, 120));
             let accent_color = tbl.get::<LuaValue>("accent_color").ok().and_then(|v| Self::parse_color_value(&v));
-            let mut active: bool = tbl.get("active").unwrap_or(false);
-            let mut cursor_pos: usize = tbl.get("cursor_pos").unwrap_or(text.len());
+            let mut active: bool = opt(tbl, "active").unwrap_or(false);
+            let mut cursor_pos: usize = opt(tbl, "cursor_pos").unwrap_or(text.len());
             let mut selection_range: Option<(usize, usize)> = None;
 
             if let Some(ref input_id) = id {
@@ -173,31 +259,31 @@ impl LuauRuntime {
 
             // Senha: só a exibição é mascarada (o editor do runtime guarda o texto real para on_submit);
             // cursor/seleção são índices de byte, então são remapeados para o texto de •
-            let secret: bool = tbl.get("secret").unwrap_or(false);
+            let secret: bool = opt(tbl, "secret").unwrap_or(false);
             if secret {
                 cursor_pos = zenith_layout::secret_to_display(&text, cursor_pos);
                 selection_range = selection_range.map(|(a, b)| (zenith_layout::secret_to_display(&text, a), zenith_layout::secret_to_display(&text, b)));
                 text = zenith_layout::secret_mask(&text);
             }
 
-            let on_change: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_change") {
+            let on_change: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_change") {
                 static CB_CHANGE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_CHANGE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("change_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_change").ok()
+                opt::<String>(tbl, "on_change")
             };
 
-            let on_submit: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_submit") {
+            let on_submit: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_submit") {
                 static CB_SUBMIT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_SUBMIT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("submit_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_submit").ok()
+                opt::<String>(tbl, "on_submit")
             };
 
             Ok(UiNode::TextInput {
@@ -217,7 +303,7 @@ impl LuauRuntime {
                 on_submit: on_submit.map(Into::into),
             })
         } else if node_type == "Image" {
-            let src: String = tbl.get("src").unwrap_or_default();
+            let src: String = opt(tbl, "src").unwrap_or_default();
             Ok(UiNode::Image {
                 src: src.into(),
                 style,
@@ -225,7 +311,7 @@ impl LuauRuntime {
         } else if node_type == "Shader" {
             let fragment: String = tbl.get("fragment").or_else(|_| tbl.get("shader")).unwrap_or_default();
             let mut uniforms = Vec::new();
-            if let Ok(u_tbl) = tbl.get::<LuaTable>("uniforms") {
+            if let Some(u_tbl) = opt::<LuaTable>(tbl, "uniforms") {
                 for pair in u_tbl.pairs::<String, f32>().flatten() {
                     uniforms.push(pair);
                 }
@@ -236,24 +322,24 @@ impl LuauRuntime {
                 style,
             })
         } else if node_type == "Slider" {
-            let id = tbl.get::<String>("id").ok();
-            let min: f32 = tbl.get::<f32>("min").unwrap_or(0.0);
-            let max: f32 = tbl.get::<f32>("max").unwrap_or(100.0);
-            let value: f32 = tbl.get::<f32>("value").unwrap_or(0.0);
-            let track_height: f32 = tbl.get::<f32>("track_height").unwrap_or(6.0);
-            let thumb_radius: f32 = tbl.get::<f32>("thumb_radius").unwrap_or(10.0);
+            let id = opt::<String>(tbl, "id");
+            let min: f32 = opt::<f32>(tbl, "min").unwrap_or(0.0);
+            let max: f32 = opt::<f32>(tbl, "max").unwrap_or(100.0);
+            let value: f32 = opt::<f32>(tbl, "value").unwrap_or(0.0);
+            let track_height: f32 = opt::<f32>(tbl, "track_height").unwrap_or(6.0);
+            let thumb_radius: f32 = opt::<f32>(tbl, "thumb_radius").unwrap_or(10.0);
             let track_color = tbl.get::<LuaValue>("track_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgba(255, 255, 255, 50));
             let active_track_color = tbl.get::<LuaValue>("active_track_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(124, 77, 255));
             let thumb_color = tbl.get::<LuaValue>("thumb_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
 
-            let on_change: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_change") {
+            let on_change: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_change") {
                 static CB_SLIDER_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_SLIDER_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("slider_change_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_change").ok()
+                opt::<String>(tbl, "on_change")
             };
 
             Ok(UiNode::Slider {
@@ -270,20 +356,20 @@ impl LuauRuntime {
                 on_change: on_change.map(Into::into),
             })
         } else if node_type == "Switch" {
-            let id = tbl.get::<String>("id").ok();
-            let checked: bool = tbl.get::<bool>("checked").unwrap_or(false);
+            let id = opt::<String>(tbl, "id");
+            let checked: bool = opt::<bool>(tbl, "checked").unwrap_or(false);
             let active_color = tbl.get::<LuaValue>("active_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(124, 77, 255));
             let inactive_color = tbl.get::<LuaValue>("inactive_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgba(255, 255, 255, 50));
             let thumb_color = tbl.get::<LuaValue>("thumb_color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
 
-            let on_toggle: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_toggle") {
+            let on_toggle: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_toggle") {
                 static CB_SWITCH_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_SWITCH_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("switch_toggle_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_toggle").ok()
+                opt::<String>(tbl, "on_toggle")
             };
 
             Ok(UiNode::Switch {
@@ -296,9 +382,9 @@ impl LuauRuntime {
                 on_toggle: on_toggle.map(Into::into),
             })
         } else if node_type == "VirtualList" {
-            let item_height: f32 = tbl.get::<f32>("item_height").unwrap_or(40.0);
-            let visible_height: f32 = tbl.get::<f32>("visible_height").unwrap_or(300.0);
-            let scroll_offset: f32 = tbl.get::<f32>("scroll_offset").unwrap_or(0.0);
+            let item_height: f32 = opt::<f32>(tbl, "item_height").unwrap_or(40.0);
+            let visible_height: f32 = opt::<f32>(tbl, "visible_height").unwrap_or(300.0);
+            let scroll_offset: f32 = opt::<f32>(tbl, "scroll_offset").unwrap_or(0.0);
             let items: LuaTable = tbl.get("items")?;
             let total_count = items.len().unwrap_or(0) as usize;
 
@@ -326,7 +412,7 @@ impl LuauRuntime {
                 });
             }
 
-            if let Ok(render_item_fn) = tbl.get::<LuaFunction>("render_item") {
+            if let Some(render_item_fn) = opt::<LuaFunction>(tbl, "render_item") {
                 for i in (start_idx + 1)..=(end_idx) {
                     if let Ok(item_val) = items.get::<LuaValue>(i) {
                         if let Ok(item_node_tbl) = render_item_fn.call::<LuaTable>((item_val, i)) {
@@ -377,7 +463,7 @@ impl LuauRuntime {
         } else if node_type == "Window" {
             let meta = Self::parse_window_meta(tbl);
             let mut children = Vec::new();
-            if let Ok(child_tbl) = tbl.get::<LuaTable>("children") {
+            if let Some(child_tbl) = opt::<LuaTable>(tbl, "children") {
                 for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
@@ -392,7 +478,7 @@ impl LuauRuntime {
             })
         } else {
             let mut children = Vec::new();
-            if let Ok(child_tbl) = tbl.get::<LuaTable>("children") {
+            if let Some(child_tbl) = opt::<LuaTable>(tbl, "children") {
                 for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
@@ -401,68 +487,68 @@ impl LuauRuntime {
                 }
             }
 
-            let on_click: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_click") {
+            let on_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_click") {
                 static CB_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("click_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_click").ok()
+                opt::<String>(tbl, "on_click")
             };
 
-            let on_right_click: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_right_click") {
+            let on_right_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_right_click") {
                 static CB_RIGHT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_RIGHT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("right_click_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_right_click").ok()
+                opt::<String>(tbl, "on_right_click")
             };
 
-            let on_middle_click: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_middle_click") {
+            let on_middle_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_middle_click") {
                 static CB_MIDDLE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_MIDDLE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("middle_click_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_middle_click").ok()
+                opt::<String>(tbl, "on_middle_click")
             };
 
-            let on_scroll_up: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_scroll_up") {
+            let on_scroll_up: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_scroll_up") {
                 static CB_SCROLL_UP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_SCROLL_UP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("scroll_up_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_scroll_up").ok()
+                opt::<String>(tbl, "on_scroll_up")
             };
 
-            let on_scroll_down: Option<String> = if let Ok(func) = tbl.get::<LuaFunction>("on_scroll_down") {
+            let on_scroll_down: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_scroll_down") {
                 static CB_SCROLL_DOWN_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_SCROLL_DOWN_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("scroll_down_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key)
             } else {
-                tbl.get::<String>("on_scroll_down").ok()
+                opt::<String>(tbl, "on_scroll_down")
             };
 
-            let tooltip: Option<String> = tbl.get::<String>("tooltip").ok();
+            let tooltip: Option<String> = opt::<String>(tbl, "tooltip");
 
             // Alvo de soltura: função Luau (recebe o drag_id) ou string de ação
             let mut style = style;
-            style.on_drop = if let Ok(func) = tbl.get::<LuaFunction>("on_drop") {
+            style.on_drop = if let Some(func) = opt::<LuaFunction>(tbl, "on_drop") {
                 static CB_DROP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
                 let id = CB_DROP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let key = format!("drop_{}", id);
                 Self::store_callback(lua, tree_id, &key, func);
                 Some(key.into())
             } else {
-                tbl.get::<String>("on_drop").ok().map(Into::into)
+                opt::<String>(tbl, "on_drop").map(Into::into)
             };
 
             Ok(UiNode::Box {
@@ -481,54 +567,54 @@ impl LuauRuntime {
     fn parse_window_meta(tbl: &LuaTable) -> zenith_layout::WindowMeta {
         let mut meta = zenith_layout::WindowMeta::default();
 
-        if let Ok(anchor_str) = tbl.get::<String>("anchor") {
+        if let Some(anchor_str) = opt::<String>(tbl, "anchor") {
             let s = anchor_str.to_lowercase();
             let is_all = s == "all" || s == "fill";
             meta.anchor_top = is_all || s.contains("top");
             meta.anchor_bottom = is_all || s.contains("bottom");
             meta.anchor_left = is_all || s.contains("left");
             meta.anchor_right = is_all || s.contains("right");
-        } else if let Ok(anchor_tbl) = tbl.get::<LuaTable>("anchor") {
-            meta.anchor_top = anchor_tbl.get("top").unwrap_or(false);
-            meta.anchor_bottom = anchor_tbl.get("bottom").unwrap_or(false);
-            meta.anchor_left = anchor_tbl.get("left").unwrap_or(false);
-            meta.anchor_right = anchor_tbl.get("right").unwrap_or(false);
+        } else if let Some(anchor_tbl) = opt::<LuaTable>(tbl, "anchor") {
+            meta.anchor_top = opt(&anchor_tbl, "top").unwrap_or(false);
+            meta.anchor_bottom = opt(&anchor_tbl, "bottom").unwrap_or(false);
+            meta.anchor_left = opt(&anchor_tbl, "left").unwrap_or(false);
+            meta.anchor_right = opt(&anchor_tbl, "right").unwrap_or(false);
         }
 
-        if let Ok(m) = tbl.get::<i32>("margins") {
+        if let Some(m) = opt::<i32>(tbl, "margins") {
             meta.margin_top = m;
             meta.margin_right = m;
             meta.margin_bottom = m;
             meta.margin_left = m;
-        } else if let Ok(m_tbl) = tbl.get::<LuaTable>("margins") {
-            meta.margin_top = m_tbl.get("top").unwrap_or(0);
-            meta.margin_right = m_tbl.get("right").unwrap_or(0);
-            meta.margin_bottom = m_tbl.get("bottom").unwrap_or(0);
-            meta.margin_left = m_tbl.get("left").unwrap_or(0);
+        } else if let Some(m_tbl) = opt::<LuaTable>(tbl, "margins") {
+            meta.margin_top = opt(&m_tbl, "top").unwrap_or(0);
+            meta.margin_right = opt(&m_tbl, "right").unwrap_or(0);
+            meta.margin_bottom = opt(&m_tbl, "bottom").unwrap_or(0);
+            meta.margin_left = opt(&m_tbl, "left").unwrap_or(0);
         }
 
-        if let Ok(w) = tbl.get::<u32>("width") {
+        if let Some(w) = opt::<u32>(tbl, "width") {
             meta.width = Some(w);
         }
-        if let Ok(h) = tbl.get::<u32>("height") {
+        if let Some(h) = opt::<u32>(tbl, "height") {
             meta.height = Some(h);
         }
-        if let Ok(l) = tbl.get::<String>("layer") {
+        if let Some(l) = opt::<String>(tbl, "layer") {
             meta.layer = Some(l);
         }
-        if let Ok(ez) = tbl.get::<i32>("exclusive_zone") {
+        if let Some(ez) = opt::<i32>(tbl, "exclusive_zone") {
             meta.exclusive_zone = Some(ez);
         }
-        if let Ok(kb) = tbl.get::<String>("keyboard") {
+        if let Some(kb) = opt::<String>(tbl, "keyboard") {
             meta.keyboard_mode = Some(kb);
         }
-        if let Ok(focus) = tbl.get::<String>("focus") {
+        if let Some(focus) = opt::<String>(tbl, "focus") {
             meta.focus = Some(focus);
         }
-        if let Ok(ms) = tbl.get::<u32>("auto_close_ms") {
+        if let Some(ms) = opt::<u32>(tbl, "auto_close_ms") {
             meta.auto_close_ms = Some(ms);
         }
-        if let Ok(s) = tbl.get::<f32>("ui_scale") {
+        if let Some(s) = opt::<f32>(tbl, "ui_scale") {
             meta.ui_scale = Some(s.clamp(0.5, 2.0));
         }
 
@@ -555,7 +641,7 @@ impl LuauRuntime {
                 }
             }
             LuaValue::Table(tbl) => {
-                if let Ok(get_fn) = tbl.get::<LuaFunction>("get") {
+                if let Some(get_fn) = opt::<LuaFunction>(tbl, "get") {
                     if let Ok(res) = get_fn.call::<LuaValue>(Some(tbl.clone())) {
                         return Self::parse_dimension(&res);
                     }
@@ -609,22 +695,22 @@ impl LuauRuntime {
 
     fn parse_style(tbl: &LuaTable) -> Result<NodeStyle, LuaError> {
         let mut style = NodeStyle {
-            truncate: tbl.get::<bool>("truncate").unwrap_or(false),
-            wrap: tbl.get::<bool>("wrap").unwrap_or(false),
-            scroll_id: tbl.get::<String>("scroll_id").ok().map(Into::into),
-            width_template: tbl.get::<String>("width_template").ok().filter(|t| !t.is_empty()).map(Into::into),
-            drag_id: tbl.get::<String>("drag_id").ok().map(Into::into),
+            truncate: opt::<bool>(tbl, "truncate").unwrap_or(false),
+            wrap: opt::<bool>(tbl, "wrap").unwrap_or(false),
+            scroll_id: opt::<String>(tbl, "scroll_id").map(Into::into),
+            width_template: opt::<String>(tbl, "width_template").filter(|t| !t.is_empty()).map(Into::into),
+            drag_id: opt::<String>(tbl, "drag_id").map(Into::into),
             ..Default::default()
         };
 
         // animate = true: posição/tamanho com mola entre layouts; a chave é o id da Box
-        if tbl.get::<bool>("animate").unwrap_or(false) {
-            style.animate = tbl.get::<String>("id").ok().map(Into::into);
+        if opt::<bool>(tbl, "animate").unwrap_or(false) {
+            style.animate = opt::<String>(tbl, "id").map(Into::into);
         }
 
         // transition = "fade"|"slide" + transition_key, ou { key = ..., kind = ... }
-        if let Ok(t) = tbl.get::<LuaTable>("transition") {
-            let kind = t.get::<String>("kind").ok().and_then(|k| zenith_layout::TransitionKind::parse(&k)).unwrap_or(zenith_layout::TransitionKind::Fade);
+        if let Some(t) = opt::<LuaTable>(tbl, "transition") {
+            let kind = opt::<String>(&t, "kind").and_then(|k| zenith_layout::TransitionKind::parse(&k)).unwrap_or(zenith_layout::TransitionKind::Fade);
             if let Ok(key) = t.get::<LuaValue>("key") {
                 let key = match key {
                     LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
@@ -635,7 +721,7 @@ impl LuauRuntime {
                 };
                 style.transition = Some((key.into(), kind));
             }
-        } else if let Ok(kind) = tbl.get::<String>("transition") {
+        } else if let Some(kind) = opt::<String>(tbl, "transition") {
             if let Some(kind) = zenith_layout::TransitionKind::parse(&kind) {
                 let key = tbl.get::<LuaValue>("transition_key").ok().map(|v| match v {
                     LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
@@ -648,7 +734,7 @@ impl LuauRuntime {
             }
         }
 
-        if let Ok(of) = tbl.get::<String>("overflow") {
+        if let Some(of) = opt::<String>(tbl, "overflow") {
             match of.to_lowercase().as_str() {
                 "scroll" => style.overflow = zenith_layout::Overflow::Scroll,
                 "hidden" => style.overflow = zenith_layout::Overflow::Hidden,
@@ -656,7 +742,7 @@ impl LuauRuntime {
             }
         }
 
-        if let Ok(sy) = tbl.get::<f32>("scroll_offset_y") {
+        if let Some(sy) = opt::<f32>(tbl, "scroll_offset_y") {
             style.scroll_offset_y = sy;
         }
 
@@ -684,31 +770,31 @@ impl LuauRuntime {
             style.flex_basis = Self::parse_dimension(&fb_val);
         }
 
-        if let Ok(op) = tbl.get::<f32>("opacity") {
+        if let Some(op) = opt::<f32>(tbl, "opacity") {
             style.opacity = Some(op);
-        } else if let Ok(sig_tbl) = tbl.get::<LuaTable>("opacity") {
-            if let Ok(get_fn) = sig_tbl.get::<LuaFunction>("get") {
+        } else if let Some(sig_tbl) = opt::<LuaTable>(tbl, "opacity") {
+            if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
                 if let Ok(op) = get_fn.call::<f32>(Some(sig_tbl.clone())) {
                     style.opacity = Some(op);
                 }
-            } else if let Ok(op) = sig_tbl.get::<f32>("value") {
+            } else if let Some(op) = opt::<f32>(&sig_tbl, "value") {
                 style.opacity = Some(op);
             }
         }
 
-        if let Ok(sc) = tbl.get::<f32>("scale") {
+        if let Some(sc) = opt::<f32>(tbl, "scale") {
             style.scale = Some(sc);
-        } else if let Ok(sig_tbl) = tbl.get::<LuaTable>("scale") {
-            if let Ok(get_fn) = sig_tbl.get::<LuaFunction>("get") {
+        } else if let Some(sig_tbl) = opt::<LuaTable>(tbl, "scale") {
+            if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
                 if let Ok(sc) = get_fn.call::<f32>(Some(sig_tbl.clone())) {
                     style.scale = Some(sc);
                 }
-            } else if let Ok(sc) = sig_tbl.get::<f32>("value") {
+            } else if let Some(sc) = opt::<f32>(&sig_tbl, "value") {
                 style.scale = Some(sc);
             }
         }
 
-        if let Ok(dir) = tbl.get::<String>("flex_direction").or_else(|_| tbl.get::<String>("direction")) {
+        if let Some(dir) = opt::<String>(tbl, "flex_direction").or_else(|| opt::<String>(tbl, "direction")) {
             match dir.to_lowercase().as_str() {
                 "column" => {
                     style.flex_direction = FlexDirection::Column;
@@ -728,7 +814,7 @@ impl LuauRuntime {
             }
         }
 
-        if let Ok(wrap_str) = tbl.get::<String>("flex_wrap").or_else(|_| tbl.get::<String>("wrap")) {
+        if let Some(wrap_str) = opt::<String>(tbl, "flex_wrap").or_else(|| opt::<String>(tbl, "wrap")) {
             match wrap_str.to_lowercase().as_str() {
                 "wrap" => style.flex_wrap = zenith_layout::FlexWrap::Wrap,
                 "wrap-reverse" | "wrap_reverse" => style.flex_wrap = zenith_layout::FlexWrap::WrapReverse,
@@ -737,7 +823,7 @@ impl LuauRuntime {
             }
         }
 
-        if let Ok(jc) = tbl.get::<String>("justify_content") {
+        if let Some(jc) = opt::<String>(tbl, "justify_content") {
             style.justify_content = match jc.to_lowercase().as_str() {
                 "center" => Some(JustifyContent::CENTER),
                 "space-between" | "space_between" => Some(JustifyContent::SPACE_BETWEEN),
@@ -749,7 +835,7 @@ impl LuauRuntime {
             };
         }
 
-        if let Ok(ai) = tbl.get::<String>("align_items") {
+        if let Some(ai) = opt::<String>(tbl, "align_items") {
             style.align_items = match ai.to_lowercase().as_str() {
                 "center" => Some(AlignItems::CENTER),
                 "flex-start" | "flex_start" | "start" => Some(AlignItems::FLEX_START),
@@ -760,47 +846,47 @@ impl LuauRuntime {
             };
         }
 
-        if let Ok(grow) = tbl.get::<f32>("flex_grow") {
+        if let Some(grow) = opt::<f32>(tbl, "flex_grow") {
             style.flex_grow = grow;
         }
 
-        if let Ok(shrink) = tbl.get::<f32>("flex_shrink") {
+        if let Some(shrink) = opt::<f32>(tbl, "flex_shrink") {
             style.flex_shrink = shrink;
         }
 
-        if let Ok(gap) = tbl.get::<f32>("gap") {
+        if let Some(gap) = opt::<f32>(tbl, "gap") {
             style.gap = gap;
         }
 
-        if let Ok(pad) = tbl.get::<f32>("padding") {
+        if let Some(pad) = opt::<f32>(tbl, "padding") {
             style.padding = [pad, pad, pad, pad];
-        } else if let Ok(pad_tbl) = tbl.get::<LuaTable>("padding") {
+        } else if let Some(pad_tbl) = opt::<LuaTable>(tbl, "padding") {
             let h: f32 = pad_tbl.get("horizontal").or_else(|_| pad_tbl.get("x")).unwrap_or(0.0);
             let v: f32 = pad_tbl.get("vertical").or_else(|_| pad_tbl.get("y")).unwrap_or(0.0);
-            let top: f32 = pad_tbl.get("top").unwrap_or(v);
-            let right: f32 = pad_tbl.get("right").unwrap_or(h);
-            let bottom: f32 = pad_tbl.get("bottom").unwrap_or(v);
-            let left: f32 = pad_tbl.get("left").unwrap_or(h);
+            let top: f32 = opt(&pad_tbl, "top").unwrap_or(v);
+            let right: f32 = opt(&pad_tbl, "right").unwrap_or(h);
+            let bottom: f32 = opt(&pad_tbl, "bottom").unwrap_or(v);
+            let left: f32 = opt(&pad_tbl, "left").unwrap_or(h);
             style.padding = [top, right, bottom, left];
         }
 
-        if let Ok(m) = tbl.get::<f32>("margin") {
+        if let Some(m) = opt::<f32>(tbl, "margin") {
             style.margin = [m, m, m, m];
-        } else if let Ok(m_tbl) = tbl.get::<LuaTable>("margin") {
+        } else if let Some(m_tbl) = opt::<LuaTable>(tbl, "margin") {
             let h: f32 = m_tbl.get("horizontal").or_else(|_| m_tbl.get("x")).unwrap_or(0.0);
             let v: f32 = m_tbl.get("vertical").or_else(|_| m_tbl.get("y")).unwrap_or(0.0);
-            let top: f32 = m_tbl.get("top").unwrap_or(v);
-            let right: f32 = m_tbl.get("right").unwrap_or(h);
-            let bottom: f32 = m_tbl.get("bottom").unwrap_or(v);
-            let left: f32 = m_tbl.get("left").unwrap_or(h);
+            let top: f32 = opt(&m_tbl, "top").unwrap_or(v);
+            let right: f32 = opt(&m_tbl, "right").unwrap_or(h);
+            let bottom: f32 = opt(&m_tbl, "bottom").unwrap_or(v);
+            let left: f32 = opt(&m_tbl, "left").unwrap_or(h);
             style.margin = [top, right, bottom, left];
         }
 
-        if let Ok(radius) = tbl.get::<f32>("border_radius") {
+        if let Some(radius) = opt::<f32>(tbl, "border_radius") {
             style.border_radius = radius;
-        } else if let Ok(rt) = tbl.get::<LuaTable>("border_radius") {
+        } else if let Some(rt) = opt::<LuaTable>(tbl, "border_radius") {
             // Raio por canto: chaves explícitas vencem os atalhos de lado (top/bottom/left/right)
-            let side = |k: &str| rt.get::<f32>(k).ok();
+            let side = |k: &str| opt::<f32>(&rt, k);
             let corner = |k: &str, a: &str, b: &str| side(k).or_else(|| side(a)).or_else(|| side(b)).unwrap_or(0.0);
             let radii = [
                 corner("top_left", "top", "left"),
@@ -828,28 +914,28 @@ impl LuauRuntime {
             }
         }
 
-        if let Ok(bw) = tbl.get::<f32>("border_width") {
+        if let Some(bw) = opt::<f32>(tbl, "border_width") {
             style.border_width = bw;
         }
 
         // gradient = { from = cor, to = cor, angle = graus (padrão 90: de cima para baixo) }
-        if let Ok(g) = tbl.get::<LuaTable>("gradient") {
+        if let Some(g) = opt::<LuaTable>(tbl, "gradient") {
             let from = g.get::<LuaValue>("from").ok().and_then(|v| Self::parse_color_value(&v));
             let to = g.get::<LuaValue>("to").ok().and_then(|v| Self::parse_color_value(&v));
             if let (Some(from), Some(to)) = (from, to) {
-                let angle = g.get::<f32>("angle").unwrap_or(90.0);
+                let angle = opt::<f32>(&g, "angle").unwrap_or(90.0);
                 style.gradient = Some(zenith_layout::GradientStyle { from, to, angle });
             }
         }
-        if let Ok(shadow_tbl) = tbl.get::<LuaTable>("shadow") {
+        if let Some(shadow_tbl) = opt::<LuaTable>(tbl, "shadow") {
             let color = shadow_tbl
                 .get::<LuaValue>("color")
                 .ok()
                 .and_then(|v| Self::parse_color_value(&v))
                 .unwrap_or(Color::rgba(0, 0, 0, 80));
-            let blur = shadow_tbl.get::<f32>("blur").unwrap_or(8.0);
-            let offset_x = shadow_tbl.get::<f32>("offset_x").unwrap_or(0.0);
-            let offset_y = shadow_tbl.get::<f32>("offset_y").unwrap_or(4.0);
+            let blur = opt::<f32>(&shadow_tbl, "blur").unwrap_or(8.0);
+            let offset_x = opt::<f32>(&shadow_tbl, "offset_x").unwrap_or(0.0);
+            let offset_y = opt::<f32>(&shadow_tbl, "offset_y").unwrap_or(4.0);
             style.shadow = Some(ShadowStyle {
                 color,
                 blur,
@@ -858,9 +944,9 @@ impl LuauRuntime {
             });
         }
 
-        if let Ok(frag) = tbl.get::<String>("shader") {
+        if let Some(frag) = opt::<String>(tbl, "shader") {
             let mut uniforms = Vec::new();
-            if let Ok(u_tbl) = tbl.get::<LuaTable>("uniforms") {
+            if let Some(u_tbl) = opt::<LuaTable>(tbl, "uniforms") {
                 for pair in u_tbl.pairs::<String, f32>().flatten() {
                     uniforms.push(pair);
                 }
@@ -875,10 +961,10 @@ impl LuauRuntime {
     }
 
     fn parse_color(tbl: &LuaTable) -> Color {
-        let r: u8 = tbl.get("r").unwrap_or(0);
-        let g: u8 = tbl.get("g").unwrap_or(0);
-        let b: u8 = tbl.get("b").unwrap_or(0);
-        let a: u8 = tbl.get("a").unwrap_or(255);
+        let r: u8 = opt(tbl, "r").unwrap_or(0);
+        let g: u8 = opt(tbl, "g").unwrap_or(0);
+        let b: u8 = opt(tbl, "b").unwrap_or(0);
+        let a: u8 = opt(tbl, "a").unwrap_or(255);
         Color::rgba(r, g, b, a)
     }
 }
@@ -1692,6 +1778,25 @@ mod tests {
             _ => panic!("Expected missing __type to default to UiNode::Box"),
         }
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_opt_reads_without_conversion_errors_and_keeps_coercions() -> LuaResult<()> {
+        // Leitura rápida (sem erro de conversão) com a MESMA semântica do get::<T> do mlua
+        let lua = Lua::new();
+        let t: LuaTable = lua.load(r##"return { s = "abc", n = 12, f = 1.5, b = true, tbl = {}, num_str = "7", big = 300, neg = -1 }"##).eval()?;
+        assert_eq!(super::opt::<String>(&t, "s").as_deref(), Some("abc"));
+        assert_eq!(super::opt::<String>(&t, "ausente"), None);
+        assert_eq!(super::opt::<String>(&t, "n").as_deref(), Some("12"), "número → string (coerção do mlua)");
+        assert_eq!(super::opt::<f32>(&t, "f"), Some(1.5));
+        assert_eq!(super::opt::<f32>(&t, "num_str"), Some(7.0), "string numérica → número (coerção)");
+        assert_eq!(super::opt::<bool>(&t, "b"), Some(true));
+        assert!(super::opt::<LuaTable>(&t, "tbl").is_some());
+        assert!(super::opt::<LuaTable>(&t, "s").is_none(), "string onde se espera tabela → None");
+        // Inteiro fora da faixa: decide o mlua (sem saturar em 255)
+        assert_eq!(super::opt::<u8>(&t, "big"), t.get::<u8>("big").ok());
+        assert_eq!(super::opt::<u8>(&t, "neg"), t.get::<u8>("neg").ok());
         Ok(())
     }
 

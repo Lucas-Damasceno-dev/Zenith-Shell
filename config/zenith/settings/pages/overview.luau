@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function OverviewPage()
-    return C.page("settings_page_overview", "Visão Geral", "Botão dedicado na barra para acionar a visão geral de workspaces e exposé de janelas.", {
+    return C.page("settings_page_overview", "Visão Geral", "Botão de acesso rápido à visão geral e alternador de janelas.", {
         C.preview("overview_showcase_banner", "overview"),
         C.section("Menu ao clicar", "Prévia do alternador Exposé aberto pelo clique.", {
             C.overlay_preview("preview_expose_overview", "Expose"),

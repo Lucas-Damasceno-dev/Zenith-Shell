@@ -2,19 +2,17 @@
 -- Zenith Desktop Shell — Configurações: Telemetria
 -- CPU/RAM no widget bar/telemetry: o que mostrar, formato da memória, limiar de alerta e clique.
 
-local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function TelemetryPage()
-    local monitor_cmd = tostring(Store.get("services.systemMonitor", "foot -e btop"))
-    return C.page("page_telemetry_settings", "Telemetria", "Uso de CPU e memória na barra (sinais do engine, sem polling no Luau).", {
+    return C.page("page_telemetry_settings", "Telemetria", "Uso de CPU e memória do computador em tempo real.", {
         C.preview("telemetry_showcase_banner", "telemetry"),
         C.enable_card("telemetry", "Habilita ou oculta a telemetria sem perder as preferências."),
         C.section("Métricas", "O que aparece no widget.", {
             C.row({
-                C.toggle("toggle_telemetry_cpu", "bar.telemetry.show_cpu", true, "󰍛", "CPU"),
-                C.toggle("toggle_telemetry_memory", "bar.telemetry.show_memory", true, "󰘚", "Memória"),
-                C.toggle("toggle_telemetry_icons", "bar.telemetry.show_icons", true, "󰀻", "Ícones"),
+                C.toggle("toggle_telemetry_cpu", "bar.telemetry.show_cpu", true, "󰍛", "CPU", "Exibe a porcentagem de uso do processador"),
+                C.toggle("toggle_telemetry_memory", "bar.telemetry.show_memory", true, "󰘚", "Memória", "Exibe o uso de memória RAM"),
+                C.toggle("toggle_telemetry_icons", "bar.telemetry.show_icons", true, "󰀻", "Ícones", "Exibe os símbolos gráficos ao lado dos valores"),
             }),
         }),
         C.section("Memória", "Porcentagem do total ou gigabytes em uso.", {
@@ -31,7 +29,7 @@ local function TelemetryPage()
                 { value = 90, label = "90%", hint = "Crítico" },
             }),
         }),
-        C.section("Clique", "Monitor do sistema: " .. monitor_cmd .. " (services.systemMonitor).", {
+        C.section("Clique", "Ação executada ao clicar no widget.", {
             C.chips("chip_telemetry_action_", "bar.telemetry.click_action", "popup:toggle:Settings", {
                 { value = "app:system-monitor", label = "󰍛  Monitor do sistema", id = "btn_telemetry_action_monitor" },
                 { value = "popup:toggle:Settings", label = "󰒓  Configurações", id = "btn_telemetry_action_settings" },

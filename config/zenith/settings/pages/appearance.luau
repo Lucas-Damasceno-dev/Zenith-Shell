@@ -132,13 +132,13 @@ local function AppearancePage()
         table.insert(accents, accent_chip(a.name, a.label, if dark then a.dark else a.light, accent == a.name))
     end
 
-    -- Pediu Matugen e caiu no embutido: colors.json sem a variante do modo (ou engine antigo)
+    -- Pediu Matugen e caiu no embutido: paleta gerada sem a variante do modo
     local fallback_note = if palette ~= "catppuccin" and Theme.source ~= "matugen"
-        then "O colors.json do Matugen não tem a variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin até gerar a paleta de novo."
-        else "Matugen segue o wallpaper; Catppuccin é a mesma família do Stylix do sistema."
+        then "Paleta automática sem a variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin como alternativa."
+        else "Matugen segue o papel de parede; Catppuccin é a paleta padrão."
 
-    return C.page("page_appearance_settings", "Aparência", "Cores e tipografia de toda a shell: barra, overlays e este menu.", {
-        C.section("Paleta em uso", if Theme.source == "matugen" then "Matugen (wallpaper) • " .. (if dark then "escuro" else "claro") else "Catppuccin " .. (if dark then "Mocha" else "Latte"), {
+    return C.page("page_appearance_settings", "Aparência", "Cores e tipografia de toda a shell: barra, janelas e menus.", {
+        C.section("Paleta em uso", if Theme.source == "matugen" then "Papel de parede • " .. (if dark then "escuro" else "claro") else "Catppuccin " .. (if dark then "Mocha" else "Latte"), {
             Zenith.Box({ id = "appearance_swatches", direction = "row", gap = 6, width = "100%", children = swatches }),
             component_preview(),
         }),
@@ -150,7 +150,7 @@ local function AppearancePage()
         }),
         C.section("Fonte da paleta", fallback_note, {
             C.chips("chip_appearance_palette_", "appearance.palette", "matugen", {
-                { value = "matugen", label = "Wallpaper", hint = "Matugen" },
+                { value = "matugen", label = "Papel de parede", hint = "Cores do wallpaper" },
                 { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
             }),
         }),
@@ -159,7 +159,7 @@ local function AppearancePage()
             Zenith.Text({ text = "Ou qualquer cor em hexadecimal (texto sobre ela é escolhido por contraste):", font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
             C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
         }),
-        C.section("Tipografia", "Família da interface. O engine lê do config.json no boot: salve em Sistema → Salvar no config.json e reinicie o daemon. Use uma Nerd Font (os ícones dependem dela).", {
+        C.section("Tipografia", "Família da fonte da interface. Salve em Sistema para persistir.", {
             C.row({
                 C.text_field("input_appearance_font_ui", "appearance.fontUI", "JetBrainsMono Nerd Font", "󰛖", "Família da Fonte", "JetBrainsMono Nerd Font"),
             }),
@@ -168,11 +168,11 @@ local function AppearancePage()
                 { value = "JetBrainsMono Nerd Font Mono", label = "JetBrainsMono NF Mono", hint = "monoespaçada" },
             }),
         }),
-        C.section("Escala", "Texto da barra e tamanho de toda a interface dos overlays (inclusive este menu).", {
+        C.section("Escala", "Tamanho do texto da barra e da interface das janelas.", {
             C.row({
-                C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra",
+                C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
-                C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface dos overlays",
+                C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface das janelas (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
             }),
         }),

@@ -216,7 +216,7 @@ local function SystemPage()
                         border_radius = Theme.radius.sm,
                         hover_background = Theme.hover,
                         cursor = "pointer",
-                        tooltip = "Voltar ao valor do config.json",
+                        tooltip = "Restaurar valor padrão",
                         on_click = function()
                             Store.set("ephemeral:settings.sync_msg", "")
                             Store.set("ephemeral:system.sync_result", "")
@@ -229,7 +229,7 @@ local function SystemPage()
         end
     end
     if #keys == 0 then
-        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: o estado é exatamente o config.json.", font_size = Theme.font.label, color = Theme.text_muted }))
+        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: todas as opções estão no padrão.", font_size = Theme.font.label, color = Theme.text_muted }))
     end
 
     -- Páginas com alterações (atalho para cada uma)
@@ -246,7 +246,7 @@ local function SystemPage()
     local sync_res = tostring(Store.get("ephemeral:system.sync_result", "") or "")
     local sync_msg = if sync_res ~= "" then sync_res else tostring(Store.get("ephemeral:settings.sync_msg", "") or "")
     local actions: { any } = {
-        C.button("btn_system_sync", "󰆓", "Salvar no config.json", function()
+        C.button("btn_system_sync", "󰆓", "Salvar como padrão", function()
             local n_keys = #keys
             Store.set("ephemeral:settings.profile_msg", "")
             local ok, err = Store.sync_to_config()
@@ -257,7 +257,7 @@ local function SystemPage()
                     else "Salvo ✓"
             else
                 local msg_err = err or "Falha ao gravar no disco"
-                msg = "Erro ao salvar no config.json: " .. msg_err
+                msg = "Erro ao salvar alterações: " .. msg_err
             end
             Store.set("ephemeral:system.sync_result", msg)
             Store.set("ephemeral:settings.sync_msg", msg)
@@ -363,11 +363,11 @@ local function SystemPage()
         table.insert(profile_rows, Zenith.Text({ id = "system_profile_msg", text = profile_msg, font_size = Theme.font.caption, color = Theme.primary }))
     end
 
-    return C.page("settings_page_system", "Sistema & Backup", "O menu grava overrides em storage.json ($XDG_STATE_HOME/zenith) até você salvar no config.json.", {
-        C.section(string.format("Alterações em Runtime (%d)", #keys), "Salvar promove para o config.json (zenith settings sync). Descartar volta ao config.json.", overview),
-        C.section("Perfis", "Guarda as alterações atuais com um nome e troca entre conjuntos (também: zenith settings profile save|load|list|delete).", profile_rows),
-        C.section("Chaves Alteradas", "Valor atual de cada override; 󰑓 desfaz só aquela chave.", rows),
-        C.section("Comandos & Serviços", "Programas externos abertos pelos widgets e overlays (services.*).", {
+    return C.page("settings_page_system", "Sistema & Backup", "Gerenciamento de alterações na sessão, perfis e comandos do sistema.", {
+        C.section(string.format("Alterações na Sessão (%d)", #keys), "Salvar torna as alterações permanentes. Descartar restaura o padrão.", overview),
+        C.section("Perfis", "Guarda as alterações com um nome para alternar entre conjuntos.", profile_rows),
+        C.section("Opções Modificadas", "Valor atual de cada opção; 󰑓 restaura o padrão daquela opção.", rows),
+        C.section("Comandos & Serviços", "Programas externos abertos pelos widgets e atalhos.", {
             C.row({
                 C.text_field("input_services_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Monitor do sistema", "foot -e btop"),
                 C.text_field("input_services_network", "services.networkSettings", "foot -e nmtui", "󰤨", "Ajustes de rede", "foot -e nmtui"),

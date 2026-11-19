@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function KdeConnectPage()
-    return C.page("settings_page_kdeconnect", "Smartphone & KDE Connect", "Integração mobile com kdeconnect-cli: bateria, compartilhamento, localização e notificações.", {
+    return C.page("settings_page_kdeconnect", "Smartphone & KDE Connect", "Integração com celular: bateria, arquivos e notificações.", {
         C.preview("kdeconnect_showcase_banner", "kdeconnect"),
         C.section("Menu ao clicar", "Prévia do painel de controle do smartphone.", {
             C.overlay_preview("preview_phone", "Phone"),
@@ -13,7 +13,7 @@ local function KdeConnectPage()
         C.enable_card("kdeconnect", "Habilita ou oculta o indicador do smartphone na barra de status."),
         C.section("Comportamento na Barra", "Visibilidade do ícone na barra de status.", {
             C.row({
-                C.toggle("toggle_kdeconnect_hide_disc", "bar.kdeconnect.hide_when_disconnected", true, "󰄡", "Ocultar quando Desconectado", "Oculta o widget na barra se nenhum smartphone estiver conectado"),
+                C.toggle("toggle_kdeconnect_hide_disc", "bar.kdeconnect.hide_when_disconnected", true, "󰄡", "Ocultar quando Desconectado", "Oculta se não houver celular conectado"),
             }),
         }),
         C.section("Ações Remotas", "Controle rápido do smartphone conectado.", {

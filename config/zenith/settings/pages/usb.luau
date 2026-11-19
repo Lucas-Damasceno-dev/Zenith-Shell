@@ -10,8 +10,8 @@ local function USBPage()
         C.enable_card("usb", "Habilita ou oculta o widget de dispositivos USB na barra."),
         C.section("Comportamento na Barra", "Visibilidade e elementos do widget na barra.", {
             C.row({
-                C.toggle("toggle_usb_hide_empty", "bar.usb.hide_when_empty", true, "󱊞", "Ocultar quando Vazio", "Oculta o widget na barra se nenhum pendrive estiver conectado"),
-                C.toggle("toggle_usb_show_count", "bar.usb.show_count", false, "󰎤", "Exibir Quantidade", "Mostra o número de dispositivos conectados ao lado do ícone"),
+                C.toggle("toggle_usb_hide_empty", "bar.usb.hide_when_empty", true, "󱊞", "Ocultar quando Vazio", "Oculta se não houver pendrive conectado"),
+                C.toggle("toggle_usb_show_count", "bar.usb.show_count", false, "󰎤", "Exibir Quantidade", "Exibe a quantidade de dispositivos conectados"),
             }),
         }),
     })

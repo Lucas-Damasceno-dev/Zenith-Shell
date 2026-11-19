@@ -16,10 +16,10 @@ local function WorkspacesPage()
     }
     if mode == "fixed" then
         table.insert(count_children, C.chips("chip_ws_count_", "bar.workspaces.fixed_count", 5, {
-            { value = 3, label = "3" },
-            { value = 5, label = "5" },
-            { value = 7, label = "7" },
-            { value = 10, label = "10" },
+            { value = 3, label = "3 workspaces" },
+            { value = 5, label = "5 workspaces" },
+            { value = 7, label = "7 workspaces" },
+            { value = 10, label = "10 workspaces" },
         }))
     end
 
@@ -36,8 +36,8 @@ local function WorkspacesPage()
         C.section("Quantidade Exibida", "Fixa mantém posições estáveis; dinâmica mostra apenas workspaces criados.", count_children),
         C.section("Comportamento", "Destaques e interação com o mouse.", {
             C.row({
-                C.toggle("toggle_ws_show_occupied", "bar.workspaces.show_occupied", true, "󰖲", "Destacar Ocupados"),
-                C.toggle("toggle_ws_scroll_switch", "bar.workspaces.scroll_switch", true, "󰍽", "Rolar para Trocar"),
+                C.toggle("toggle_ws_show_occupied", "bar.workspaces.show_occupied", true, "󰖲", "Destacar Ocupados", "Diferencia visualmente áreas que contêm janelas"),
+                C.toggle("toggle_ws_scroll_switch", "bar.workspaces.scroll_switch", true, "󰍽", "Rolar para Trocar", "Permite navegar entre áreas usando a roda do mouse"),
             }),
             C.row({
                 C.toggle("toggle_ws_per_monitor", "bar.workspaces.per_monitor", true, "󰍹", "Por monitor", "Cada barra mostra os workspaces da própria tela"),

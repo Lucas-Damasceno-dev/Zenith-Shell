@@ -5,7 +5,7 @@
 local C = Zenith.import("settings/components")
 
 local function WeatherPage()
-    return C.page("settings_page_weather", "Clima", "Consulta wttr.in a cada 10 min (requer rede; a cidade é enviada ao serviço). Cidade vazia = localização por IP.", {
+    return C.page("settings_page_weather", "Clima", "Previsão do tempo e temperatura. Cidade vazia busca por localização IP.", {
         C.preview("weather_showcase_banner", "weather"),
         C.section("Menu ao clicar", "Prévia da previsão completa aberta ao clicar no widget.", {
             C.overlay_preview("preview_weather", "Weather"),
@@ -22,8 +22,8 @@ local function WeatherPage()
         }),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
             C.row({
-                C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição"),
-                C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Exibir Cidade"),
+                C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição", "Exibe descrição do tempo como Ensolarado ou Chuva"),
+                C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Exibir Cidade", "Exibe o nome do município junto à temperatura"),
             }),
         }),
         C.section("Ação ao Clicar", "Comportamento ao interagir com o widget de clima na barra.", {

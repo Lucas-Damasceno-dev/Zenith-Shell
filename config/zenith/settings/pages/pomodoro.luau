@@ -9,13 +9,13 @@ local PomoEngine = Zenith.import("core/pomodoro")
 local function PomodoroPage()
     return C.page("settings_page_pomodoro", "Pomodoro", "Temporizador de foco, ciclos de trabalho e pausas na barra de status.", {
         C.preview("pomodoro_showcase_banner", "pomodoro"),
-        C.section("Menu ao clicar", "Prévia do calendário associado ao timer Pomodoro.", {
+        C.section("Menu ao clicar", "Prévia do calendário associado ao temporizador Pomodoro.", {
             C.overlay_preview("preview_calendar_pomodoro", "Calendar"),
         }),
-        C.enable_card("pomodoro", "Habilita ou oculta o timer Pomodoro na barra de status."),
-        C.section("Comportamento na Barra", "Visibilidade do timer durante o fluxo de trabalho.", {
+        C.enable_card("pomodoro", "Habilita ou oculta o temporizador Pomodoro na barra de status."),
+        C.section("Comportamento na Barra", "Visibilidade do temporizador durante o fluxo de trabalho.", {
             C.row({
-                C.toggle("toggle_pomodoro_hide_idle", "bar.pomodoro.hide_when_idle", false, "󱎫", "Ocultar quando Inativo", "Oculta a pílula do timer quando não houver contagem ativa"),
+                C.toggle("toggle_pomodoro_hide_idle", "bar.pomodoro.hide_when_idle", false, "󱎫", "Ocultar quando Inativo", "Oculta a pílula quando não houver contagem ativa"),
             }),
         }),
         C.section("Duração dos Ciclos", "Tempo de foco e intervalos de descanso do método Pomodoro.", {
@@ -34,11 +34,11 @@ local function PomodoroPage()
         }),
         C.section("Controles Rápidos", "Iniciar, pausar ou reiniciar o temporizador de foco.", {
             C.row({
-                C.button("btn_pomodoro_toggle", "󰔛", "Iniciar / Pausar Timer", function()
+                C.button("btn_pomodoro_toggle", "󰔛", "Iniciar / Pausar Temporizador", function()
                     local _ = Store.get("services.pomodoro.running", false)
                     PomoEngine.toggle()
                 end),
-                C.button("btn_pomodoro_reset", "󰦨", "Resetar Timer", function()
+                C.button("btn_pomodoro_reset", "󰦨", "Reiniciar Temporizador", function()
                     Store.set("services.pomodoro.running", false)
                     Store.set("services.pomodoro.is_break", false)
                     local dur = tonumber(Store.get("services.pomodoro.work_duration_min", 25)) or 25

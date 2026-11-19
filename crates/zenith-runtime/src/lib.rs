@@ -2628,7 +2628,9 @@ impl LuauRuntime {
         crate::reactive::CURRENT_MOUNTING_TREE.with(|t| {
             *t.borrow_mut() = Some(tree_id.to_string());
         });
+        let t0 = std::time::Instant::now();
         let val_res = func.call(());
+        let t_call = t0.elapsed();
         let val: LuaValue = match val_res {
             Ok(v) => v,
             Err(e) => {
@@ -2645,7 +2647,15 @@ impl LuauRuntime {
             LuaValue::Table(tbl) => {
                 let mut path = Vec::new();
                 let node = Self::parse_ui_node_tracked(&self.lua, &tbl, &mut path, Some(&self.reactive), Some(tree_id), editor_ctx)?;
+                let t_parse = t0.elapsed();
                 self.reactive.mount_tree(tree_id, node.clone());
+                tracing::debug!(
+                    "mount_tree '{}': script {:?}, parse {:?}, mount {:?}",
+                    tree_id,
+                    t_call,
+                    t_parse - t_call,
+                    t0.elapsed() - t_parse
+                );
                 Ok(node)
             }
             _ => Err(LuaError::runtime("Script must return a Zenith UI node table")),

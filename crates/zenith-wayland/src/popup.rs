@@ -41,6 +41,7 @@ impl WaylandApp {
             return Ok(());
         }
 
+        let t_start = std::time::Instant::now();
         self.destroy_popup_immediately();
 
         // Geometria, camada e teclado vêm do `Zenith.Window{...}` declarado pelo overlay Luau
@@ -58,7 +59,15 @@ impl WaylandApp {
         let query = reopen_search_query(script_name, clear_on_close, &self.launcher_last_query);
         self.runtime.set_search_query(&query);
         self.runtime.set_selected_index(1);
+        let t_read = t_start.elapsed();
+        // Foco lembrado da última abertura: aplicado antes da avaliação (o 1º frame já sai focado)
+        let cached_focus = self.overlay_focus_cache.get(id).cloned();
+        if let Some(Some(ref input_id)) = cached_focus {
+            self.runtime.set_input_text(input_id, "");
+            self.runtime.set_focused_input(Some(input_id.clone()));
+        }
         let mut root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
+        let t_eval = t_start.elapsed();
 
         let mut anchor = Anchor::TOP | Anchor::RIGHT;
         let (mut width, mut height) = (340u32, 380u32);
@@ -125,7 +134,9 @@ impl WaylandApp {
             self.runtime.set_input_text(input_id, "");
             self.runtime.set_focused_input(Some(input_id.clone()));
         }
-        if is_fullscreen || focus_input.is_some() {
+        let focus_known = cached_focus.as_ref() == Some(&focus_input);
+        self.overlay_focus_cache.insert(id.to_string(), focus_input.clone());
+        if is_fullscreen || (focus_input.is_some() && !focus_known) {
             // Reavalia com geometria/foco atualizados (o primeiro frame já sai correto).
             root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
         }
@@ -160,6 +171,7 @@ impl WaylandApp {
             height = (height as f32 * ui_scale).ceil() as u32;
         }
 
+        let t_ready = t_start.elapsed();
         let wl_surface = self.compositor_state.create_surface(&self.qh);
         let layer_surface = self.layer_shell.create_layer_surface(
             &self.qh,
@@ -180,6 +192,16 @@ impl WaylandApp {
         layer_surface.commit();
 
         info!("Created popup layer surface for '{}' ({}x{})", id, width, height);
+        // Fases da abertura (RUST_LOG=zenith_wayland=debug): leitura do script, 1ª avaliação Luau,
+        // reavaliação (foco/tela cheia) + metadados, criação da superfície
+        debug!(
+            "open_popup '{}': script {:?}, eval {:?}, reeval+meta {:?}, superfície {:?}",
+            id,
+            t_read,
+            t_eval - t_read,
+            t_ready - t_eval,
+            t_start.elapsed() - t_ready
+        );
 
         let spring = if is_fullscreen {
             None

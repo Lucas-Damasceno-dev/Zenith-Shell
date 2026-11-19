@@ -199,7 +199,7 @@ local function render_catalog_page(custom_ids: { string }): any
     for _, tmpl in ipairs(TEMPLATES) do
         table.insert(template_cards, render_template_card(tmpl))
     end
-    table.insert(sections, C.section("Modelos prontos", "Configurações prontas para comandos frequentes. Clique em um modelo para criá-lo automaticamente.", {
+    table.insert(sections, C.section("Modelos prontos", "Configurações prontas para comandos frequentes.", {
         C.grid(template_cards, 2),
     }))
 
@@ -272,7 +272,7 @@ local function render_catalog_page(custom_ids: { string }): any
     return C.page(
         "settings_page_custom",
         "Widgets personalizados",
-        "Execute comandos de shell (sh -c) e exiba a saída diretamente na barra de status.",
+        "Execute comandos de shell e exiba a saída na barra de status.",
         sections
     )
 end
@@ -290,16 +290,16 @@ local function CustomPage(): any
     local output = tostring(Store.get("ephemeral:custom." .. id .. ".output", "—"))
     local err = Store.get("ephemeral:custom." .. id .. ".error", nil)
     return C.page("settings_page_" .. id, tostring(Store.get(prefix .. ".label", "Personalizado")),
-        "Mostra a 1ª linha da saída de um comando (sh -c) e atualiza no intervalo escolhido. Clique no widget: atualizar agora.", {
+        "Mostra a primeira linha da saída de um comando atualizada periodicamente.", {
             C.preview(id .. "_showcase_banner", id),
             C.enable_card(id, "Habilita ou oculta este widget sem perder o comando."),
             C.section("Comando", "Roda em segundo plano (5 s de limite) — não bloqueia a barra.", {
                 C.row({ C.text_field("input_" .. id .. "_command", prefix .. ".command", "", "󰆍", "Comando", "ex.: curl -s wttr.in/?format=%t") }),
                 Zenith.Text({ id = id .. "_last_output", text = "Última saída: " .. output .. (if err then " • " .. tostring(err) else ""), font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
                 C.row({
-                    C.slider("slider_" .. id .. "_interval", prefix .. ".interval_s", 30, 1, 600, 1, "󱎫", "Intervalo",
+                    C.slider("slider_" .. id .. "_interval", prefix .. ".interval_s", 30, 1, 600, 1, "󱎫", "Intervalo (s)",
                         function(v: number) return if v >= 60 then string.format("%d min %02d s", math.floor(v / 60), v % 60) else string.format("%d s", v) end),
-                    C.slider("slider_" .. id .. "_chars", prefix .. ".max_chars", 24, 4, 80, 1, "󰬁", "Máx. caracteres",
+                    C.slider("slider_" .. id .. "_chars", prefix .. ".max_chars", 24, 4, 80, 1, "󰬁", "Máximo de caracteres (caracteres)",
                         function(v: number) return tostring(math.floor(v)) end),
                 }),
             }),
@@ -309,8 +309,8 @@ local function CustomPage(): any
                     C.text_field("input_" .. id .. "_icon", prefix .. ".icon", "󰘦", "󰀻", "Ícone", "󰘦"),
                 }),
                 C.row({
-                    C.toggle("toggle_" .. id .. "_show_icon", prefix .. ".show_icon", true, "󰀻", "Mostrar ícone"),
-                    C.toggle("toggle_" .. id .. "_show_label", prefix .. ".show_label", false, "󰑕", "Rótulo antes da saída"),
+                    C.toggle("toggle_" .. id .. "_show_icon", prefix .. ".show_icon", true, "󰀻", "Mostrar ícone", "Exibe o ícone escolhido antes do texto"),
+                    C.toggle("toggle_" .. id .. "_show_label", prefix .. ".show_label", false, "󰑕", "Rótulo antes da saída", "Exibe o nome do widget antes da saída"),
                 }),
             }),
             C.section("Remover", "Apaga este widget e as opções dele (Ctrl+Z desfaz).", {

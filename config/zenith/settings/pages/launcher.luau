@@ -36,7 +36,7 @@ local function LauncherPage()
                 true,
                 "󰑕",
                 "Priorizar mais usados na busca",
-                "Reordena resultados com base na frequência e recência de abertura"
+                "Reordena por frequência e recência de abertura"
             ),
         }),
         C.row({
@@ -53,7 +53,7 @@ local function LauncherPage()
     end
 
     return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias, modos e painel de prévia.", {
-        C.section("Janela", "Tamanho do overlay ao abrir.", {
+        C.section("Janela", "Dimensões da janela ao abrir.", {
             C.overlay_preview("preview_launcher", "Launcher"),
             C.grid({
                 C.stepper("stepper_launcher_width", "Largura (px)", "󰹑", num("launcher.width", 640), 500, 840, 20, { 560, 640, 720, 800 }, function(v: number)
@@ -64,13 +64,13 @@ local function LauncherPage()
                 end),
             }, 2),
             C.row({
-                C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Exibe detalhes, janelas e ações rápidas à direita (Alt+P)"),
-                C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Atalhos rápidos para calculadora, web, comandos e emojis (Alt+M)"),
+                C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Detalhes, janelas e ações à direita (Alt+P)"),
+                C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Atalhos de calculadora, web e emojis (Alt+M)"),
             }),
         }),
         C.section("Lista", "Quantidade, altura e estilo dos resultados.", {
             C.grid({
-                C.stepper("stepper_launcher_max_results", "Limite de resultados", "󰍉", num("launcher.max_results", 30), 10, 80, 5, { 15, 30, 45, 60 }, function(v: number)
+                C.stepper("stepper_launcher_max_results", "Limite de resultados (itens)", "󰍉", num("launcher.max_results", 30), 10, 80, 5, { 15, 30, 45, 60 }, function(v: number)
                     Store.set("launcher.max_results", v)
                 end),
                 C.stepper("stepper_launcher_item_height", "Altura dos itens (px)", "󰆤", num("launcher.item_height", 52), 40, 64, 4, { 44, 48, 52, 60 }, function(v: number)
@@ -107,10 +107,10 @@ local function LauncherPage()
             }),
             C.row({
                 C.toggle("toggle_launcher_enable_emojis", "launcher.enable_emojis", true, "󰞅", "Modo emojis", "\"em?\" busca e copia emojis"),
-                C.toggle("toggle_launcher_enable_snippets", "launcher.enable_snippets", true, "󰈮", "Snippets do sistema", "\"sn?\" atalhos de manutenção NixOS/Hyprland"),
+                C.toggle("toggle_launcher_enable_snippets", "launcher.enable_snippets", true, "󰈮", "Snippets do sistema", "\"sn?\" atalhos rápidos de manutenção do sistema"),
             }),
             C.row({
-                C.toggle("toggle_launcher_enable_clipboard", "launcher.enable_clipboard", true, "󰅌", "Área de transferência", "\"cb?\" histórico do cliphist"),
+                C.toggle("toggle_launcher_enable_clipboard", "launcher.enable_clipboard", true, "󰅌", "Área de transferência", "\"cb?\" histórico da área de transferência"),
                 C.toggle("toggle_launcher_enable_recent_files", "launcher.enable_recent_files", true, "󰈙", "Arquivos recentes", "\"rf?\" arquivos acessados recentemente"),
             }),
             C.row({

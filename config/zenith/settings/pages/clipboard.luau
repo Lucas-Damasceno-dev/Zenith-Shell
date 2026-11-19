@@ -70,18 +70,18 @@ local function ClipboardPage()
         }))
     end
 
-    return C.page("settings_page_clipboard", "Clipboard", "Histórico do cliphist. Requer o serviço zenith-cliphist (Home Manager: enableClipboardHistory; manual: just install).", {
+    return C.page("settings_page_clipboard", "Área de Transferência", "Histórico de cópias e recortes recentes.", {
         C.preview("clipboard_showcase_banner", "clipboard"),
         C.section("Menu ao clicar", "Prévia do histórico de cópia aberto ao clicar no widget.", {
             C.overlay_preview("preview_clipboard", "Clipboard"),
         }),
-        C.enable_card("clipboard", "Habilita ou oculta o atalho do histórico do clipboard."),
+        C.enable_card("clipboard", "Habilita ou oculta o atalho da área de transferência."),
         C.section("Exibição", "Conteúdo mostrado na barra.", {
-            C.row({ C.toggle("toggle_clipboard_count", "bar.clipboard.show_count", false, "󰎤", "Contagem") }),
+            C.row({ C.toggle("toggle_clipboard_count", "bar.clipboard.show_count", false, "󰎤", "Contagem", "Exibe a quantidade de itens salvos") }),
         }),
         C.section("Janela e Histórico", "Dimensões e capacidade do menu de histórico.", {
             C.grid({
-                C.stepper("stepper_clipboard_max_items", "Itens visíveis", "󰅍", num("overlays.clipboard.max_items", 8), 5, 25, 1, { 5, 8, 12, 16, 20 }, function(v: number)
+                C.stepper("stepper_clipboard_max_items", "Itens visíveis (itens)", "󰅍", num("overlays.clipboard.max_items", 8), 5, 25, 1, { 5, 8, 12, 16, 20 }, function(v: number)
                     Store.set("overlays.clipboard.max_items", v)
                 end),
                 C.stepper("stepper_clipboard_width", "Largura da janela (px)", "󰹑", num("overlays.clipboard.width", 400), 320, 600, 20, { 360, 400, 460, 520 }, function(v: number)
