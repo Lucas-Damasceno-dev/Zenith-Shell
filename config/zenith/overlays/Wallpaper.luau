@@ -196,12 +196,12 @@ local function resolve_script_path(): string
         return custom
     end
     local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
-        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
     local primary = home .. "/.config/hypr/scripts/random-wallpaper.sh"
     local candidates = {
         primary,
         home .. "/.local/bin/random-wallpaper.sh",
-        "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh",
+        "/etc/nixos/home/" .. tostring((if type(Zenith.env) == "function" then Zenith.env("USER") else nil) or "") .. "/modules/desktop/scripts/random-wallpaper.sh",
     }
     if type(Zenith.file_exists) == "function" then
         for _, c in ipairs(candidates) do
@@ -377,7 +377,7 @@ end
 local function open_wallpaper_folder()
     if Overlay.is_preview() then return end
     local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
-        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
     local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
     if wp_dir == "" then
         wp_dir = home .. "/.local/share/wallpapers"

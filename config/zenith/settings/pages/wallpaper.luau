@@ -42,7 +42,7 @@ local function WallpaperPage()
     local is_preview = Overlay.is_preview()
 
     local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
-        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "lucas"))
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
     local default_script = home .. "/.config/hypr/scripts/random-wallpaper.sh"
 
     local function resolve_script_path(): string
@@ -53,7 +53,7 @@ local function WallpaperPage()
         local candidates = {
             default_script,
             home .. "/.local/bin/random-wallpaper.sh",
-            "/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh",
+            "/etc/nixos/home/" .. tostring((if type(Zenith.env) == "function" then Zenith.env("USER") else nil) or "") .. "/modules/desktop/scripts/random-wallpaper.sh",
         }
         if type(Zenith.file_exists) == "function" then
             for _, c in ipairs(candidates) do
@@ -101,10 +101,10 @@ local function WallpaperPage()
         }),
         C.section("Diretórios e Fontes", "Caminhos no sistema de arquivos onde suas imagens e scripts de wallpaper residem.", {
             C.row({
-                C.text_field("input_wallpaper_dir", "wallpaper.directory", "/home/lucas/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
+                C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
             }),
             C.row({
-                C.text_field("input_wallpaper_fav_dir", "wallpaper.favorites_directory", "/home/lucas/.local/share/wallpapers/favorites", "󰓎", "Pasta de Favoritos", "Subpasta para links de favoritos"),
+                C.text_field("input_wallpaper_fav_dir", "wallpaper.favorites_directory", home .. "/.local/share/wallpapers/favorites", "󰓎", "Pasta de Favoritos", "Subpasta para links de favoritos"),
             }),
             C.row({
                 C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),

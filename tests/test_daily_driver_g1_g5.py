@@ -16,7 +16,9 @@ class TestDailyDriverG1G5(unittest.TestCase):
         wp = (ZENITH_DIR / "overlays" / "Wallpaper.luau").read_text(encoding="utf-8")
         self.assertIn("/.config/hypr/scripts/random-wallpaper.sh", wp)
         idx_hypr = wp.index("/.config/hypr/scripts/random-wallpaper.sh")
-        idx_nixos = wp.index("/etc/nixos/home/lucas/modules/desktop/scripts/random-wallpaper.sh")
+        # Candidato NixOS derivado do usuário da sessão (sem nome fixo)
+        idx_nixos = wp.index('"/etc/nixos/home/" .. tostring(')
+        self.assertNotIn("/etc/nixos/home/lucas", wp)
         self.assertLess(
             idx_hypr,
             idx_nixos,
