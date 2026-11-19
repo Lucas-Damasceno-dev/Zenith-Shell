@@ -158,6 +158,7 @@ local function Settings()
             flex_shrink = 0,
             padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
+            gradient = if is_active then Theme.gradient("soft") else nil,
             border_radius = Theme.radius.md,
             hover_background = if is_active then nil else Theme.hover,
             cursor = "pointer",

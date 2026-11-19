@@ -58,10 +58,11 @@ class TestUX4OverlayPolish(unittest.TestCase):
         )
 
     def test_overlay_window_subtle_border(self):
-        """Overlay.window card: vidro glassPopup da Quickshell, borda outlineVariant (Theme.border), raio 18."""
+        """Overlay.window card: vidro iluminado de cima (gradiente glass), aro de luz do destaque, raio 18."""
         win = self.overlay_text[self.overlay_text.index("function Overlay.window"):]
         win = win[: win.index("if preview_depth > 0")]
-        self.assertIn("border_color = Theme.border", win)
+        self.assertIn('gradient = Theme.gradient("glass")', win)
+        self.assertIn("border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30)", win)
         self.assertIn("background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80)", win)
         self.assertIn("border_radius = Theme.radius.popup", win)
 
@@ -129,21 +130,12 @@ class TestUX4OverlayPolish(unittest.TestCase):
         )
 
     def test_overlay_title_and_badge_primary_tint(self):
-        """Overlay.badge must use background Theme.alpha(Theme.primary, 0.14) and icon Theme.primary."""
-        self.assertTrue(
-            re.search(
-                r"background\s*=\s*Theme\.alpha\(\s*Theme\.primary\s*,\s*0\.14\s*\)",
-                self.overlay_text,
-            ),
-            "Overlay.badge background must be Theme.alpha(Theme.primary, 0.14)",
-        )
-        self.assertTrue(
-            re.search(
-                r"Zenith\.Text\(\{\s*text\s*=\s*icon\s*,\s*font_size\s*=\s*math\.floor\(s\s*\*\s*0\.5\s*\+\s*0\.5\)\s*,\s*color\s*=\s*Theme\.primary\s*\}\)",
-                self.overlay_text,
-            ),
-            "Overlay.badge icon must have color = Theme.primary",
-        )
+        """Overlay.badge = assinatura: aurora cheio (Theme.gradient("accent")), ícone on_primary, brilho."""
+        badge = self.overlay_text[self.overlay_text.index("function Overlay.badge"):]
+        badge = badge[: badge.index("\nend")]
+        self.assertIn('gradient = Theme.gradient("accent")', badge)
+        self.assertIn("shadow = Theme.glow(", badge)
+        self.assertIn("color = Theme.on_primary", badge)
         # Overlay.title integrates Overlay.badge
         self.assertIn("Overlay.badge(icon)", self.overlay_text)
 

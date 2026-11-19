@@ -12,6 +12,7 @@ fn make_box(x: f32, y: f32, size: f32) -> ComputedBox {
         border_width: 1.0,
         border_radius: 8.0,
         shadow: None,
+        gradient: None,
         custom_shader: None,
         text: None,
         image: None,

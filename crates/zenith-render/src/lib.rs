@@ -68,6 +68,7 @@ mod tests {
             border_width: 0.0,
             border_radius: 0.0,
             shadow: None,
+            gradient: None,
             custom_shader: None,
             text: None,
             image: None,
@@ -122,6 +123,7 @@ mod tests {
             border_width: 0.0,
             border_radius: 11.0,
             shadow: None,
+            gradient: None,
             custom_shader: None,
             text: None,
             image: None,
@@ -204,5 +206,61 @@ mod spring_rect_tests {
         assert!(footer.0 >= card.0 && footer.0 + footer.2 <= card.0 + card.2);
         // mola assentada = identidade
         assert_eq!(spring_rect(10.0, 20.0, 30.0, 40.0, anchor, 1.0, 1.0), (10.0, 20.0, 30.0, 40.0));
+    }
+}
+
+/// Shader de gradiente linear do tiny-skia para uma caixa: o eixo passa pelo centro no `angle`
+/// (graus; 0 = esquerda→direita, 90 = cima→baixo) e cobre a caixa inteira. `alpha` multiplica as
+/// paradas (mola de abertura/opacidade herdada). `None` se a caixa for degenerada.
+pub fn gradient_shader(
+    g: &zenith_layout::GradientStyle,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    alpha: f32,
+) -> Option<tiny_skia::Shader<'static>> {
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let (dx, dy) = gradient_axis(g.angle, w, h);
+    let (cx, cy) = (x + w * 0.5, y + h * 0.5);
+    let stop = |c: zenith_layout::Color, pos: f32| {
+        let a = (c.a as f32 * alpha.clamp(0.0, 1.0)) as u8;
+        tiny_skia::GradientStop::new(pos, tiny_skia::Color::from_rgba8(c.r, c.g, c.b, a))
+    };
+    tiny_skia::LinearGradient::new(
+        tiny_skia::Point::from_xy(cx - dx, cy - dy),
+        tiny_skia::Point::from_xy(cx + dx, cy + dy),
+        vec![stop(g.from, 0.0), stop(g.to, 1.0)],
+        tiny_skia::SpreadMode::Pad,
+        tiny_skia::Transform::identity(),
+    )
+}
+
+/// Meio-eixo do gradiente (do centro até a borda) no ângulo dado, projetado para cobrir a caixa.
+pub fn gradient_axis(angle_deg: f32, w: f32, h: f32) -> (f32, f32) {
+    let r = angle_deg.to_radians();
+    let (ux, uy) = (r.cos(), r.sin());
+    // Comprimento que leva o eixo até o canto mais distante na direção (u): |w·ux| + |h·uy|
+    let half = (w * ux.abs() + h * uy.abs()) * 0.5;
+    (ux * half, uy * half)
+}
+
+#[cfg(test)]
+mod gradient_tests {
+    use super::gradient_axis;
+
+    #[test]
+    fn test_gradient_axis_covers_box() {
+        // 90° (cima→baixo) numa caixa 200×40: eixo vertical de meia altura
+        let (dx, dy) = gradient_axis(90.0, 200.0, 40.0);
+        assert!(dx.abs() < 1e-3 && (dy - 20.0).abs() < 1e-3, "{dx} {dy}");
+        // 0° (esquerda→direita): meia largura
+        let (dx, dy) = gradient_axis(0.0, 200.0, 40.0);
+        assert!((dx - 100.0).abs() < 1e-3 && dy.abs() < 1e-3);
+        // 45°: projeção alcança o canto
+        let (dx, dy) = gradient_axis(45.0, 100.0, 100.0);
+        assert!((dx - 50.0).abs() < 1e-2 && (dy - 50.0).abs() < 1e-2, "{dx} {dy}");
     }
 }

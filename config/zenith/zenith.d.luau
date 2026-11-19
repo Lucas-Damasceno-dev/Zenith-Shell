@@ -138,6 +138,9 @@ type BoxProps = {
     hover_background: string?,
     hover_border_color: string?,
     shadow: ShadowSpec?,
+    -- Gradiente linear de fundo ({ from, to, angle° — 0 = esquerda→direita, 90 = cima→baixo }); declare
+    -- também `background` (fallback do renderer GLES)
+    gradient: { from: string, to: string, angle: number? }?,
     shader: string?,
     uniforms: { [string]: number }?,
     opacity: number?,

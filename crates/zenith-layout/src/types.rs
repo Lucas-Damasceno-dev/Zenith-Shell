@@ -112,6 +112,15 @@ pub struct ComputedSwitch {
     pub on_toggle: Option<Arc<str>>,
 }
 
+/// Gradiente linear de fundo: `from` → `to` no ângulo em graus (0 = esquerda→direita,
+/// 90 = cima→baixo). SHM desenha o gradiente real; GLES (experimental) usa `background`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GradientStyle {
+    pub from: Color,
+    pub to: Color,
+    pub angle: f32,
+}
+
 /// Shadow parameters for vector drop shadows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShadowStyle {
@@ -161,6 +170,7 @@ pub struct NodeStyle {
     /// Text: pode encolher até 0 no flex (e no máximo 100% do pai); o excedente vira "…" medido com a fonte
     pub truncate: bool,
     pub shadow: Option<ShadowStyle>,
+    pub gradient: Option<GradientStyle>,
     pub custom_shader: Option<CustomShaderStyle>,
     pub overflow: Overflow,
     pub scroll_offset_y: f32,
@@ -243,6 +253,7 @@ impl Default for NodeStyle {
             corner_radii: None,
             truncate: false,
             shadow: None,
+            gradient: None,
             custom_shader: None,
             overflow: Overflow::Visible,
             scroll_offset_y: 0.0,
@@ -355,6 +366,7 @@ pub struct ComputedBox {
     pub border_width: f32,
     pub border_radius: f32,
     pub shadow: Option<ShadowStyle>,
+    pub gradient: Option<GradientStyle>,
     pub custom_shader: Option<CustomShaderStyle>,
     pub text: Option<(Arc<str>, Color, f32)>,
     pub image: Option<Arc<str>>,
@@ -467,6 +479,7 @@ impl Default for ComputedBox {
             border_width: 0.0,
             border_radius: 0.0,
             shadow: None,
+            gradient: None,
             custom_shader: None,
             text: None,
             image: None,

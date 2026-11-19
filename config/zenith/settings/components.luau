@@ -861,6 +861,7 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
                         thumb_radius = 8,
                         track_color = Theme.surface_container_high,
                         active_track_color = Theme.primary,
+                        gradient = Theme.gradient_for(Theme.primary),
                         thumb_color = Theme.primary,
                         on_change = function(new_value: any)
                             local n = tonumber(new_value) or v

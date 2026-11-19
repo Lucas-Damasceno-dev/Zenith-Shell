@@ -92,7 +92,18 @@ local function Workspaces(props: any?)
         else
             local width = if style == "pills" and is_active then dot * 2.5 else dot
             -- animate: a pílula ativa estica com mola e as vizinhas deslizam (engine, sem reavaliar Luau)
-            indicator = Zenith.Box({ id = "workspace_dot_" .. tostring(ws.id), animate = true, width = width, height = dot, background = color, border_radius = dot / 2 })
+            -- Ativo = ponto focal da barra: aurora (destaque → irmã) com brilho suave
+            local focal = is_active and not ws.urgent
+            indicator = Zenith.Box({
+                id = "workspace_dot_" .. tostring(ws.id),
+                animate = true,
+                width = width,
+                height = dot,
+                background = color,
+                gradient = if focal then Theme.gradient("accent") else nil,
+                shadow = if focal then Theme.glow(nil, 0.40) else nil,
+                border_radius = dot / 2,
+            })
         end
 
         local target = ws.id

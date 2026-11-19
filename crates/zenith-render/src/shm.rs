@@ -294,8 +294,16 @@ impl ShmFallbackRenderer {
                 let bg_color = b.effective_background();
                 let border_color = b.effective_border();
 
-                // Fill background
-                if bg_color.a > 0 {
+                // Fill background: gradiente linear (quando declarado e sem hover ativo) ou cor sólida
+                // Slider: o gradiente é da trilha ativa (abaixo), não do fundo da caixa
+                let gradient_shader = b
+                    .gradient
+                    .filter(|_| b.slider.is_none() && !(b.hovered && b.hover_background.is_some()))
+                    .and_then(|g| crate::gradient_shader(&g, box_x, box_y, box_w, box_h, alpha_factor));
+                if let Some(shader) = gradient_shader {
+                    let fill_paint = tiny_skia::Paint { anti_alias: true, shader, ..Default::default() };
+                    pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                } else if bg_color.a > 0 {
                     let mut fill_paint = tiny_skia::Paint {
                         anti_alias: true,
                         ..Default::default()
@@ -426,13 +434,19 @@ impl ShmFallbackRenderer {
                     let active_w = box_w * norm;
                     if active_w > 1.0 {
                         if let Some(active_path) = Self::build_rounded_rect_path(box_x, track_y, active_w, track_h, track_h * 0.5) {
+                            // Gradiente mapeado na trilha INTEIRA: o aurora se revela conforme o valor sobe
+                            let shader = b.gradient.and_then(|g| crate::gradient_shader(&g, box_x, track_y, box_w, track_h, alpha_factor));
                             let mut active_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
-                            active_paint.set_color_rgba8(
-                                sl.active_track_color.r,
-                                sl.active_track_color.g,
-                                sl.active_track_color.b,
-                                (sl.active_track_color.a as f32 * alpha_factor) as u8,
-                            );
+                            if let Some(shader) = shader {
+                                active_paint.shader = shader;
+                            } else {
+                                active_paint.set_color_rgba8(
+                                    sl.active_track_color.r,
+                                    sl.active_track_color.g,
+                                    sl.active_track_color.b,
+                                    (sl.active_track_color.a as f32 * alpha_factor) as u8,
+                                );
+                            }
                             pixmap.fill_path(&active_path, &active_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
                         }
                     }

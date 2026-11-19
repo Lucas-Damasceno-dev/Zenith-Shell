@@ -180,6 +180,7 @@ local function ControlCenterOverlay()
                 height = 20,
                 track_color = Theme.surface_container_high,
                 active_track_color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
+                gradient = Theme.gradient_for(if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary),
                 thumb_color = Theme.text,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or volume)
@@ -220,6 +221,7 @@ local function ControlCenterOverlay()
                 height = 20,
                 track_color = Theme.surface_container_high,
                 active_track_color = Theme.primary,
+                gradient = Theme.gradient_for(Theme.primary),
                 thumb_color = Theme.text,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or brightness)

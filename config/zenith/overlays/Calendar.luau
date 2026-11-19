@@ -513,6 +513,7 @@ local function Calendar()
                 align_items = "center",
                 justify_content = "center",
                 background = if is_today then Theme.primary elseif is_selected then Theme.primary_container else "transparent",
+                gradient = if is_today then Theme.gradient("accent") elseif is_selected then Theme.gradient("soft") else nil,
                 border_radius = Theme.radius.md,
                 hover_background = if valid and not is_today and not is_selected then Theme.hover else nil,
                 cursor = if valid then "pointer" else nil,

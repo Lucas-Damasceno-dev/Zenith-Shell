@@ -832,6 +832,15 @@ impl LuauRuntime {
             style.border_width = bw;
         }
 
+        // gradient = { from = cor, to = cor, angle = graus (padrão 90: de cima para baixo) }
+        if let Ok(g) = tbl.get::<LuaTable>("gradient") {
+            let from = g.get::<LuaValue>("from").ok().and_then(|v| Self::parse_color_value(&v));
+            let to = g.get::<LuaValue>("to").ok().and_then(|v| Self::parse_color_value(&v));
+            if let (Some(from), Some(to)) = (from, to) {
+                let angle = g.get::<f32>("angle").unwrap_or(90.0);
+                style.gradient = Some(zenith_layout::GradientStyle { from, to, angle });
+            }
+        }
         if let Ok(shadow_tbl) = tbl.get::<LuaTable>("shadow") {
             let color = shadow_tbl
                 .get::<LuaValue>("color")
@@ -1683,6 +1692,23 @@ mod tests {
             _ => panic!("Expected missing __type to default to UiNode::Box"),
         }
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_style_gradient() -> LuaResult<()> {
+        let lua = Lua::new();
+        let tbl: LuaTable = lua.load(r##"return { gradient = { from = "#cba6f7", to = "#f5c2e7", angle = 135 } }"##).eval()?;
+        let style = LuauRuntime::parse_style(&tbl)?;
+        let g = style.gradient.expect("gradiente");
+        assert_eq!(g.from, Color::rgb(0xcb, 0xa6, 0xf7));
+        assert_eq!(g.to, Color::rgb(0xf5, 0xc2, 0xe7));
+        assert_eq!(g.angle, 135.0);
+        // Ângulo padrão 90° (cima→baixo); faltando uma cor, sem gradiente
+        let d: LuaTable = lua.load(r##"return { gradient = { from = "#000000", to = "#ffffff" } }"##).eval()?;
+        assert_eq!(LuauRuntime::parse_style(&d)?.gradient.map(|g| g.angle), Some(90.0));
+        let bad: LuaTable = lua.load(r##"return { gradient = { from = "#000000" } }"##).eval()?;
+        assert!(LuauRuntime::parse_style(&bad)?.gradient.is_none());
         Ok(())
     }
 

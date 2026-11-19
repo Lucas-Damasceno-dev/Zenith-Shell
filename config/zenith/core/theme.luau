@@ -97,6 +97,11 @@ local MONO = "JetBrainsMono Nerd Font"
 -- Abaixo desta saturação (HSL) o destaque do Matugen é "cinza": wallpaper monocromático gera
 -- primary = #ffffff e a seleção some. Estados ativos precisam de cor: cai num destaque Catppuccin.
 local MIN_ACCENT_SATURATION = 0.25
+-- Cor-irmã de cada destaque (gradientes "aurora": destaque → irmã, vizinhas na roda cromática)
+local COMPANION: { [string]: string } = {
+    mauve = "pink", lavender = "mauve", blue = "lavender", sapphire = "blue", teal = "sapphire",
+    green = "teal", yellow = "peach", peach = "red", red = "pink", pink = "mauve",
+}
 local FALLBACK_ACCENT = "mauve"
 
 local function channels(color: string): (number?, number?, number?)
@@ -235,6 +240,7 @@ function Theme.refresh()
     end
     Theme.is_dark = dark
 
+    local accent_name: string? = nil
     -- appearance.accentColor: "auto" segue a paleta; nome (ACCENTS) ou hex sobrescreve o destaque
     -- (texto sobre ele escolhido por contraste)
     local accent = Store.get("appearance.accentColor", "auto")
@@ -246,6 +252,7 @@ function Theme.refresh()
     end
     for _, a in ipairs(ACCENTS) do
         if a.name == accent then
+            accent_name = a.name
             accent = if dark then a.dark else a.light
         end
     end
@@ -258,6 +265,19 @@ function Theme.refresh()
     -- Seleção: véu do destaque forte o bastante para ler "ativo" num relance (era 0.16/0.14)
     Theme.primary_container = alpha(Theme.primary, if dark then 0.22 else 0.18)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
+    -- Cor-irmã do destaque: nomeado → vizinho na roda (COMPANION); senão o terciário da paleta quando
+    -- tem cor; em último caso o próprio destaque (gradiente vira tom sobre tom)
+    local companion = Theme.primary
+    if accent_name and COMPANION[accent_name] then
+        for _, a in ipairs(ACCENTS) do
+            if a.name == COMPANION[accent_name] then
+                companion = if dark then a.dark else a.light
+            end
+        end
+    elseif is_hex(Theme.tertiary) and saturation(Theme.tertiary) >= MIN_ACCENT_SATURATION then
+        companion = Theme.tertiary
+    end
+    Theme.accent_companion = companion
     -- Contorno sutil de controles e cartões (botões, toggles, seções). No claro mais forte: a fronteira
     -- continua legível (o fundo do controle também o separa do fundo da janela)
     Theme.hairline = alpha(Theme.outline, if dark then 0.18 else 0.35)
@@ -300,6 +320,41 @@ end
 
 function Theme.contrast(a: string, b: string): number
     return contrast(a, b)
+end
+
+-- Gradientes da linguagem visual ("aurora"): `Zenith.Box{ background = fallback, gradient = Theme.gradient(k) }`
+--   accent  destaque → irmã (preenchimentos fortes: pílula ativa, medidores)
+--   soft    véu translúcido do destaque → irmã (seleção, botões ativos)
+--   sheen   brilho suave para blocos de ícone/títulos
+--   glass   vidro iluminado de cima (moldura de overlays)
+function Theme.gradient(kind: string): { from: string, to: string, angle: number }
+    local dark = Theme.is_dark
+    if kind == "accent" then
+        return { from = Theme.primary, to = Theme.accent_companion, angle = 135 }
+    elseif kind == "soft" then
+        return { from = alpha(Theme.primary, if dark then 0.30 else 0.22), to = alpha(Theme.accent_companion, if dark then 0.12 else 0.10), angle = 135 }
+    elseif kind == "control" then
+        -- Controle tátil: luz de cima (superfície mais alta → cartão)
+        return { from = Theme.surface_container_high, to = Theme.surface_variant, angle = 90 }
+    elseif kind == "sheen" then
+        return { from = alpha(Theme.primary, if dark then 0.30 else 0.20), to = alpha(Theme.accent_companion, 0.08), angle = 135 }
+    else -- glass
+        return {
+            from = alpha(Theme.surface_container_high, if dark then 0.72 else 0.86),
+            to = alpha(Theme.surface_container_low, if dark then 0.62 else 0.80),
+            angle = 90,
+        }
+    end
+end
+
+-- Aurora só quando a cor efetiva é o destaque (mudo/aviso/erro ficam chapados)
+function Theme.gradient_for(color: string): { from: string, to: string, angle: number }?
+    return if color == Theme.primary then Theme.gradient("accent") else nil
+end
+
+-- Brilho do destaque (sombra colorida sem deslocamento): só em pontos focais (custo no SHM)
+function Theme.glow(color: string?, strength: number?): { color: string, blur: number, offset_y: number }
+    return { color = alpha(color or Theme.primary, strength or 0.45), blur = 10, offset_y = 0 }
 end
 
 -- Saturação HSL (0–1): usada para decidir se a paleta tem cor de destaque

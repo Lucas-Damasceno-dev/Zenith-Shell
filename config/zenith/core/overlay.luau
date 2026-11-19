@@ -156,8 +156,10 @@ function Overlay.window(opts: WindowOpts, children: { any })
         -- Vidro da Quickshell (ColorScheme.glassPopup): surfaceContainerHigh translúcido; o Hyprland
         -- desfoca o fundo (layerrule blur em zenith-popup-*). Borda = outlineVariant.
         background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80),
+        -- Vidro iluminado de cima (o blur vem do Hyprland); borda = aro de luz do destaque, bem sutil
+        gradient = Theme.gradient("glass"),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.popup,
         children = children,
     })
@@ -191,10 +193,13 @@ function Overlay.badge(icon: string, size: number?)
         width = s,
         height = s,
         flex_shrink = 0,
-        background = Theme.alpha(Theme.primary, 0.14),
+        -- Assinatura da shell: bloco de ícone em aurora cheio, ícone em contraste, brilho suave
+        background = Theme.primary,
+        gradient = Theme.gradient("accent"),
+        shadow = Theme.glow(nil, 0.35),
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Text({ text = icon, font_size = math.floor(s * 0.5 + 0.5), color = Theme.primary }),
+            Zenith.Text({ text = icon, font_size = math.floor(s * 0.5 + 0.5), color = Theme.on_primary }),
         },
     })
 end
@@ -410,6 +415,8 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         height = Theme.control.height,
         padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
         background = bg,
+        -- Ativo: véu aurora (destaque → irmã) em vez de cor chapada
+        gradient = if armed then nil elseif o.accent then Theme.gradient("soft") elseif o.danger then nil else Theme.gradient("control"),
         border_width = 1,
         border_color = border,
         border_radius = Theme.control.radius,
@@ -433,7 +440,14 @@ function Overlay.meter(percent: number, width: number?, color: string?)
         background = Theme.surface_container_high,
         border_radius = Theme.radius.full,
         children = {
-            Zenith.Box({ width = fill, height = 6, background = color or Theme.primary, border_radius = Theme.radius.full }),
+            Zenith.Box({
+                width = fill,
+                height = 6,
+                background = color or Theme.primary,
+                -- Destaque padrão vira aurora; cores semânticas (aviso/erro/brilho) ficam chapadas
+                gradient = if color == nil or color == Theme.primary then Theme.gradient("accent") else nil,
+                border_radius = Theme.radius.full,
+            }),
         },
     })
 end
