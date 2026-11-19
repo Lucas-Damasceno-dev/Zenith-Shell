@@ -11,10 +11,8 @@ local function WeatherPage()
             C.overlay_preview("preview_weather", "Weather"),
         }),
         C.enable_card("weather", "Habilita ou oculta o widget de clima."),
-        C.section("Local", "Cidade consultada (também em Sistema › Comandos & Serviços).", {
+        C.section("Local e unidades", "Cidade consultada e escala métrica ou imperial de temperatura.", {
             C.row({ C.text_field("input_weather_city", "services.weatherCity", "", "󰖐", "Cidade", "Recife (vazio = por IP)") }),
-        }),
-        C.section("Unidades", "Sistema de medida da temperatura.", {
             C.chips("chip_weather_units_", "services.weatherUnits", "metric", {
                 { value = "metric", label = "°C", hint = "métrico" },
                 { value = "imperial", label = "°F", hint = "imperial" },

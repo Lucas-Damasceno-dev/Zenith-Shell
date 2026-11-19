@@ -12,14 +12,12 @@ local function KeyboardPage()
     return C.page("settings_page_keyboard", "Teclado", "Layout ativo do teclado. Clique no widget para alternar.", {
         C.preview("keyboard_showcase_banner", "keyboard"),
         C.enable_card("keyboard", "Habilita ou oculta o widget de layout de teclado."),
-        C.section("Formato do Rótulo", "Estilo de exibição do layout na barra.", {
+        C.section("Formato e apelidos do rótulo", "Estilo de exibição do layout na barra e substituições customizadas.", {
             C.chips("chip_keyboard_format_", "bar.keyboard.format", default_format, {
                 { value = "short", label = "Sigla", hint = "ex.: BR, US" },
                 { value = "name", label = "Nome Completo", hint = "ex.: Português" },
                 { value = "flag", label = "Bandeira", hint = "ex.: 🇧🇷, 🇺🇸" },
             }),
-        }),
-        C.section("Apelidos Customizados", "Substituição customizada do texto exibido por layout (ex.: us=EN, br=PT).", {
             C.row({
                 C.text_field("input_keyboard_aliases", "bar.keyboard.aliases", "", "󰌌", "Apelidos", "us=EN, br=PT"),
             }),

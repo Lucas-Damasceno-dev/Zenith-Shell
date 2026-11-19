@@ -15,13 +15,11 @@ local function TelemetryPage()
                 C.toggle("toggle_telemetry_icons", "bar.telemetry.show_icons", true, "󰀻", "Ícones", "Exibe os símbolos gráficos ao lado dos valores"),
             }),
         }),
-        C.section("Memória", "Porcentagem do total ou gigabytes em uso.", {
+        C.section("Formato e alerta", "Formato de memória (porcentagem ou GB) e limiar de aviso visual.", {
             C.chips("chip_mem_format_", "bar.telemetry.memory_format", "percent", {
                 { value = "percent", label = "Porcentagem", hint = "42%" },
                 { value = "gigabytes", label = "Gigabytes", hint = "6.7 GB" },
             }),
-        }),
-        C.section("Alerta", "Acima deste uso o ícone fica na cor de erro.", {
             C.chips("chip_threshold_", "bar.telemetry.alert_threshold", 90, {
                 { value = 70, label = "70%", hint = "Sensível" },
                 { value = 80, label = "80%", hint = "Moderado" },

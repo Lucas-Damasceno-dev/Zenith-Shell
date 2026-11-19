@@ -11,7 +11,7 @@ local function TaskbarPage()
             C.overlay_preview("preview_expose_taskbar", "Expose"),
         }),
         C.enable_card("taskbar", "Habilita ou oculta a barra de tarefas integrada."),
-        C.section("Capacidade da Lista", "Quantidade máxima de janelas abertas exibidas na barra.", {
+        C.section("Capacidade e atalhos", "Quantidade de janelas exibidas na barra e visão geral do compositor.", {
             C.chips("chip_taskbar_max_items_", "bar.taskbar.max_items", 6, {
                 { value = 3, label = "3 janelas", hint = "Mínimo" },
                 { value = 5, label = "5 janelas", hint = "5 apps" },
@@ -20,8 +20,6 @@ local function TaskbarPage()
                 { value = 10, label = "10 janelas", hint = "10 apps" },
                 { value = 12, label = "12 janelas", hint = "Máximo" },
             }),
-        }),
-        C.section("Alternador de Janelas", "Visão geral gráfica de todas as janelas do compositor.", {
             C.row({
                 C.button("btn_taskbar_open_expose", "󱂬", "Abrir Exposé de Janelas", function()
                     Zenith.action("popup:toggle:Expose")

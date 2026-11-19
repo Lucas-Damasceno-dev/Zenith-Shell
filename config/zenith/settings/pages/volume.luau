@@ -16,15 +16,13 @@ local function VolumePage()
                 C.toggle("toggle_volume_show_percent", "bar.volume.show_percent", true, "󰏰", "Mostrar Porcentagem", "Exibe o valor numérico do volume"),
             }),
         }),
-        C.section("Passo da Rolagem", "Quanto o volume muda a cada passo da roda do mouse sobre o widget.", {
+        C.section("Rolagem e limites", "Passo de ajuste da roda do mouse e limite de amplificação do PipeWire.", {
             C.chips("chip_volume_step_", "bar.volume.scroll_step", 5, {
                 { value = 1, label = "1%", hint = "preciso" },
                 { value = 2, label = "2%", hint = "suave" },
                 { value = 5, label = "5%", hint = "padrão" },
                 { value = 10, label = "10%", hint = "rápido" },
             }),
-        }),
-        C.section("Volume Máximo pela Rolagem", "Acima de 100% o PipeWire amplifica o sinal (pode distorcer).", {
             C.chips("chip_volume_max_", "bar.volume.max_volume", 100, {
                 { value = 100, label = "100%", hint = "seguro" },
                 { value = 150, label = "150%", hint = "amplificado" },

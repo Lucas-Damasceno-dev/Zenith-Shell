@@ -8,14 +8,12 @@ local function DiskPage()
     return C.page("settings_page_disk", "Disco", "Uso de armazenamento no ponto de montagem escolhido.", {
         C.preview("disk_showcase_banner", "disk"),
         C.enable_card("disk", "Habilita ou oculta o widget de disco."),
-        C.section("Modo de Exibição", "Formato do texto mostrado na barra.", {
+        C.section("Exibição e montagem", "Formato do texto na barra e sistema de arquivos monitorado.", {
             C.chips("chip_disk_display_", "bar.disk.display", "percent", {
                 { value = "percent", label = "Porcentagem", hint = "ex: 65%" },
                 { value = "free", label = "Espaço Livre", hint = "ex: 120 G livres" },
                 { value = "used", label = "Espaço Usado", hint = "ex: 240 G" },
             }),
-        }),
-        C.section("Ponto de Montagem", "Sistema de arquivos monitorado.", {
             C.chips("chip_disk_mount_", "bar.disk.mount", "/", {
                 { value = "/", label = "/", hint = "raiz" },
                 { value = "/home", label = "/home", hint = "usuário" },

@@ -11,12 +11,10 @@ local function PrivacyPage()
             C.overlay_preview("preview_audio_privacy", "Audio"),
         }),
         C.enable_card("privacy", "Habilita ou oculta o indicador de privacidade na barra."),
-        C.section("Exibição na Barra", "Visibilidade do indicador durante a sessão.", {
+        C.section("Exibição e dispositivos", "Visibilidade do indicador na barra e atalho para mixer de entradas.", {
             C.row({
                 C.toggle("toggle_privacy_always_show", "bar.privacy.always_show", false, "󰍬", "Exibir Sempre", "Mantém o ícone visível mesmo sem gravações ativas"),
             }),
-        }),
-        C.section("Dispositivos e Entradas", "Acesso rápido ao mixer de áudio e dispositivos de entrada.", {
             C.row({
                 C.button("btn_privacy_audio", "󰍬", "Abrir Mixer de Áudio e Entradas", function()
                     Zenith.action("popup:toggle:Audio")
