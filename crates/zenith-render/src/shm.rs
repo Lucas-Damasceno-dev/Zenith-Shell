@@ -33,28 +33,32 @@ impl ShmFallbackRenderer {
             return pb.finish();
         }
 
+        #[allow(clippy::excessive_precision)]
+        const KAPPA: f32 = 0.55228475;
+        let inv = 1.0 - KAPPA;
+
         pb.move_to(x + rtl, y);
         pb.line_to(x + w - rtr, y);
         if rtr > 0.0 {
-            pb.quad_to(x + w, y, x + w, y + rtr);
+            pb.cubic_to(x + w - rtr * inv, y, x + w, y + rtr * inv, x + w, y + rtr);
         } else {
             pb.line_to(x + w, y);
         }
         pb.line_to(x + w, y + h - rbr);
         if rbr > 0.0 {
-            pb.quad_to(x + w, y + h, x + w - rbr, y + h);
+            pb.cubic_to(x + w, y + h - rbr * inv, x + w - rbr * inv, y + h, x + w - rbr, y + h);
         } else {
             pb.line_to(x + w, y + h);
         }
         pb.line_to(x + rbl, y + h);
         if rbl > 0.0 {
-            pb.quad_to(x, y + h, x, y + h - rbl);
+            pb.cubic_to(x + rbl * inv, y + h, x, y + h - rbl * inv, x, y + h - rbl);
         } else {
             pb.line_to(x, y + h);
         }
         pb.line_to(x, y + rtl);
         if rtl > 0.0 {
-            pb.quad_to(x, y, x + rtl, y);
+            pb.cubic_to(x, y + rtl * inv, x + rtl * inv, y, x + rtl, y);
         } else {
             pb.line_to(x, y);
         }
@@ -248,29 +252,45 @@ impl ShmFallbackRenderer {
                         let blur = shadow.blur * scale_factor;
                         let offset_x = shadow.offset_x * scale_factor;
                         let offset_y = shadow.offset_y * scale_factor;
-                        let steps = ((blur / 2.0).ceil() as usize).clamp(2, 5);
-                        let base_alpha = shadow.color.a as f32 / (steps as f32 * 1.5);
+                        let steps = ((blur / 1.5).ceil() as usize).clamp(3, 8);
+                        let sum_decay: f32 = (1..=steps)
+                            .map(|i| {
+                                let t = (i as f32 - 1.0) / steps as f32;
+                                (1.0 - t) * (1.0 - t)
+                            })
+                            .sum();
+                        let base_alpha = shadow.color.a as f32 * 0.85 / sum_decay.max(0.001);
                         for i in 1..=steps {
+                            let t = (i as f32 - 1.0) / steps as f32;
+                            let decay = (1.0 - t) * (1.0 - t);
                             let spread = (i as f32 / steps as f32) * blur;
                             let sx = box_x + offset_x - spread * 0.5;
                             let sy = box_y + offset_y - spread * 0.5;
                             let sw = box_w + spread;
                             let sh = box_h + spread;
-                            let sr = (border_radius + spread * 0.5).max(0.0);
-                            if let Some(spath) = Self::build_rounded_rect_path(sx, sy, sw, sh, sr) {
+                            let spath = if let Some([tl, tr, br, bl]) = b.corner_radii {
+                                let s = scale_factor;
+                                let exp_r = |r: f32| if r > 0.0 { (r * s + spread * 0.5).max(0.0) } else { 0.0 };
+                                Self::build_rect_path_radii(sx, sy, sw, sh, exp_r(tl), exp_r(tr), exp_r(br), exp_r(bl))
+                            } else {
+                                Self::build_rounded_rect_path(sx, sy, sw, sh, (border_radius + spread * 0.5).max(0.0))
+                            };
+                            if let Some(spath) = spath {
                                 let mut spaint = tiny_skia::Paint {
                                     anti_alias: true,
                                     ..Default::default()
                                 };
-                                let step_alpha = ((base_alpha * (1.0 - (i as f32 - 1.0) / steps as f32)).clamp(1.0, 255.0) * alpha_factor) as u8;
-                                spaint.set_color_rgba8(shadow.color.r, shadow.color.g, shadow.color.b, step_alpha);
-                                pixmap.fill_path(
-                                    &spath,
-                                    &spaint,
-                                    tiny_skia::FillRule::Winding,
-                                    tiny_skia::Transform::identity(),
-                                    clip_mask.as_ref(),
-                                );
+                                let step_alpha = ((base_alpha * decay).clamp(1.0, 255.0) * alpha_factor) as u8;
+                                if step_alpha > 0 {
+                                    spaint.set_color_rgba8(shadow.color.r, shadow.color.g, shadow.color.b, step_alpha);
+                                    pixmap.fill_path(
+                                        &spath,
+                                        &spaint,
+                                        tiny_skia::FillRule::Winding,
+                                        tiny_skia::Transform::identity(),
+                                        clip_mask.as_ref(),
+                                    );
+                                }
                             }
                         }
                     }
@@ -295,10 +315,10 @@ impl ShmFallbackRenderer {
                 let border_color = b.effective_border();
 
                 // Fill background: gradiente linear (quando declarado e sem hover ativo) ou cor sólida
-                // Slider: o gradiente é da trilha ativa (abaixo), não do fundo da caixa
+                // Slider e Switch: o gradiente é da trilha ativa/pílula (abaixo), não do fundo da caixa
                 let gradient_shader = b
                     .gradient
-                    .filter(|_| b.slider.is_none() && !(b.hovered && b.hover_background.is_some()))
+                    .filter(|_| b.slider.is_none() && b.switch.is_none() && !(b.hovered && b.hover_background.is_some()))
                     .and_then(|g| crate::gradient_shader(&g, box_x, box_y, box_w, box_h, alpha_factor));
                 if let Some(shader) = gradient_shader {
                     let fill_paint = tiny_skia::Paint { anti_alias: true, shader, ..Default::default() };
@@ -317,7 +337,7 @@ impl ShmFallbackRenderer {
                     pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
-                // Stroke border
+                // Stroke border com recuo de meio pixel (inset stroke)
                 if border_width > 0.0 && border_color.a > 0 {
                     let mut stroke_paint = tiny_skia::Paint {
                         anti_alias: true,
@@ -333,7 +353,32 @@ impl ShmFallbackRenderer {
                         width: border_width,
                         ..Default::default()
                     };
-                    pixmap.stroke_path(&path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                    let stroke_path = if box_w > border_width && box_h > border_width {
+                        let half = border_width * 0.5;
+                        let ix = box_x + half;
+                        let iy = box_y + half;
+                        let iw = box_w - border_width;
+                        let ih = box_h - border_width;
+                        if let Some([tl, tr, br, bl]) = b.corner_radii {
+                            let s = scale_factor;
+                            Self::build_rect_path_radii(
+                                ix,
+                                iy,
+                                iw,
+                                ih,
+                                (tl * s - half).max(0.0),
+                                (tr * s - half).max(0.0),
+                                (br * s - half).max(0.0),
+                                (bl * s - half).max(0.0),
+                            )
+                        } else {
+                            Self::build_rounded_rect_path(ix, iy, iw, ih, (border_radius - half).max(0.0))
+                        }
+                    } else {
+                        None
+                    };
+                    let target_path = stroke_path.as_ref().unwrap_or(&path);
+                    pixmap.stroke_path(target_path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
                 // Images
@@ -427,7 +472,7 @@ impl ShmFallbackRenderer {
                             sl.track_color.b,
                             (sl.track_color.a as f32 * alpha_factor) as u8,
                         );
-                        pixmap.fill_path(&track_path, &track_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                        pixmap.fill_path(&track_path, &track_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                     }
 
                     // Active filled track
@@ -447,15 +492,38 @@ impl ShmFallbackRenderer {
                                     (sl.active_track_color.a as f32 * alpha_factor) as u8,
                                 );
                             }
-                            pixmap.fill_path(&active_path, &active_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                            pixmap.fill_path(&active_path, &active_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                         }
                     }
 
                     // Thumb
                     let thumb_d = sl.thumb_radius * 2.0 * scale_factor;
+                    let thumb_r = sl.thumb_radius * scale_factor;
                     let thumb_x = (box_x + norm * (box_w - thumb_d)).clamp(box_x, box_x + box_w - thumb_d);
                     let thumb_y = box_y + (box_h - thumb_d) * 0.5;
-                    if let Some(thumb_path) = Self::build_rounded_rect_path(thumb_x, thumb_y, thumb_d, thumb_d, sl.thumb_radius * scale_factor) {
+
+                    // Sombra sutil de 2 passos sob o thumb
+                    let thumb_shadow_offset_y = 1.0 * scale_factor;
+                    let thumb_shadow_blur = 3.0 * scale_factor;
+                    for step in 1..=2 {
+                        let spread = (step as f32 / 2.0) * thumb_shadow_blur;
+                        let ts_x = thumb_x - spread * 0.5;
+                        let ts_y = thumb_y + thumb_shadow_offset_y - spread * 0.5;
+                        let ts_d = thumb_d + spread;
+                        let ts_r = ts_d * 0.5;
+                        if let Some(sh_path) = Self::build_rounded_rect_path(ts_x, ts_y, ts_d, ts_d, ts_r) {
+                            let mut sh_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+                            let a = if step == 1 { 45.0 } else { 22.0 };
+                            let sh_alpha = (a * alpha_factor).clamp(0.0, 255.0) as u8;
+                            if sh_alpha > 0 {
+                                sh_paint.set_color_rgba8(0, 0, 0, sh_alpha);
+                                pixmap.fill_path(&sh_path, &sh_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                            }
+                        }
+                    }
+
+                    // Thumb
+                    if let Some(thumb_path) = Self::build_rounded_rect_path(thumb_x, thumb_y, thumb_d, thumb_d, thumb_r) {
                         let mut thumb_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
                         thumb_paint.set_color_rgba8(
                             sl.thumb_color.r,
@@ -463,23 +531,103 @@ impl ShmFallbackRenderer {
                             sl.thumb_color.b,
                             (sl.thumb_color.a as f32 * alpha_factor) as u8,
                         );
-                        pixmap.fill_path(&thumb_path, &thumb_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                        pixmap.fill_path(&thumb_path, &thumb_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                    }
+
+                    // Contorno sutil de 1px (inset 0.5 * scale_factor)
+                    if thumb_d > 1.0 * scale_factor {
+                        let stroke_w = 1.0 * scale_factor;
+                        let inset = 0.5 * scale_factor;
+                        if let Some(ring_path) = Self::build_rounded_rect_path(
+                            thumb_x + inset,
+                            thumb_y + inset,
+                            thumb_d - stroke_w,
+                            thumb_d - stroke_w,
+                            (thumb_r - inset).max(0.0),
+                        ) {
+                            let mut ring_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+                            let ring_alpha = (42.0 * alpha_factor).clamp(0.0, 255.0) as u8;
+                            if ring_alpha > 0 {
+                                ring_paint.set_color_rgba8(0, 0, 0, ring_alpha);
+                                let stroke = tiny_skia::Stroke {
+                                    width: stroke_w,
+                                    ..Default::default()
+                                };
+                                pixmap.stroke_path(&ring_path, &ring_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                            }
+                        }
+                    }
+
+                    // Ponto central de destaque (quando thumb_d >= 8.0 * scale_factor)
+                    if thumb_d >= 8.0 * scale_factor {
+                        let core_d = (thumb_d * 0.36).max(3.0 * scale_factor);
+                        let core_r = core_d * 0.5;
+                        let core_x = thumb_x + (thumb_d - core_d) * 0.5;
+                        let core_y = thumb_y + (thumb_d - core_d) * 0.5;
+                        if let Some(core_path) = Self::build_rounded_rect_path(core_x, core_y, core_d, core_d, core_r) {
+                            let mut core_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+                            core_paint.set_color_rgba8(
+                                sl.active_track_color.r,
+                                sl.active_track_color.g,
+                                sl.active_track_color.b,
+                                (sl.active_track_color.a as f32 * alpha_factor) as u8,
+                            );
+                            pixmap.fill_path(&core_path, &core_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                        }
                     }
                 }
 
                 // Render Zenith.Switch
                 if let Some(ref sw) = b.switch {
                     let pill_radius = box_h * 0.5;
-                    let bg_color = if sw.checked { sw.active_color } else { sw.inactive_color };
                     if let Some(pill_path) = Self::build_rounded_rect_path(box_x, box_y, box_w, box_h, pill_radius) {
                         let mut pill_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
-                        pill_paint.set_color_rgba8(
-                            bg_color.r,
-                            bg_color.g,
-                            bg_color.b,
-                            (bg_color.a as f32 * alpha_factor) as u8,
-                        );
-                        pixmap.fill_path(&pill_path, &pill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                        let gradient_shader = if sw.checked {
+                            b.gradient.as_ref().and_then(|g| crate::gradient_shader(g, box_x, box_y, box_w, box_h, alpha_factor))
+                        } else {
+                            None
+                        };
+                        if let Some(shader) = gradient_shader {
+                            pill_paint.shader = shader;
+                        } else {
+                            let bg_color = if sw.checked { sw.active_color } else { sw.inactive_color };
+                            pill_paint.set_color_rgba8(
+                                bg_color.r,
+                                bg_color.g,
+                                bg_color.b,
+                                (bg_color.a as f32 * alpha_factor) as u8,
+                            );
+                        }
+                        pixmap.fill_path(&pill_path, &pill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+
+                        // Contorno interno sutil (1.0 * scale_factor, inset 0.5 * scale_factor)
+                        if box_w > 1.0 * scale_factor && box_h > 1.0 * scale_factor {
+                            let stroke_w = 1.0 * scale_factor;
+                            let inset = 0.5 * scale_factor;
+                            if let Some(inner_stroke_path) = Self::build_rounded_rect_path(
+                                box_x + inset,
+                                box_y + inset,
+                                box_w - stroke_w,
+                                box_h - stroke_w,
+                                (pill_radius - inset).max(0.0),
+                            ) {
+                                let mut stroke_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+                                let (sr, sg, sb, base_a) = if sw.checked {
+                                    (0, 0, 0, 24.0)
+                                } else {
+                                    (255, 255, 255, 30.0)
+                                };
+                                let s_alpha = (base_a * alpha_factor).clamp(0.0, 255.0) as u8;
+                                if s_alpha > 0 {
+                                    stroke_paint.set_color_rgba8(sr, sg, sb, s_alpha);
+                                    let stroke = tiny_skia::Stroke {
+                                        width: stroke_w,
+                                        ..Default::default()
+                                    };
+                                    pixmap.stroke_path(&inner_stroke_path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                                }
+                            }
+                        }
                     }
 
                     // Sliding thumb
@@ -491,6 +639,27 @@ impl ShmFallbackRenderer {
                     } else {
                         box_x + 2.0 * scale_factor
                     };
+
+                    // Sombra sutil de 2 passos sob o knob deslizante (offset_y = 1.0 * scale_factor, cor preta alfa <= 50 * alpha_factor)
+                    let knob_shadow_offset_y = 1.0 * scale_factor;
+                    let knob_shadow_blur = 2.5 * scale_factor;
+                    for step in 1..=2 {
+                        let spread = (step as f32 / 2.0) * knob_shadow_blur;
+                        let ks_x = thumb_x - spread * 0.5;
+                        let ks_y = thumb_y + knob_shadow_offset_y - spread * 0.5;
+                        let ks_d = thumb_d + spread;
+                        let ks_r = ks_d * 0.5;
+                        if let Some(ksh_path) = Self::build_rounded_rect_path(ks_x, ks_y, ks_d, ks_d, ks_r) {
+                            let mut ksh_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
+                            let a = if step == 1 { 42.0 } else { 20.0 };
+                            let ksh_alpha = (a * alpha_factor).clamp(0.0, 255.0) as u8;
+                            if ksh_alpha > 0 {
+                                ksh_paint.set_color_rgba8(0, 0, 0, ksh_alpha);
+                                pixmap.fill_path(&ksh_path, &ksh_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
+                            }
+                        }
+                    }
+
                     if let Some(thumb_path) = Self::build_rounded_rect_path(thumb_x, thumb_y, thumb_d, thumb_d, thumb_r) {
                         let mut thumb_paint = tiny_skia::Paint { anti_alias: true, ..Default::default() };
                         thumb_paint.set_color_rgba8(
@@ -499,7 +668,7 @@ impl ShmFallbackRenderer {
                             sw.thumb_color.b,
                             (sw.thumb_color.a as f32 * alpha_factor) as u8,
                         );
-                        pixmap.fill_path(&thumb_path, &thumb_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+                        pixmap.fill_path(&thumb_path, &thumb_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
                     }
                 }
             }
@@ -724,8 +893,8 @@ impl ShmFallbackRenderer {
                     let est_w = tip_text.lines().map(|l| l.chars().count()).max().unwrap_or(1) as f32 * font_sz * 0.62;
                     let text_w = if shaped_max_w > 0.0 { shaped_max_w } else { est_w };
 
-                    let pad_x = 8.0 * scale_factor;
-                    let pad_y = 5.0 * scale_factor;
+                    let pad_x = 10.0 * scale_factor;
+                    let pad_y = 6.0 * scale_factor;
                     let tip_w = (text_w + pad_x * 2.0)
                         .max(36.0 * scale_factor)
                         .min(width as f32);
@@ -748,18 +917,54 @@ impl ShmFallbackRenderer {
                     let tip_y = raw_y.clamp(0.0, (height as f32 - tip_h).max(0.0));
 
                     if let Some(rect) = damage_rect {
+                        let shadow_pad = 8.0 * scale_factor;
                         if !rect.intersects_rect(
-                            tip_x.floor() as i32,
-                            tip_y.floor() as i32,
-                            tip_w.ceil() as i32,
-                            tip_h.ceil() as i32,
+                            (tip_x - shadow_pad).floor() as i32,
+                            (tip_y - shadow_pad).floor() as i32,
+                            (tip_w + shadow_pad * 2.0).ceil() as i32,
+                            (tip_h + shadow_pad * 2.0).ceil() as i32,
                         ) {
                             continue;
                         }
                     }
 
+                    let pill_r = 8.0 * scale_factor;
                     if let Some(mut pixmap) = tiny_skia::PixmapMut::from_bytes(canvas, width, height) {
-                        if let Some(pill_path) = Self::build_rounded_rect_path(tip_x, tip_y, tip_w, tip_h, 6.0 * scale_factor) {
+                        // Sombra suave de 3 passos sob a pílula do tooltip
+                        let tip_shadow_offset_y = 2.0 * scale_factor;
+                        let tip_shadow_blur = 6.0 * scale_factor;
+                        for step in 1..=3 {
+                            let spread = (step as f32 / 3.0) * tip_shadow_blur;
+                            let sx = tip_x - spread * 0.5;
+                            let sy = tip_y + tip_shadow_offset_y - spread * 0.5;
+                            let sw = tip_w + spread;
+                            let sh = tip_h + spread;
+                            let sr = pill_r + spread * 0.5;
+                            if let Some(spath) = Self::build_rounded_rect_path(sx, sy, sw, sh, sr) {
+                                let mut spaint = tiny_skia::Paint {
+                                    anti_alias: true,
+                                    ..Default::default()
+                                };
+                                let a = match step {
+                                    1 => 38.0,
+                                    2 => 20.0,
+                                    _ => 9.0,
+                                };
+                                let s_alpha = (a * alpha_factor).clamp(0.0, 255.0) as u8;
+                                if s_alpha > 0 {
+                                    spaint.set_color_rgba8(0, 0, 0, s_alpha);
+                                    pixmap.fill_path(
+                                        &spath,
+                                        &spaint,
+                                        tiny_skia::FillRule::Winding,
+                                        tiny_skia::Transform::identity(),
+                                        None,
+                                    );
+                                }
+                            }
+                        }
+
+                        if let Some(pill_path) = Self::build_rounded_rect_path(tip_x, tip_y, tip_w, tip_h, pill_r) {
                             let mut bg_paint = tiny_skia::Paint {
                                 anti_alias: true,
                                 ..Default::default()
@@ -773,22 +978,34 @@ impl ShmFallbackRenderer {
                                 None,
                             );
 
-                            let mut border_paint = tiny_skia::Paint {
-                                anti_alias: true,
-                                ..Default::default()
-                            };
-                            border_paint.set_color_rgba8(115, 90, 190, ((215.0 * alpha_factor).clamp(0.0, 255.0)) as u8);
-                            let stroke = tiny_skia::Stroke {
-                                width: (1.0 * scale_factor).max(1.0),
-                                ..Default::default()
-                            };
-                            pixmap.stroke_path(
-                                &pill_path,
-                                &border_paint,
-                                &stroke,
-                                tiny_skia::Transform::identity(),
-                                None,
-                            );
+                            let stroke_w = (1.0 * scale_factor).max(1.0);
+                            let inset = 0.5 * scale_factor;
+                            if tip_w > stroke_w && tip_h > stroke_w {
+                                if let Some(border_path) = Self::build_rounded_rect_path(
+                                    tip_x + inset,
+                                    tip_y + inset,
+                                    tip_w - stroke_w,
+                                    tip_h - stroke_w,
+                                    (pill_r - inset).max(0.0),
+                                ) {
+                                    let mut border_paint = tiny_skia::Paint {
+                                        anti_alias: true,
+                                        ..Default::default()
+                                    };
+                                    border_paint.set_color_rgba8(255, 255, 255, ((42.0 * alpha_factor).clamp(0.0, 255.0)) as u8);
+                                    let stroke = tiny_skia::Stroke {
+                                        width: stroke_w,
+                                        ..Default::default()
+                                    };
+                                    pixmap.stroke_path(
+                                        &border_path,
+                                        &border_paint,
+                                        &stroke,
+                                        tiny_skia::Transform::identity(),
+                                        None,
+                                    );
+                                }
+                            }
                         }
                     }
 
@@ -1530,6 +1747,260 @@ mod tests {
             }
         }
         assert!(tooltip_pixels > 400, "Active tooltip must paint clamped pill below bar inside surface bounds (painted {} px)", tooltip_pixels);
+    }
+
+    #[test]
+    fn test_rounded_rect_uses_cubic_circular_arcs() {
+        let path = ShmFallbackRenderer::build_rect_path_radii(0.0, 0.0, 100.0, 100.0, 20.0, 20.0, 20.0, 20.0)
+            .expect("Path must be generated");
+
+        let mut cubic_count = 0;
+        let mut quad_count = 0;
+        let mut last_pt = tiny_skia::Point::from_xy(0.0, 0.0);
+        let mut tr_midpoint_dist = 0.0f32;
+
+        for seg in path.segments() {
+            match seg {
+                tiny_skia::PathSegment::MoveTo(p) => last_pt = p,
+                tiny_skia::PathSegment::LineTo(p) => last_pt = p,
+                tiny_skia::PathSegment::QuadTo(_, p) => {
+                    quad_count += 1;
+                    last_pt = p;
+                }
+                tiny_skia::PathSegment::CubicTo(p1, p2, p3) => {
+                    cubic_count += 1;
+                    // Top-right corner arc begins at (80, 0) and ends at (100, 20) with center at (80, 20)
+                    if (last_pt.x - 80.0).abs() < 1e-3 && (last_pt.y - 0.0).abs() < 1e-3 {
+                        let p0 = last_pt;
+                        let mid_x = 0.125 * p0.x + 0.375 * p1.x + 0.375 * p2.x + 0.125 * p3.x;
+                        let mid_y = 0.125 * p0.y + 0.375 * p1.y + 0.375 * p2.y + 0.125 * p3.y;
+                        let center_x = 80.0f32;
+                        let center_y = 20.0f32;
+                        tr_midpoint_dist = ((mid_x - center_x).powi(2) + (mid_y - center_y).powi(2)).sqrt();
+                    }
+                    last_pt = p3;
+                }
+                tiny_skia::PathSegment::Close => {}
+            }
+        }
+
+        assert_eq!(quad_count, 0, "Rounded rect path must not use any QuadTo segments");
+        assert_eq!(cubic_count, 4, "Rounded rect path must use 4 CubicTo segments for circular arcs");
+        assert!(
+            (tr_midpoint_dist - 20.0).abs() < 0.1,
+            "Midpoint distance of corner arc must be r ± 0.1 (got {})",
+            tr_midpoint_dist
+        );
+    }
+
+    #[test]
+    fn test_inset_border_at_origin_stays_inside_canvas() {
+        let width = 40u32;
+        let height = 40u32;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![ComputedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 40.0,
+            background_color: Color::transparent(),
+            border_color: Color::rgba(255, 0, 0, 255),
+            border_width: 2.0,
+            border_radius: 0.0,
+            opacity: 1.0,
+            ..Default::default()
+        }];
+
+        ShmFallbackRenderer::render(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        )
+        .unwrap();
+
+        // With inset stroke, a 2px border on a 40x40 box at (0, 0) is drawn with stroke centered at y=1.0,
+        // spanning [0.0..2.0], so both line y=0 and line y=1 receive border pixels without clipping.
+        for px in 5..35 {
+            let idx0 = (px * 4) as usize;
+            let idx1 = ((width + px) * 4) as usize;
+            assert!(
+                canvas[idx0 + 3] > 200,
+                "pixel at ({px}, 0) must be drawn inside canvas (alpha: {})",
+                canvas[idx0 + 3]
+            );
+            assert!(
+                canvas[idx1 + 3] > 200,
+                "pixel at ({px}, 1) must be drawn inside canvas (alpha: {})",
+                canvas[idx1 + 3]
+            );
+            assert_eq!(canvas[idx0], 255, "Red channel at ({px}, 0) must be 255");
+            assert_eq!(canvas[idx1], 255, "Red channel at ({px}, 1) must be 255");
+        }
+    }
+
+    #[test]
+    fn test_slider_and_switch_respect_clip_mask_and_switch_gradient() {
+        use zenith_layout::{ComputedSlider, ComputedSwitch, GradientStyle};
+
+        let width = 200u32;
+        let height = 120u32;
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let boxes = vec![
+            // Root window box spanning the full canvas
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 120.0,
+                background_color: Color::transparent(),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            // 1. Slider with clip_rect starting at x=30.0 (box starts at x=10.0)
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 150.0,
+                height: 24.0,
+                clip_rect: Some([30.0, 10.0, 120.0, 24.0]),
+                background_color: Color::transparent(),
+                slider: Some(ComputedSlider {
+                    id: Some("clip_slider".to_string()),
+                    min: 0.0,
+                    max: 100.0,
+                    value: 60.0,
+                    track_height: 6.0,
+                    thumb_radius: 6.0,
+                    track_color: Color::rgba(200, 200, 200, 255),
+                    active_track_color: Color::rgba(100, 150, 250, 255),
+                    thumb_color: Color::rgba(255, 255, 255, 255),
+                    on_change: None,
+                }),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            // 2. Switch with clip_rect starting at x=30.0 (box starts at x=10.0)
+            ComputedBox {
+                x: 10.0,
+                y: 45.0,
+                width: 60.0,
+                height: 24.0,
+                clip_rect: Some([30.0, 45.0, 40.0, 24.0]),
+                background_color: Color::transparent(),
+                switch: Some(ComputedSwitch {
+                    id: Some("clip_switch".to_string()),
+                    checked: false,
+                    active_color: Color::rgba(50, 120, 240, 255),
+                    inactive_color: Color::rgba(180, 180, 180, 255),
+                    thumb_color: Color::rgba(255, 255, 255, 255),
+                    on_toggle: None,
+                }),
+                opacity: 1.0,
+                ..Default::default()
+            },
+            // 3. Switch checked=true with horizontal gradient from Red to Blue
+            ComputedBox {
+                x: 10.0,
+                y: 80.0,
+                width: 60.0,
+                height: 24.0,
+                background_color: Color::transparent(),
+                gradient: Some(GradientStyle {
+                    from: Color::rgb(255, 0, 0),
+                    to: Color::rgb(0, 0, 255),
+                    angle: 0.0,
+                }),
+                switch: Some(ComputedSwitch {
+                    id: Some("grad_switch".to_string()),
+                    checked: true,
+                    active_color: Color::rgb(0, 255, 0),
+                    inactive_color: Color::rgba(100, 100, 100, 255),
+                    thumb_color: Color::rgb(255, 255, 255),
+                    on_toggle: None,
+                }),
+                opacity: 1.0,
+                ..Default::default()
+            },
+        ];
+
+        ShmFallbackRenderer::render(
+            &mut canvas,
+            &boxes,
+            width,
+            height,
+            1.0,
+            &mut font_system,
+            &mut swash_cache,
+            None,
+            1.0,
+        )
+        .unwrap();
+
+        // Verify Slider respects clip_rect: pixels at x < 30 in slider row (y in 19..25) must be 0
+        for px in 10..29 {
+            for py in 20..24 {
+                let idx = ((py * width + px) * 4) as usize;
+                assert_eq!(
+                    canvas[idx + 3],
+                    0,
+                    "Slider must not paint pixels outside clip_rect at ({px}, {py})"
+                );
+            }
+        }
+        // Verify Slider paints inside clip_rect:
+        let inside_slider_idx = ((22 * width + 50) * 4) as usize;
+        assert!(canvas[inside_slider_idx + 3] > 0, "Slider must paint inside clip_rect");
+
+        // Verify Switch respects clip_rect: pixels at x < 30 in switch row (y in 50..60) must be 0
+        for px in 10..29 {
+            for py in 52..58 {
+                let idx = ((py * width + px) * 4) as usize;
+                assert_eq!(
+                    canvas[idx + 3],
+                    0,
+                    "Switch must not paint pixels outside clip_rect at ({px}, {py})"
+                );
+            }
+        }
+        // Verify Switch paints inside clip_rect:
+        let inside_switch_idx = ((55 * width + 45) * 4) as usize;
+        assert!(canvas[inside_switch_idx + 3] > 0, "Switch must paint inside clip_rect");
+
+        // Verify Switch with gradient:
+        // Pill is at y=80..104, x=10..70.
+        // Center line is y=92.
+        // Left region of pill at x=20 (outside knob which is on the right for checked=true)
+        let left_pill_idx = ((92 * width + 20) * 4) as usize;
+        let red_val = canvas[left_pill_idx];
+        let blue_val = canvas[left_pill_idx + 2];
+        let alpha_val = canvas[left_pill_idx + 3];
+        assert!(alpha_val > 0, "Switch pill with gradient must be painted");
+        assert!(
+            red_val > 150 && blue_val < 100,
+            "Left half of gradient switch pill must be predominantly red, got R={} B={}",
+            red_val,
+            blue_val
+        );
+
+        // Towards the right before the knob, e.g. x=35, blue should increase
+        let mid_pill_idx = ((92 * width + 35) * 4) as usize;
+        let mid_blue = canvas[mid_pill_idx + 2];
+        assert!(
+            mid_blue > blue_val + 20,
+            "Switch gradient must have chromatic variation between left and right (blue at x=20: {}, blue at x=35: {})",
+            blue_val,
+            mid_blue
+        );
     }
 }
 
