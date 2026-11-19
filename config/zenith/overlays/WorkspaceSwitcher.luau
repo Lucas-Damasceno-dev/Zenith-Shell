@@ -286,7 +286,7 @@ local function WorkspaceSwitcherOverlay(): any
         border_radius = Theme.radius.full,
         background = Theme.surface_container_low,
         border_width = 1,
-        border_color = Theme.alpha(Theme.outline, 0.18),
+        border_color = Theme.hairline,
         gap = 8,
         children = {
             Zenith.Text({

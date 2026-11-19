@@ -949,7 +949,7 @@ local function WallpaperOverlay()
         padding = { horizontal = 8, vertical = 4 },
         background = Theme.surface_container_low,
         border_width = 1,
-        border_color = Theme.alpha(Theme.outline, 0.18),
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         children = {
             Zenith.Box({

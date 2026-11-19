@@ -392,7 +392,7 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
     local border = if armed then Theme.error
         elseif o.accent then Theme.alpha(Theme.primary, 0.6)
         elseif o.danger then Theme.alpha(Theme.error, 0.5)
-        else Theme.alpha(Theme.outline, 0.18)
+        else Theme.hairline
     local content: { any } = { Zenith.Text({ text = icon, font_size = Theme.font.title, color = icon_fg }) }
     if label ~= "" then
         -- truncate: linha de botões nunca transborda a janela (rótulo vira "…" antes)

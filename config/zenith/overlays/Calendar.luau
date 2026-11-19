@@ -414,7 +414,7 @@ local function Calendar()
             height = TABS_H,
             background = if is_active then Theme.primary_container else Theme.surface_variant,
             border_width = 1,
-            border_color = if is_active then Theme.alpha(Theme.primary, 0.6) else Theme.alpha(Theme.outline, 0.18),
+            border_color = if is_active then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
             border_radius = Theme.control.radius,
             hover_background = if not is_active then Theme.hover else nil,
             cursor = "pointer",

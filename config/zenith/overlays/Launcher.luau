@@ -767,7 +767,7 @@ local function Launcher()
             padding = { horizontal = Theme.space.sm, vertical = 4 },
             background = if is_active then Theme.primary else Theme.surface_variant,
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.alpha(Theme.outline, 0.18),
+            border_color = if is_active then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.full,
             hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.4),
             cursor = if is_prev then "default" else "pointer",

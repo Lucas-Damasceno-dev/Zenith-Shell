@@ -258,6 +258,9 @@ function Theme.refresh()
     -- Seleção: véu do destaque forte o bastante para ler "ativo" num relance (era 0.16/0.14)
     Theme.primary_container = alpha(Theme.primary, if dark then 0.22 else 0.18)
     Theme.hover = alpha(Theme.text, if dark then 0.08 else 0.07)
+    -- Contorno sutil de controles e cartões (botões, toggles, seções). No claro mais forte: a fronteira
+    -- continua legível (o fundo do controle também o separa do fundo da janela)
+    Theme.hairline = alpha(Theme.outline, if dark then 0.18 else 0.35)
     -- Anel de foco do teclado e cor primária para engine (dock/overlays): direto no Storage, sem notificar ouvintes
     local storage = (Zenith :: any).Storage
     if storage and type(storage.set) == "function" then
