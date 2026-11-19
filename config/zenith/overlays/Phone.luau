@@ -232,11 +232,12 @@ local function quick_action_item(
         height = 54,
         padding = { horizontal = 10, vertical = 8 },
         background = Theme.surface_variant,
+        gradient = if enabled then Theme.gradient("control") else nil,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         hover_background = if enabled then Theme.surface_container_high else nil,
-        hover_border_color = if enabled then Theme.primary else nil,
+        hover_border_color = if enabled then Theme.alpha(Theme.outline, 0.42) else nil,
         opacity = if enabled then 1.0 else 0.45,
         cursor = if enabled and on_click then "pointer" else "default",
         on_click = if enabled then on_click else nil,
@@ -336,7 +337,7 @@ local function PhoneOverlay()
         padding = { horizontal = 14, vertical = 10 },
         background = Theme.surface_variant,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.lg,
         children = {
             Zenith.Box({
@@ -453,7 +454,7 @@ local function PhoneOverlay()
             padding = { horizontal = 12, vertical = 10 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Box({
@@ -502,7 +503,7 @@ local function PhoneOverlay()
             padding = { horizontal = 12, vertical = 10 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({
@@ -606,9 +607,9 @@ local function PhoneOverlay()
         padding = { horizontal = 10, vertical = 4 },
         background = Theme.surface,
         border_width = 1,
-        border_color = if #share_query > 0 then Theme.primary else Theme.border,
+        border_color = if #share_query > 0 then Theme.primary else Theme.hairline,
         border_radius = Theme.radius.md,
-        hover_border_color = Theme.outline,
+        hover_border_color = Theme.alpha(Theme.outline, 0.42),
         children = {
             Zenith.TextInput({
                 id = "phone_share_input",

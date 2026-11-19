@@ -117,6 +117,7 @@ local function detail_row(id: string, icon: string, label: string, value: string
             }),
             Zenith.Text({
                 text = value,
+                font_family = Theme.mono,
                 font_size = Theme.font.label,
                 font_weight = "bold",
                 color = Theme.text,
@@ -295,7 +296,7 @@ local function BatteryOverlay()
             padding = { horizontal = 12, vertical = 8 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 detail_row("battery_detail_health", "󰂑", "Saúde", health_str),

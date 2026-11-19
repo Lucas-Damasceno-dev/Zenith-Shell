@@ -219,6 +219,7 @@ local function sparkline_bars(history: { number }?, color: string)
             width = 4,
             height = h,
             background = color,
+            gradient = Theme.gradient_for(color),
             border_radius = Theme.radius.xs,
         }))
     end
@@ -443,8 +444,9 @@ local function SystemMonitorOverlay()
                     min_width = 0,
                     padding = { horizontal = 8, vertical = 6 },
                     background = Theme.surface_variant,
+                    gradient = Theme.gradient("control"),
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
                     children = {
                         Zenith.Box({
@@ -454,7 +456,7 @@ local function SystemMonitorOverlay()
                             width = "100%",
                             children = {
                                 Zenith.Text({ text = "CPU Histórico", font_size = Theme.font.caption, color = Theme.text_muted }),
-                                Zenith.Text({ text = string.format("%d%%", cpu_pct), font_size = Theme.font.caption, font_weight = "bold", color = cpu_color }),
+                                Zenith.Text({ text = string.format("%d%%", cpu_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = cpu_color }),
                             },
                         }),
                         sparkline_bars(cpu_hist, cpu_color),
@@ -468,8 +470,9 @@ local function SystemMonitorOverlay()
                     min_width = 0,
                     padding = { horizontal = 8, vertical = 6 },
                     background = Theme.surface_variant,
+                    gradient = Theme.gradient("control"),
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
                     children = {
                         Zenith.Box({
@@ -479,7 +482,7 @@ local function SystemMonitorOverlay()
                             width = "100%",
                             children = {
                                 Zenith.Text({ text = "RAM Histórico", font_size = Theme.font.caption, color = Theme.text_muted }),
-                                Zenith.Text({ text = string.format("%d%%", ram_pct), font_size = Theme.font.caption, font_weight = "bold", color = ram_color }),
+                                Zenith.Text({ text = string.format("%d%%", ram_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = ram_color }),
                             },
                         }),
                         sparkline_bars(ram_hist, ram_color),
@@ -510,6 +513,7 @@ local function SystemMonitorOverlay()
                         }),
                         Zenith.Text({
                             text = string.format("%d%% (%d núcleos)", cpu_pct, cpu_cores),
+                            font_family = Theme.mono,
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = Theme.text,
@@ -542,6 +546,7 @@ local function SystemMonitorOverlay()
                         }),
                         Zenith.Text({
                             text = ram_text,
+                            font_family = Theme.mono,
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = Theme.text,
@@ -574,6 +579,7 @@ local function SystemMonitorOverlay()
                         }),
                         Zenith.Text({
                             text = swap_text,
+                            font_family = Theme.mono,
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = Theme.text,
@@ -606,6 +612,7 @@ local function SystemMonitorOverlay()
                         }),
                         Zenith.Text({
                             text = disk_text,
+                            font_family = Theme.mono,
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = Theme.text,
@@ -639,6 +646,7 @@ local function SystemMonitorOverlay()
                             }),
                             Zenith.Text({
                                 text = string.format("%d%%", gpu_pct),
+                                font_family = Theme.mono,
                                 font_size = Theme.font.label,
                                 font_weight = "bold",
                                 color = Theme.text,
@@ -666,7 +674,7 @@ local function SystemMonitorOverlay()
                     gap = 6,
                     children = {
                         Zenith.Text({ text = "󰔏", font_size = Theme.font.caption, color = temp_color }),
-                        Zenith.Text({ text = string.format("Temperatura: %d°C", temp_c), font_size = Theme.font.caption, color = temp_color }),
+                        Zenith.Text({ text = string.format("Temperatura: %d°C", temp_c), font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
                     },
                 }),
                 Zenith.Box({
@@ -735,7 +743,7 @@ local function SystemMonitorOverlay()
                 padding = { horizontal = 8, vertical = 6 },
                 background = if is_armed then Theme.alpha(Theme.error, 0.12) else Theme.surface_variant,
                 border_width = 1,
-                border_color = if is_armed then Theme.error else Theme.border,
+                border_color = if is_armed then Theme.error else Theme.hairline,
                 border_radius = Theme.radius.sm,
                 children = {
                     Zenith.Box({
@@ -753,6 +761,7 @@ local function SystemMonitorOverlay()
                                 children = {
                                     Zenith.Text({
                                         text = p.pid,
+                                        font_family = Theme.mono,
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                     }),
@@ -772,12 +781,14 @@ local function SystemMonitorOverlay()
                                 children = {
                                     Zenith.Text({
                                         text = p.cpu .. "%",
+                                        font_family = Theme.mono,
                                         font_size = Theme.font.caption,
                                         font_weight = "bold",
                                         color = Theme.primary,
                                     }),
                                     Zenith.Text({
                                         text = p.mem .. "%",
+                                        font_family = Theme.mono,
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                     }),
@@ -883,7 +894,7 @@ local function SystemMonitorOverlay()
                 padding = { horizontal = 8, vertical = 4 },
                 background = Theme.surface_variant,
                 border_width = 1,
-                border_color = if is_failed then Theme.error else Theme.border,
+                border_color = if is_failed then Theme.error else Theme.hairline,
                 border_radius = Theme.radius.sm,
                 children = {
                     Zenith.Box({

@@ -109,9 +109,12 @@ local function ScreenDrawOverlay()
                 height = TOOLS_H,
                 padding = { horizontal = 6, vertical = 2 },
                 background = if is_selected then Theme.primary_container else Theme.surface_variant,
+                gradient = if is_selected then Theme.gradient("soft") else nil,
                 border_width = 1,
-                border_color = if is_selected then Theme.primary else Theme.border,
+                border_color = if is_selected then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.sm,
+                hover_background = if is_selected then nil else Theme.surface_container_high,
+                hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
                 on_click = action_str,
                 children = {
                     Zenith.Text({
@@ -159,8 +162,10 @@ local function ScreenDrawOverlay()
                 justify_content = "center",
                 padding = { horizontal = 6, vertical = 2 },
                 background = if is_w_selected then Theme.primary_container else Theme.surface,
+                gradient = if is_w_selected then Theme.gradient("soft") else nil,
                 border_width = 1,
-                border_color = if is_w_selected then Theme.primary else Theme.border,
+                border_color = if is_w_selected then Theme.primary else Theme.hairline,
+                hover_border_color = if is_w_selected then nil else Theme.alpha(Theme.outline, 0.42),
                 border_radius = Theme.radius.xs,
                 on_click = action_w,
                 children = {
@@ -198,7 +203,7 @@ local function ScreenDrawOverlay()
                 border_radius = Theme.radius.full,
                 background = c.color,
                 border_width = if is_c_selected then 2 else 1,
-                border_color = if is_c_selected then Theme.text else Theme.border,
+                border_color = if is_c_selected then Theme.text else Theme.hairline,
                 on_click = action_c,
             })
         )
@@ -291,7 +296,7 @@ local function ScreenDrawOverlay()
         padding = { horizontal = 12, vertical = 4 },
         background = Theme.surface_variant,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         children = {
             Zenith.Text({

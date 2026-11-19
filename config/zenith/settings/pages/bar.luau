@@ -18,13 +18,14 @@ local C = WidgetSettings
 local function wireframe(p: any, active: boolean)
     local sc, g, shape = p.styling_scope, p.geometry, p.shape
     local fill = if active then Theme.primary_container else Theme.surface
-    local line = if active then Theme.primary else Theme.outline
+    local line = if active then Theme.primary else Theme.alpha(Theme.outline, 0.45)
+    local gradient = if active then Theme.gradient("soft") else nil
     local flush = shape == "notch" or shape == "flush" or shape == "split_notches" or shape == "bezel_concave" or shape == "bezel_rails"
     local r = if (g.radius_top or 0) >= 999 then 4 else math.min(4, math.floor((g.radius_top or 0) / 3))
     local radius: any = if flush then { top = 0, bottom = r } else r
 
     local function piece(width: any, rad: any?)
-        return Zenith.Box({ width = width, height = 8, background = fill, border_width = 1, border_color = line, border_radius = rad or radius })
+        return Zenith.Box({ width = width, height = 8, background = fill, gradient = gradient, border_width = 1, border_color = line, border_radius = rad or radius })
     end
     local function island(width: any)
         if sc.widget_background then
@@ -111,6 +112,9 @@ local function BarPage()
             min_width = 0,
             height = 32,
             background = if is_current then Theme.primary_container else "transparent",
+            gradient = if is_current then Theme.gradient("soft") else nil,
+            border_width = 1,
+            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
             border_radius = Theme.radius.md,
             hover_background = if is_current then nil else Theme.hover,
             cursor = "pointer",
@@ -144,9 +148,9 @@ local function BarPage()
             width = "100%",
             max_width = C.content_width(),
             height = h + 14,
-            background = Theme.surface_container_high,
+            background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             overflow = "hidden",
             children = {
@@ -167,6 +171,7 @@ local function BarPage()
             flex_shrink = 0,
             padding = { horizontal = 6, vertical = 1 },
             background = Theme.primary,
+            gradient = Theme.gradient("accent"),
             border_radius = Theme.radius.full,
             children = { Zenith.Text({ text = "Ativo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }) },
         }) elseif experimental then Zenith.Box({
@@ -185,10 +190,12 @@ local function BarPage()
             min_width = 0,
             padding = 10,
             background = if is_active then Theme.primary_container else Theme.surface,
+            gradient = if is_active then Theme.gradient("soft") else Theme.gradient("control"),
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.border,
+            border_color = if is_active then Theme.alpha(Theme.primary, 0.7) else Theme.hairline,
             border_radius = Theme.radius.lg,
-            hover_border_color = if is_active then nil else Theme.outline,
+            hover_background = if is_active then nil else Theme.surface_variant,
+            hover_border_color = if is_active then nil else Theme.alpha(Theme.outline, 0.45),
             cursor = "pointer",
             on_click = function()
                 Formats.apply(Store, p.id)
@@ -206,6 +213,7 @@ local function BarPage()
                 Zenith.Text({
                     text = string.format("%dpx • raio %s • %s", p.geometry.height, if p.geometry.radius_top >= 999 then "pílula" else tostring(p.geometry.radius_top), scope_label),
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = if is_active then Theme.primary else Theme.outline,
                     truncate = true,
                 }),

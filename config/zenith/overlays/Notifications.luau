@@ -160,14 +160,16 @@ local function NotificationsOverlay()
                     gap = 4,
                     padding = { horizontal = 10, vertical = 4 },
                     background = if filter_mode == "all" then Theme.primary_container else Theme.surface_variant,
+                    gradient = if filter_mode == "all" then Theme.gradient("soft") else nil,
                     border_width = 1,
-                    border_color = if filter_mode == "all" then Theme.primary else Theme.border,
+                    border_color = if filter_mode == "all" then Theme.primary else Theme.hairline,
+                    hover_border_color = Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.full,
                     cursor = "pointer",
                     on_click = function() Store.set(FILTER_KEY, "all") end,
                     children = {
                         Zenith.Text({ text = "Todas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "all" then Theme.primary else Theme.text }),
-                        Zenith.Text({ text = tostring(#items), font_size = Theme.font.caption, color = Theme.text_muted }),
+                        Zenith.Text({ text = tostring(#items), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
                     },
                 }),
                 Zenith.Box({
@@ -178,13 +180,14 @@ local function NotificationsOverlay()
                     padding = { horizontal = 10, vertical = 4 },
                     background = if filter_mode == "critical" then Theme.alpha(Theme.error, 0.18) else Theme.surface_variant,
                     border_width = 1,
-                    border_color = if filter_mode == "critical" then Theme.error else Theme.border,
+                    border_color = if filter_mode == "critical" then Theme.error else Theme.hairline,
+                    hover_border_color = Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.full,
                     cursor = "pointer",
                     on_click = function() Store.set(FILTER_KEY, "critical") end,
                     children = {
                         Zenith.Text({ text = "󰀦 Críticas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "critical" then Theme.error else Theme.text }),
-                        Zenith.Text({ text = tostring(critical_count), font_size = Theme.font.caption, color = if critical_count > 0 then Theme.error else Theme.text_muted }),
+                        Zenith.Text({ text = tostring(critical_count), font_family = Theme.mono, font_size = Theme.font.caption, color = if critical_count > 0 then Theme.error else Theme.text_muted }),
                     },
                 }),
             },
@@ -242,7 +245,7 @@ local function NotificationsOverlay()
                     background = Theme.alpha(Theme.primary, 0.14),
                     border_radius = Theme.radius.xs,
                     children = {
-                        Zenith.Text({ text = tostring(#app_items), font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
+                        Zenith.Text({ text = tostring(#app_items), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
                     },
                 }),
                 Zenith.Box({ flex_grow = 1 }),
@@ -268,7 +271,7 @@ local function NotificationsOverlay()
                 }))
             end
             table.insert(header, Zenith.Box({ flex_grow = 1 }))
-            table.insert(header, Zenith.Text({ text = when(n), font_size = Theme.font.caption, color = Theme.text_muted }))
+            table.insert(header, Zenith.Text({ text = when(n), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }))
             if id then
                 table.insert(header, Overlay.icon_button("notification_forget_" .. tostring(row_idx), "󰅖", if is_preview then nil else "notification:forget:" .. tostring(id), "Dispensar"))
             end

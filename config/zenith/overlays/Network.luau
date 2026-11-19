@@ -245,7 +245,7 @@ local function NetworkOverlay()
             padding = { horizontal = 12, vertical = 8 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Box({
@@ -260,8 +260,8 @@ local function NetworkOverlay()
                             Zenith.Text({ text = "󰌾", font_size = Theme.font.caption, color = Theme.text_muted }),
                         } }),
                         Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
-                            Zenith.Text({ text = string.format("%d%%", snap.signal or 0), font_size = Theme.font.caption, color = Theme.text_muted }),
-                            Zenith.Text({ text = if ip ~= "" then ip else "Conectado", font_size = Theme.font.caption, font_weight = "bold", color = Theme.success }),
+                            Zenith.Text({ text = string.format("%d%%", snap.signal or 0), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = if ip ~= "" then ip else "Conectado", font_family = if ip ~= "" then Theme.mono else nil, font_size = Theme.font.caption, font_weight = "bold", color = Theme.success }),
                         } }),
                     },
                 }),
@@ -304,7 +304,7 @@ local function NetworkOverlay()
             padding = { horizontal = 10, vertical = 4 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Box({
@@ -316,7 +316,7 @@ local function NetworkOverlay()
                         Zenith.Text({ text = "Rede Cabeada Ethernet", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                     },
                 }),
-                Zenith.Text({ text = if ip ~= "" then ip else "Conectado", font_size = Theme.font.caption, color = Theme.success }),
+                Zenith.Text({ text = if ip ~= "" then ip else "Conectado", font_family = if ip ~= "" then Theme.mono else nil, font_size = Theme.font.caption, color = Theme.success }),
             },
         })
         table.insert(body, ethernet_card)
@@ -409,7 +409,7 @@ local function NetworkOverlay()
             padding = { horizontal = 10, vertical = 2 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = Theme.text_muted }),

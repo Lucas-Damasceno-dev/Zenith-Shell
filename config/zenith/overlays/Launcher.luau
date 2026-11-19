@@ -727,10 +727,12 @@ local function Launcher()
                 gap = 4,
                 padding = { horizontal = 8, vertical = 3 },
                 background = if is_active then Theme.primary else Theme.surface_variant,
+                gradient = if is_active then Theme.gradient("accent") else nil,
                 border_width = 1,
-                border_color = if is_active then Theme.primary else Theme.border,
+                border_color = if is_active then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.full,
                 hover_background = if is_prev then nil else Theme.surface_container_high,
+                hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.42),
                 cursor = if is_prev then "default" else "pointer",
                 tooltip = string.format("%s (Prefixo: %s)", m.label, if #m.prefix > 0 then m.prefix else "nenhum"),
                 on_click = if is_prev then nil else function()
@@ -739,7 +741,7 @@ local function Launcher()
                 children = {
                     Zenith.Text({
                         text = m.icon,
-                        font_size = 11,
+                        font_size = Theme.font.label,
                         color = if is_active then Theme.on_primary else m_color,
                     }),
                     -- Só o modo ativo mostra o rótulo (10 rótulos não cabiam e eram cortados à direita);
@@ -766,10 +768,11 @@ local function Launcher()
             gap = Theme.space.xs,
             padding = { horizontal = Theme.space.sm, vertical = 4 },
             background = if is_active then Theme.primary else Theme.surface_variant,
+            gradient = if is_active then Theme.gradient("accent") else nil,
             border_width = 1,
             border_color = if is_active then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.full,
-            hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.4),
+            hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = if is_prev then "default" else "pointer",
             -- Atalho (Alt+N) só no tooltip: o número repetido em cada chip empurrava os últimos para fora
             tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx),
@@ -779,7 +782,7 @@ local function Launcher()
             children = {
                 Zenith.Text({
                     text = cat.icon,
-                    font_size = 12,
+                    font_size = Theme.font.body,
                     color = if is_active then Theme.on_primary else Theme.text_muted,
                 }),
                 Zenith.Text({
@@ -798,9 +801,10 @@ local function Launcher()
         direction = "column",
         width = if is_prev then math.min(tonumber(launcher_w) or 640, 520) else launcher_w,
         height = if is_prev then 380 else "100%",
-        background = Theme.background,
+        background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88),
+        gradient = Theme.gradient("glass"),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.xl,
         padding = { horizontal = 16, top = 16, bottom = 16 },
         gap = 10,
@@ -814,9 +818,9 @@ local function Launcher()
                 height = 46,
                 flex_shrink = 0,
                 padding = { horizontal = 14, vertical = 6 },
-                background = Theme.surface_variant,
+                background = Theme.surface_container_low,
                 border_width = 1,
-                border_color = Theme.primary,
+                border_color = Theme.alpha(Theme.primary, 0.55),
                 border_radius = Theme.radius.lg,
                 children = {
                     Zenith.Box({
@@ -827,14 +831,14 @@ local function Launcher()
                         children = {
                             Zenith.Text({
                                 text = if is_at_mode then "󰖲" elseif is_cmd_mode then "󰞷" elseif #query > 0 then mode_def.icon else "󰍉",
-                                font_size = 18,
+                                font_size = Theme.font.headline,
                                 color = Theme.primary,
                             }),
                             Zenith.TextInput({
                                 id = "launcher_search_input",
                                 placeholder = if #query > 0 then mode_def.placeholder elseif enable_cmd_mode then "Pesquise aplicativos ou :comando..." else "Pesquise aplicativos...",
                                 text = query,
-                                font_size = 13,
+                                font_size = Theme.font.body,
                                 color = Theme.text,
                                 placeholder_color = Theme.text_muted,
                                 accent_color = Theme.alpha(Theme.primary, 0),
@@ -870,7 +874,7 @@ local function Launcher()
                                     background = Theme.surface,
                                     border_radius = Theme.radius.sm,
                                     border_width = 1,
-                                    border_color = Theme.border,
+                                    border_color = Theme.hairline,
                                     hover_background = if is_prev then nil else Theme.surface_container_high,
                                     cursor = if is_prev then "default" else "pointer",
                                     on_click = if is_prev then nil else "search:clear",
@@ -890,7 +894,7 @@ local function Launcher()
                                     background = if show_preview then Theme.primary_container else Theme.surface,
                                     border_radius = Theme.radius.sm,
                                     border_width = 1,
-                                    border_color = if show_preview then Theme.primary else Theme.border,
+                                    border_color = if show_preview then Theme.primary else Theme.hairline,
                                     hover_background = Theme.surface_container_high,
                                     cursor = "pointer",
                                     tooltip = "Alternar painel de prévia (Alt+P)",
@@ -913,12 +917,12 @@ local function Launcher()
                                 background = Theme.surface,
                                 border_radius = Theme.radius.xs,
                                 border_width = 1,
-                                border_color = Theme.border,
+                                border_color = Theme.hairline,
                                 hover_background = if is_prev then nil else Theme.surface_container_high,
                                 cursor = if is_prev then "default" else "pointer",
                                 on_click = if is_prev then nil else "popup:close",
                                 children = {
-                                    Zenith.Text({ text = "ESC", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                                    Zenith.Text({ text = "ESC", font_size = Theme.font.caption, font_weight = "bold", font_family = Theme.mono, color = Theme.text_muted }),
                                 },
                             }),
                         },
@@ -974,6 +978,8 @@ local function Launcher()
             else
                 Overlay.empty("󰅙", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Nenhum resultado para \"" .. query .. "\"" else "Nenhum aplicativo nesta categoria"),
 
+            Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
+
             -- Footer de Navegação e Atalhos
             Zenith.Box({
                 id = "launcher_footer",
@@ -984,8 +990,8 @@ local function Launcher()
                 height = 24,
                 flex_shrink = 0,
                 border_width = 0,
-                background = Theme.background,
-                margin = { top = 6 },
+                background = "transparent",
+                margin = { top = 0 },
                 padding = { horizontal = 4 },
                 children = {
                     Zenith.Text({
@@ -995,6 +1001,7 @@ local function Launcher()
                             then string.format("%d resultados (%s)", #app_items, mode_def.label)
                             else string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • : para comando" else ""),
                         font_size = Theme.font.caption,
+                        font_family = Theme.mono,
                         color = Theme.text_muted,
                     }),
                     Zenith.Box({

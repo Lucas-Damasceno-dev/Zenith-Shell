@@ -160,13 +160,15 @@ local function hint_badge(label: string, is_accent: boolean?)
         padding = { horizontal = 6, vertical = 1 },
         border_radius = Theme.radius.sm,
         background = if is_accent then Theme.primary_container else Theme.surface_container_high,
+        gradient = if is_accent then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_accent then Theme.primary else Theme.border,
+        border_color = if is_accent then Theme.primary else Theme.hairline,
         children = {
             Zenith.Text({
                 text = label,
                 font_size = Theme.font.caption,
                 font_weight = "bold",
+                font_family = Theme.mono,
                 color = if is_accent then Theme.primary else Theme.text,
             }),
         },
@@ -374,11 +376,13 @@ local function ExposeOverlay()
                 align_items = "center",
                 padding = { horizontal = 8, vertical = 2 },
                 background = if filter_mode == "all" then Theme.primary else Theme.surface,
+                gradient = if filter_mode == "all" then Theme.gradient("accent") else nil,
                 border_width = 1,
-                border_color = if filter_mode == "all" then Theme.primary else Theme.border,
+                border_color = if filter_mode == "all" then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.sm,
                 cursor = "pointer",
                 hover_background = if filter_mode == "all" then nil else Theme.hover,
+                hover_border_color = if filter_mode == "all" then nil else Theme.alpha(Theme.outline, 0.42),
                 on_click = function()
                     Store.set(FILTER_MODE_KEY, "all")
                 end,
@@ -397,11 +401,13 @@ local function ExposeOverlay()
                 align_items = "center",
                 padding = { horizontal = 8, vertical = 2 },
                 background = if filter_mode == "currentWs" then Theme.primary else Theme.surface,
+                gradient = if filter_mode == "currentWs" then Theme.gradient("accent") else nil,
                 border_width = 1,
-                border_color = if filter_mode == "currentWs" then Theme.primary else Theme.border,
+                border_color = if filter_mode == "currentWs" then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.sm,
                 cursor = "pointer",
                 hover_background = if filter_mode == "currentWs" then nil else Theme.hover,
+                hover_border_color = if filter_mode == "currentWs" then nil else Theme.alpha(Theme.outline, 0.42),
                 drag_id = "mode_current",
                 on_drop = function(dragged: string)
                     local a = string.match(dragged, "win:(0x[%x]+)") or string.match(dragged, "(0x[%x]+)")
@@ -428,11 +434,13 @@ local function ExposeOverlay()
                 align_items = "center",
                 padding = { horizontal = 8, vertical = 2 },
                 background = if filter_mode == "special" then Theme.primary else Theme.surface,
+                gradient = if filter_mode == "special" then Theme.gradient("accent") else nil,
                 border_width = 1,
-                border_color = if filter_mode == "special" then Theme.primary else Theme.border,
+                border_color = if filter_mode == "special" then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.sm,
                 cursor = "pointer",
                 hover_background = if filter_mode == "special" then nil else Theme.hover,
+                hover_border_color = if filter_mode == "special" then nil else Theme.alpha(Theme.outline, 0.42),
                 drag_id = "mode_special",
                 on_drop = function(dragged: string)
                     local a = string.match(dragged, "win:(0x[%x]+)") or string.match(dragged, "(0x[%x]+)")
@@ -472,11 +480,13 @@ local function ExposeOverlay()
                     align_items = "center",
                     padding = { horizontal = 8, vertical = 2 },
                     background = if selected_ws == 0 then Theme.primary else Theme.surface,
+                    gradient = if selected_ws == 0 then Theme.gradient("accent") else nil,
                     border_width = 1,
-                    border_color = if selected_ws == 0 then Theme.primary else Theme.border,
+                    border_color = if selected_ws == 0 then Theme.primary else Theme.hairline,
                     border_radius = Theme.radius.sm,
                     cursor = "pointer",
                     hover_background = if selected_ws == 0 then nil else Theme.hover,
+                    hover_border_color = if selected_ws == 0 then nil else Theme.alpha(Theme.outline, 0.42),
                     on_click = function()
                         Store.set(WS_FILTER_KEY, 0)
                     end,
@@ -499,11 +509,13 @@ local function ExposeOverlay()
                     align_items = "center",
                     padding = { horizontal = 8, vertical = 2 },
                     background = if is_active then Theme.primary else Theme.surface,
+                    gradient = if is_active then Theme.gradient("accent") else nil,
                     border_width = 1,
-                    border_color = if is_active then Theme.primary else Theme.border,
+                    border_color = if is_active then Theme.primary else Theme.hairline,
                     border_radius = Theme.radius.sm,
                     cursor = "pointer",
                     hover_background = if is_active then nil else Theme.hover,
+                    hover_border_color = if is_active then nil else Theme.alpha(Theme.outline, 0.42),
                     drag_id = "ws_chip_" .. tostring(ws),
                     on_drop = function(dragged: string)
                         local a = string.match(dragged, "win:(0x[%x]+)") or string.match(dragged, "(0x[%x]+)")
@@ -548,13 +560,13 @@ local function ExposeOverlay()
     local hints_bar = Zenith.Box({
         direction = "row",
         align_items = "center",
-        justify_content = "center",
+        justify_content = "space_between",
         height = HINTS_H,
         padding = { horizontal = 12, vertical = 2 },
         border_radius = Theme.radius.full,
         background = Theme.surface_container_low,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         gap = 10,
         children = {
             Zenith.Box({
@@ -566,7 +578,7 @@ local function ExposeOverlay()
                     Zenith.Text({ text = "Navegar", font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
-            Zenith.Box({ width = 1, height = 10, background = Theme.border }),
+            Zenith.Box({ width = 1, height = 10, background = Theme.hairline }),
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
@@ -576,7 +588,7 @@ local function ExposeOverlay()
                     Zenith.Text({ text = "Focar", font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
-            Zenith.Box({ width = 1, height = 10, background = Theme.border }),
+            Zenith.Box({ width = 1, height = 10, background = Theme.hairline }),
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
@@ -586,7 +598,7 @@ local function ExposeOverlay()
                     Zenith.Text({ text = "Fechar", font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
-            Zenith.Box({ width = 1, height = 10, background = Theme.border }),
+            Zenith.Box({ width = 1, height = 10, background = Theme.hairline }),
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
@@ -596,7 +608,7 @@ local function ExposeOverlay()
                     Zenith.Text({ text = "Scratchpad", font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
-            Zenith.Box({ width = 1, height = 10, background = Theme.border }),
+            Zenith.Box({ width = 1, height = 10, background = Theme.hairline }),
             Zenith.Box({
                 direction = "row",
                 align_items = "center",

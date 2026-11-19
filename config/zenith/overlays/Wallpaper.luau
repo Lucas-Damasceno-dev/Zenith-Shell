@@ -539,7 +539,7 @@ local function WallpaperOverlay()
                         gap = 1,
                         children = {
                             Zenith.Text({ text = "Galeria de Wallpapers", font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
-                            Zenith.Text({ text = header_sub, font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = header_sub, font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text_muted }),
                         },
                     }),
                 },
@@ -580,8 +580,9 @@ local function WallpaperOverlay()
         height = HERO_H,
         padding = { horizontal = 12, vertical = 8 },
         background = Theme.surface_variant,
+        gradient = Theme.gradient("soft"),
         border_width = 1,
-        border_color = Theme.primary,
+        border_color = Theme.alpha(Theme.primary, 0.35),
         border_radius = Theme.radius.md,
         children = {
             Zenith.Box({
@@ -689,7 +690,7 @@ local function WallpaperOverlay()
                         padding = { horizontal = 10 },
                         background = if curr_fav then Theme.surface_container_high else Theme.surface,
                         border_width = 1,
-                        border_color = if curr_fav then Theme.warning else Theme.border,
+                        border_color = if curr_fav then Theme.warning else Theme.hairline,
                         border_radius = Theme.radius.md,
                         hover_border_color = Theme.warning,
                         cursor = "pointer",
@@ -710,7 +711,7 @@ local function WallpaperOverlay()
                         padding = { horizontal = 8 },
                         background = Theme.surface,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         border_radius = Theme.radius.md,
                         hover_border_color = Theme.primary,
                         cursor = "pointer",
@@ -729,7 +730,7 @@ local function WallpaperOverlay()
                         padding = { horizontal = 8 },
                         background = Theme.surface,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         border_radius = Theme.radius.md,
                         hover_border_color = Theme.primary,
                         cursor = "pointer",
@@ -772,10 +773,11 @@ local function WallpaperOverlay()
             height = 28,
             padding = { horizontal = 10 },
             background = if is_sel then Theme.primary else Theme.surface,
+            gradient = if is_sel then Theme.gradient("accent") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.border,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.full,
-            hover_border_color = Theme.outline,
+            hover_border_color = if is_sel then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             on_click = function()
                 Store.set(CATEGORY_KEY, c.id)
@@ -788,7 +790,7 @@ local function WallpaperOverlay()
                     border_radius = Theme.radius.full,
                     background = if is_sel then Theme.alpha(Theme.background, 0.25) else Theme.surface_container_high,
                     children = {
-                        Zenith.Text({ text = tostring(c.count), font_size = Theme.font.caption, font_weight = "bold", color = if is_sel then Theme.on_primary else Theme.text_muted }),
+                        Zenith.Text({ text = tostring(c.count), font_size = Theme.font.caption, font_weight = "bold", font_family = Theme.mono, color = if is_sel then Theme.on_primary else Theme.text_muted }),
                     },
                 }),
             },
@@ -823,7 +825,7 @@ local function WallpaperOverlay()
                         padding = { horizontal = 8 },
                         background = Theme.surface,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         border_radius = Theme.radius.md,
                         hover_border_color = Theme.primary,
                         cursor = "pointer",
@@ -860,10 +862,12 @@ local function WallpaperOverlay()
             height = 24,
             padding = { horizontal = 8 },
             background = if is_sel then Theme.primary_container else Theme.surface,
+            gradient = if is_sel then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.border,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.sm,
             cursor = "pointer",
+            hover_border_color = if is_sel then nil else Theme.alpha(Theme.outline, 0.42),
             on_click = function()
                 Store.set(SCHEME_KEY, s.id)
                 retheme()
@@ -895,10 +899,12 @@ local function WallpaperOverlay()
             align_items = "center",
             justify_content = "center",
             background = if is_sel then Theme.primary_container else Theme.surface,
+            gradient = if is_sel then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.border,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.sm,
             cursor = "pointer",
+            hover_border_color = if is_sel then nil else Theme.alpha(Theme.outline, 0.42),
             on_click = function()
                 Store.set(CONTRAST_KEY, c.val)
                 retheme()
@@ -925,10 +931,12 @@ local function WallpaperOverlay()
             height = 24,
             padding = { horizontal = 8 },
             background = if is_sel then Theme.primary_container else Theme.surface,
+            gradient = if is_sel then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.border,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.sm,
             cursor = "pointer",
+            hover_border_color = if is_sel then nil else Theme.alpha(Theme.outline, 0.42),
             on_click = function()
                 Store.set(MODE_KEY, m.id)
                 retheme()
@@ -998,6 +1006,7 @@ local function WallpaperOverlay()
                         height = 24,
                         padding = { horizontal = 8 },
                         background = Theme.primary,
+                        gradient = Theme.gradient("accent"),
                         border_radius = Theme.radius.sm,
                         cursor = "pointer",
                         on_click = retheme,
@@ -1068,7 +1077,7 @@ local function WallpaperOverlay()
                 height = CARD_HEIGHT,
                 background = Theme.surface,
                 border_width = if is_curr then 2 else 1,
-                border_color = if is_curr then Theme.primary else Theme.border,
+                border_color = if is_curr then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.md,
                 hover_background = Theme.surface_container_high,
                 hover_border_color = Theme.primary,
@@ -1171,7 +1180,7 @@ local function WallpaperOverlay()
                                 border_radius = Theme.radius.full,
                                 background = if item.favorite then Theme.surface_container_high else Theme.surface,
                                 border_width = 1,
-                                border_color = if item.favorite then Theme.warning else Theme.border,
+                                border_color = if item.favorite then Theme.warning else Theme.hairline,
                                 hover_border_color = Theme.warning,
                                 cursor = "pointer",
                                 on_click = function()

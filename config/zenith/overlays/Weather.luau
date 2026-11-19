@@ -80,8 +80,9 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
         padding = { horizontal = 6, vertical = 4 },
         background = Theme.surface_variant,
         hover_background = Theme.surface_container_high,
+        hover_border_color = Theme.alpha(Theme.outline, 0.42),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         tooltip = tooltip_text,
         gap = 6,
@@ -118,6 +119,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
                     }),
                     Zenith.Text({
                         text = value,
+                        font_family = Theme.mono,
                         font_size = Theme.font.label,
                         font_weight = "bold",
                         color = Theme.text,
@@ -191,9 +193,10 @@ local function WeatherOverlay(): any
                         gap = 4,
                         padding = { horizontal = 8, vertical = 4 },
                         background = if current_tab == 0 then Theme.primary_container else Theme.surface_variant,
+                        gradient = if current_tab == 0 then Theme.gradient("soft") else nil,
                         hover_background = if current_tab == 0 then nil else Theme.surface_container_high,
                         border_width = 1,
-                        border_color = if current_tab == 0 then Theme.primary else Theme.border,
+                        border_color = if current_tab == 0 then Theme.primary else Theme.hairline,
                         border_radius = Theme.radius.sm,
                         cursor = "pointer",
                         tooltip = "Previsão & Métricas",
@@ -222,9 +225,10 @@ local function WeatherOverlay(): any
                         gap = 4,
                         padding = { horizontal = 8, vertical = 4 },
                         background = if current_tab == 1 then Theme.primary_container else Theme.surface_variant,
+                        gradient = if current_tab == 1 then Theme.gradient("soft") else nil,
                         hover_background = if current_tab == 1 then nil else Theme.surface_container_high,
                         border_width = 1,
-                        border_color = if current_tab == 1 then Theme.primary else Theme.border,
+                        border_color = if current_tab == 1 then Theme.primary else Theme.hairline,
                         border_radius = Theme.radius.sm,
                         cursor = "pointer",
                         tooltip = "Cidades & Configurações",
@@ -309,8 +313,9 @@ local function WeatherOverlay(): any
                 height = if (has_hourly or has_daily) then 100 else nil,
                 padding = { horizontal = 12, vertical = 8 },
                 background = Theme.surface_variant,
+                gradient = Theme.gradient("sheen"),
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 border_radius = Theme.radius.lg,
                 children = {
                     -- Topo do cartão: Descrição + Selo de Provedor
@@ -361,6 +366,7 @@ local function WeatherOverlay(): any
                             Zenith.Text({
                                 id = "weather_hero_temp",
                                 text = temp_str,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.display + Theme.font.title,
                                 font_weight = "bold",
                                 color = Theme.text,
@@ -372,12 +378,14 @@ local function WeatherOverlay(): any
                                 children = {
                                     Zenith.Text({
                                         text = feels_text,
+                                        font_family = Theme.mono,
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                         truncate = true,
                                     }),
                                     Zenith.Text({
                                         text = amp_text,
+                                        font_family = Theme.mono,
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
                                         truncate = true,
@@ -430,6 +438,7 @@ local function WeatherOverlay(): any
                         children = {
                             Zenith.Text({
                                 text = h_time,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.text_muted,
                             }),
@@ -440,12 +449,14 @@ local function WeatherOverlay(): any
                             }),
                             Zenith.Text({
                                 text = h_temp,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.label,
                                 font_weight = "bold",
                                 color = Theme.text,
                             }),
                             Zenith.Text({
                                 text = h_rain,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.secondary,
                             }),
@@ -462,7 +473,7 @@ local function WeatherOverlay(): any
                     padding = { horizontal = 10, vertical = 6 },
                     background = Theme.surface_variant,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.lg,
                     children = {
                         Zenith.Text({
@@ -518,12 +529,14 @@ local function WeatherOverlay(): any
                             }),
                             Zenith.Text({
                                 text = if d_rain_val > 0 then tostring(d_rain_val) .. "%" else "",
+                                font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.secondary,
                                 width = 26,
                             }),
                             Zenith.Text({
                                 text = d_low,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.text_muted,
                                 width = 22,
@@ -546,6 +559,7 @@ local function WeatherOverlay(): any
                             }),
                             Zenith.Text({
                                 text = d_high,
+                                font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
                                 color = Theme.text,
@@ -565,7 +579,7 @@ local function WeatherOverlay(): any
                     padding = { horizontal = 10, vertical = 8 },
                     background = Theme.surface_variant,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.lg,
                     children = {
                         Zenith.Text({
@@ -730,7 +744,7 @@ local function WeatherOverlay(): any
                 background = if is_active then Theme.primary_container else Theme.surface_variant,
                 hover_background = if is_active then nil else Theme.surface_container_high,
                 border_width = 1,
-                border_color = if is_active then Theme.primary else Theme.border,
+                border_color = if is_active then Theme.primary else Theme.hairline,
                 cursor = "pointer",
                 tooltip = "Definir " .. preset .. " como local do clima",
                 on_click = function()
@@ -791,7 +805,7 @@ local function WeatherOverlay(): any
             padding = { horizontal = 10, vertical = 6 },
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({

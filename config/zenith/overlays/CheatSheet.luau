@@ -334,7 +334,7 @@ local function render_keycap_badge(mod_str: string, key_str: string): any
     for i, tok in ipairs(tokens) do
         local is_super = string.find(tok.text, "SUPER", 1, true) ~= nil
         local bg_color = if is_super then Theme.primary_container else Theme.surface_container_high
-        local border_color = if is_super then Theme.primary else Theme.border
+        local border_color = if is_super then Theme.primary else Theme.hairline
         local text_color = if is_super then Theme.primary else Theme.text
 
         table.insert(children, Zenith.Box({
@@ -345,6 +345,7 @@ local function render_keycap_badge(mod_str: string, key_str: string): any
             padding = { horizontal = 6, vertical = 2 },
             border_radius = Theme.radius.sm,
             background = bg_color,
+            gradient = if is_super then Theme.gradient("soft") else Theme.gradient("control"),
             border_width = 1,
             border_color = border_color,
             children = {
@@ -352,6 +353,7 @@ local function render_keycap_badge(mod_str: string, key_str: string): any
                     text = tok.text,
                     font_size = Theme.font.caption,
                     font_weight = "bold",
+                    font_family = Theme.mono,
                     color = text_color,
                 }),
             },
@@ -498,9 +500,11 @@ local function CheatSheetOverlay(): any
             padding = { horizontal = 10, vertical = 4 },
             border_radius = Theme.radius.sm,
             background = if is_selected then Theme.primary else Theme.surface_container_low,
+            gradient = if is_selected then Theme.gradient("accent") else nil,
             border_width = 1,
-            border_color = if is_selected then Theme.primary else Theme.border,
+            border_color = if is_selected then Theme.primary else Theme.hairline,
             hover_background = if is_selected then Theme.primary else Theme.surface_container_high,
+            hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             tooltip = c.hint,
             on_click = function()
@@ -527,11 +531,15 @@ local function CheatSheetOverlay(): any
                     height = 16,
                     border_radius = Theme.radius.xs,
                     background = if is_selected then Theme.alpha(Theme.on_primary, 0.22) else Theme.surface_container_high,
+                    gradient = if is_selected then nil else Theme.gradient("control"),
+                    border_width = 1,
+                    border_color = if is_selected then Theme.alpha(Theme.on_primary, 0.3) else Theme.hairline,
                     children = {
                         Zenith.Text({
                             text = tostring(i),
                             font_size = Theme.font.caption,
                             font_weight = "bold",
+                            font_family = Theme.mono,
                             color = if is_selected then Theme.on_primary else Theme.text_muted,
                         }),
                     },
@@ -568,8 +576,9 @@ local function CheatSheetOverlay(): any
         border_radius = Theme.radius.full,
         background = if is_all then Theme.primary_container else Theme.surface_container_low,
         border_width = 1,
-        border_color = if is_all then Theme.primary else Theme.border,
+        border_color = if is_all then Theme.primary else Theme.hairline,
         hover_background = Theme.surface_container_high,
+        hover_border_color = if is_all then nil else Theme.alpha(Theme.outline, 0.42),
         cursor = "pointer",
         on_click = function()
             Store.set(TAG_KEY, "")
@@ -598,8 +607,9 @@ local function CheatSheetOverlay(): any
             border_radius = Theme.radius.full,
             background = if is_cur_tag then Theme.primary_container else Theme.surface_container_low,
             border_width = 1,
-            border_color = if is_cur_tag then Theme.primary else Theme.border,
+            border_color = if is_cur_tag then Theme.primary else Theme.hairline,
             hover_background = Theme.surface_container_high,
+            hover_border_color = if is_cur_tag then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             on_click = function()
                 Store.set(TAG_KEY, if is_cur_tag then "" else tag)
@@ -614,6 +624,7 @@ local function CheatSheetOverlay(): any
                 Zenith.Text({
                     text = string.format("(%d)", count),
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = if is_cur_tag then Theme.primary else Theme.text_muted,
                 }),
             },
@@ -658,7 +669,7 @@ local function CheatSheetOverlay(): any
                         border_radius = Theme.radius.xs,
                         background = Theme.surface_container_high,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = entry.tag,
@@ -725,8 +736,9 @@ local function CheatSheetOverlay(): any
             border_radius = Theme.radius.md,
             background = Theme.surface_variant,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             hover_background = Theme.surface_container_high,
+            hover_border_color = Theme.alpha(Theme.outline, 0.42),
             children = card_children,
         }))
     end

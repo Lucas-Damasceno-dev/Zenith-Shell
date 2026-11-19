@@ -19,7 +19,9 @@ export type PreviewContext = {
 local function action_btn(id: string, icon: string, label: string, action: any, is_primary: boolean, is_prev: boolean): any
     local bg = if is_primary then Theme.primary else Theme.surface
     local fg = if is_primary then Theme.on_primary else Theme.text
-    local border_color = if is_primary then Theme.primary else Theme.border
+    local border_color = if is_primary then Theme.primary else Theme.hairline
+    local gradient = if is_primary then Theme.gradient("accent") else Theme.gradient("control")
+    local shadow = if is_primary then Theme.glow(nil, 0.28) else nil
 
     return Zenith.Box({
         id = id,
@@ -29,10 +31,13 @@ local function action_btn(id: string, icon: string, label: string, action: any, 
         gap = 6,
         padding = { horizontal = 12, vertical = 6 },
         background = bg,
+        gradient = gradient,
+        shadow = shadow,
         border_width = 1,
         border_color = border_color,
         border_radius = Theme.radius.md,
         hover_background = if is_prev then nil else if is_primary then Theme.primary_container else Theme.surface_container_high,
+        hover_border_color = if is_prev then nil else Theme.alpha(Theme.outline, 0.42),
         cursor = if is_prev then "default" else "pointer",
         on_click = if is_prev then nil else action,
         children = {
@@ -101,12 +106,13 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 6 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
                     text = exec_str,
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = Theme.text_muted,
                     truncate = true,
                     flex_grow = 1,
@@ -117,6 +123,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     padding = { horizontal = 6, vertical = 2 },
                     background = Theme.surface_variant,
                     border_radius = Theme.radius.xs,
+                    hover_border_color = if is_prev then nil else Theme.alpha(Theme.outline, 0.42),
                     cursor = if is_prev then "default" else "pointer",
                     on_click = if is_prev then nil else "copy:" .. exec_str,
                     tooltip = "Copiar comando",
@@ -136,7 +143,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     padding = { horizontal = 8, vertical = 2 },
                     background = Theme.surface_container_low,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.full,
                     children = {
                         Zenith.Text({
@@ -168,7 +175,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     padding = { horizontal = 8, vertical = 6 },
                     background = Theme.surface,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
                     children = {
                         Zenith.Box({
@@ -185,6 +192,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                                 Zenith.Text({
                                     text = string.format("WS %s • %s", tostring(win.workspace or 1), tostring(win.class or "")),
                                     font_size = Theme.font.caption,
+                                    font_family = Theme.mono,
                                     color = Theme.text_muted,
                                 }),
                             },
@@ -222,8 +230,9 @@ function Preview.build_panel(ctx: PreviewContext): any
                     padding = { horizontal = 8, vertical = 6 },
                     background = Theme.surface,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
+                    hover_border_color = if is_prev then nil else Theme.alpha(Theme.outline, 0.42),
                     cursor = if is_prev then "default" else "pointer",
                     on_click = if is_prev then nil else "launch:" .. tostring(act.exec or ""),
                     children = {
@@ -259,11 +268,11 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
-                Zenith.Text({ text = "Workspace: " .. tostring(data.workspace or 1), font_size = Theme.font.caption, color = Theme.text }),
-                Zenith.Text({ text = "Classe: " .. tostring(data.class or ""), font_size = Theme.font.caption, color = Theme.text }),
+                Zenith.Text({ text = "Workspace: " .. tostring(data.workspace or 1), font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text }),
+                Zenith.Text({ text = "Classe: " .. tostring(data.class or ""), font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text }),
                 Zenith.Text({ text = "Status: " .. (if data.focused then "Focada no momento" else "Em segundo plano"), font_size = Theme.font.caption, color = Theme.text_muted }),
             },
         }))
@@ -287,13 +296,14 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 12, vertical = 20 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({
                     text = calc_val,
                     font_size = 24,
                     font_weight = "bold",
+                    font_family = Theme.mono,
                     color = Theme.primary,
                 }),
                 Zenith.Text({
@@ -346,12 +356,13 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
                     text = cmd_str,
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = Theme.text,
                     truncate = true,
                 }),
@@ -377,7 +388,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 12, vertical = 24 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({
@@ -408,12 +419,13 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
                     text = data.cmd or "",
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = Theme.text,
                     truncate = true,
                 }),
@@ -439,7 +451,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 12, vertical = 24 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({
@@ -451,6 +463,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     text = data.codepoint or "",
                     font_size = Theme.font.body,
                     font_weight = "bold",
+                    font_family = Theme.mono,
                     color = Theme.text,
                 }),
             },
@@ -471,7 +484,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
@@ -503,7 +516,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
@@ -535,12 +548,13 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
                 Zenith.Text({
                     text = file_path,
                     font_size = Theme.font.caption,
+                    font_family = Theme.mono,
                     color = Theme.text,
                     truncate = true,
                 }),
@@ -634,7 +648,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             padding = { horizontal = 10, vertical = 8 },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             width = "100%",
             children = {
@@ -667,9 +681,10 @@ function Preview.build_panel(ctx: PreviewContext): any
         direction = "column",
         width = 340,
         height = "100%",
-        background = Theme.surface_variant,
+        background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88),
+        gradient = Theme.gradient("glass"),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.xl,
         padding = { horizontal = 14, top = 14, bottom = 14 },
         gap = 10,
@@ -683,7 +698,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                 padding = { horizontal = 8, vertical = 6 },
                 background = Theme.surface,
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 border_radius = Theme.radius.lg,
                 children = {
                     Zenith.Box({
@@ -692,14 +707,25 @@ function Preview.build_panel(ctx: PreviewContext): any
                         justify_content = "center",
                         width = 44,
                         height = 44,
+                        flex_shrink = 0,
                         background = Theme.primary_container,
+                        gradient = Theme.gradient("sheen"),
+                        border_width = 1,
+                        border_color = Theme.alpha(Theme.primary, 0.30),
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = header_icon,
-                                font_size = 22,
-                                color = Theme.primary,
-                            }),
+                            if p_type == "app" and data and type(data.icon) == "string" and #data.icon > 0 then
+                                Zenith.Image({
+                                    src = data.icon,
+                                    width = 28,
+                                    height = 28,
+                                })
+                            else
+                                Zenith.Text({
+                                    text = header_icon,
+                                    font_size = Theme.font.display,
+                                    color = Theme.primary,
+                                }),
                         },
                     }),
                     Zenith.Box({

@@ -257,10 +257,12 @@ local function UtilityOverlay()
             height = 32,
             padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else Theme.surface_variant,
+            gradient = if is_active then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.border,
+            border_color = if is_active then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.md,
             hover_background = if is_active then nil else Theme.hover,
+            hover_border_color = if is_active then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             on_click = function()
                 Store.set("ephemeral:utility.group", g.key)
@@ -465,6 +467,10 @@ local function UtilityOverlay()
                                     id = "utility_fmt_png",
                                     padding = { horizontal = 6, vertical = 2 },
                                     background = if shot_format == "png" then Theme.primary_container else Theme.surface_variant,
+                                    gradient = if shot_format == "png" then Theme.gradient("soft") else nil,
+                                    border_width = 1,
+                                    border_color = if shot_format == "png" then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                                    hover_border_color = if shot_format == "png" then nil else Theme.alpha(Theme.outline, 0.42),
                                     border_radius = Theme.radius.xs,
                                     cursor = "pointer",
                                     on_click = function() Store.set("overlays.utility.format", "png") end,
@@ -474,6 +480,10 @@ local function UtilityOverlay()
                                     id = "utility_fmt_jpg",
                                     padding = { horizontal = 6, vertical = 2 },
                                     background = if shot_format == "jpg" then Theme.primary_container else Theme.surface_variant,
+                                    gradient = if shot_format == "jpg" then Theme.gradient("soft") else nil,
+                                    border_width = 1,
+                                    border_color = if shot_format == "jpg" then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                                    hover_border_color = if shot_format == "jpg" then nil else Theme.alpha(Theme.outline, 0.42),
                                     border_radius = Theme.radius.xs,
                                     cursor = "pointer",
                                     on_click = function() Store.set("overlays.utility.format", "jpg") end,
@@ -483,6 +493,10 @@ local function UtilityOverlay()
                                     id = "utility_fmt_webp",
                                     padding = { horizontal = 6, vertical = 2 },
                                     background = if shot_format == "webp" then Theme.primary_container else Theme.surface_variant,
+                                    gradient = if shot_format == "webp" then Theme.gradient("soft") else nil,
+                                    border_width = 1,
+                                    border_color = if shot_format == "webp" then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                                    hover_border_color = if shot_format == "webp" then nil else Theme.alpha(Theme.outline, 0.42),
                                     border_radius = Theme.radius.xs,
                                     cursor = "pointer",
                                     on_click = function() Store.set("overlays.utility.format", "webp") end,
@@ -501,7 +515,11 @@ local function UtilityOverlay()
                         Zenith.Box({
                             id = "utility_delay_btn",
                             padding = { horizontal = 6, vertical = 2 },
-                            background = Theme.surface_variant,
+                            background = if shot_delay > 0 then Theme.primary_container else Theme.surface_variant,
+                            gradient = if shot_delay > 0 then Theme.gradient("soft") else nil,
+                            border_width = 1,
+                            border_color = if shot_delay > 0 then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                            hover_border_color = Theme.alpha(Theme.outline, 0.42),
                             border_radius = Theme.radius.xs,
                             cursor = "pointer",
                             on_click = function()
@@ -522,6 +540,10 @@ local function UtilityOverlay()
                     id = "utility_copy_only_btn",
                     padding = { horizontal = 6, vertical = 2 },
                     background = if copy_only then Theme.primary_container else Theme.surface_variant,
+                    gradient = if copy_only then Theme.gradient("soft") else nil,
+                    border_width = 1,
+                    border_color = if copy_only then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                    hover_border_color = Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.xs,
                     cursor = "pointer",
                     on_click = function()
@@ -625,7 +647,7 @@ local function UtilityOverlay()
             padding = { horizontal = 12, vertical = 8 },
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             children = {
                 options_row,
@@ -645,7 +667,7 @@ local function UtilityOverlay()
             padding = { horizontal = 12, vertical = 6 },
             background = if is_recording then Theme.alpha(Theme.error, 0.15) else Theme.surface_variant,
             border_width = 1,
-            border_color = if is_recording then Theme.error else Theme.border,
+            border_color = if is_recording then Theme.error else Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Box({
@@ -690,7 +712,8 @@ local function UtilityOverlay()
                     padding = { horizontal = 8, vertical = 4 },
                     background = if rec_mic then Theme.primary_container else Theme.surface_variant,
                     border_width = 1,
-                    border_color = if rec_mic then Theme.primary else Theme.border,
+                    border_color = if rec_mic then Theme.primary else Theme.hairline,
+                    hover_border_color = if rec_mic then nil else Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.md,
                     cursor = "pointer",
                     on_click = function()
@@ -764,7 +787,7 @@ local function UtilityOverlay()
             padding = { horizontal = 12, vertical = 10 },
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             children = {
                 status_banner,
@@ -793,7 +816,7 @@ local function UtilityOverlay()
                             height = 24,
                             background = if last_color ~= "" then Theme.primary else Theme.surface_variant,
                             border_width = 1,
-                            border_color = Theme.border,
+                            border_color = Theme.hairline,
                             border_radius = Theme.radius.full,
                         }),
                         Zenith.Text({
@@ -933,7 +956,8 @@ local function UtilityOverlay()
                     padding = { horizontal = 8, vertical = 4 },
                     background = if presentation_mode then Theme.primary_container else Theme.surface_variant,
                     border_width = 1,
-                    border_color = if presentation_mode then Theme.primary else Theme.border,
+                    border_color = if presentation_mode then Theme.primary else Theme.hairline,
+                    hover_border_color = if presentation_mode then nil else Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.md,
                     cursor = "pointer",
                     on_click = function()
@@ -953,7 +977,8 @@ local function UtilityOverlay()
                     padding = { horizontal = 8, vertical = 4 },
                     background = if anonymize_mode then Theme.primary_container else Theme.surface_variant,
                     border_width = 1,
-                    border_color = if anonymize_mode then Theme.primary else Theme.border,
+                    border_color = if anonymize_mode then Theme.primary else Theme.hairline,
+                    hover_border_color = if anonymize_mode then nil else Theme.alpha(Theme.outline, 0.42),
                     border_radius = Theme.radius.md,
                     cursor = "pointer",
                     on_click = function()
@@ -976,7 +1001,7 @@ local function UtilityOverlay()
             padding = { horizontal = 12, vertical = 10 },
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             children = {
                 color_section,
@@ -1005,7 +1030,7 @@ local function UtilityOverlay()
                 padding = { horizontal = 10, vertical = 6 },
                 background = if mon.focused then Theme.primary_container else Theme.surface_variant,
                 border_width = 1,
-                border_color = if mon.focused then Theme.primary else Theme.border,
+                border_color = if mon.focused then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.md,
                 children = {
                     Zenith.Box({
@@ -1051,7 +1076,7 @@ local function UtilityOverlay()
             padding = { horizontal = 12, vertical = 10 },
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             children = {
                 Zenith.Text({ text = "Monitores Conectados:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),

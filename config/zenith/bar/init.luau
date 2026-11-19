@@ -81,7 +81,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
     local custom_border_color = if border_color_choice == "accent" then Theme.primary
         elseif border_color_choice == "none" then "transparent"
         elseif border_color_choice == "custom" then Theme.resolve(Store.get("bar.border_color_custom", "mauve"), Theme.primary)
-        else Theme.border
+        else Theme.hairline
 
     -- Strict hierarchy: if section_background or widget_background is true, root_bg is disabled to prevent double bars
     local effective_root_bg = if section_bg or widget_bg then false else root_bg
@@ -148,7 +148,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
         local b_width = if has_bg then (if border_w > 0 then border_w else 1) else 0
         local b_color = if has_bg then custom_border_color else "transparent"
         local c_radius = resolved_radius
-        local c_pad_h = sc(if has_bg then (if is_compact then 10 else 14) else 4)
+        local c_pad_h = sc(if has_bg then (if is_compact then 8 else 12) else 4)
         local c_pad_v = sc(if has_bg then (if is_compact then 2 else 4) else 2)
 
         -- Elegant structural slot placeholders (renders 1 to 6 clean-slate slot guides)
@@ -259,6 +259,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
             justify_content = align,
             height = if has_bg then height else "100%",
             background = bg_color,
+            gradient = if has_bg and not is_notch_preset then { from = Theme.alpha(Theme.surface_container_low, opacity), to = Theme.alpha(Theme.surface, opacity), angle = 90 } else nil,
             border_width = b_width,
             border_color = b_color,
             border_radius = c_radius,
@@ -505,6 +506,7 @@ local function build(props: { preset_id: string?, scale: number? }?)
                 direction = "row",
                 align_items = "center",
                 justify_content = "space_between",
+                gap = sc(6),
                 width = "100%",
                 height = height,
                 background = root_background_color,

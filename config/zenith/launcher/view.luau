@@ -33,9 +33,9 @@ function View.build_cmd_card(cmd_trimmed: string, is_selected: boolean): any
         background = if is_selected then Theme.primary_container else Theme.surface_variant,
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else Theme.border,
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else Theme.hairline,
         border_radius = Theme.radius.md,
-        hover_border_color = if is_selected then nil else Theme.outline,
+        hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
         cursor = "pointer",
         on_click = "cmd:" .. cmd_trimmed,
         children = {
@@ -57,7 +57,7 @@ function View.build_cmd_card(cmd_trimmed: string, is_selected: boolean): any
                         background = Theme.primary,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({ text = "󰞷", font_size = 18, color = Theme.on_primary }),
+                            Zenith.Text({ text = "󰞷", font_size = Theme.font.headline, color = Theme.on_primary }),
                         },
                     }),
                     Zenith.Box({
@@ -69,7 +69,7 @@ function View.build_cmd_card(cmd_trimmed: string, is_selected: boolean): any
                         children = {
                             Zenith.Text({
                                 text = "Executar: " .. cmd_trimmed,
-                                font_size = 13,
+                                font_size = Theme.font.body,
                                 font_weight = "bold",
                                 color = Theme.text,
                                 truncate = true,
@@ -89,9 +89,10 @@ function View.build_cmd_card(cmd_trimmed: string, is_selected: boolean): any
                 padding = { horizontal = 6, vertical = 2 },
                 flex_shrink = 0,
                 background = Theme.primary,
+                gradient = Theme.gradient("accent"),
                 border_radius = Theme.radius.xs,
                 children = {
-                    Zenith.Text({ text = "↵ EXECUTAR", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
+                    Zenith.Text({ text = "↵ EXECUTAR", font_size = Theme.font.caption, font_weight = "bold", font_family = Theme.mono, color = Theme.on_primary }),
                 },
             }),
         },
@@ -114,9 +115,9 @@ function View.build_calc_card(calc_str: string, is_selected: boolean): any
         background = if is_selected then Theme.primary_container else Theme.surface_variant,
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else Theme.border,
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else Theme.hairline,
         border_radius = Theme.radius.md,
-        hover_border_color = if is_selected then nil else Theme.outline,
+        hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
         cursor = "pointer",
         on_click = copy_cmd,
         children = {
@@ -138,7 +139,7 @@ function View.build_calc_card(calc_str: string, is_selected: boolean): any
                         background = Theme.primary,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({ text = "󰃬", font_size = 18, color = Theme.on_primary }),
+                            Zenith.Text({ text = "󰃬", font_size = Theme.font.headline, color = Theme.on_primary }),
                         },
                     }),
                     Zenith.Box({
@@ -150,7 +151,7 @@ function View.build_calc_card(calc_str: string, is_selected: boolean): any
                         children = {
                             Zenith.Text({
                                 text = "Resultado: " .. calc_str,
-                                font_size = 13,
+                                font_size = Theme.font.body,
                                 font_weight = "bold",
                                 color = Theme.text,
                                 truncate = true,
@@ -170,9 +171,10 @@ function View.build_calc_card(calc_str: string, is_selected: boolean): any
                 padding = { horizontal = 6, vertical = 2 },
                 flex_shrink = 0,
                 background = Theme.primary,
+                gradient = Theme.gradient("accent"),
                 border_radius = Theme.radius.xs,
                 children = {
-                    Zenith.Text({ text = "↵ COPIAR", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
+                    Zenith.Text({ text = "↵ COPIAR", font_size = Theme.font.caption, font_weight = "bold", font_family = Theme.mono, color = Theme.on_primary }),
                 },
             }),
         },
@@ -194,7 +196,7 @@ function View.build_action_item(action: any, actionable_count: number, is_select
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         hover_background = if is_selected or is_prev then nil else Theme.hover,
         cursor = if is_prev then "default" else "pointer",
@@ -218,7 +220,7 @@ function View.build_app_item(
     running_count: number?
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
-    local border_color = if is_selected then Theme.primary else "transparent"
+    local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
 
     return Zenith.Box({
         id = (if is_prev then "launcher_preview_item_" else "launcher_item_") .. tostring(actionable_count),
@@ -258,7 +260,7 @@ function View.build_app_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             if app.icon and #app.icon > 0 then
@@ -270,7 +272,7 @@ function View.build_app_item(
                             else
                                 Zenith.Text({
                                     text = Apps.get_category_icon(app.categories, app.name, app.exec),
-                                    font_size = if is_compact then 14 else 18,
+                                    font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                     color = if is_selected then Theme.primary else Theme.text_muted,
                                 }),
                         },
@@ -285,7 +287,7 @@ function View.build_app_item(
                         children = {
                             Zenith.Text({
                                 text = app.name or "App",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "semibold",
                                 color = Theme.text,
                                 truncate = true,
@@ -341,12 +343,14 @@ function View.build_app_item(
                             align_items = "center",
                             padding = { horizontal = 6, vertical = 2 },
                             background = Theme.primary,
+                            gradient = Theme.gradient("accent"),
                             border_radius = Theme.radius.xs,
                             children = {
                                 Zenith.Text({
                                     text = "↵ ENTER",
                                     font_size = Theme.font.caption,
                                     font_weight = "bold",
+                                    font_family = Theme.mono,
                                     color = Theme.on_primary,
                                 }),
                             },
@@ -359,7 +363,7 @@ function View.build_app_item(
                             background = Theme.surface,
                             border_radius = Theme.radius.xs,
                             border_width = 1,
-                            border_color = Theme.border,
+                            border_color = Theme.hairline,
                             children = {
                                 Zenith.Text({
                                     text = Apps.category_label(app),
@@ -389,8 +393,8 @@ function View.build_web_search_card(
         elseif is_lone_result then Theme.surface_variant
         else "transparent"
     local border_color = if is_selected
-        then Theme.primary
-        elseif is_lone_result then Theme.border
+        then Theme.alpha(Theme.primary, 0.65)
+        elseif is_lone_result then Theme.hairline
         else "transparent"
 
     return Zenith.Box({
@@ -429,12 +433,12 @@ function View.build_web_search_card(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = "󰖟",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -448,7 +452,7 @@ function View.build_web_search_card(
                         children = {
                             Zenith.Text({
                                 text = "Pesquisar na web: " .. query,
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "semibold",
                                 color = Theme.text,
                                 truncate = true,
@@ -476,14 +480,16 @@ function View.build_web_search_card(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ PESQUISAR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -516,7 +522,7 @@ function View.build_emoji_item(
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         flex_shrink = 0,
         gap = 8,
@@ -541,12 +547,12 @@ function View.build_emoji_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = emoji.char or "",
-                                font_size = if is_compact then 16 else 20,
+                                font_size = if is_compact then Theme.font.headline else Theme.font.display,
                             }),
                         },
                     }),
@@ -559,7 +565,7 @@ function View.build_emoji_item(
                         children = {
                             Zenith.Text({
                                 text = emoji.name or "",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "medium",
                                 color = Theme.text,
                                 truncate = true,
@@ -587,14 +593,16 @@ function View.build_emoji_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ COPIAR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -627,7 +635,7 @@ function View.build_snippet_item(
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         flex_shrink = 0,
         gap = 8,
@@ -652,12 +660,12 @@ function View.build_snippet_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = snippet.icon or "󰈮",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -671,7 +679,7 @@ function View.build_snippet_item(
                         children = {
                             Zenith.Text({
                                 text = snippet.name or "",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "medium",
                                 color = Theme.text,
                                 truncate = true,
@@ -699,7 +707,7 @@ function View.build_snippet_item(
                         background = Theme.surface_container_low,
                         border_radius = Theme.radius.xs,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "SNIPPET",
@@ -714,14 +722,16 @@ function View.build_snippet_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ RODAR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -754,7 +764,7 @@ function View.build_unicode_item(
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         flex_shrink = 0,
         gap = 8,
@@ -779,12 +789,12 @@ function View.build_unicode_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = uni.char or "",
-                                font_size = if is_compact then 16 else 20,
+                                font_size = if is_compact then Theme.font.headline else Theme.font.display,
                                 color = if is_selected then Theme.primary else Theme.text,
                             }),
                         },
@@ -798,7 +808,7 @@ function View.build_unicode_item(
                         children = {
                             Zenith.Text({
                                 text = uni.name or "",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "medium",
                                 color = Theme.text,
                                 truncate = true,
@@ -826,14 +836,16 @@ function View.build_unicode_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ COPIAR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -871,7 +883,7 @@ function View.build_clipboard_item(
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         flex_shrink = 0,
         gap = 8,
@@ -896,12 +908,12 @@ function View.build_clipboard_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = if is_image then "󰋩" else "󰅌",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -915,7 +927,7 @@ function View.build_clipboard_item(
                         children = {
                             Zenith.Text({
                                 text = item_text,
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "medium",
                                 color = Theme.text,
                                 truncate = true,
@@ -942,14 +954,16 @@ function View.build_clipboard_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ COPIAR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -986,7 +1000,7 @@ function View.build_file_item(
         background = if is_selected then Theme.primary_container else "transparent",
         gradient = if is_selected then Theme.gradient("soft") else nil,
         border_width = 1,
-        border_color = if is_selected then Theme.primary else "transparent",
+        border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent",
         border_radius = Theme.radius.md,
         flex_shrink = 0,
         gap = 8,
@@ -1011,12 +1025,12 @@ function View.build_file_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = "󰉋",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -1030,7 +1044,7 @@ function View.build_file_item(
                         children = {
                             Zenith.Text({
                                 text = filename,
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "medium",
                                 color = Theme.text,
                                 truncate = true,
@@ -1058,14 +1072,16 @@ function View.build_file_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = "↵ ABRIR",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -1086,7 +1102,7 @@ function View.build_system_item(
     icon_box_size: number
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
-    local border_color = if is_selected then Theme.primary else "transparent"
+    local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
 
     return Zenith.Box({
         id = (if is_prev then "launcher_preview_sys_" else "launcher_sys_") .. tostring(actionable_count),
@@ -1124,12 +1140,12 @@ function View.build_system_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = entry.icon or "󰒓",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -1143,7 +1159,7 @@ function View.build_system_item(
                         children = {
                             Zenith.Text({
                                 text = entry.name or "Sistema",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "semibold",
                                 color = Theme.text,
                                 truncate = true,
@@ -1171,14 +1187,16 @@ function View.build_system_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = if is_selected then "↵ ABRIR" else "SISTEMA",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -1199,7 +1217,7 @@ function View.build_volume_item(
     icon_box_size: number
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
-    local border_color = if is_selected then Theme.primary else "transparent"
+    local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
 
     return Zenith.Box({
         id = (if is_prev then "launcher_preview_vol_" else "launcher_vol_") .. tostring(actionable_count),
@@ -1237,12 +1255,12 @@ function View.build_volume_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = if item.is_mute then "󰝟" else "󰕾",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -1256,7 +1274,7 @@ function View.build_volume_item(
                         children = {
                             Zenith.Text({
                                 text = item.label or "Volume",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "semibold",
                                 color = Theme.text,
                                 truncate = true,
@@ -1284,14 +1302,16 @@ function View.build_volume_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = if is_selected then "↵ APLICAR" else "ÁUDIO",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },
@@ -1312,7 +1332,7 @@ function View.build_brightness_item(
     icon_box_size: number
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
-    local border_color = if is_selected then Theme.primary else "transparent"
+    local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
 
     return Zenith.Box({
         id = (if is_prev then "launcher_preview_bri_" else "launcher_bri_") .. tostring(actionable_count),
@@ -1350,12 +1370,12 @@ function View.build_brightness_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
                                 text = "󰃠",
-                                font_size = if is_compact then 14 else 18,
+                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                 color = if is_selected then Theme.primary else Theme.text_muted,
                             }),
                         },
@@ -1369,7 +1389,7 @@ function View.build_brightness_item(
                         children = {
                             Zenith.Text({
                                 text = item.label or "Brilho",
-                                font_size = if is_compact then 12 else 13,
+                                font_size = Theme.font.body,
                                 font_weight = if is_selected then "bold" else "semibold",
                                 color = Theme.text,
                                 truncate = true,
@@ -1397,14 +1417,16 @@ function View.build_brightness_item(
                         align_items = "center",
                         padding = { horizontal = 6, vertical = 2 },
                         background = if is_selected then Theme.primary else Theme.surface,
+                        gradient = if is_selected then Theme.gradient("accent") else nil,
                         border_radius = Theme.radius.xs,
                         border_width = if is_selected then 0 else 1,
-                        border_color = if is_selected then nil else Theme.border,
+                        border_color = if is_selected then nil else Theme.hairline,
                         children = {
                             Zenith.Text({
                                 text = if is_selected then "↵ APLICAR" else "BRILHO",
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
+                                font_family = Theme.mono,
                                 color = if is_selected then Theme.on_primary else Theme.text_muted,
                             }),
                         },

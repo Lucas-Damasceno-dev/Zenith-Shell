@@ -416,12 +416,13 @@ local function render_keycap(shortcut: string): any
         border_radius = Theme.radius.xs,
         background = Theme.surface_container_high,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         children = {
             Zenith.Text({
                 text = shortcut,
                 font_size = Theme.font.caption,
                 font_weight = "bold",
+                font_family = Theme.mono,
                 color = Theme.primary,
             }),
         },
@@ -445,11 +446,12 @@ local function render_zone_button(zone: ZoneDef, target_addr: string?, is_previe
         height = BTN_H,
         padding = { horizontal = 8, vertical = 4 },
         background = Theme.surface_variant,
+        gradient = Theme.gradient("control"),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         hover_background = Theme.surface_container_high,
-        hover_border_color = Theme.primary,
+        hover_border_color = Theme.alpha(Theme.primary, 0.5),
         on_click = on_click,
         children = {
             Zenith.Box({
@@ -495,11 +497,12 @@ local function render_action_button(act: WindowActionDef, target_addr: string?, 
         height = BTN_H,
         padding = { horizontal = 8, vertical = 4 },
         background = Theme.surface_variant,
+        gradient = Theme.gradient("control"),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         hover_background = Theme.surface_container_high,
-        hover_border_color = Theme.primary,
+        hover_border_color = Theme.alpha(Theme.primary, 0.5),
         on_click = on_click,
         children = {
             Zenith.Box({
@@ -560,7 +563,8 @@ local function WindowLayoutOverlay(): any
             border_radius = Theme.radius.md,
             background = if current_tab == "quick" then Theme.primary_container else Theme.surface_variant,
             border_width = 1,
-            border_color = if current_tab == "quick" then Theme.primary else Theme.border,
+            border_color = if current_tab == "quick" then Theme.primary else Theme.hairline,
+            hover_border_color = if current_tab == "quick" then nil else Theme.alpha(Theme.outline, 0.42),
             on_click = function()
                 Store.set(TAB_KEY, "quick")
             end,
@@ -588,7 +592,8 @@ local function WindowLayoutOverlay(): any
             border_radius = Theme.radius.md,
             background = if current_tab == "fancyzones" then Theme.primary_container else Theme.surface_variant,
             border_width = 1,
-            border_color = if current_tab == "fancyzones" then Theme.primary else Theme.border,
+            border_color = if current_tab == "fancyzones" then Theme.primary else Theme.hairline,
+            hover_border_color = if current_tab == "fancyzones" then nil else Theme.alpha(Theme.outline, 0.42),
             on_click = function()
                 Store.set(TAB_KEY, "fancyzones")
             end,

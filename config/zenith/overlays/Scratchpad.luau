@@ -136,11 +136,13 @@ local function ScratchpadOverlay(): any
                     align_items = "center",
                     padding = { horizontal = 8, vertical = 2 },
                     background = if selected_cat == "all" then Theme.primary else Theme.surface,
+                    gradient = if selected_cat == "all" then Theme.gradient("soft") else nil,
                     border_width = 1,
-                    border_color = if selected_cat == "all" then Theme.primary else Theme.border,
+                    border_color = if selected_cat == "all" then Theme.primary else Theme.hairline,
                     border_radius = Theme.radius.sm,
                     cursor = "pointer",
                     hover_background = if selected_cat == "all" then nil else Theme.hover,
+                    hover_border_color = if selected_cat == "all" then nil else Theme.alpha(Theme.outline, 0.42),
                     on_click = function()
                         Store.set(CATEGORY_KEY, "all")
                     end,
@@ -163,11 +165,13 @@ local function ScratchpadOverlay(): any
                     align_items = "center",
                     padding = { horizontal = 8, vertical = 2 },
                     background = if is_active then Theme.primary else Theme.surface,
+                    gradient = if is_active then Theme.gradient("soft") else nil,
                     border_width = 1,
-                    border_color = if is_active then Theme.primary else Theme.border,
+                    border_color = if is_active then Theme.primary else Theme.hairline,
                     border_radius = Theme.radius.sm,
                     cursor = "pointer",
                     hover_background = if is_active then nil else Theme.hover,
+                    hover_border_color = if is_active then nil else Theme.alpha(Theme.outline, 0.42),
                     on_click = function()
                         Store.set(CATEGORY_KEY, if is_active then "all" else cat_name)
                     end,

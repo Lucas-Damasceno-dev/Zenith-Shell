@@ -181,7 +181,7 @@ local function ControlCenterOverlay()
                 track_color = Theme.surface_container_high,
                 active_track_color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
                 gradient = Theme.gradient_for(if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary),
-                thumb_color = Theme.text,
+                thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or volume)
                     Common.service("SetVolume", val)
@@ -190,6 +190,8 @@ local function ControlCenterOverlay()
             Zenith.Text({
                 id = "cc_volume_value",
                 text = string.format("%d%%", volume),
+                width_template = "100%",
+                font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
                 color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.text,
@@ -222,7 +224,7 @@ local function ControlCenterOverlay()
                 track_color = Theme.surface_container_high,
                 active_track_color = Theme.primary,
                 gradient = Theme.gradient_for(Theme.primary),
-                thumb_color = Theme.text,
+                thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or brightness)
                     Common.service("SetBrightness", val)
@@ -231,6 +233,8 @@ local function ControlCenterOverlay()
             Zenith.Text({
                 id = "cc_brightness_value",
                 text = string.format("%d%%", brightness),
+                width_template = "100%",
+                font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
                 color = Theme.text,
@@ -239,6 +243,7 @@ local function ControlCenterOverlay()
     })
 
     -- Cartão MPRIS compacto estilo Quickshell (apenas com reprodução real fora da prévia)
+    local is_playing = media_snap.playing == true or media_snap.status == "Playing"
     local media_card = if has_media then Zenith.Box({
         id = "cc_media_card",
         direction = "row",
@@ -249,8 +254,11 @@ local function ControlCenterOverlay()
         height = MEDIA_H,
         padding = { horizontal = 12, vertical = 6 },
         background = Theme.surface_variant,
+        gradient = if is_playing then Theme.gradient("soft") else Theme.gradient("control"),
+        hover_background = Theme.surface_container_high,
+        hover_border_color = Theme.alpha(Theme.outline, 0.42),
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         cursor = "pointer",
         on_click = "popup:toggle:Media",
@@ -263,10 +271,21 @@ local function ControlCenterOverlay()
                 flex_grow = 1,
                 min_width = 0,
                 children = {
-                    Zenith.Text({
-                        text = "󰎆",
-                        font_size = Theme.font.headline,
-                        color = Theme.primary,
+                    Zenith.Box({
+                        width = 28,
+                        height = 28,
+                        align_items = "center",
+                        justify_content = "center",
+                        border_radius = Theme.radius.md,
+                        background = Theme.primary_container,
+                        gradient = Theme.gradient("sheen"),
+                        children = {
+                            Zenith.Text({
+                                text = "󰎆",
+                                font_size = Theme.font.headline,
+                                color = Theme.primary,
+                            }),
+                        },
                     }),
                     Zenith.Box({
                         direction = "column",
@@ -297,7 +316,7 @@ local function ControlCenterOverlay()
                 gap = 6,
                 children = {
                     Overlay.icon_button("cc_media_prev", "󰒮", "media:prev", "Faixa anterior"),
-                    Overlay.icon_button("cc_media_play", if media_snap.playing == true then "󰏤" else "󰐊", "media:play_pause", "Reproduzir/Pausar"),
+                    Overlay.icon_button("cc_media_play", if is_playing then "󰏤" else "󰐊", "media:play_pause", "Reproduzir/Pausar"),
                     Overlay.icon_button("cc_media_next", "󰒭", "media:next", "Próxima faixa"),
                 },
             }),
@@ -383,7 +402,7 @@ local function ControlCenterOverlay()
         padding = { horizontal = 10, vertical = 4 },
         background = Theme.surface,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.sm,
         children = footer_children,
     })

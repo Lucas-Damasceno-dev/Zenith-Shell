@@ -60,13 +60,14 @@ class TestUX5LauncherList(unittest.TestCase):
         self.assertIn('"esc fechar"', self.src, "Hint 'esc fechar' ausente")
 
     def test_footer_background_and_breathing_room(self):
-        """Garante fundo opaco do rodapé e respiro equivalente ao padding para evitar vazamento."""
+        """Garante divisória hairline, fundo transparente sobre moldura glass e padding simétrico."""
         match = re.search(r'id\s*=\s*"launcher_footer",[\s\S]*?children\s*=', self.src)
         self.assertIsNotNone(match, "Container launcher_footer não encontrado")
         footer_block = match.group(0)
 
-        self.assertIn("background = Theme.background", footer_block, "Rodapé deve ter background opaco do tema")
-        self.assertRegex(footer_block, r'margin\s*=\s*\{\s*top\s*=\s*\d+\s*\}', "Rodapé deve ter margem superior para respiro")
+        self.assertIn('background = "transparent"', footer_block, "Rodapé deve ser transparente sobre a moldura glass")
+        self.assertIn("background = Theme.hairline", self.src, "Divisória hairline acima do rodapé ausente")
+        self.assertRegex(footer_block, r'margin\s*=\s*\{\s*top\s*=\s*\d+\s*\}', "Rodapé deve declarar margem superior explícita")
 
         # Verifica padding simétrico da janela
         window_match = re.search(r'"zenith_launcher_window"[\s\S]*?children\s*=', self.src)

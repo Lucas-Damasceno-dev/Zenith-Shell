@@ -312,6 +312,7 @@ local function MediaOverlay()
 
     local player_cmd = ""
     local has_progress = false
+    local has_spectrum = false
     local info_h = ART_SIZE
 
     if available then
@@ -338,7 +339,7 @@ local function MediaOverlay()
                     background = if is_active then Theme.alpha(Theme.primary, 0.20) else Theme.alpha(Theme.surface, 0.4),
                     border_radius = Theme.radius.full,
                     border_width = 1,
-                    border_color = if is_active then Theme.primary else Theme.border,
+                    border_color = if is_active then Theme.primary else Theme.hairline,
                     cursor = "pointer",
                     children = {
                         Zenith.Text({
@@ -362,12 +363,21 @@ local function MediaOverlay()
         -- Card com Capa do Álbum e Metadados
         local art_widget: any = nil
         if type(art_url) == "string" and art_url ~= "" then
-            art_widget = Zenith.Image({
-                id = "media_art_image",
-                src = art_url,
+            art_widget = Zenith.Box({
                 width = ART_SIZE,
                 height = ART_SIZE,
+                border_width = 1,
+                border_color = Theme.hairline,
                 border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Image({
+                        id = "media_art_image",
+                        src = art_url,
+                        width = ART_SIZE,
+                        height = ART_SIZE,
+                        border_radius = Theme.radius.md,
+                    }),
+                },
             })
         else
             art_widget = Zenith.Box({
@@ -376,9 +386,10 @@ local function MediaOverlay()
                 height = ART_SIZE,
                 align_items = "center",
                 justify_content = "center",
-                background = Theme.surface_variant,
+                background = Theme.primary_container,
+                gradient = Theme.gradient("sheen"),
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.alpha(Theme.primary, 0.35),
                 border_radius = Theme.radius.md,
                 children = {
                     Zenith.Text({ text = "󰝚", font_size = Theme.font.display, color = Theme.primary }),
@@ -452,7 +463,7 @@ local function MediaOverlay()
                         justify_content = "space_between",
                         width = "100%",
                         children = {
-                            Zenith.Text({ text = fmt_time(pos), font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = fmt_time(pos), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
                             Zenith.Box({
                                 direction = "row",
                                 gap = 4,
@@ -477,33 +488,36 @@ local function MediaOverlay()
                                     }),
                                 },
                             }),
-                            Zenith.Text({ text = fmt_time(length), font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = fmt_time(length), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
                         },
                     }),
                 },
             }))
         end
 
-        -- Visualizador de Espectro de Áudio CAVA em Tempo Real (se tocando)
-        if playing then
-            local spectrum_raw = Common.service("Spectrum", 16) or {}
+        -- Visualizador de Espectro de Áudio CAVA em Tempo Real (se tocando e com dados ativos)
+        local spectrum_raw = if playing then (Common.service("Spectrum", 16) or {}) else {}
+        has_spectrum = playing and (is_prev or (type(spectrum_raw) == "table" and #spectrum_raw > 0))
+        if has_spectrum then
             local spectrum_boxes: { any } = {}
             for i = 1, 16 do
                 local val = if is_prev then (math.sin(i * 0.5) * 0.5 + 0.5) else (tonumber(spectrum_raw[i]) or 0.1)
                 local bar_h = math.max(3, math.floor(val * 20))
+                local bar_bg = Theme.alpha(Theme.primary, math.max(0.4, val))
                 table.insert(spectrum_boxes, Zenith.Box({
                     flex_grow = 1,
                     flex_basis = 0,
                     min_width = 0,
                     height = bar_h,
-                    border_radius = Theme.radius.full,
-                    background = Theme.alpha(Theme.primary, math.max(0.4, val)),
+                    border_radius = Theme.radius.xs,
+                    background = bar_bg,
+                    gradient = if val >= 0.45 then Theme.gradient("accent") else Theme.gradient("soft"),
                 }))
             end
             table.insert(body, Zenith.Box({
                 direction = "row",
                 align_items = "flex_end",
-                gap = 2,
+                gap = 4,
                 width = "100%",
                 height = SPECTRUM_H,
                 padding = { horizontal = 4 },
@@ -716,7 +730,7 @@ local function MediaOverlay()
                 background = Theme.surface_variant,
                 border_radius = Theme.radius.md,
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 children = lyrics_boxes,
             }))
         end
@@ -733,8 +747,8 @@ local function MediaOverlay()
 
     local win_height = 0
     if available then
-        local num_children = 2 + (if has_progress then 1 else 0) + (if playing then 1 else 0) + 1 + 1 + (if show_lyrics then 1 else 0)
-        local children_h = TITLE_H + info_h + (if has_progress then PROGRESS_H else 0) + (if playing then SPECTRUM_H else 0) + CONTROLS_H + ACTIONS_H + (if show_lyrics then LYRICS_H else 0)
+        local num_children = 2 + (if has_progress then 1 else 0) + (if has_spectrum then 1 else 0) + 1 + 1 + (if show_lyrics then 1 else 0)
+        local children_h = TITLE_H + info_h + (if has_progress then PROGRESS_H else 0) + (if has_spectrum then SPECTRUM_H else 0) + CONTROLS_H + ACTIONS_H + (if show_lyrics then LYRICS_H else 0)
         local gaps_h = (num_children - 1) * GAP
         win_height = PAD_Y + children_h + gaps_h
     else

@@ -227,7 +227,7 @@ local function TranslatorOverlay()
                 border_radius = Theme.radius.full,
                 background = Theme.surface_variant,
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 justify_content = "center",
                 align_items = "center",
                 children = {
@@ -249,7 +249,7 @@ local function TranslatorOverlay()
                 background = Theme.surface_variant,
                 hover_background = Theme.primary_container,
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 hover_border_color = Theme.primary,
                 justify_content = "center",
                 align_items = "center",
@@ -356,7 +356,7 @@ local function TranslatorOverlay()
     table.insert(body, Zenith.Box({
         width = "100%",
         height = 1,
-        background = Theme.alpha(Theme.border, 0.4),
+        background = Theme.hairline,
     }))
 
     -- ─── 2. Caixa de Texto Original ─────────────────────────────────────
@@ -386,6 +386,9 @@ local function TranslatorOverlay()
                         padding = { horizontal = 6, vertical = 2 },
                         border_radius = Theme.radius.sm,
                         background = Theme.surface_variant,
+                        border_width = 1,
+                        border_color = Theme.hairline,
+                        hover_border_color = Theme.alpha(Theme.outline, 0.42),
                         hover_background = Theme.surface_container_high,
                         cursor = "pointer",
                         on_click = function()
@@ -405,6 +408,9 @@ local function TranslatorOverlay()
                         padding = { horizontal = 6, vertical = 2 },
                         border_radius = Theme.radius.sm,
                         background = Theme.surface_variant,
+                        border_width = 1,
+                        border_color = Theme.hairline,
+                        hover_border_color = Theme.alpha(Theme.outline, 0.42),
                         hover_background = Theme.surface_container_high,
                         cursor = "pointer",
                         on_click = function()
@@ -426,7 +432,7 @@ local function TranslatorOverlay()
         border_radius = Theme.radius.md,
         background = Theme.surface_variant,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.hairline,
         children = {
             Zenith.TextInput({
                 id = "translator_text_input",
@@ -490,8 +496,9 @@ local function TranslatorOverlay()
         padding = 10,
         border_radius = Theme.radius.md,
         background = Theme.primary_container,
+        gradient = Theme.gradient("soft"),
         border_width = 1,
-        border_color = Theme.alpha(Theme.primary, 0.4),
+        border_color = Theme.alpha(Theme.primary, 0.35),
         children = {
             Zenith.Text({
                 text = display_trans,
@@ -523,9 +530,11 @@ local function TranslatorOverlay()
             height = 24,
             border_radius = Theme.radius.sm,
             background = if is_active then Theme.primary else Theme.surface_variant,
+            gradient = if is_active then Theme.gradient("accent") else nil,
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.border,
+            border_color = if is_active then Theme.primary else Theme.hairline,
             hover_background = if is_active then Theme.primary else Theme.surface_container_high,
+            hover_border_color = if is_active then nil else Theme.alpha(Theme.outline, 0.42),
             justify_content = "center",
             align_items = "center",
             cursor = "pointer",
@@ -564,8 +573,9 @@ local function TranslatorOverlay()
                 border_radius = Theme.radius.md,
                 background = Theme.surface_variant,
                 hover_background = Theme.surface_container_high,
+                hover_border_color = Theme.alpha(Theme.outline, 0.42),
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 cursor = "pointer",
                 on_click = function()
                     local cur = tostring(Store.get(KEY_INPUT, "") or "")
@@ -589,6 +599,7 @@ local function TranslatorOverlay()
                 padding = { horizontal = 12 },
                 border_radius = Theme.radius.md,
                 background = Theme.primary,
+                gradient = Theme.gradient("accent"),
                 hover_background = Theme.alpha(Theme.primary, 0.85),
                 cursor = "pointer",
                 on_click = function()

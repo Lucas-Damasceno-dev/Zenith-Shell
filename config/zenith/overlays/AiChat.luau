@@ -396,10 +396,12 @@ local function AiChatOverlay(): any
             gap = 6,
             padding = { horizontal = 12, vertical = 5 },
             background = if is_sel then Theme.primary else Theme.surface_container_low,
+            gradient = if is_sel then Theme.gradient("accent") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.outline,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.full,
             hover_background = if is_sel then nil else Theme.hover,
+            hover_border_color = if is_sel then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             on_click = function()
                 Store.set("overlays.aichat.model", m.id)
@@ -440,10 +442,12 @@ local function AiChatOverlay(): any
                 width = "100%",
                 padding = { horizontal = 12, vertical = 8 },
                 background = Theme.surface_container_low,
+                gradient = Theme.gradient("control"),
                 border_width = 1,
-                border_color = Theme.outline,
+                border_color = Theme.hairline,
                 border_radius = Theme.radius.sm,
                 hover_background = Theme.hover,
+                hover_border_color = Theme.alpha(Theme.primary, 0.45),
                 cursor = "pointer",
                 on_click = function()
                     if not is_preview then
@@ -568,7 +572,7 @@ local function AiChatOverlay(): any
                             padding = 8,
                             background = Theme.surface_container_high,
                             border_width = 1,
-                            border_color = Theme.outline,
+                            border_color = Theme.hairline,
                             border_radius = Theme.radius.sm,
                             children = {
                                 Zenith.Box({
@@ -597,7 +601,7 @@ local function AiChatOverlay(): any
                                 Zenith.Text({
                                     text = block.content,
                                     font_size = Theme.font.caption,
-                                    font_family = "monospace",
+                                    font_family = Theme.mono or "monospace",
                                     color = Theme.text,
                                     wrap = true,
                                 }),
@@ -655,7 +659,7 @@ local function AiChatOverlay(): any
                             padding = { horizontal = 12, vertical = 10 },
                             background = Theme.surface_container_low,
                             border_width = 1,
-                            border_color = Theme.outline,
+                            border_color = Theme.hairline,
                             border_radius = Theme.radius.lg,
                             children = block_nodes,
                         }),
@@ -706,7 +710,7 @@ local function AiChatOverlay(): any
             padding = { horizontal = 10, vertical = 4 },
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = if #prompt_input > 0 then Theme.primary else Theme.outline,
+            border_color = if #prompt_input > 0 then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.TextInput({
@@ -770,9 +774,9 @@ local function AiChatOverlay(): any
     }, {
         header,
         model_selector,
-        Zenith.Box({ width = "100%", height = 1, background = Theme.outline }),
+        Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
         message_list,
-        Zenith.Box({ width = "100%", height = 1, background = Theme.outline }),
+        Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
         input_bar,
     })
 end

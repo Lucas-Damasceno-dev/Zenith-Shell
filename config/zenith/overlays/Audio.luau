@@ -140,8 +140,9 @@ local function AudioOverlay()
             flex_basis = 0,
             height = TAB_H,
             background = if is_sel then Theme.primary_container else Theme.surface_variant,
+            gradient = if is_sel then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = if is_sel then Theme.primary else Theme.border,
+            border_color = if is_sel then Theme.primary else Theme.hairline,
             border_radius = Theme.radius.sm,
             cursor = "pointer",
             on_click = function()
@@ -191,7 +192,7 @@ local function AudioOverlay()
                 track_color = Theme.surface_container_high,
                 active_track_color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary,
                 gradient = Theme.gradient_for(if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary),
-                thumb_color = Theme.text,
+                thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
                     Common.service("SetVolume", math.floor(tonumber(v) or volume))
                 end,
@@ -200,6 +201,8 @@ local function AudioOverlay()
                 id = "audio_volume_value",
                 text = if muted then "Mudo" else string.format("%d%%", volume),
                 width = 40,
+                width_template = "100%",
+                font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
                 color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.text,
@@ -229,7 +232,7 @@ local function AudioOverlay()
                 track_color = Theme.surface_container_high,
                 active_track_color = if mic_muted then Theme.text_muted else Theme.primary,
                 gradient = Theme.gradient_for(if mic_muted then Theme.text_muted else Theme.primary),
-                thumb_color = Theme.text,
+                thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
                     local val = math.floor(tonumber(v) or mic_volume)
                     if not is_preview then
@@ -241,6 +244,8 @@ local function AudioOverlay()
                 id = "audio_source_value",
                 text = if mic_muted then "Mudo" else string.format("%d%%", mic_volume),
                 width = 40,
+                width_template = "100%",
+                font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
                 color = if mic_muted then Theme.text_muted else Theme.text,
@@ -289,7 +294,7 @@ local function AudioOverlay()
                     track_color = Theme.surface_container_high,
                     active_track_color = if app.muted then Theme.text_muted else Theme.primary,
                     gradient = Theme.gradient_for(if app.muted then Theme.text_muted else Theme.primary),
-                    thumb_color = Theme.text,
+                    thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                     on_change = function(v: any)
                         local val = math.floor(tonumber(v) or app.volume)
                         if not is_preview then
@@ -297,7 +302,7 @@ local function AudioOverlay()
                         end
                     end,
                 }),
-                Zenith.Text({ text = string.format("%d%%", app.volume), font_size = Theme.font.caption, color = Theme.text_muted }),
+                Zenith.Text({ text = string.format("%d%%", app.volume), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
             },
         }))
     end

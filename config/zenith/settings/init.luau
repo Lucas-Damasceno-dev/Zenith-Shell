@@ -159,6 +159,8 @@ local function Settings()
             padding = { horizontal = 10, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
             gradient = if is_active then Theme.gradient("soft") else nil,
+            border_width = 1,
+            border_color = if is_active then Theme.alpha(Theme.primary, 0.45) else "transparent",
             border_radius = Theme.radius.md,
             hover_background = if is_active then nil else Theme.hover,
             cursor = "pointer",
@@ -244,8 +246,11 @@ local function Settings()
             max_width = 260,
             padding = { horizontal = 10, vertical = 2 },
             background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             hover_background = Theme.surface_container_high,
+            hover_border_color = Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             tooltip = "Desfazer (Ctrl+Z)",
             on_click = function()
@@ -266,8 +271,11 @@ local function Settings()
             width = 30,
             height = 30,
             background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             hover_background = Theme.surface_container_high,
+            hover_border_color = Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             tooltip = "Refazer (Ctrl+Shift+Z)",
             on_click = function()
@@ -289,8 +297,11 @@ local function Settings()
         width = 30,
         height = 30,
         background = Theme.surface_variant,
+        border_width = 1,
+        border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         hover_background = Theme.surface_container_high,
+        hover_border_color = Theme.alpha(Theme.outline, 0.42),
         cursor = "pointer",
         on_click = "popup:close",
         children = {
@@ -305,7 +316,7 @@ local function Settings()
         height = geom.height,
         background = Theme.background,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.xl,
         padding = 0,
         children = {
@@ -342,9 +353,11 @@ local function Settings()
                                         justify_content = "center",
                                         width = 26,
                                         height = 26,
-                                        background = Theme.primary_container,
+                                        background = Theme.primary,
+                                        gradient = Theme.gradient("accent"),
+                                        shadow = Theme.glow(nil, 0.30),
                                         border_radius = Theme.radius.md,
-                                        children = { Zenith.Text({ text = "󰘵", font_size = Theme.font.headline, color = Theme.primary }) },
+                                        children = { Zenith.Text({ text = "󰘵", font_size = Theme.font.headline, color = Theme.on_primary }) },
                                     }),
                                     Zenith.Box({ direction = "column", children = {
                                         Zenith.Text({ text = "ZENITH SHELL", font_size = if geom.is_compact then Theme.font.body else Theme.font.title, font_weight = "bold", color = Theme.primary }),
@@ -363,9 +376,9 @@ local function Settings()
                                 padding = { horizontal = 10, vertical = 2 },
                                 background = Theme.surface,
                                 border_width = 1,
-                                border_color = if query ~= "" then Theme.primary else Theme.border,
+                                border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.7) else Theme.hairline,
                                 border_radius = Theme.radius.md,
-                                hover_border_color = Theme.outline,
+                                hover_border_color = Theme.alpha(Theme.outline, 0.45),
                                 children = {
                                     Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = if query ~= "" then Theme.primary else Theme.text_muted }),
                                     Zenith.TextInput({
@@ -414,6 +427,8 @@ local function Settings()
                         width = "100%",
                         padding = { horizontal = 10, vertical = 6 },
                         background = Theme.surface_variant,
+                        border_width = 1,
+                        border_color = Theme.hairline,
                         border_radius = Theme.radius.md,
                         hover_background = Theme.surface_container_high,
                         cursor = "pointer",
@@ -445,7 +460,7 @@ local function Settings()
                 },
             }),
 
-            Zenith.Box({ width = 1, height = "100%", background = Theme.border }),
+            Zenith.Box({ width = 1, height = "100%", background = Theme.hairline }),
 
             -- Conteúdo
             Zenith.Box({
