@@ -57,10 +57,15 @@ local function icon_badge(icon: string, bg_color: string, fg_color: string)
         width = 32,
         height = 32,
         flex_shrink = 0,
-        background = Theme.alpha(bg_color, 0.14),
+        -- Destaque = assinatura aurora cheia com brilho; cor semântica (gravação, bateria) = véu
+        -- luminoso da própria cor, preservando o significado
+        background = if bg_color == Theme.primary then Theme.primary else Theme.alpha(bg_color, 0.14),
+        gradient = if bg_color == Theme.primary then Theme.gradient("accent")
+            else { from = Theme.alpha(bg_color, 0.34), to = Theme.alpha(bg_color, 0.10), angle = 135 },
+        shadow = Theme.glow(bg_color, 0.38),
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.title, color = fg_color }),
+            Zenith.Text({ text = icon, font_size = Theme.font.title, color = if bg_color == Theme.primary then Theme.on_primary else fg_color }),
         },
     })
 end
@@ -460,8 +465,9 @@ local function DynamicIslandOverlay()
                     gap = 6,
                     padding = { horizontal = 8, vertical = 4 },
                     background = Theme.surface_variant,
+                    gradient = Theme.gradient("control"),
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
                     children = {
                         Zenith.Text({ text = "󱑂", font_size = Theme.font.body, color = Theme.primary }),
@@ -469,7 +475,8 @@ local function DynamicIslandOverlay()
                             id = "island_idle_clock",
                             text = clock_str,
                             font_size = Theme.font.body,
-                            font_weight = "bold",
+                            font_weight = "semibold",
+                            font_family = Theme.mono,
                             color = Theme.text,
                         }),
                     },

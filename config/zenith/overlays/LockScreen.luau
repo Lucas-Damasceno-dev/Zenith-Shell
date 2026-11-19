@@ -47,7 +47,7 @@ local function password_field()
     if len > 0 then
         local dots: { any } = {}
         for _ = 1, math.min(len, MAX_DOTS) do
-            table.insert(dots, Zenith.Box({ width = 8, height = 8, border_radius = Theme.radius.full, background = Theme.text }))
+            table.insert(dots, Zenith.Box({ width = 8, height = 8, border_radius = Theme.radius.full, background = Theme.primary, gradient = Theme.gradient("accent") }))
         end
         content = Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = dots })
     else
@@ -61,9 +61,12 @@ local function password_field()
         width = 320,
         height = 44,
         padding = { horizontal = 16 },
+        -- Pílula de vidro: luz de cima, aro do destaque (erro/autenticando mudam o aro)
         background = Theme.surface_variant,
+        gradient = { from = Theme.alpha(Theme.surface_container_high, 0.85), to = Theme.alpha(Theme.surface_container_low, 0.70), angle = 90 },
         border_width = 1,
-        border_color = if failed then Theme.error elseif authenticating then Theme.outline else Theme.primary,
+        border_color = if failed then Theme.error elseif authenticating then Theme.hairline else Theme.alpha(Theme.primary, 0.6),
+        shadow = if failed then nil else Theme.glow(nil, 0.22),
         border_radius = Theme.radius.full,
         opacity = if authenticating then 0.6 else 1.0,
         children = { content },
@@ -85,16 +88,18 @@ local function LockScreen()
             gap = 8,
             padding = { horizontal = 14, vertical = 6 },
             background = Theme.surface_variant,
+            gradient = Theme.gradient("soft"),
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.full,
             children = {
                 Zenith.Text({ text = "󰀝", font_size = Theme.font.title, color = Theme.primary }),
-                Zenith.Text({ text = user_name, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+                Zenith.Text({ text = user_name, font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
             },
         }),
         -- Relógio Grande e Data
-        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 4, font_weight = "bold", color = Theme.text }),
+        -- Tipografia de pôster: Inter Display enorme e fina (o bold pesava)
+        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 6, font_weight = "extralight", font_family = "Inter Display", color = Theme.text }),
     }
     if Store.get("overlays.lock.show_date", true) ~= false then
         table.insert(children, Zenith.Text({ id = "lock_date", text = service("Date"), font_size = Theme.font.headline, color = Theme.text_muted }))
@@ -178,7 +183,14 @@ local function LockScreen()
                 gap = 10,
                 width = "100%",
                 height = "100%",
+                -- Fundo de pôster OPACO (nada da sessão aparece atrás): noite tingida pelo destaque
+                -- no alto à esquerda, descendo para a cor-irmã quase apagada
                 background = Theme.background,
+                gradient = {
+                    from = Theme.mix(string.sub(Theme.background, 1, 7), string.sub(Theme.primary, 1, 7), if Theme.is_dark then 0.16 else 0.10),
+                    to = Theme.mix(string.sub(Theme.background, 1, 7), string.sub(Theme.accent_companion, 1, 7), if Theme.is_dark then 0.05 else 0.04),
+                    angle = 120,
+                },
                 children = children,
             }),
         },

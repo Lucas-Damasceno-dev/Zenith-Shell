@@ -175,7 +175,7 @@ type TextProps = {
     text: string | any,
     color: string?,
     font_size: number?,
-    font_weight: ("thin" | "light" | "normal" | "regular" | "medium" | "semibold" | "bold" | "extrabold" | "black")?,
+    font_weight: ("thin" | "extralight" | "light" | "normal" | "regular" | "medium" | "semibold" | "bold" | "extrabold" | "black")?,
     font_family: string?,
     line_height: number?,
     opacity: number?,

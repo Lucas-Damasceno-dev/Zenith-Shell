@@ -347,6 +347,20 @@ function Theme.gradient(kind: string): { from: string, to: string, angle: number
     end
 end
 
+-- Mistura opaca de duas cores hex ("#rrggbb"): t = 0 → a, t = 1 → b (fundos tingidos, sem alfa)
+function Theme.mix(a: string, b: string, t: number): string
+    local ar, ag, ab = channels(a)
+    local br, bg, bb = channels(b)
+    if not ar or not ag or not ab or not br or not bg or not bb then
+        return a
+    end
+    local k = math.max(0, math.min(1, t))
+    local function m(x: number, y: number): number
+        return math.floor(x + (y - x) * k + 0.5)
+    end
+    return string.format("#%02x%02x%02x", m(ar, br), m(ag, bg), m(ab, bb))
+end
+
 -- Aurora só quando a cor efetiva é o destaque (mudo/aviso/erro ficam chapados)
 function Theme.gradient_for(color: string): { from: string, to: string, angle: number }?
     return if color == Theme.primary then Theme.gradient("accent") else nil

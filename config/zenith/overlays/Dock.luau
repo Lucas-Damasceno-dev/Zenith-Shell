@@ -268,6 +268,9 @@ local function Dock()
                 height = 4,
                 border_radius = 2,
                 background = indicator_color,
+                -- App em foco: traço aurora com brilho (os demais seguem a cor do indicador)
+                gradient = if focused then Theme.gradient("accent") else nil,
+                shadow = if focused then Theme.glow(nil, 0.45) else nil,
             })
         end
         local middle_click_action = tostring(Store.get("dock.middle_click_action", "new_instance"))
@@ -330,6 +333,7 @@ local function Dock()
             height = icon_size + 10,
             border_radius = Theme.radius.lg,
             background = if focused then Theme.primary_container else "transparent",
+            gradient = if focused then Theme.gradient("soft") else nil,
             hover_background = if focused or is_prev then nil else Theme.hover,
             cursor = if is_prev then "default" else "pointer",
             tooltip = name .. (if run and run.count > 1 then string.format(" • %d janelas", run.count) elseif run then " • aberto" else "") .. (if is_audio_active then " • Reproduzindo áudio" else ""),
