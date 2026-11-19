@@ -199,6 +199,23 @@ function Overlay.badge(icon: string, size: number?)
     })
 end
 
+-- Selo de TEXTO em pílula ("WS 2", "1280×720", contadores). `Overlay.badge` é bloco de ÍCONE
+-- (30 px): com texto ele virava um bloco grande destoando do resto.
+function Overlay.chip(text: string, accent: boolean?)
+    return Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        flex_shrink = 0,
+        height = 20,
+        padding = { horizontal = Theme.space.sm },
+        background = if accent then Theme.primary_container else Theme.surface_container_high,
+        border_radius = Theme.radius.full,
+        children = {
+            Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "semibold", color = if accent then Theme.primary else Theme.text_muted }),
+        },
+    })
+end
+
 function Overlay.title(icon: string, text: string, subtitle: string?, show_close: boolean?)
     local lines: { any } = {
         Zenith.Text({ text = text, font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),

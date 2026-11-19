@@ -90,7 +90,7 @@ class TestExposeOverlay(unittest.TestCase):
         self.assertIn("Overlay.title(", self.expose_text)
         self.assertIn("Janelas Abertas", self.expose_text)
         self.assertIn("Visão geral do desktop", self.expose_text)
-        self.assertIn("Overlay.badge(", self.expose_text)
+        self.assertIn("Overlay.chip(", self.expose_text)  # selo de texto (badge é bloco de ícone)
         self.assertIn('"WS "', self.expose_text)
 
     def test_search_and_list_containers(self):

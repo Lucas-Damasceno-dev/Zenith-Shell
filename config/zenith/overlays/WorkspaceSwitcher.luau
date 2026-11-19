@@ -286,7 +286,7 @@ local function WorkspaceSwitcherOverlay(): any
         border_radius = Theme.radius.full,
         background = Theme.surface_container_low,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.outline, 0.18),
         gap = 8,
         children = {
             Zenith.Text({
@@ -295,20 +295,21 @@ local function WorkspaceSwitcherOverlay(): any
                 color = active_accent,
             }),
             Zenith.Text({
-                text = "WORKSPACE SWITCHER",
-                font_size = Theme.font.caption,
-                font_weight = "bold",
+                text = "Workspaces",
+                font_size = Theme.font.body,
+                font_weight = "semibold",
                 color = Theme.text,
             }),
             Zenith.Box({
                 width = 1,
-                height = 12,
-                background = Theme.border,
+                height = 10,
+                background = Theme.alpha(Theme.outline, 0.35),
             }),
             Zenith.Text({
                 text = string.format("%d / %d", selected_idx, #workspaces),
                 font_size = Theme.font.caption,
-                font_weight = "bold",
+                font_weight = "semibold",
+                font_family = Theme.mono,
                 color = active_accent,
             }),
         },

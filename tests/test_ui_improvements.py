@@ -100,9 +100,9 @@ class TestUICriticalImprovements(unittest.TestCase):
         self.assertIn('key == "Tab"', launcher_text)
         self.assertIn("ui.launcher.category", launcher_text)
         self.assertIn("selected_index", launcher_text)
-        # Visual cues on category pills (tooltip and caption)
+        # Atalho da categoria no tooltip (o número no chip foi removido: empurrava os últimos para fora)
         self.assertIn('tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx)', launcher_text)
-        self.assertIn("text = tostring(idx)", launcher_text)
+        self.assertNotIn("text = tostring(idx)", launcher_text)
         self.assertIn('text = "tab categoria"', launcher_text)
 
     def test_notification_invoke_and_weather_refresh_actions(self):

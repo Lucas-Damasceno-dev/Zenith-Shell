@@ -318,8 +318,8 @@ local function ExposeOverlay()
                             gap = 6,
                             flex_shrink = 0,
                             children = {
-                                if geo_text then Overlay.badge(geo_text) else nil,
-                                Overlay.badge("WS " .. tostring(c.workspace_id or c.workspace or 1)),
+                                if geo_text then Overlay.chip(geo_text) else nil,
+                                Overlay.chip("WS " .. tostring(c.workspace_id or c.workspace or 1)),
                                 Overlay.icon_button(
                                     "expose_bring_" .. tostring(i),
                                     "󰁌",

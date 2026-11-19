@@ -940,23 +940,23 @@ local function WallpaperOverlay()
         }))
     end
 
+    -- Duas linhas: paleta M3 | contraste + modo + Reaplicar (numa linha só o "Reaplicar" saía da janela)
     local toolbar_2 = Zenith.Box({
         id = "wallpaper_toolbar_theming",
-        direction = "row",
-        align_items = "center",
-        justify_content = "space_between",
+        direction = "column",
+        gap = 4,
         width = "100%",
-        height = TOOLBAR_H,
-        padding = { horizontal = 8, vertical = 2 },
+        padding = { horizontal = 8, vertical = 4 },
         background = Theme.surface_container_low,
         border_width = 1,
-        border_color = Theme.border,
+        border_color = Theme.alpha(Theme.outline, 0.18),
         border_radius = Theme.radius.md,
         children = {
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
                 gap = 6,
+                height = TOOLBAR_H - 8,
                 children = {
                     Zenith.Text({ text = "Paleta M3:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
                     Zenith.Box({ direction = "row", align_items = "center", gap = 4, children = scheme_chips }),
@@ -965,7 +965,10 @@ local function WallpaperOverlay()
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
+                justify_content = "space_between",
                 gap = 8,
+                width = "100%",
+                height = TOOLBAR_H - 8,
                 children = {
                     Zenith.Box({
                         direction = "row",
@@ -976,6 +979,11 @@ local function WallpaperOverlay()
                             Zenith.Box({ direction = "row", align_items = "center", gap = 4, children = contrast_chips }),
                         },
                     }),
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 8,
+                        children = {
                     Zenith.Box({
                         direction = "row",
                         align_items = "center",
@@ -996,6 +1004,8 @@ local function WallpaperOverlay()
                         children = {
                             Zenith.Text({ text = "󰏘", font_size = Theme.font.caption, color = Theme.on_primary }),
                             Zenith.Text({ text = "Reaplicar", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
+                        },
+                    }),
                         },
                     }),
                 },

@@ -406,7 +406,8 @@ local function Dock()
             children = {
                 Zenith.Text({
                     text = "󰖲",
-                    font_size = Theme.font.title,
+                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
+                    font_size = math.floor(icon_size * 0.55),
                     color = Theme.primary,
                 }),
                 Zenith.Box({
@@ -464,7 +465,8 @@ local function Dock()
             children = {
                 Zenith.Text({
                     text = "󰉋",
-                    font_size = Theme.font.title,
+                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
+                    font_size = math.floor(icon_size * 0.55),
                     color = Theme.text,
                 }),
                 Zenith.Box({
@@ -510,7 +512,8 @@ local function Dock()
             children = {
                 Zenith.Text({
                     text = if has_trash then "󰩺" else "󰩹",
-                    font_size = Theme.font.title,
+                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
+                    font_size = math.floor(icon_size * 0.55),
                     color = if has_trash then Theme.warning else Theme.text_muted,
                 }),
                 Zenith.Box({

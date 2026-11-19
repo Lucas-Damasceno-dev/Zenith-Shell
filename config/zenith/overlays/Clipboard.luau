@@ -226,9 +226,12 @@ local function ClipboardOverlay()
     local count_color = 0
     local count_image = 0
 
+    -- Altura real de cada item (mesma regra do render: imagem 48, link 40, resto 34)
+    local item_heights: { number } = {}
     for _, it in ipairs(items) do
         local rtext = tostring(it.text or "")
         local cat = detect_category(rtext, it.is_image == true)
+        table.insert(item_heights, if it.is_image == true then 48 elseif cat == "url" then 40 else ITEM_H)
         if cat == "text" then count_text += 1
         elseif cat == "code" then count_code += 1
         elseif cat == "url" then count_url += 1
@@ -477,6 +480,10 @@ local function ClipboardOverlay()
         }
         for _, cdef in ipairs(cat_defs) do
             local is_active = active_cat == cdef.id
+            -- Categoria vazia não vira chip ("Código 0" só ocupava espaço e empurrava os outros para fora)
+            if cdef.id ~= "all" and not is_active and (tonumber(cdef.count) or 0) == 0 then
+                continue
+            end
             table.insert(chips, Zenith.Box({
                 id = "clip_cat_" .. cdef.id,
                 direction = "row",
@@ -535,7 +542,11 @@ local function ClipboardOverlay()
             win_height = base_with_search + EMPTY_H
         else
             local visible = math.max(1, math.min(#items, max_items))
-            local list_h = visible * ITEM_H + (visible - 1) * LIST_GAP
+            -- Soma das alturas reais (antes 34 por item: imagens e links cortavam a lista)
+            local list_h = (visible - 1) * LIST_GAP
+            for k = 1, visible do
+                list_h += item_heights[k] or ITEM_H
+            end
             win_height = base_with_search + list_h
         end
     end

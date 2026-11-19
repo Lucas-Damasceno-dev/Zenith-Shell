@@ -742,12 +742,14 @@ local function Launcher()
                         font_size = 11,
                         color = if is_active then Theme.on_primary else m_color,
                     }),
-                    Zenith.Text({
+                    -- Só o modo ativo mostra o rótulo (10 rótulos não cabiam e eram cortados à direita);
+                    -- os demais ficam em ícone, com o nome no tooltip
+                    if is_active then Zenith.Text({
                         text = m.label,
                         font_size = Theme.font.caption,
-                        font_weight = if is_active then "bold" else "medium",
-                        color = if is_active then Theme.on_primary else Theme.text,
-                    }),
+                        font_weight = "bold",
+                        color = Theme.on_primary,
+                    }) else nil,
                 },
             }))
         end
@@ -761,14 +763,15 @@ local function Launcher()
             id = (if is_prev then "cat_pill_preview_" else "cat_pill_") .. cat.id,
             direction = "row",
             align_items = "center",
-            gap = 6,
-            padding = { horizontal = 10, vertical = 4 },
+            gap = Theme.space.xs,
+            padding = { horizontal = Theme.space.sm, vertical = 4 },
             background = if is_active then Theme.primary else Theme.surface_variant,
             border_width = 1,
-            border_color = if is_active then Theme.primary else Theme.border,
+            border_color = if is_active then Theme.primary else Theme.alpha(Theme.outline, 0.18),
             border_radius = Theme.radius.full,
-            hover_border_color = if is_active or is_prev then nil else Theme.outline,
+            hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.4),
             cursor = if is_prev then "default" else "pointer",
+            -- Atalho (Alt+N) só no tooltip: o número repetido em cada chip empurrava os últimos para fora
             tooltip = string.format("%s (Alt+%d • Tab)", cat.label, idx),
             on_click = if is_prev then nil else function()
                 set_active_category(cat.id)
@@ -784,11 +787,6 @@ local function Launcher()
                     font_size = Theme.font.caption,
                     font_weight = if is_active then "bold" else "medium",
                     color = if is_active then Theme.on_primary else Theme.text,
-                }),
-                Zenith.Text({
-                    text = tostring(idx),
-                    font_size = Theme.font.caption,
-                    color = if is_active then Theme.on_primary else Theme.text_muted,
                 }),
             },
         }))
