@@ -281,6 +281,8 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
         align_items = "center",
         justify_content = "center",
         gap = 6,
+        min_width = 0,
+        overflow = "hidden",
         height = 34,
         padding = { horizontal = 12, vertical = 4 },
         background = if accent then Theme.primary_container else Theme.surface,
@@ -292,7 +294,7 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
         on_click = on_click,
         children = {
             Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
-            Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
+            Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
         },
     })
 end
@@ -402,16 +404,43 @@ end
 -- `options` é { ChipOption }; anotado como { any } porque literais mistos (com/sem hint) não unificam
 function C.chips(id_prefix: string, key: string, default_val: any, options: { any })
     local current = Store.get(key, default_val)
+    local has_hints = false
+    for _, opt in ipairs(options) do
+        if opt.hint then
+            has_hints = true
+            break
+        end
+    end
     local items: { any } = {}
     for _, opt in ipairs(options) do
         local selected = current == opt.value
         local value = opt.value
         local labels: { any } = {
-            Zenith.Text({ text = opt.label, font_size = Theme.font.caption, font_weight = "bold", color = if selected then Theme.primary else Theme.text }),
+            Zenith.Text({
+                text = opt.label,
+                font_size = Theme.font.caption,
+                font_weight = "bold",
+                color = if selected then Theme.primary else Theme.text,
+                truncate = true,
+            }),
         }
         if opt.hint then
-            table.insert(labels, Zenith.Text({ text = opt.hint, font_size = Theme.font.caption, color = if selected then Theme.primary else Theme.text_muted }))
+            table.insert(labels, Zenith.Text({
+                text = opt.hint,
+                font_size = Theme.font.caption,
+                color = if selected then Theme.primary else Theme.text_muted,
+                truncate = true,
+            }))
         end
+        local content_box = Zenith.Box({
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            gap = 2,
+            width = "100%",
+            min_width = 0,
+            children = labels,
+        })
         table.insert(items, Zenith.Box({
             id = opt.id or (id_prefix .. tostring(opt.value)),
             direction = "column",
@@ -421,6 +450,7 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             flex_grow = 1,
             flex_basis = 0,
             min_width = 0,
+            overflow = "hidden",
             height = if opt.hint then 48 else 36,
             padding = { horizontal = 8, vertical = 4 },
             background = if selected then Theme.primary_container else Theme.surface,
@@ -432,10 +462,16 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             on_click = function()
                 Store.set(key, value)
             end,
-            children = labels,
+            children = { content_box },
         }))
     end
-    return C.row(items)
+    if has_hints and #options > 3 then
+        return C.grid(items, 2)
+    elseif not has_hints and #options > 4 then
+        return C.grid(items, 3)
+    else
+        return C.row(items)
+    end
 end
 
 -- Linha de alocação (seção × vaga) da aba Clusters: um widget por linha, segmentos compactos.
@@ -1069,6 +1105,7 @@ end
 function C.overlay_preview(id: string, name: string)
     local Overlay = Zenith.import("core/overlay")
     local node = Overlay.preview(name)
+    local preview_node = node or Zenith.Text({ text = "Prévia indisponível", font_size = Theme.font.label, color = Theme.text_muted })
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -1076,14 +1113,21 @@ function C.overlay_preview(id: string, name: string)
         gap = 6,
         width = "100%",
         max_width = content_width(),
-        padding = { vertical = 10 },
+        overflow = "hidden",
+        padding = { horizontal = 12, vertical = 10 },
         background = Theme.surface_container_low,
         border_width = 1,
         border_color = Theme.hairline,
         border_radius = Theme.radius.lg,
         children = {
             Zenith.Text({ text = "Prévia ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
-            node or Zenith.Text({ text = "Prévia indisponível", font_size = Theme.font.label, color = Theme.text_muted }),
+            Zenith.Box({
+                width = "100%",
+                max_height = 340,
+                overflow = "hidden",
+                align_items = "center",
+                children = { preview_node },
+            } :: any),
         },
     })
 end

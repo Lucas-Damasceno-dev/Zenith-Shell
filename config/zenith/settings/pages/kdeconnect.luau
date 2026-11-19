@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Smartphone & KDE Connect
 -- Integração mobile, status de bateria, compartilhamento e controle remoto (paridade Quickshell BarKdeConnect).
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function KdeConnectPage()
@@ -17,22 +18,23 @@ local function KdeConnectPage()
             }),
         }),
         C.section("Ações Remotas", "Controle rápido do smartphone conectado.", {
-            C.row({
+            C.grid({
                 C.button("btn_kdeconnect_open_phone", "󰄡", "Abrir Controles do Telefone", function()
                     Zenith.action("popup:toggle:Phone")
-                end),
+                end, true),
                 C.button("btn_kdeconnect_ring", "󰂚", "Localizar Celular (Tocar)", function()
                     Zenith.spawn("kdeconnect-cli", { "--ring" })
                 end),
-            }),
-            C.row({
                 C.button("btn_kdeconnect_ping", "󰇮", "Enviar Ping de Teste", function()
                     Zenith.spawn("kdeconnect-cli", { "--ping" })
                 end),
                 C.button("btn_kdeconnect_refresh", "󰑐", "Sincronizar Dispositivos", function()
                     Zenith.spawn("kdeconnect-cli", { "--refresh" })
                 end),
-            }),
+                C.confirm_button("btn_kdeconnect_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.kdeconnect")
+                end),
+            }, 2),
         }),
     })
 end

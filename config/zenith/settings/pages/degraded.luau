@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Estado do Sistema & Alertas
 -- Alerta visual na barra quando houver serviços com falha ou avisos no log (paridade Quickshell BarDegradedStatus).
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function DegradedPage()
@@ -17,15 +18,21 @@ local function DegradedPage()
                 C.toggle("toggle_degraded_force", "system.degraded", false, "󰅚", "Forçar Estado Degradado", "Simula falhas para testes visuais na barra"),
             }),
         }),
-        C.section("Diagnóstico e Logs", "Acesso aos relatórios de erros e telemetria.", {
-            C.row({
+        C.section("Diagnóstico e Ações Rápidas", "Acesso aos relatórios de erros, telemetria e manutenção.", {
+            C.grid({
                 C.button("btn_degraded_open_errorlog", "󰀦", "Abrir Log de Erros", function()
                     Zenith.action("popup:toggle:ErrorLog")
-                end),
+                end, true),
                 C.button("btn_degraded_open_sysmon", "󰍛", "Abrir Monitor do Sistema", function()
                     Zenith.action("popup:toggle:SystemMonitor")
                 end),
-            }),
+                C.button("btn_degraded_check_failed", "󰑐", "Verificar Falhas Agora", function()
+                    Store.set("ephemeral:system.last_failed_check", 0)
+                end),
+                C.confirm_button("btn_degraded_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.degraded")
+                end),
+            }, 2),
         }),
     })
 end

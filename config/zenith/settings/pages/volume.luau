@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Volume
 -- Exibição da porcentagem, passo da rolagem, limite de amplificação e ação do clique.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function VolumePage()
@@ -34,6 +35,19 @@ local function VolumePage()
                 { value = "popup:toggle:Audio", label = "Abrir Mixer", hint = "painel de áudio" },
                 { value = "popup:toggle:Settings", label = "Abrir Configurações", hint = "menu" },
             }),
+        }),
+        C.section("Ações rápidas", "Acesso rápido ao mixer e alternância de mudo.", {
+            C.grid({
+                C.button("btn_volume_open_mixer", "󰕾", "Abrir Mixer", function()
+                    Zenith.action("popup:toggle:Audio")
+                end),
+                C.button("btn_volume_toggle_mute", "󰝟", "Alternar Mudo", function()
+                    Zenith.action("audio:toggle_mute")
+                end),
+                C.button("btn_volume_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.volume")
+                end),
+            }, 2),
         }),
     })
 end

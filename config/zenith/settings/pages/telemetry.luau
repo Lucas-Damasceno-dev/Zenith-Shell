@@ -2,11 +2,15 @@
 -- Zenith Desktop Shell — Configurações: Telemetria
 -- CPU/RAM no widget bar/telemetry: o que mostrar, formato da memória, limiar de alerta e clique.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function TelemetryPage()
     return C.page("page_telemetry_settings", "Telemetria", "Uso de CPU e memória do computador em tempo real.", {
         C.preview("telemetry_showcase_banner", "telemetry"),
+        C.section("Menu ao clicar", "Prévia do monitor do sistema aberto ao clicar no widget.", {
+            C.overlay_preview("preview_system_monitor", "SystemMonitor"),
+        }),
         C.enable_card("telemetry", "Habilita ou oculta a telemetria sem perder as preferências."),
         C.section("Métricas", "O que aparece no widget.", {
             C.row({
@@ -32,6 +36,20 @@ local function TelemetryPage()
                 { value = "app:system-monitor", label = "󰍛  Monitor do sistema", id = "btn_telemetry_action_monitor" },
                 { value = "popup:toggle:Settings", label = "󰒓  Configurações", id = "btn_telemetry_action_settings" },
             }),
+        }),
+        C.section("Comando externo e ações rápidas", "Comando de terminal para o monitor de processos e restauração.", {
+            C.row({
+                C.text_field("input_telemetry_system_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Comando do Monitor", "ex.: foot -e btop"),
+            }),
+            C.grid({
+                C.button("btn_telemetry_open_monitor", "󰍛", "Abrir Monitor do Sistema", function()
+                    Zenith.action("popup:toggle:SystemMonitor")
+                end),
+                C.button("btn_telemetry_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.telemetry")
+                    Store.reset("services.systemMonitor")
+                end),
+            }, 2),
         }),
     })
 end

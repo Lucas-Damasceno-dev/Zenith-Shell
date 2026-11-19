@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Hub de Utilidades
 -- Capturas de tela (grim/slurp/swappy), gravação de vídeo (wf-recorder), OCR, seletor de cor e busca Lens.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function UtilityPage()
@@ -63,14 +64,21 @@ local function UtilityPage()
             }),
         }),
         C.section("Ações Rápidas", "Abre as interfaces integradas do hub de utilidades.", {
-            C.row({
+            C.grid({
                 C.button("btn_open_utility_overlay", "󰚩", "Abrir Hub de Utilidades", function()
                     Zenith.action("popup:toggle:Utility")
                 end),
                 C.button("btn_open_recording_hud", "󰑋", "Abrir HUD de Gravação", function()
                     Zenith.action("popup:toggle:RecordingHud")
                 end),
-            }),
+                C.button("btn_util_screenshot", "󰹑", "Capturar Área", function()
+                    Zenith.action("screenshot:area")
+                end),
+                C.button("btn_util_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("overlays.utility")
+                    Store.reset("bar.utility")
+                end),
+            }, 2),
         }),
     })
 end

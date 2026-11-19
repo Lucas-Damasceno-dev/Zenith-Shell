@@ -147,11 +147,14 @@ function Overlay.preview(name: string): any
 end
 
 function Overlay.window(opts: WindowOpts, children: { any })
+    local is_preview = preview_depth > 0
     local card = Zenith.Box({
         direction = "column",
         gap = 10,
         width = opts.width,
         height = opts.height,
+        max_width = if is_preview then "100%" else nil,
+        overflow = if is_preview then "hidden" else nil,
         padding = 14,
         -- Vidro da Quickshell (ColorScheme.glassPopup): surfaceContainerHigh translúcido; o Hyprland
         -- desfoca o fundo (layerrule blur em zenith-popup-*). Borda = outlineVariant.

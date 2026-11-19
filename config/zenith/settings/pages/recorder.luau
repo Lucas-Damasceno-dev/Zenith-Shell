@@ -2,11 +2,15 @@
 -- Zenith Desktop Shell — Settings: Gravação de Tela
 -- Indicador do wf-recorder; atalho SUPER+R alterna a gravação.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function RecorderPage()
     return C.page("settings_page_recorder", "Gravação", "Indicador de gravação de tela. Clique no widget para interromper.", {
         C.preview("recorder_showcase_banner", "recorder"),
+        C.section("Menu ao clicar", "Prévia da barra flutuante de controle de gravação.", {
+            C.overlay_preview("preview_recording_hud", "RecordingHud"),
+        }),
         C.enable_card("recorder", "Habilita ou oculta o indicador de gravação."),
         C.section("Exibição", "Quando o indicador aparece e o que é mostrado.", {
             C.row({
@@ -30,6 +34,19 @@ local function RecorderPage()
             C.row({
                 C.text_field("input_recorder_dir", "bar.recorder.dir", "/tmp", "󰉋", "Diretório de Gravação", "ex.: /tmp ou ~/Videos"),
             }),
+        }),
+        C.section("Ações rápidas", "Controle imediato da captura e redefinição das preferências.", {
+            C.grid({
+                C.button("btn_recorder_toggle", "󰑋", "Alternar Gravação", function()
+                    Zenith.action("record:toggle")
+                end),
+                C.button("btn_recorder_open_hud", "󰹑", "Abrir Pílula HUD", function()
+                    Zenith.action("popup:toggle:RecordingHud")
+                end),
+                C.button("btn_recorder_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.recorder")
+                end),
+            }, 2),
         }),
     })
 end

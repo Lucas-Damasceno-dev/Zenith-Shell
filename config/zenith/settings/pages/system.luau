@@ -46,7 +46,6 @@ local function resolve_dirs(cb: (state_dir: string, downloads_dir: string, home_
         return
     end
     -- Resolve XDG_STATE_HOME (fallback ~/.local/state), ~/Downloads e $HOME
-    -- resolva os caminhos com Zenith.spawn("sh", {"-c", "printf %s \"${XDG_STATE_HOME:-$HOME/.local/state}\""})
     local p = Zenith.spawn("sh", { "-c", 'printf \'%s|%s|%s\' "${XDG_STATE_HOME:-$HOME/.local/state}" "${HOME}/Downloads" "$HOME"' }, 3000)
     p:andThen(function(res: any)
         local out = if res and res.stdout then res.stdout else ""
@@ -175,7 +174,7 @@ local function SystemPage()
             direction = "row",
             align_items = "center",
             width = "100%",
-            padding = { top = 6, bottom = 2 },
+            padding = { top = Theme.space.sm, bottom = Theme.space.xxs },
             children = {
                 Zenith.Text({
                     id = "system_group_title_" .. sec,
@@ -193,10 +192,10 @@ local function SystemPage()
                 id = "system_override_row_" .. tostring(idx),
                 direction = "row",
                 align_items = "center",
-                gap = 10,
+                gap = Theme.space.sm,
                 width = "100%",
                 height = 30,
-                padding = { horizontal = 10, vertical = 2 },
+                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xxs },
                 background = Theme.surface,
                 border_width = 1,
                 border_color = Theme.border,
@@ -205,7 +204,7 @@ local function SystemPage()
                     Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = k, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                     } }),
-                    Zenith.Text({ text = value_text(flat[k]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
+                    Zenith.Text({ text = value_text(flat[k]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
                     Zenith.Box({
                         id = "btn_system_reset_key_" .. tostring(idx),
                         direction = "row",
@@ -229,7 +228,7 @@ local function SystemPage()
         end
     end
     if #keys == 0 then
-        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: todas as opções estão no padrão.", font_size = Theme.font.label, color = Theme.text_muted }))
+        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: todas as opções estão no padrão.", font_size = Theme.font.label, color = Theme.text_muted, truncate = true }))
     end
 
     -- Páginas com alterações (atalho para cada uma)
@@ -294,10 +293,11 @@ local function SystemPage()
             text = sync_msg,
             font_size = Theme.font.caption,
             color = if is_err then Theme.error else Theme.success,
+            truncate = true,
         }))
     end
     if #pages > 0 then
-        table.insert(overview, Zenith.Box({ direction = "row", flex_wrap = "wrap", gap = 6, width = "100%", children = pages }))
+        table.insert(overview, Zenith.Box({ direction = "row", flex_wrap = "wrap", gap = Theme.space.xs, width = "100%", children = pages }))
     end
 
     -- Perfis: conjuntos nomeados de overrides ($XDG_STATE_HOME/zenith/profiles/<nome>.json)
@@ -314,7 +314,7 @@ local function SystemPage()
         Zenith.Box({
             direction = "row",
             align_items = "flex_end",
-            gap = 10,
+            gap = Theme.space.sm,
             width = "100%",
             children = {
                 C.text_field("input_profile_import_path", "ephemeral:settings.import_profile_path", "", "󰉍", "Importar perfil de arquivo (.json)", "ex.: ~/Downloads/zenith-profile-trabalho.json", function(path: string)
@@ -332,10 +332,10 @@ local function SystemPage()
             id = "system_profile_row_" .. tostring(i),
             direction = "row",
             align_items = "center",
-            gap = 8,
+            gap = Theme.space.sm,
             width = "100%",
             height = 40,
-            padding = { horizontal = 10, vertical = 3 },
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xxs },
             background = Theme.surface,
             border_width = 1,
             border_color = Theme.border,
@@ -360,10 +360,56 @@ local function SystemPage()
         }))
     end
     if profile_msg ~= "" then
-        table.insert(profile_rows, Zenith.Text({ id = "system_profile_msg", text = profile_msg, font_size = Theme.font.caption, color = Theme.primary }))
+        table.insert(profile_rows, Zenith.Text({ id = "system_profile_msg", text = profile_msg, font_size = Theme.font.caption, color = Theme.primary, truncate = true }))
     end
 
     return C.page("settings_page_system", "Sistema & Backup", "Gerenciamento de alterações na sessão, perfis e comandos do sistema.", {
+        -- Cartão de Diagnóstico Rápido
+        Zenith.Box({
+            direction = "column",
+            gap = Theme.space.sm,
+            width = "100%",
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+            background = Theme.surface_container_low,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.lg,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    gap = Theme.space.sm,
+                    width = "100%",
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = Theme.space.sm,
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
+                            children = {
+                                Zenith.Text({ text = "󰒓", font_size = Theme.font.headline, color = Theme.primary }),
+                                Zenith.Box({
+                                    direction = "column",
+                                    flex_grow = 1,
+                                    children = {
+                                        Zenith.Text({ text = "Diagnóstico do Sistema & Persistência", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+                                        Zenith.Text({
+                                            text = string.format("Overrides ativos: %d  •  Perfis salvos: %d  •  Estado: %s", #keys, #Store.profiles(), if #keys == 0 then "Sincronizado ✓" else "Alterações em runtime"),
+                                            font_size = Theme.font.caption,
+                                            color = if #keys == 0 then Theme.text_muted else Theme.primary,
+                                            truncate = true,
+                                        }),
+                                    },
+                                }),
+                            },
+                        }),
+                    },
+                }),
+            },
+        }),
         C.section(string.format("Alterações na Sessão (%d)", #keys), "Salvar torna as alterações permanentes. Descartar restaura o padrão.", overview),
         C.section("Perfis", "Guarda as alterações com um nome para alternar entre conjuntos.", profile_rows),
         C.section("Opções Modificadas", "Valor atual de cada opção; 󰑓 restaura o padrão daquela opção.", rows),
@@ -375,6 +421,13 @@ local function SystemPage()
             C.row({
                 C.text_field("input_services_bluetooth", "services.bluetoothSettings", "foot -e bluetoothctl", "󰂯", "Parear Bluetooth", "foot -e bluetoothctl"),
                 C.text_field("input_services_weather_city", "services.weatherCity", "", "󰖐", "Cidade do clima", "vazio = por IP"),
+            }),
+        }),
+        C.section("Manutenção & Diagnóstico", "Ações rápidas de inspeção e reinício de serviços.", {
+            C.row({
+                C.button("btn_system_open_errorlog", "󰀦", "Visualizar Log de Erros", function()
+                    Zenith.action("popup:toggle:ErrorLog")
+                end),
             }),
         }),
     })

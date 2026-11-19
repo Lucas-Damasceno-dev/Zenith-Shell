@@ -40,6 +40,16 @@ local function ClockPage()
             { value = "popup:toggle:Settings", label = "󰒓  Configurações", id = "btn_clock_action_settings" },
         }),
     }))
+    table.insert(children, C.section("Ações Rápidas", "Atalhos diretos e manutenção das preferências do relógio.", {
+        C.grid({
+            C.button("btn_clock_open_calendar", "󰃭", "Abrir Calendário", function()
+                Zenith.action("popup:toggle:Calendar")
+            end, true),
+            C.confirm_button("btn_clock_reset", "󰦛", "Redefinir Opções", function()
+                Store.reset("bar.clock")
+            end),
+        }, 2),
+    }))
     return C.page("settings_page_clock", "Hora e Data", "Relógio e data da barra.", children)
 end
 

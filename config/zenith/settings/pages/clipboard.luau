@@ -90,6 +90,16 @@ local function ClipboardPage()
             }, 2),
         }),
         C.section("Gerenciamento", "Limpeza e manutenção do banco de histórico.", mgmt_children),
+        C.section("Ações Rápidas", "Acesso direto à área de transferência e redefinição.", {
+            C.grid({
+                C.button("btn_clipboard_open_overlay", "󰅌", "Abrir Histórico de Cópia", function()
+                    Zenith.action("popup:toggle:Clipboard")
+                end, true),
+                C.confirm_button("btn_clipboard_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.clipboard")
+                end),
+            }, 2),
+        }),
     })
 end
 

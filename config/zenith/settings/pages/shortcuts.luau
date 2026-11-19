@@ -16,6 +16,15 @@ type ShortcutGroup = {
     items: { Shortcut },
 }
 
+local MODIFIERS: { { key: string, name: string, desc: string } } = {
+    { key = "SUPER", name = "Super / Mod4", desc = "Ações globais, alternador de janelas e abertura do Launcher" },
+    { key = "ALT", name = "Alt", desc = "Alternância rápida de categorias (Alt+1..6) e modos do Launcher" },
+    { key = "CTRL", name = "Control", desc = "Busca interna (Ctrl+F), desfazer (Ctrl+Z) e refazer (Ctrl+Shift+Z)" },
+    { key = "SHIFT", name = "Shift", desc = "Inversão de direção na navegação e variantes de atalhos" },
+    { key = "ESC", name = "Escape", desc = "Cancela ação pendente, limpa busca ou fecha o overlay ativo" },
+    { key = "ENTER", name = "Enter", desc = "Confirma seleção, executa aplicativo ou copia item ativo" },
+}
+
 local GROUPS: { ShortcutGroup } = {
     {
         title = "Geral dos overlays",
@@ -169,9 +178,9 @@ local function render_shortcut_row(item: Shortcut, group_idx: number, item_idx: 
         id = "shortcut_row_" .. tostring(group_idx) .. "_" .. tostring(item_idx),
         direction = "row",
         align_items = "center",
-        gap = 12,
+        gap = Theme.space.md,
         width = "100%",
-        padding = { vertical = 3 },
+        padding = { vertical = Theme.space.xxs },
         children = {
             Zenith.Box({
                 direction = "row",
@@ -181,13 +190,14 @@ local function render_shortcut_row(item: Shortcut, group_idx: number, item_idx: 
                 border_radius = Theme.radius.sm,
                 border_width = 1,
                 border_color = Theme.border,
-                padding = { horizontal = 8, vertical = 4 },
+                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
                 children = {
                     Zenith.Text({
                         text = item.key,
                         font_size = Theme.font.caption,
                         font_weight = "bold",
                         color = Theme.text,
+                        truncate = true,
                     }),
                 },
             }),
@@ -211,11 +221,69 @@ end
 
 local function ShortcutsPage(): any
     local sections: { any } = {}
+
+    -- Seção de Mapa Geral & Ação Rápida
     table.insert(sections, C.section("Mapa Geral de Atalhos (CheatSheet)", "Visualização interativa de todos os atalhos configurados no Hyprland e na shell.", {
         C.row({
             C.button("btn_shortcuts_open_cheatsheet", "󰌌", "Abrir Mapa de Atalhos (CheatSheet)", function()
                 Zenith.action("popup:toggle:CheatSheet")
             end),
+        }),
+    }))
+
+    -- Legenda Visual de Modificadores
+    local modifier_boxes: { any } = {}
+    for _, mod in ipairs(MODIFIERS) do
+        table.insert(modifier_boxes, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = Theme.space.sm,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+            background = Theme.surface_container_low,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.md,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "center",
+                    padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
+                    background = Theme.surface_container_high,
+                    border_width = 1,
+                    border_color = Theme.border,
+                    border_radius = Theme.radius.sm,
+                    children = {
+                        Zenith.Text({ text = mod.key, font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary, truncate = true }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "column",
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Text({ text = mod.name, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
+                        Zenith.Text({ text = mod.desc, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                    },
+                }),
+            },
+        }))
+    end
+
+    table.insert(sections, C.section("Teclas Modificadoras & Convenções", "Padrão de teclas de controle utilizadas na interface e navegação.", {
+        Zenith.Box({
+            direction = "column",
+            gap = Theme.space.xs,
+            width = "100%",
+            children = {
+                Zenith.Box({ direction = "row", gap = Theme.space.xs, width = "100%", children = { modifier_boxes[1], modifier_boxes[2] } }),
+                Zenith.Box({ direction = "row", gap = Theme.space.xs, width = "100%", children = { modifier_boxes[3], modifier_boxes[4] } }),
+                Zenith.Box({ direction = "row", gap = Theme.space.xs, width = "100%", children = { modifier_boxes[5], modifier_boxes[6] } }),
+            },
         }),
     }))
 

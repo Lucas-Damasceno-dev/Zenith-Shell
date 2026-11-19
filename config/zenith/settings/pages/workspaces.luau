@@ -25,6 +25,9 @@ local function WorkspacesPage()
 
     return C.page("settings_page_workspaces", "Workspaces", "Indicadores dos workspaces do Hyprland: clique para trocar, role para navegar.", {
         C.preview("workspaces_showcase_banner", "workspaces"),
+        C.section("Menu ao clicar", "Prévia do alternador visual de workspaces do sistema.", {
+            C.overlay_preview("preview_workspace_switcher", "WorkspaceSwitcher"),
+        }),
         C.enable_card("workspaces", "Habilita ou oculta os indicadores de workspace sem perder suas preferências."),
         C.section("Estilo dos Indicadores", "Aparência de cada workspace na barra.", {
             C.chips("chip_ws_style_", "bar.workspaces.style", "pills", {
@@ -42,6 +45,19 @@ local function WorkspacesPage()
             C.row({
                 C.toggle("toggle_ws_per_monitor", "bar.workspaces.per_monitor", true, "󰍹", "Por monitor", "Cada barra mostra os workspaces da própria tela"),
             }),
+        }),
+        C.section("Ações rápidas", "Alternador visual de áreas de trabalho e restauração.", {
+            C.grid({
+                C.button("btn_ws_open_switcher", "󰖲", "Alternador de Workspaces", function()
+                    Zenith.action("popup:toggle:WorkspaceSwitcher")
+                end),
+                C.button("btn_ws_open_expose", "󱂬", "Alternar Exposé", function()
+                    Zenith.action("popup:toggle:Expose")
+                end),
+                C.button("btn_ws_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.workspaces")
+                end),
+            }, 2),
         }),
     })
 end

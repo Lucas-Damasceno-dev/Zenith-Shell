@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Janela Ativa
 -- Truncamento do título, classe do aplicativo e texto exibido sem janela focada.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function WindowPage()
@@ -34,6 +35,16 @@ local function WindowPage()
                     Zenith.action("popup:toggle:WindowLayout")
                 end),
             }),
+        }),
+        C.section("Ações rápidas", "Alternância de modos de janela e restauração de padrões.", {
+            C.grid({
+                C.button("btn_window_open_expose", "󱂬", "Alternar Exposé", function()
+                    Zenith.action("popup:toggle:Expose")
+                end),
+                C.button("btn_window_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.window")
+                end),
+            }, 2),
         }),
     })
 end

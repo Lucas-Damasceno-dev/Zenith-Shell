@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Bluetooth
 -- Formato do rótulo, bateria de periféricos e ocultação com o rádio desligado.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function BluetoothPage()
@@ -21,6 +22,19 @@ local function BluetoothPage()
                 C.toggle("toggle_bluetooth_show_device", "bar.bluetooth.show_device", true, "󰂱", "Nome do Dispositivo", "Exibe o nome do aparelho conectado"),
                 C.toggle("toggle_bluetooth_hide_off", "bar.bluetooth.hide_when_off", false, "󰂲", "Ocultar Desligado", "Oculta o widget quando o rádio estiver desligado"),
             }),
+        }),
+        C.section("Ações Rápidas", "Controle rápido do adaptador e dispositivos pareados.", {
+            C.grid({
+                C.button("btn_bluetooth_open_overlay", "󰂯", "Gerenciar Dispositivos", function()
+                    Zenith.action("popup:toggle:Bluetooth")
+                end, true),
+                C.button("btn_bluetooth_toggle", "󰂲", "Alternar Rádio", function()
+                    Zenith.action("bluetooth:toggle")
+                end),
+                C.confirm_button("btn_bluetooth_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.bluetooth")
+                end),
+            }, 2),
         }),
     })
 end

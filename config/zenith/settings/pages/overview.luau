@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Visão Geral
 -- Botão dedicado para acionar a visão geral de workspaces e exposé de janelas (paridade Quickshell BarOverviewButton).
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function OverviewPage()
@@ -17,14 +18,20 @@ local function OverviewPage()
             }),
         }),
         C.section("Ações e Atalhos", "Navegação rápida entre workspaces e visualização de janelas.", {
-            C.row({
+            C.grid({
                 C.button("btn_overview_open_expose", "󱂬", "Alternar Exposé de Janelas", function()
                     Zenith.action("popup:toggle:Expose")
                 end),
                 C.button("btn_overview_open_launcher", "󰍉", "Abrir Lançador", function()
                     Zenith.action("popup:toggle:Launcher")
                 end),
-            }),
+                C.button("btn_overview_open_switcher", "󰖲", "Alternador de Workspaces", function()
+                    Zenith.action("popup:toggle:WorkspaceSwitcher")
+                end),
+                C.button("btn_overview_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.overview")
+                end),
+            }, 2),
         }),
     })
 end

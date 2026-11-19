@@ -27,6 +27,11 @@ local function LauncherPage()
         return tonumber(Store.get(key, default)) or default
     end
 
+    local calc_on = Store.get("launcher.enable_calc_mode", true) ~= false
+    local win_on = Store.get("launcher.enable_windows_search", true) ~= false
+    local cmd_on = Store.get("launcher.enable_cmd_mode", true) ~= false
+    local web_on = Store.get("launcher.web_search_fallback", true) ~= false
+
     local history_feedback = tostring(Store.get(HISTORY_STATUS_KEY, "") or "")
     local history_children: { any } = {
         C.row({
@@ -49,12 +54,54 @@ local function LauncherPage()
             text = history_feedback,
             font_size = Theme.font.caption,
             color = Theme.primary,
+            truncate = true,
         }))
     end
 
     return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias, modos e painel de prévia.", {
-        C.section("Janela", "Dimensões da janela ao abrir.", {
+        C.section("Janela", "Dimensões da janela ao abrir e painel de prévia.", {
             C.overlay_preview("preview_launcher", "Launcher"),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                gap = Theme.space.sm,
+                width = "100%",
+                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+                background = Theme.surface_container_low,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.xs,
+                        flex_wrap = "wrap",
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({ text = "Modos ativos:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                            Zenith.Text({ text = "󰀻 Apps", font_size = Theme.font.caption, color = Theme.primary }),
+                            if win_on then Zenith.Text({ text = "• 🪟 Janelas (@)", font_size = Theme.font.caption, color = Theme.text }) else nil,
+                            if calc_on then Zenith.Text({ text = "• 󰪚 Calc (=)", font_size = Theme.font.caption, color = Theme.text }) else nil,
+                            if cmd_on then Zenith.Text({ text = "• 󰞷 Cmd (:)", font_size = Theme.font.caption, color = Theme.text }) else nil,
+                            if web_on then Zenith.Text({ text = "• 󰖟 Web", font_size = Theme.font.caption, color = Theme.text }) else nil,
+                        },
+                    }),
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.xs,
+                        children = {
+                            C.button("btn_launcher_open", "󰍉", "Abrir Launcher", function()
+                                Zenith.action("popup:toggle:Launcher")
+                            end),
+                        },
+                    }),
+                },
+            }),
             C.grid({
                 C.stepper("stepper_launcher_width", "Largura (px)", "󰹑", num("launcher.width", 640), 500, 840, 20, { 560, 640, 720, 800 }, function(v: number)
                     Store.set("launcher.width", v)

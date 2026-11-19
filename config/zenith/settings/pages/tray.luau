@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Bandeja do Sistema
 -- Tamanho dos ícones e limite de itens (StatusNotifierItem).
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function TrayPage()
@@ -18,6 +19,13 @@ local function TrayPage()
                 { value = 4, label = "4 itens", hint = "mínimo" },
                 { value = 8, label = "8 itens", hint = "padrão" },
                 { value = 16, label = "16 itens", hint = "todos" },
+            }),
+        }),
+        C.section("Ações rápidas", "Gerenciamento e restauração dos padrões da bandeja.", {
+            C.row({
+                C.button("btn_tray_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.tray")
+                end),
             }),
         }),
     })

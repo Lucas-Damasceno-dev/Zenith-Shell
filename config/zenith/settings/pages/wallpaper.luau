@@ -92,11 +92,52 @@ local function WallpaperPage()
     return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria de wallpapers, troca dinâmica, geração de paleta Matugen e integração com o sistema.", {
         C.section("Galeria de Wallpapers", "Abre a grade completa com miniaturas, busca, favoritos e controles de tema.", {
             C.overlay_preview("preview_wallpaper_overlay", "Wallpaper"),
+            C.grid({
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria de Wallpapers", function()
+                            Zenith.action("popup:toggle:Wallpaper")
+                        end, true),
+                    },
+                }),
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.button("btn_open_wallpaper_folder", "󰉋", "Abrir Pasta no Gerenciador", open_folder),
+                    },
+                }),
+            }, 2),
+        }),
+        C.section("Ações Rápidas", "Comandos rápidos para controle do papel de parede e sincronização.", {
+            C.grid({
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.button("btn_random_wallpaper", "󰑐", "Trocar Wallpaper Aleatório", function()
+                            run_script_cmd({ "--random" })
+                        end, true),
+                    },
+                }),
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.button("btn_random_fav_wallpaper", "󰓎", "Favorito Aleatório", function()
+                            run_script_cmd({ "--fav" })
+                        end),
+                    },
+                }),
+            }, 2),
             C.row({
-                C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria de Wallpapers", function()
-                    Zenith.action("popup:toggle:Wallpaper")
-                end, true),
-                C.button("btn_open_wallpaper_folder", "󰉋", "Abrir Pasta no Gerenciador", open_folder),
+                C.toggle("toggle_wallpaper_auto_matugen", "wallpaper.auto_matugen", true, "󰏘", "Aplicar Matugen Automaticamente", "Gera e sincroniza a paleta de cores do sistema ao trocar o papel de parede"),
             }),
         }),
         C.section("Diretórios e Fontes", "Caminhos no sistema de arquivos onde suas imagens e scripts de wallpaper residem.", {

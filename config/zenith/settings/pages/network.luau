@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Rede
 -- Rótulo exibido ao lado do ícone (nome da rede, IP ou só ícone) e limite de caracteres.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function NetworkPage()
@@ -25,6 +26,19 @@ local function NetworkPage()
                 { value = 16, label = "16 caracteres", hint = "padrão" },
                 { value = 24, label = "24 caracteres" },
             }),
+        }),
+        C.section("Ações Rápidas", "Gerenciamento de conexões e manutenção de rede.", {
+            C.grid({
+                C.button("btn_network_open_overlay", "󰤨", "Gerenciar Redes & Wi-Fi", function()
+                    Zenith.action("popup:toggle:Network")
+                end, true),
+                C.button("btn_network_toggle_wifi", "󰤮", "Alternar Rádio Wi-Fi", function()
+                    Zenith.action("wifi:toggle")
+                end),
+                C.confirm_button("btn_network_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.network")
+                end),
+            }, 2),
         }),
     })
 end

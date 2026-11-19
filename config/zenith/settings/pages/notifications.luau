@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Notificações
 -- Daemon org.freedesktop.Notifications (opt-in), contagem e ocultação do sino.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function NotificationsPage()
@@ -22,6 +23,24 @@ local function NotificationsPage()
                 C.toggle("toggle_notifications_show_count", "bar.notifications.show_count", true, "󰎤", "Contagem", "Exibe o número de notificações pendentes"),
                 C.toggle("toggle_notifications_hide_empty", "bar.notifications.hide_when_empty", false, "󰂜", "Ocultar Vazio", "Oculta o ícone quando não houver notificações"),
             }),
+        }),
+        C.section("Ações rápidas", "Acesso direto à central, modo não perturbe e restauração.", {
+            C.grid({
+                C.button("btn_notif_open", "󰂚", "Abrir Central", function()
+                    Zenith.action("popup:toggle:Notifications")
+                end),
+                C.button("btn_notif_toggle_dnd", "󰂛", "Modo Não Perturbe", function()
+                    Zenith.action("notification:toggle_dnd")
+                end),
+                C.button("btn_notif_clear", "󰎟", "Limpar Histórico", function()
+                    Zenith.action("notification:clear_all")
+                end),
+                C.button("btn_notif_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.notifications")
+                    Store.reset("notifications.daemon")
+                    Store.reset("notifications.toasts")
+                end),
+            }, 2),
         }),
     })
 end

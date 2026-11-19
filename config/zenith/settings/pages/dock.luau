@@ -52,9 +52,9 @@ local function pin_action_btn(id: string, icon: string, label: string, can: bool
         direction = "row",
         align_items = "center",
         justify_content = "center",
-        gap = 4,
+        gap = Theme.space.xs,
         height = 32,
-        padding = { horizontal = 8, vertical = 4 },
+        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
         background = Theme.surface,
         border_width = 1,
         border_color = Theme.border,
@@ -74,6 +74,7 @@ local function pin_action_btn(id: string, icon: string, label: string, can: bool
                 font_size = Theme.font.caption,
                 font_weight = "bold",
                 color = if can then Theme.text else Theme.border,
+                truncate = true,
             }),
         },
     })
@@ -81,6 +82,7 @@ end
 
 local function DockPage()
     local enabled = Store.get("dock.enabled", false) == true
+    local active_tab = Store.get("ui.settings.dock_tab", "all")
     local pin_list = pinned()
     local total = #pin_list
     local rows: { any } = {}
@@ -92,10 +94,10 @@ local function DockPage()
             id = "dock_pin_row_" .. tostring(i),
             direction = "row",
             align_items = "center",
-            gap = 8,
+            gap = Theme.space.sm,
             width = "100%",
             height = 40,
-            padding = { horizontal = 10, vertical = 4 },
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
             background = Theme.surface,
             border_width = 1,
             border_color = Theme.border,
@@ -141,9 +143,104 @@ local function DockPage()
         return opts
     end
 
+    local function make_tab_button(tab_id: string, label: string, icon: string)
+        local is_current = active_tab == tab_id
+        return Zenith.Box({
+            id = "tab_btn_dock_" .. tab_id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = Theme.space.xs,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = 32,
+            background = if is_current then Theme.primary_container else "transparent",
+            gradient = if is_current then Theme.gradient("soft") else nil,
+            border_width = 1,
+            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
+            border_radius = Theme.radius.md,
+            hover_background = if is_current then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ui.settings.dock_tab", tab_id)
+            end,
+            children = {
+                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
+            },
+        })
+    end
+
+    local show_general = active_tab == "all" or active_tab == "general"
+    local show_behavior = active_tab == "all" or active_tab == "behavior"
+    local show_pinned = active_tab == "all" or active_tab == "pinned"
+
     local children: { any } = {
         C.section("Dock", "Superfície própria na base da tela, com apps fixados e abertos.", {
             C.overlay_preview("preview_dock", "Dock"),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                gap = Theme.space.sm,
+                width = "100%",
+                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+                background = Theme.surface_container_low,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.sm,
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({
+                                text = if enabled then "󰄲 Dock Ativo" else "󰄱 Dock Oculto",
+                                font_size = Theme.font.label,
+                                font_weight = "bold",
+                                color = if enabled then Theme.primary else Theme.text_muted,
+                                truncate = true,
+                            }),
+                            Zenith.Text({
+                                text = string.format("• %d apps fixados", total),
+                                font_size = Theme.font.caption,
+                                color = Theme.text_muted,
+                                truncate = true,
+                            }),
+                        },
+                    }),
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.xs,
+                        children = {
+                            C.button("btn_dock_toggle_enable", if enabled then "󰘸 Ocultar" else "󱂬 Ativar", function()
+                                Store.set("dock.enabled", not enabled)
+                            end),
+                            C.button("btn_dock_open_context_menu", "󰍜", "Menu de Contexto", function()
+                                Zenith.action("popup:toggle:DockMenu")
+                            end),
+                        },
+                    }),
+                },
+            }),
+            Zenith.Box({
+                direction = "row",
+                gap = Theme.space.xs,
+                width = "100%",
+                padding = { top = Theme.space.xxs, bottom = Theme.space.xxs },
+                children = {
+                    make_tab_button("all", "Tudo", "󰕮"),
+                    make_tab_button("general", "Geral & Estilo", "󱂬"),
+                    make_tab_button("behavior", "Comportamento", "󰘵"),
+                    make_tab_button("pinned", string.format("Fixados (%d)", total), "󰐃"),
+                },
+            }),
             C.row({
                 C.toggle("toggle_dock_enabled", "dock.enabled", false, "󱂬", "Mostrar dock", "Cria ou remove a superfície na hora"),
                 C.toggle("toggle_dock_autohide", "dock.autoHide", true, "󰘸", "Ocultar automaticamente", "Aparece ao encostar o cursor na base"),
@@ -165,7 +262,8 @@ local function DockPage()
             end),
         }),
     }
-    if enabled then
+
+    if show_general then
         table.insert(children, C.section("Aparência", "Tamanho dos ícones e comportamento sob o cursor.", {
             C.row({
                 C.toggle("toggle_dock_magnification", "dock.magnification", true, "󰍉", "Ampliar sob o cursor", "Ícones crescem perto do ponteiro"),
@@ -190,6 +288,18 @@ local function DockPage()
                 { value = "bar", label = "Barra única", hint = "Exibe barra horizontal sob o ícone" },
             }),
         }))
+    end
+
+    if show_behavior then
+        table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
+            C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "", "Menu de contexto", "Clique direito abre opções do app"),
+            C.chips("chip_dock_middle_click_", "dock.middle_click_action", "new_instance", {
+                { value = "new_instance", label = "Nova janela", hint = "Abre nova janela" },
+                { value = "close_window", label = "Fechar janela", hint = "Fecha a janela focada" },
+                { value = "none", label = "Nada", hint = "Ignora o clique" },
+            }),
+        }))
+
         table.insert(children, C.section("Acessórios e Módulos", "Módulos e atalhos integrados ao dock.", {
             C.row({
                 C.toggle("toggle_dock_mpris", "dock.show_mpris", true, "󰝚", "Pílula de Mídia (MPRIS)", "Controles e faixa atual no dock"),
@@ -203,14 +313,9 @@ local function DockPage()
                 C.toggle("toggle_dock_utilities", "dock.show_utilities", false, "󰈊", "Utilitários Rápidos", "Seletor de cor, captura de tela e atalhos"),
             }),
         }))
-        table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
-            C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "", "Menu de contexto", "Clique direito abre opções do app"),
-            C.chips("chip_dock_middle_click_", "dock.middle_click_action", "new_instance", {
-                { value = "new_instance", label = "Nova janela", hint = "Abre nova janela" },
-                { value = "close_window", label = "Fechar janela", hint = "Fecha a janela focada" },
-                { value = "none", label = "Nada", hint = "Ignora o clique" },
-            }),
-        }))
+    end
+
+    if show_pinned then
         local fixados_content: { any } = {}
         for _, r in ipairs(rows) do
             table.insert(fixados_content, r)
@@ -230,7 +335,8 @@ local function DockPage()
         }))
         table.insert(children, C.section("Fixados", "Ordem do dock. Clique direito num ícone do dock fixa ou desafixa o app.", fixados_content))
     end
-    return C.page("settings_page_dock", "Dock", "Lançador de apps na base da tela.", children)
+
+    return C.page("settings_page_dock", "Dock", "Lançador de apps na base da tela com ampliação e controles avançados.", children)
 end
 
 return DockPage

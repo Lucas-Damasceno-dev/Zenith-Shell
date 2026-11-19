@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Barra de Tarefas
 -- Lista compacta de janelas abertas / ativas com ícones e foco direto (paridade Quickshell BarTaskbar).
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function TaskbarPage()
@@ -25,6 +26,19 @@ local function TaskbarPage()
                     Zenith.action("popup:toggle:Expose")
                 end),
             }),
+        }),
+        C.section("Ações rápidas", "Alternador de workspaces, lançador e restauração.", {
+            C.grid({
+                C.button("btn_taskbar_open_launcher", "󰍉", "Abrir Lançador", function()
+                    Zenith.action("popup:toggle:Launcher")
+                end),
+                C.button("btn_taskbar_open_switcher", "󰖲", "Alternador de Workspaces", function()
+                    Zenith.action("popup:toggle:WorkspaceSwitcher")
+                end),
+                C.button("btn_taskbar_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.taskbar")
+                end),
+            }, 2),
         }),
     })
 end

@@ -1,7 +1,8 @@
 --!strict
 -- Zenith Desktop Shell — Settings: Bateria
--- Porcentagem, limiar de bateria baixa e ocultação automática (desktop / carga completa).
+-- Porcentagem, limiar de bateria baixa, tempo restante e ocultação automática.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function BatteryPage()
@@ -28,6 +29,16 @@ local function BatteryPage()
                 { value = 20, label = "20%", hint = "padrão" },
                 { value = 30, label = "30%", hint = "antecipado" },
             }),
+        }),
+        C.section("Ações Rápidas", "Atalhos diretos e manutenção das preferências deste widget.", {
+            C.grid({
+                C.button("btn_battery_open_overlay", "󰁹", "Abrir Detalhes da Bateria", function()
+                    Zenith.action("popup:toggle:Battery")
+                end, true),
+                C.confirm_button("btn_battery_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.battery")
+                end),
+            }, 2),
         }),
     })
 end

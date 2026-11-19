@@ -31,6 +31,19 @@ local function KeyboardPage()
                 C.toggle("toggle_keyboard_show_name", "bar.keyboard.show_name", false, "󰌌", "Nome Completo", "Exibe o nome por extenso em vez da sigla"),
             }),
         }),
+        C.section("Ações Rápidas", "Alternância manual de layout e consulta de atalhos.", {
+            C.grid({
+                C.button("btn_keyboard_switch", "󰌌", "Próximo Layout", function()
+                    Zenith.action("cmd:hyprctl switchxkblayout all next")
+                end, true),
+                C.button("btn_keyboard_cheatsheet", "󰌌", "Ver Atalhos do Teclado", function()
+                    Zenith.action("popup:toggle:CheatSheet")
+                end),
+                C.confirm_button("btn_keyboard_reset", "󰦛", "Redefinir Opções", function()
+                    Store.reset("bar.keyboard")
+                end),
+            }, 2),
+        }),
     })
 end
 

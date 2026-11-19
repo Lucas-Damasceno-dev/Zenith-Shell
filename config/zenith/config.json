@@ -2,16 +2,16 @@
   "appearance": {
     "accentColor": "auto",
     "darkMode": true,
-    "fontSizeScale": 1.0,
-    "fontUI": "Inter",
+    "fontSizeScale": 1,
+    "fontUI": "JetBrainsMono Nerd Font",
     "palette": "matugen",
-    "uiScale": 1.0
+    "uiScale": 1
   },
   "bar": {
-    "autoHide": false,
+    "autoHide": true,
     "autoHideDelayMs": 250,
     "autohide_block_fullscreen": false,
-    "autohide_mode": "smart",
+    "autohide_mode": "always",
     "battery": {
       "enabled": true,
       "hide_when_absent": true,
@@ -56,14 +56,18 @@
     },
     "clock": {
       "click_action": "popup:toggle:Calendar",
-      "date_format": "standard",
+      "date_format": "compact",
       "enabled": true,
       "format_24h": true,
       "position": "center",
       "show_date": true,
       "show_icon": true,
       "show_seconds": false,
-      "slot": 2
+      "slot": 2,
+      "style": {
+        "background": "auto",
+        "tooltip": true
+      }
     },
     "cluster_left_visible": true,
     "cluster_right_visible": true,
@@ -93,18 +97,18 @@
       "slot": 1
     },
     "exclusive_zone": true,
-    "format_preset": "quickshell",
+    "format_preset": "notch_hugger",
     "geometry": {
       "border_width": 1,
-      "height": 36,
-      "margin_bottom": 4,
-      "margin_horizontal": 12,
-      "margin_top": 6,
-      "module_gap": 6,
-      "padding_horizontal": 12,
-      "padding_vertical": 0,
+      "height": 32,
+      "margin_bottom": 0,
+      "margin_horizontal": 0,
+      "margin_top": 0,
+      "module_gap": 8,
+      "padding_horizontal": 20,
+      "padding_vertical": 4,
       "radius_bottom": 16,
-      "radius_top": 16
+      "radius_top": 0
     },
     "icon_tint": "muted",
     "keyboard": {
@@ -163,17 +167,17 @@
     },
     "styling_scope": {
       "asymmetric_left_bg": false,
-      "auto_width_center": false,
+      "auto_width_center": true,
       "autohide": false,
       "compact_mode": false,
       "hide_center": false,
       "root_background": true,
       "section_background": false,
-      "widget_background": true
+      "widget_background": false
     },
     "telemetry": {
       "alert_threshold": 90,
-      "click_action": "popup:toggle:Settings",
+      "click_action": "app:system-monitor",
       "enabled": true,
       "memory_format": "percent",
       "position": "right",
@@ -233,7 +237,7 @@
       "slot": 2
     },
     "workspaces": {
-      "count_mode": "fixed",
+      "count_mode": "dynamic",
       "enabled": true,
       "fixed_count": 5,
       "per_monitor": true,
@@ -241,7 +245,7 @@
       "scroll_switch": true,
       "show_occupied": true,
       "slot": 1,
-      "style": "pills"
+      "style": "dots"
     }
   },
   "dock": {
@@ -249,13 +253,15 @@
     "autohide_delay_ms": 350,
     "autohide_mode": "intellihide",
     "enable_context_menu": true,
-    "enabled": false,
+    "enabled": true,
     "height": 58,
     "icon_size": 40,
     "magnification": true,
     "magnification_radius": 130,
     "magnification_scale": 1.55,
+    "middle_click_action": "new_instance",
     "monitor": "",
+    "multi_window_indicator": "dots",
     "pinned": [
       {
         "class": "foot",
@@ -271,7 +277,12 @@
       }
     ],
     "position": "bottom",
-    "show_running": true
+    "show_mpris": true,
+    "show_recent_files": true,
+    "show_running": true,
+    "show_scratchpad": true,
+    "show_trash": true,
+    "show_utilities": false
   },
   "launcher": {
     "clear_on_close": false,
@@ -283,8 +294,11 @@
     "score_frequency_boost": true,
     "show_actions": true,
     "show_categories": true,
+    "show_mode_bar": false,
+    "show_preview": false,
     "sort_mode": "frequent",
-    "view_mode": "list",
+    "tab_behavior": "categories",
+    "view_mode": "compact",
     "width": 640
   },
   "notifications": {
@@ -342,6 +356,7 @@
       "side": "center",
       "timeout_ms": 1500
     },
+    "position_mode": "auto",
     "power": {
       "confirm": true,
       "confirm_timeout_s": 5,

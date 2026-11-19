@@ -33,7 +33,7 @@ local function PomodoroPage()
             }),
         }),
         C.section("Controles Rápidos", "Iniciar, pausar ou reiniciar o temporizador de foco.", {
-            C.row({
+            C.grid({
                 C.button("btn_pomodoro_toggle", "󰔛", "Iniciar / Pausar Temporizador", function()
                     local _ = Store.get("services.pomodoro.running", false)
                     PomoEngine.toggle()
@@ -48,7 +48,11 @@ local function PomodoroPage()
                 C.button("btn_pomodoro_calendar", "󰃶", "Abrir Calendário", function()
                     Zenith.action("popup:toggle:Calendar")
                 end),
-            }),
+                C.button("btn_pomodoro_reset_options", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.pomodoro")
+                    Store.reset("services.pomodoro")
+                end),
+            }, 2),
         }),
     })
 end

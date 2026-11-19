@@ -2,6 +2,7 @@
 -- Zenith Desktop Shell — Settings: Clima
 -- Cidade, unidades e condição; dados de wttr.in com cache de 10 minutos no engine.
 
+local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function WeatherPage()
@@ -34,6 +35,18 @@ local function WeatherPage()
                     Zenith.action("popup:toggle:Weather")
                 end),
             }),
+        }),
+        C.section("Ações rápidas", "Atualização forçada do tempo e redefinição.", {
+            C.grid({
+                C.button("btn_weather_refresh", "󰖐", "Atualizar Clima", function()
+                    Zenith.action("weather:refresh")
+                end),
+                C.button("btn_weather_reset", "󰦨", "Redefinir Opções", function()
+                    Store.reset("bar.weather")
+                    Store.reset("services.weatherCity")
+                    Store.reset("services.weatherUnits")
+                end),
+            }, 2),
         }),
     })
 end
