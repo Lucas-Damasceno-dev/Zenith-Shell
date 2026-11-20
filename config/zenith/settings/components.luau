@@ -448,7 +448,7 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             justify_content = "center",
             gap = 2,
             flex_grow = 1,
-            flex_basis = 0,
+            flex_basis = if #options > 4 then 80 else 0,
             min_width = 0,
             overflow = "hidden",
             height = if opt.hint then 48 else 36,
@@ -467,8 +467,14 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
     end
     if has_hints and #options > 3 then
         return C.grid(items, 2)
-    elseif not has_hints and #options > 4 then
-        return C.grid(items, 3)
+    elseif #options > 4 then
+        return Zenith.Box({
+            direction = "row",
+            flex_wrap = "wrap",
+            gap = 10,
+            width = "100%",
+            children = items,
+        })
     else
         return C.row(items)
     end

@@ -47,7 +47,8 @@ local function Brightness(props: any?)
     local on_scroll_down: string? = if down_step > 0 then "brightness:step:-" .. tostring(down_step) else nil
 
     return Common.frame("zenith_brightness_widget", props, {
-        tooltip = string.format("Brilho: %d%%%s\nRolar: ±%d%%", percent, if type(snap.device) == "string" then " (" .. snap.device .. ")" else "", step),
+        tooltip = string.format("Brilho: %d%%%s\n• Clique: Central de Controle\n• Rolar: ±%d%%", percent, if type(snap.device) == "string" then " (" .. snap.device .. ")" else "", step),
+        on_click = "popup:toggle:ControlCenter",
         on_scroll_up = "brightness:step:" .. tostring(step),
         on_scroll_down = on_scroll_down,
         children = children,

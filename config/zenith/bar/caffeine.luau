@@ -18,6 +18,7 @@ local function resolve_icon(active: boolean, style: string): string
 end
 
 local function turn_off_caffeine()
+    -- Chamado do timer (Zenith.delay): Zenith.action só é drenado após clique, então vai pelo IPC do daemon
     pcall(Zenith.spawn, "zenith", { "action", "idle:uninhibit:" .. REASON }, 3000)
 end
 

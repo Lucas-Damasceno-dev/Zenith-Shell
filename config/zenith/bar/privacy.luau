@@ -60,9 +60,11 @@ local function Privacy(props: any?)
 
     return Common.frame("zenith_privacy_widget", props, {
         children = children,
-        tooltip = string.format("Privacidade: %s\n• Clique: Painel de Áudio/Entradas", status_desc),
+        tooltip = string.format("Privacidade: %s\n• Clique: Painel de Áudio/Entradas\n• Botão Direito: Alternar mudo do microfone", status_desc),
         on_click = "popup:toggle:Audio",
-        on_right_click = "popup:toggle:Audio",
+        on_right_click = function()
+            Common.service("ToggleSourceMute")
+        end,
     })
 end
 

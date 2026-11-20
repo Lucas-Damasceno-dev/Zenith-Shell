@@ -42,7 +42,7 @@ Registry.general = {
         prefixes = { "bar.format_preset", "bar.position", "bar.layer", "bar.geometry", "bar.styling_scope", "bar.autoHide",
             "bar.autoHideDelayMs", "bar.autohide_mode", "bar.autohide_block_fullscreen", "bar.trigger_height", "bar.opacity",
             "bar.exclusive_zone", "bar.monitor_mode", "bar.cluster_left_visible", "bar.cluster_right_visible",
-            "bar.border_color_type", "bar.border_color_custom" },
+            "bar.border_color_type", "bar.border_color_custom", "bar.icon_tint" },
         keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda resolucao refresh taxa hz monitores script personalizado bash",
         badge = function() return Strings.truncate(Formats.get(Store.get("bar.format_preset", "split_islands")).name, 11), true end },
     { id = "clock", icon = "󰅐", label = "Hora e Data", breadcrumb = "Hora e Data", module = "settings/pages/clock", widget = "clock",
@@ -82,6 +82,7 @@ local EXTRA_PREFIXES: { [string]: { string } } = {
     degraded = { "system.degraded" },
     taskbar = { "bar.taskbar" },
     overview = { "overlays.expose" },
+    usb = { "overlays.usb" },
 }
 
 -- Palavras-chave adicionais para widgets da barra (enriquecimento sem tocar em bar/widgets)

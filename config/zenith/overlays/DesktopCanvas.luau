@@ -425,17 +425,33 @@ local function DesktopCanvasOverlay()
         }),
     }, { height = NOTES_H })
 
+    local show_clock = Store.get("overlays.desktop_canvas.show_clock", true) ~= false
+    local show_weather = Store.get("overlays.desktop_canvas.show_weather", true) ~= false
+    local show_notes = Store.get("overlays.desktop_canvas.show_notes", true) ~= false
+
     local body: { any } = {
         Overlay.title("󰧨", "Área de Trabalho", "Canvas ambiental"),
-        clock_box,
-        metrics_card,
-        spectrum_widget,
-        weather_card,
-        notes_card,
     }
 
-    local items_count = 6
-    local win_height = PAD_Y + TITLE_H + CLOCK_BOX_H + METRICS_H + SPECTRUM_H + WEATHER_H + NOTES_H + ((items_count - 1) * GAP)
+    local items_h = 0
+    if show_clock then
+        table.insert(body, clock_box)
+        items_h = items_h + CLOCK_BOX_H
+    end
+    table.insert(body, metrics_card)
+    items_h = items_h + METRICS_H
+    table.insert(body, spectrum_widget)
+    items_h = items_h + SPECTRUM_H
+    if show_weather then
+        table.insert(body, weather_card)
+        items_h = items_h + WEATHER_H
+    end
+    if show_notes then
+        table.insert(body, notes_card)
+        items_h = items_h + NOTES_H
+    end
+
+    local win_height = PAD_Y + TITLE_H + items_h + ((#body - 1) * GAP)
 
     return Overlay.window({
         side = "center",

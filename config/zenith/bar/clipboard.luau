@@ -19,7 +19,15 @@ local function Clipboard(props: any?)
         Zenith.Text({ id = "clipboard_widget_icon", text = "󰅌", font_size = Common.icon_size(compact), color = Common.icon_color() }),
     }
     if show_count and count > 0 then
-        table.insert(children, Zenith.Text({ id = "clipboard_widget_text", text = tostring(count), font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text }))
+        table.insert(children, Zenith.Text({
+            id = "clipboard_widget_text",
+            text = tostring(count),
+            width_template = "00",
+            font_family = Theme.mono,
+            font_size = Common.text_size(compact),
+            font_weight = "bold",
+            color = Theme.text,
+        }))
     end
     return Common.frame("zenith_clipboard_widget", props, {
         tooltip = string.format("Clipboard: %d entrada(s)\nClique: histórico", count),

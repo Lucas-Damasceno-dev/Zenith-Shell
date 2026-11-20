@@ -56,6 +56,8 @@ local function USB(props: any?)
         table.insert(children, Zenith.Text({
             id = "usb_widget_text",
             text = tostring(count),
+            width_template = "0",
+            font_family = Theme.mono,
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = Theme.text,

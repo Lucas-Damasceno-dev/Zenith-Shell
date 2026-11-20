@@ -83,8 +83,11 @@ local function Workspaces(props: any?)
 
         local indicator
         if style == "numbers" then
+            local is_num = tonumber(ws.name) ~= nil
             indicator = Zenith.Text({
                 text = ws.name,
+                width_template = if is_num then "0" else nil,
+                font_family = if is_num then Theme.mono else nil,
                 font_size = Common.text_size(compact),
                 font_weight = if is_active then "bold" else "medium",
                 color = if is_active or ws.urgent then color elseif occupied then Theme.text else Theme.text_muted,

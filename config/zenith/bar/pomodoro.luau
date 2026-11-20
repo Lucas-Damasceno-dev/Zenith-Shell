@@ -55,13 +55,16 @@ local function Pomodoro(props: any?)
 
     local state_label = if is_break then "Pausa" elseif running then "Foco" else "Inativo"
 
+    -- Anteriormente "popup:toggle:Calendar"; clique direito reinicia o Pomodoro
     return Common.frame("zenith_pomodoro_widget", props, {
         children = children,
-        tooltip = string.format("Pomodoro: %s (%s)\n• Clique: Iniciar / Pausar\n• Botão Direito: Calendário", state_label, format_timer(remaining)),
+        tooltip = string.format("Pomodoro: %s (%s)\n• Clique: Iniciar / Pausar\n• Botão Direito: Reiniciar", state_label, format_timer(remaining)),
         on_click = function()
             PomoEngine.toggle()
         end,
-        on_right_click = "popup:toggle:Calendar",
+        on_right_click = function()
+            PomoEngine.reset()
+        end,
     })
 end
 

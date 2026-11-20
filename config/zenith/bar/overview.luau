@@ -35,9 +35,9 @@ local function Overview(props: any?)
 
     return Common.frame("zenith_overview_widget", props, {
         children = children,
-        tooltip = "Visão Geral (Overview & Exposé)\n• Clique: Alternar Visão Geral / Exposé\n• Botão Direito: Exposé de Janelas\n• Botão Meio: Lançador\n• Rolagem: Alternar Workspaces",
+        tooltip = "Visão Geral (Overview & Exposé)\n• Clique: Alternar Visão Geral / Exposé\n• Botão Direito: Seletor de Workspaces\n• Botão Meio: Lançador\n• Rolagem: Alternar Workspaces",
         on_click = "popup:toggle:Expose",
-        on_right_click = "popup:toggle:Expose",
+        on_right_click = "popup:toggle:WorkspaceSwitcher",
         on_middle_click = "popup:toggle:Launcher",
         on_scroll_up = function()
             local snap = Common.service("Workspaces") or {}

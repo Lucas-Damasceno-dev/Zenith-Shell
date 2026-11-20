@@ -34,6 +34,7 @@
     "border_color_type": "subtle",
     "brightness": {
       "enabled": false,
+      "min_brightness": 5,
       "position": "right",
       "scroll_step": 5,
       "show_percent": true,
@@ -128,6 +129,8 @@
       "hide_when_idle": true,
       "max_chars": 32,
       "position": "center",
+      "right_click_action": "popup",
+      "scroll_action": "track",
       "show_artist": true,
       "slot": 1
     },
@@ -137,6 +140,7 @@
       "label_mode": "name",
       "max_chars": 16,
       "position": "right",
+      "show_signal": false,
       "slot": 2
     },
     "notifications": {
@@ -221,6 +225,7 @@
       "slot": 2
     },
     "weather": {
+      "click_action": "popup:toggle:Weather",
       "enabled": true,
       "position": "center",
       "show_city": false,

@@ -221,6 +221,10 @@ function View.build_app_item(
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
     local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
+    local cat_icon = Apps.get_category_icon(app.categories, app.name, app.exec)
+    if cat_icon == "󰀻" then
+        cat_icon = "󰖲"
+    end
 
     return Zenith.Box({
         id = (if is_prev then "launcher_preview_item_" else "launcher_item_") .. tostring(actionable_count),
@@ -271,7 +275,7 @@ function View.build_app_item(
                                 })
                             else
                                 Zenith.Text({
-                                    text = Apps.get_category_icon(app.categories, app.name, app.exec),
+                                    text = cat_icon,
                                     font_size = if is_compact then Theme.font.title else Theme.font.headline,
                                     color = if is_selected then Theme.primary else Theme.text_muted,
                                 }),

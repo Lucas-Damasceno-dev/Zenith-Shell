@@ -97,7 +97,10 @@ local function DynamicIslandOverlay()
     -- 6. Detecção de Sessão Pomodoro / Foco
     local pomodoro_active = not is_prev and (Store.get("services.pomodoro.running", false) == true or Store.get("ephemeral:dynamic_island.pomodoro", nil) ~= nil)
 
-    local is_alert_state = is_recording or is_battery_critical or kde_alert ~= nil or active_notif ~= nil or osd_data ~= nil or alert ~= nil or privacy_active or pomodoro_active
+    local show_alerts = Store.get("overlays.dynamic_island.show_alerts", true) ~= false
+    local show_media = Store.get("overlays.dynamic_island.show_media", true) ~= false
+
+    local is_alert_state = show_alerts and (is_recording or is_battery_critical or kde_alert ~= nil or active_notif ~= nil or osd_data ~= nil or alert ~= nil or privacy_active or pomodoro_active)
 
     -- 7. Detecção de Mídia MPRIS
     local explicit_mode = Store.get("ephemeral:dynamic_island.mode", nil)
@@ -138,7 +141,7 @@ local function DynamicIslandOverlay()
         end
     end
 
-    local is_media_state = not is_alert_state and ((explicit_mode == "media") or media_alert_active or (media_available and (is_playing or snap.status == "Paused")))
+    local is_media_state = show_media and not is_alert_state and ((explicit_mode == "media") or media_alert_active or (media_available and (is_playing or snap.status == "Paused")))
 
     local body: { any } = {}
     local win_height = 0

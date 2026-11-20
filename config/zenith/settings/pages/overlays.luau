@@ -267,7 +267,6 @@ local function OverlaysPage()
                 end),
             }),
             C.row({
-                C.toggle("toggle_usb_auto_mount", "overlays.usb.auto_mount", false, "󰐕", "Montar automaticamente", "Monta pendrives ao conectar"),
                 C.toggle("toggle_usb_show_size", "overlays.usb.show_size", true, "󰋊", "Exibir capacidade", "Mostra o tamanho em GB"),
             }),
         }))
@@ -305,11 +304,11 @@ local function OverlaysPage()
                 end),
             }),
             C.row({
-                C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "", "Relógio Gigante", "Exibir hora e data no canvas"),
-                C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "", "Previsão do Clima", "Exibir temperatura e condição"),
+                C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "󰅐", "Relógio Gigante", "Exibir hora e data no canvas"),
+                C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "󰖐", "Previsão do Clima", "Exibir temperatura e condição"),
             }),
             C.row({
-                C.toggle("toggle_canvas_notes", "overlays.desktop_canvas.show_notes", true, "", "Notas Rápidas", "Exibir bloco de anotações no desktop"),
+                C.toggle("toggle_canvas_notes", "overlays.desktop_canvas.show_notes", true, "󰠮", "Notas Rápidas", "Exibir bloco de anotações no desktop"),
             }),
         }))
         table.insert(children, C.section("Anotações na Tela (Screen Draw)", "Ferramentas de desenho livre e marcação visual via gromit-mpx.", {
@@ -420,9 +419,6 @@ local function OverlaysPage()
                 C.button("btn_open_scratchpad", "󰖯", "Abrir Scratchpad", function()
                     Zenith.action("popup:toggle:Scratchpad")
                 end),
-            }),
-            C.row({
-                C.text_field("field_scratchpad_cmd", "overlays.scratchpad.toggle_command", "hyprctl dispatch togglespecialworkspace", "󰖲", "Comando de alternância", "hyprctl dispatch togglespecialworkspace"),
             }),
         }))
         table.insert(children, C.section("Zonas e Layout de Janelas (Window Snapping)", "Divisão de tela em metades, terços, cantos e modo PIP.", {

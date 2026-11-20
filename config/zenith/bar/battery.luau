@@ -73,7 +73,7 @@ local function Battery(props: any?)
         table.insert(children, Zenith.Text({
             id = "battery_widget_text",
             text = table.concat(text_parts, " "),
-            width_template = "00%",
+            width_template = if show_time then "100% (00h00m)" else "100%",
             font_family = Theme.mono, -- dígitos de largura igual
             font_size = Common.text_size(compact),
             font_weight = "bold",
@@ -82,17 +82,12 @@ local function Battery(props: any?)
     end
 
     local time_info = if time_remaining then "\nTempo restante: " .. time_remaining else ""
+    -- Scroll de brilho (StepBrightness) removido da bateria para evitar conflito com o widget de brilho.
     return Common.frame("zenith_battery_widget", props, {
         children = children,
-        tooltip = string.format("Bateria: %d%% (%s)%s\n• Clique: Detalhes da bateria\n• Rolagem: Ajustar brilho (±5%%)", percent, if status ~= "" then status else "—", time_info),
+        tooltip = string.format("Bateria: %d%% (%s)%s\n• Clique: Detalhes da bateria", percent, if status ~= "" then status else "—", time_info),
         on_click = "popup:toggle:Battery",
         on_right_click = "popup:toggle:Battery",
-        on_scroll_up = function()
-            Common.service("StepBrightness", 5)
-        end,
-        on_scroll_down = function()
-            Common.service("StepBrightness", -5)
-        end,
     })
 end
 

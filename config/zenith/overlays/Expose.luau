@@ -188,7 +188,9 @@ local function ExposeOverlay()
 
     local query = string.lower(tostring(Store.get(QUERY_KEY, "") or ""))
     local selected_ws = tonumber(Store.get(WS_FILTER_KEY, 0)) or 0
-    local filter_mode = tostring(Store.get(FILTER_MODE_KEY, "all") or "all")
+    local default_filter_pref = Store.get("overlays.expose.default_filter", "all")
+    local default_mode = if default_filter_pref == "current" or default_filter_pref == "currentWs" then "currentWs" else "all"
+    local filter_mode = tostring(Store.get(FILTER_MODE_KEY, default_mode) or default_mode)
 
     local active_ws = 1
     for _, c in ipairs(clients) do

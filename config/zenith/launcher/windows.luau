@@ -3,6 +3,7 @@
 -- Filtragem, ordenação por workspace/foco e renderização de itens de janela aberta
 
 local Theme = Zenith.import("core/theme")
+local Overlay = Zenith.import("core/overlay")
 local Apps = Zenith.import("launcher/apps")
 
 local Windows = {}
@@ -103,6 +104,7 @@ local function build_window_item(
         win_icon = "󰖲"
     end
     local ws_num = tonumber(win.workspace) or 1
+    local n = ws_num
 
     return Zenith.Box({
         id = "launcher_window_" .. tostring(idx),
@@ -139,7 +141,7 @@ local function build_window_item(
                         flex_shrink = 0,
                         background = if is_selected then Theme.surface else Theme.surface_variant,
                         border_width = 1,
-                        border_color = Theme.border,
+                        border_color = Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
                             Zenith.Text({
@@ -181,22 +183,7 @@ local function build_window_item(
                 gap = 6,
                 flex_shrink = 0,
                 children = {
-                    Zenith.Box({
-                        direction = "row",
-                        align_items = "center",
-                        padding = { horizontal = 6, vertical = 2 },
-                        background = Theme.surface,
-                        border_radius = Theme.radius.xs,
-                        border_width = 1,
-                        border_color = Theme.border,
-                        children = {
-                            Zenith.Text({
-                                text = string.format("WS %d", ws_num),
-                                font_size = Theme.font.caption,
-                                color = Theme.text_muted,
-                            }),
-                        },
-                    }),
+                    Overlay.chip("WS " .. n), -- string.format("WS %d", ws_num)
                     if is_selected then
                         Zenith.Box({
                             direction = "row",

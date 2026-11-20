@@ -58,6 +58,28 @@ local function LauncherPage()
         }))
     end
 
+    local current_engine = tostring(Store.get("launcher.web_search_engine", "https://duckduckgo.com/?q=") or "")
+    local is_custom_engine = current_engine ~= "https://duckduckgo.com/?q="
+        and current_engine ~= "https://www.google.com/search?q="
+        and current_engine ~= "https://search.brave.com/search?q="
+        and current_engine ~= "https://kagi.com/search?q="
+
+    local web_search_children = {
+        C.row({
+            C.toggle("toggle_launcher_web_fallback", "launcher.web_search_fallback", true, "󰖟", "Busca na Web", "Pesquisa na web se não houver app correspondente"),
+        }),
+        C.chips("chip_launcher_engine_", "launcher.web_search_engine", "https://duckduckgo.com/?q=", {
+            { id = "chip_launcher_engine_ddg", value = "https://duckduckgo.com/?q=", label = "DuckDuckGo" },
+            { id = "chip_launcher_engine_google", value = "https://www.google.com/search?q=", label = "Google" },
+            { id = "chip_launcher_engine_brave", value = "https://search.brave.com/search?q=", label = "Brave" },
+            { id = "chip_launcher_engine_kagi", value = "https://kagi.com/search?q=", label = "Kagi" },
+            { id = "chip_launcher_engine_custom", value = if is_custom_engine then current_engine else "custom", label = "Personalizado" },
+        }),
+    }
+    if is_custom_engine then
+        table.insert(web_search_children, C.text_field("input_launcher_web_engine", "launcher.web_search_engine", "https://duckduckgo.com/?q=", "󰖟", "URL de busca", "https://duckduckgo.com/?q="))
+    end
+
     return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias, modos e painel de prévia.", {
         C.section("Janela", "Dimensões da janela ao abrir e painel de prévia.", {
             C.overlay_preview("preview_launcher", "Launcher"),
@@ -168,18 +190,7 @@ local function LauncherPage()
                 C.toggle("toggle_launcher_enable_hardware_controls", "launcher.enable_hardware_controls", true, "󰕾", "Controles de Hardware", "Atalhos diretos \"vol \" e \"bri \" no Launcher"),
             }),
         }),
-        C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", {
-            C.row({
-                C.toggle("toggle_launcher_web_fallback", "launcher.web_search_fallback", true, "󰖟", "Busca na Web", "Pesquisa na web se não houver app correspondente"),
-            }),
-            C.chips("chip_launcher_engine_", "launcher.web_search_engine", "https://duckduckgo.com/?q=", {
-                { id = "chip_launcher_engine_ddg", value = "https://duckduckgo.com/?q=", label = "DuckDuckGo" },
-                { id = "chip_launcher_engine_google", value = "https://www.google.com/search?q=", label = "Google" },
-                { id = "chip_launcher_engine_brave", value = "https://search.brave.com/search?q=", label = "Brave" },
-                { id = "chip_launcher_engine_kagi", value = "https://kagi.com/search?q=", label = "Kagi" },
-            }),
-            C.text_field("input_launcher_web_engine", "launcher.web_search_engine", "https://duckduckgo.com/?q=", "󰖟", "URL de busca", "https://duckduckgo.com/?q="),
-        }),
+        C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", web_search_children),
         C.section("Histórico de uso", "Frequência de abertura utilizada na ordenação por mais usados.", history_children),
     })
 end

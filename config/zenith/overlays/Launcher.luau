@@ -700,6 +700,21 @@ local function Launcher()
             }
         end
 
+        if #filtered_apps == 0 then
+            table.insert(app_items, Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                padding = { horizontal = 14, vertical = 6 },
+                children = {
+                    Zenith.Text({
+                        text = "Nenhum aplicativo para “" .. query .. "”",
+                        font_size = Theme.font.caption,
+                        color = Theme.text_muted,
+                    }),
+                },
+            }))
+        end
+
         table.insert(app_items, View.build_web_search_card(
             query,
             search_url,

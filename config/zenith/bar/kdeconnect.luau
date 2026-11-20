@@ -134,6 +134,8 @@ local function KdeConnect(props: any?)
         table.insert(children, Zenith.Text({
             id = "kdeconnect_widget_battery",
             text = string.format("%d%%", battery),
+            width_template = "100%",
+            font_family = Theme.mono,
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = Theme.text,
@@ -153,9 +155,14 @@ local function KdeConnect(props: any?)
         battery_str
     )
 
-    local ring_cmd = if dev_id ~= ""
-        then "cmd:kdeconnect-cli --ring -d " .. dev_id
-        else "cmd:kdeconnect-cli --ring"
+    local on_ring = function()
+        local args = { "--ring" }
+        if dev_id ~= "" then
+            table.insert(args, "-d")
+            table.insert(args, dev_id)
+        end
+        pcall((Zenith :: any).spawn, "kdeconnect-cli", args, 3000)
+    end
 
     local ping_cmd = if dev_id ~= ""
         then "cmd:kdeconnect-cli --ping -d " .. dev_id
@@ -165,7 +172,7 @@ local function KdeConnect(props: any?)
         children = children,
         tooltip = tooltip,
         on_click = "popup:toggle:Phone",
-        on_right_click = ring_cmd,
+        on_right_click = on_ring,
         on_middle_click = ping_cmd,
     })
 end

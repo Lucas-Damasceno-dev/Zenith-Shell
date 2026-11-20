@@ -54,6 +54,8 @@ local function Notifications(props: any?)
         table.insert(children, Zenith.Text({
             id = "notifications_widget_text",
             text = if count > 99 then "99+" else tostring(count),
+            width_template = "00+",
+            font_family = Theme.mono,
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = if has_critical then Theme.error else Theme.text,

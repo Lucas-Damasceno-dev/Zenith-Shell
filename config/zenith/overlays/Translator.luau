@@ -22,6 +22,15 @@ local KEY_TARGET = "ephemeral:translator.target_lang"
 local KEY_TRANSLATING = "ephemeral:translator.is_translating"
 local KEY_STATUS = "ephemeral:translator.status_text"
 
+local function get_target_lang(): string
+    local def = tostring(Store.get("overlays.translator.target_lang", "pt") or "pt")
+    local val = Store.get(KEY_TARGET, def)
+    if val == nil or val == "" then
+        return def
+    end
+    return tostring(val)
+end
+
 local SAMPLE_ORIGINAL = "Wayland is a communication protocol that specifies the communication between a display server and its clients."
 local SAMPLE_TRANSLATED = "Wayland é um protocolo de comunicação que especifica a comunicação entre um servidor de exibição e seus clientes."
 
@@ -128,7 +137,7 @@ local function paste_from_clipboard(primary: boolean, is_preview: boolean)
         local text = string.match(tostring(res.stdout or ""), "^%s*(.-)%s*$") or ""
         if #text > 0 then
             Store.set(KEY_INPUT, text)
-            local t_lang = tostring(Store.get(KEY_TARGET, "pt") or "pt")
+            local t_lang = get_target_lang()
             local s_lang = tostring(Store.get(KEY_SOURCE, "auto") or "auto")
             translate_text(text, t_lang, s_lang, false)
         else
@@ -142,7 +151,7 @@ local function paste_from_clipboard(primary: boolean, is_preview: boolean)
 end
 
 local function swap_languages(is_preview: boolean)
-    local current_target = tostring(Store.get(KEY_TARGET, "pt") or "pt")
+    local current_target = get_target_lang()
     local current_source = tostring(Store.get(KEY_SOURCE, "auto") or "auto")
 
     local new_target = "pt"
@@ -202,7 +211,7 @@ local function TranslatorOverlay()
 
     local target_lang = if is_preview
         then "PT"
-        else string.upper(tostring(Store.get(KEY_TARGET, "pt") or "pt"))
+        else string.upper(get_target_lang())
 
     local is_translating = if is_preview
         then false
@@ -445,7 +454,7 @@ local function TranslatorOverlay()
                     Store.set(KEY_INPUT, new_val)
                 end,
                 on_submit = function(sub_val: string)
-                    local t_lang = tostring(Store.get(KEY_TARGET, "pt") or "pt")
+                    local t_lang = get_target_lang()
                     local s_lang = tostring(Store.get(KEY_SOURCE, "auto") or "auto")
                     translate_text(sub_val, t_lang, s_lang, is_preview)
                 end,
@@ -579,7 +588,7 @@ local function TranslatorOverlay()
                 cursor = "pointer",
                 on_click = function()
                     local cur = tostring(Store.get(KEY_INPUT, "") or "")
-                    local t_lang = tostring(Store.get(KEY_TARGET, "pt") or "pt")
+                    local t_lang = get_target_lang()
                     local s_lang = tostring(Store.get(KEY_SOURCE, "auto") or "auto")
                     translate_text(cur, t_lang, s_lang, is_preview)
                 end,

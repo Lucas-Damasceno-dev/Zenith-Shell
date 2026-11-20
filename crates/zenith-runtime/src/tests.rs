@@ -1524,9 +1524,9 @@ fn test_all_concave_bar_presets_eval() {
         let telem = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true)"#, "bar/telemetry");
         match &telem {
             UiNode::Box { on_click, tooltip, .. } => {
-                assert_eq!(on_click.as_deref(), Some("popup:toggle:Settings"));
-                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Configurações"));
-                assert!(!tooltip.as_deref().unwrap_or("").contains("• Clique: Monitor do Sistema"));
+                assert_eq!(on_click.as_deref(), Some("popup:toggle:SystemMonitor"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Painel do sistema"));
+                assert!(!tooltip.as_deref().unwrap_or("").contains("• Clique: Configurações"));
             }
             _ => panic!("esperado Box"),
         }
@@ -1535,7 +1535,7 @@ fn test_all_concave_bar_presets_eval() {
         match &telem_custom {
             UiNode::Box { on_click, tooltip, .. } => {
                 assert!(on_click.as_deref().unwrap_or("").starts_with("cmd:"));
-                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Monitor do Sistema"));
+                assert!(tooltip.as_deref().unwrap_or("").contains("• Clique: Monitor no terminal"));
             }
             _ => panic!("esperado Box"),
         }
@@ -1622,7 +1622,8 @@ fn test_all_concave_bar_presets_eval() {
         assert!(texts_of(&disk).contains(&"93%".to_string()));
         match &disk {
             UiNode::Box { on_click, tooltip, .. } => {
-                assert_eq!(on_click.as_deref(), Some("cmd:xdg-open ~"));
+                let click = on_click.as_deref().unwrap_or("");
+                assert!(click.starts_with("open:/") || click == "cmd:xdg-open ~", "disco abre a home por argv (open:): {click}");
                 assert!(tooltip.as_deref().unwrap_or("").contains("Clique: Abrir gerenciador de arquivos"));
             }
             _ => panic!("esperado Box"),

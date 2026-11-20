@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
 
 local function build_record_action(): string
     local audio = Store.get("bar.recorder.audio", false) == true
@@ -40,7 +41,7 @@ local function build_record_action(): string
     if mode == "region" then
         table.insert(parts, '-g "$(slurp)"')
     end
-    table.insert(parts, '-f "' .. safe_dir .. '/zenith-record-$(date +%s).mp4"')
+    table.insert(parts, "-f " .. Strings.shell_quote(safe_dir) .. "/zenith-record-$(date +%s).mp4")
 
     return "cmd:" .. table.concat(parts, " ")
 end

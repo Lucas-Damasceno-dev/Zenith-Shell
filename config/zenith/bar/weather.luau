@@ -30,7 +30,16 @@ local function Weather(props: any?)
 
     local children: { any } = {
         Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Common.icon_color() }),
-        Zenith.Text({ id = "weather_widget_text", text = text, font_size = Common.text_size(compact), font_weight = "bold", color = Theme.text, truncate = true }),
+        Zenith.Text({
+            id = "weather_widget_text",
+            text = text,
+            width_template = if show_city and city ~= "" then city .. " -00°C" else "-00°C",
+            font_family = Theme.mono,
+            font_size = Common.text_size(compact),
+            font_weight = "bold",
+            color = Theme.text,
+            truncate = true,
+        }),
     }
     if show_condition and condition ~= "" then
         table.insert(children, Zenith.Text({

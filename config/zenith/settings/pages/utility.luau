@@ -40,7 +40,8 @@ local function UtilityPage()
                 { value = "mkv", label = "MKV", hint = "Matroska" },
                 { value = "webm", label = "WebM", hint = "VP8/VP9" },
             }),
-            C.chips("chip_util_recorder_fps_", "bar.recorder.fps", 30, {
+            C.chips("chip_util_recorder_fps_", "bar.recorder.fps", 0, {
+                { value = 0, label = "FPS Padrão", hint = "Automático do sistema" },
                 { value = 30, label = "30 FPS", hint = "Econômico" },
                 { value = 60, label = "60 FPS", hint = "Fluido" },
             }),

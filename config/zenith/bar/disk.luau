@@ -34,9 +34,15 @@ local function Disk(props: any?)
         text = string.format("%d%%", percent)
     end
 
+    local home = if type(Zenith.env) == "function" then Zenith.env("HOME") else nil
+    local on_click = "cmd:xdg-open ~"
+    if home and home ~= "" then
+        on_click = "open:" .. home
+    end
+
     return Common.frame("zenith_disk_widget", props, {
         tooltip = string.format("Disco %s: %d%% usado\n%.1f GB usados • %.1f GB livres (total: %.1f GB)\nClique: Abrir gerenciador de arquivos", mount, percent, used_gb, free_gb, total_gb),
-        on_click = "cmd:xdg-open ~",
+        on_click = on_click,
         children = {
             Zenith.Text({ id = "disk_widget_icon", text = "󰋊", font_size = Common.icon_size(compact), color = if alert then Theme.error else Common.icon_color() }),
             Zenith.Text({ id = "disk_widget_text", text = text, width_template = if display == "free" then "000 G livres" elseif display == "used" then "000 G" else "00%", font_family = Theme.mono, font_size = Common.text_size(compact), font_weight = "bold", color = if alert then Theme.error else Theme.text }),

@@ -88,67 +88,79 @@ local function ControlCenterOverlay()
         },
     })
 
-    -- Toggles Rápidos (grade 2x3 com Overlay.button preservando exatos contratos anti-regressão)
-    local row_toggles_1 = Zenith.Box({
-        direction = "row",
-        gap = 8,
-        width = "100%",
-        children = {
-            Overlay.button("cc_wifi", if wifi_enabled then "󰤨" else "󰤭", "Wi-Fi", if is_preview then nil else function()
-                Common.service("SetWifiEnabled", not wifi_enabled)
-                local _ = "network:toggle_wifi"
-            end, { accent = wifi_enabled, grow = true }),
-            Overlay.button("cc_bt", if bt_enabled then "󰂯" else "󰂲", "Bluetooth", "bluetooth:toggle", { accent = bt_enabled, grow = true }),
-        },
-    })
+    -- Toggles Rápidos (grade com Overlay.button preservando exatos contratos anti-regressão)
+    local btn_wifi = Overlay.button("cc_wifi", if wifi_enabled then "󰤨" else "󰤭", "Wi-Fi", if is_preview then nil else function()
+        Common.service("SetWifiEnabled", not wifi_enabled)
+        local _ = "network:toggle_wifi"
+    end, { accent = wifi_enabled, grow = true })
 
-    local row_toggles_2 = Zenith.Box({
-        direction = "row",
-        gap = 8,
-        width = "100%",
-        children = {
-            Overlay.button("cc_dark", if is_dark then "󰖔" else "󰖨", "Tema Escuro", function()
-                if not is_preview then
-                    Store.set("appearance.darkMode", not is_dark)
-                end
-            end, { accent = is_dark, grow = true }),
-            Overlay.button("cc_dnd", if is_dnd then "󰂛" else "󰂚", "Não Perturbe", function()
-                if not is_preview then
-                    Store.set("notifications.dnd", not is_dnd)
-                end
-            end, { accent = is_dnd, grow = true }),
-        },
-    })
+    local btn_bt = Overlay.button("cc_bt", if bt_enabled then "󰂯" else "󰂲", "Bluetooth", "bluetooth:toggle", { accent = bt_enabled, grow = true })
 
-    local row_toggles_3 = Zenith.Box({
-        direction = "row",
-        gap = 8,
-        width = "100%",
-        children = {
-            Overlay.button("cc_night", if is_night then "󰖔" else "󱩌", "Luz Noturna", function()
-                if not is_preview then
-                    local nxt = not is_night
-                    Store.set("system.night_light", nxt)
-                    Zenith.spawn("bash", {
-                        "-c",
-                        'if command -v hyprsunset >/dev/null 2>&1; then if [ "$1" = "true" ]; then hyprsunset -t 4500 >/dev/null 2>&1 & else pkill hyprsunset || true; fi; elif command -v gammastep >/dev/null 2>&1; then if [ "$1" = "true" ]; then gammastep -O 4500 >/dev/null 2>&1 & else pkill gammastep || true; fi; fi',
-                        "--",
-                        if nxt then "true" else "false",
-                    })
-                end
-            end, { accent = is_night, grow = true }),
-            Overlay.button("cc_game", if is_game then "󰊴" else "󰊵", "Modo Jogo", function()
-                if not is_preview then
-                    local nxt = not is_game
-                    Store.set("system.game_mode", nxt)
-                    -- Opções de config (não dispatchers): sem animações e sem blur enquanto o modo estiver ligado
-                    local enabled = if nxt then "false" else "true"
-                    Zenith.Services.HyprKeyword("animations:enabled", enabled)
-                    Zenith.Services.HyprKeyword("decoration:blur:enabled", enabled)
-                end
-            end, { accent = is_game, grow = true }),
-        },
-    })
+    local btn_dark = Overlay.button("cc_dark", if is_dark then "󰖔" else "󰖨", "Tema Escuro", function()
+        if not is_preview then
+            Store.set("appearance.darkMode", not is_dark)
+        end
+    end, { accent = is_dark, grow = true })
+
+    local btn_dnd = Overlay.button("cc_dnd", if is_dnd then "󰂛" else "󰂚", "Não Perturbe", function()
+        if not is_preview then
+            Store.set("notifications.dnd", not is_dnd)
+        end
+    end, { accent = is_dnd, grow = true })
+
+    local btn_night = Overlay.button("cc_night", if is_night then "󰖔" else "󱩌", "Luz Noturna", function()
+        if not is_preview then
+            local nxt = not is_night
+            Store.set("system.night_light", nxt)
+            Zenith.spawn("bash", {
+                "-c",
+                'if command -v hyprsunset >/dev/null 2>&1; then if [ "$1" = "true" ]; then hyprsunset -t 4500 >/dev/null 2>&1 & else pkill hyprsunset || true; fi; elif command -v gammastep >/dev/null 2>&1; then if [ "$1" = "true" ]; then gammastep -O 4500 >/dev/null 2>&1 & else pkill gammastep || true; fi; fi',
+                "--",
+                if nxt then "true" else "false",
+            })
+        end
+    end, { accent = is_night, grow = true })
+
+    local btn_game = Overlay.button("cc_game", if is_game then "󰊴" else "󰊵", "Modo Jogo", function()
+        if not is_preview then
+            local nxt = not is_game
+            Store.set("system.game_mode", nxt)
+            -- Opções de config (não dispatchers): sem animações e sem blur enquanto o modo estiver ligado
+            local enabled = if nxt then "false" else "true"
+            Zenith.Services.HyprKeyword("animations:enabled", enabled)
+            Zenith.Services.HyprKeyword("decoration:blur:enabled", enabled)
+        end
+    end, { accent = is_game, grow = true })
+
+    local quick_buttons: { any } = {}
+    if Store.get("overlays.control_center.show_wifi", true) ~= false then
+        table.insert(quick_buttons, btn_wifi)
+    end
+    if Store.get("overlays.control_center.show_bluetooth", true) ~= false then
+        table.insert(quick_buttons, btn_bt)
+    end
+    if Store.get("overlays.control_center.show_dark_mode", true) ~= false then
+        table.insert(quick_buttons, btn_dark)
+    end
+    if Store.get("overlays.control_center.show_dnd", true) ~= false then
+        table.insert(quick_buttons, btn_dnd)
+    end
+    table.insert(quick_buttons, btn_night)
+    table.insert(quick_buttons, btn_game)
+
+    local quick_rows: { any } = {}
+    for i = 1, #quick_buttons, 2 do
+        local row_children = { quick_buttons[i] }
+        if quick_buttons[i + 1] then
+            table.insert(row_children, quick_buttons[i + 1])
+        end
+        table.insert(quick_rows, Zenith.Box({
+            direction = "row",
+            gap = 8,
+            width = "100%",
+            children = row_children,
+        }))
+    end
 
     -- Linha de Slider de Volume com atalho para o Mixer (Paridade Quickshell)
     local volume_row = Zenith.Box({
@@ -407,16 +419,29 @@ local function ControlCenterOverlay()
         children = footer_children,
     })
 
+    local show_volume = Store.get("overlays.control_center.show_volume", true) ~= false
+    local show_brightness = Store.get("overlays.control_center.show_brightness", true) ~= false
+
     local body: { any } = {
         header_actions,
-        Overlay.label("Atalhos rápidos"),
-        row_toggles_1,
-        row_toggles_2,
-        row_toggles_3,
-        Overlay.label("Controles"),
-        volume_row,
-        brightness_row,
     }
+
+    if #quick_buttons > 0 then
+        table.insert(body, Overlay.label("Atalhos rápidos"))
+        for _, r in ipairs(quick_rows) do
+            table.insert(body, r)
+        end
+    end
+
+    if show_volume or show_brightness then
+        table.insert(body, Overlay.label("Controles"))
+        if show_volume then
+            table.insert(body, volume_row)
+        end
+        if show_brightness then
+            table.insert(body, brightness_row)
+        end
+    end
 
     if media_card then
         table.insert(body, Overlay.label("Mídia em reprodução"))
@@ -425,9 +450,11 @@ local function ControlCenterOverlay()
 
     table.insert(body, footer_row)
 
-    local base_h = PAD_Y + TITLE_H + 2 * LABEL_H
-    local sections_h = 3 * BTN_H + 2 * SLIDER_ROW_H + FOOTER_H + (if media_card then (LABEL_H + MEDIA_H) else 0)
-    local win_height = base_h + sections_h + 8 * GAP
+    local num_btn_rows = #quick_rows
+    local num_sliders = (if show_volume then 1 else 0) + (if show_brightness then 1 else 0)
+    local base_h = PAD_Y + TITLE_H + (if #quick_buttons > 0 then LABEL_H else 0) + (if (show_volume or show_brightness) then LABEL_H else 0)
+    local sections_h = num_btn_rows * BTN_H + num_sliders * SLIDER_ROW_H + FOOTER_H + (if media_card then (LABEL_H + MEDIA_H) else 0)
+    local win_height = base_h + sections_h + (#body - 1) * GAP
 
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)
 end
