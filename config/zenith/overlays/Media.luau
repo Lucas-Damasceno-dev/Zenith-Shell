@@ -194,7 +194,7 @@ Keys.on("media", function(key: string, mods: any): any
     if key == "c" or key == "C" then
         local snap = Common.service("Media") or {}
         local text = string.format("%s - %s", snap.artist or "", snap.title or "")
-        Zenith.spawn("bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", text })
+        Zenith.spawn("wl-copy", { "--", text })
         Store.set("ephemeral:media.copied", true)
         return true
     end
@@ -559,7 +559,7 @@ local function MediaOverlay()
             children = {
                 Overlay.button("media_copy_info", if copied_toast then "󰄬" else "󰆏", if copied_toast then "Copiado!" else "Copiar info", function()
                     local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
-                    Zenith.spawn("bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", txt })
+                    Zenith.spawn("wl-copy", { "--", txt })
                     Store.set("ephemeral:media.copied", true)
                 end, { grow = true, accent = copied_toast }),
                 Overlay.button("media_lyrics_toggle", "󰎆", if show_lyrics then "Fechar" else "Letra", function()
@@ -740,6 +740,7 @@ local function MediaOverlay()
         player_cmd = string.gsub(player_cmd, "^%s+", "")
         player_cmd = string.gsub(player_cmd, "%s+$", "")
         if player_cmd ~= "" then
+            -- Comando completo fornecido pelo usuário nas configurações (executado via shell cmd:)
             local action = if is_prev then nil else "cmd:" .. player_cmd
             table.insert(body, Overlay.button("media_open_player", "󰐊", "Abrir player", action, { grow = true }))
         end

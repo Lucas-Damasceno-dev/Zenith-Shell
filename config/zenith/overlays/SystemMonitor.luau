@@ -695,9 +695,7 @@ local function SystemMonitorOverlay()
         local sort_mode = tostring(Store.get("ephemeral:sysmon.proc_sort", "cpu"))
         refresh_processes(sort_mode)
 
-        local raw_procs = if is_prev
-            then PREVIEW_PROCESSES
-            else ((Store.get("ephemeral:sysmon.proc_list", nil) :: any) or PREVIEW_PROCESSES)
+        local raw_procs = if is_prev then PREVIEW_PROCESSES else (Store.get("ephemeral:sysmon.proc_list", nil) :: any)
         local proc_list: { ProcessRow } = if type(raw_procs) == "table" then raw_procs else {}
         local pending_kill_pid = tostring(Store.get("ephemeral:sysmon.kill_confirm_pid", ""))
 
@@ -840,7 +838,8 @@ local function SystemMonitorOverlay()
         end
 
         if #proc_rows == 0 then
-            table.insert(body, Overlay.empty("󰒲", "Nenhum processo encontrado"))
+            local empty_msg = if not is_prev and raw_procs == nil then "Carregando processos..." else "Nenhum processo encontrado"
+            table.insert(body, Overlay.empty("󰒲", empty_msg))
             content_h = content_h + 46
         else
             for _, r in ipairs(proc_rows) do
@@ -851,9 +850,7 @@ local function SystemMonitorOverlay()
     elseif active_tab == "services" then
         -- ── Aba Serviços ──
         refresh_services()
-        local raw_srvs = if is_prev
-            then PREVIEW_SERVICES
-            else ((Store.get("ephemeral:sysmon.srv_list", nil) :: any) or PREVIEW_SERVICES)
+        local raw_srvs = if is_prev then PREVIEW_SERVICES else (Store.get("ephemeral:sysmon.srv_list", nil) :: any)
         local srv_list: { ServiceRow } = if type(raw_srvs) == "table" then raw_srvs else {}
 
         table.insert(body, Zenith.Box({
@@ -945,7 +942,8 @@ local function SystemMonitorOverlay()
         end
 
         if #srv_rows == 0 then
-            table.insert(body, Overlay.empty("󰒲", "Nenhum serviço disponível"))
+            local empty_msg = if not is_prev and raw_srvs == nil then "Carregando serviços..." else "Nenhum serviço disponível"
+            table.insert(body, Overlay.empty("󰒲", empty_msg))
             content_h = content_h + 46
         else
             for _, r in ipairs(srv_rows) do

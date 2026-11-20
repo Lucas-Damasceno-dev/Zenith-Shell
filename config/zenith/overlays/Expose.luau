@@ -182,16 +182,9 @@ local function ExposeOverlay()
         raw_clients = (Zenith :: any).Services.Clients()
     end
 
-    local clients: { any } = {}
-    if is_preview then
-        clients = SAMPLE_WINDOWS
-    elseif type(raw_clients) == "table" and #raw_clients > 0 then
-        clients = raw_clients
-    elseif type(raw_clients) == "table" and #raw_clients == 0 then
-        clients = {}
-    elseif raw_clients == nil then
-        clients = SAMPLE_WINDOWS
-    end
+    local clients: { any } = if is_preview then SAMPLE_WINDOWS
+        elseif type(raw_clients) == "table" then raw_clients
+        else {}
 
     local query = string.lower(tostring(Store.get(QUERY_KEY, "") or ""))
     local selected_ws = tonumber(Store.get(WS_FILTER_KEY, 0)) or 0

@@ -21,7 +21,7 @@ local EMPTY_H = 46 -- altura de Overlay.empty
 local ACTIONS = {
     { id = "lock", icon = "󰌾", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },
     { id = "suspend", icon = "󰤄", label = "Suspender", hotkey = "u", action = "power:suspend", confirm = true },
-    { id = "logout", icon = "󰍃", label = "Encerrar sessão", hotkey = "e", action = "cmd:hyprctl dispatch 'hl.dsp.exit()'", confirm = true },
+    { id = "logout", icon = "󰍃", label = "Encerrar sessão", hotkey = "e", action = "dispatch:exit:", confirm = true },
     { id = "reboot", icon = "󰜉", label = "Reiniciar", hotkey = "r", action = "power:reboot", confirm = true },
     { id = "poweroff", icon = "󰐥", label = "Desligar", hotkey = "s", action = "power:poweroff", confirm = true },
     { id = "hibernate", icon = "󰒲", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },

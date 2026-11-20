@@ -110,7 +110,7 @@ local function copy_translation(text: string, is_preview: boolean)
         return
     end
     if not is_preview then
-        Zenith.spawn("bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", trimmed }, 2000)
+        Zenith.spawn("wl-copy", { "--", trimmed }, 2000)
     end
     Store.set(KEY_STATUS, "Copiado!")
 end

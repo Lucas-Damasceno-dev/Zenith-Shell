@@ -9,6 +9,12 @@ local Theme = Zenith.import("core/theme")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
+local PAD_Y = 28
+local GAP = 10
+local TITLE_H = 30
+local BTN_H = 32
+local EMPTY_H = 46
+
 type PhoneDevice = {
     name: string,
     id: string,
@@ -314,6 +320,18 @@ local function PhoneOverlay()
     end
 
     local children: { any } = {}
+
+    if not is_prev and dev.id == "" then
+        table.insert(children, Overlay.title("󰄡", "KDE Connect", "Integração Smartphone"))
+        table.insert(children, Overlay.empty("󰄡", "Nenhum smartphone pareado no KDE Connect"))
+        table.insert(children, Overlay.button("phone_action_settings", "󰒓", "Abrir KDE Connect", trigger_settings, { grow = true }))
+        return Overlay.window({
+            side = "right",
+            overlay_name = "kdeconnect",
+            width = 380,
+            height = PAD_Y + TITLE_H + EMPTY_H + BTN_H + 3 * GAP,
+        }, children)
+    end
 
     -- 1. Cabeçalho / Hero Device Card
     local status_color = if dev.connected

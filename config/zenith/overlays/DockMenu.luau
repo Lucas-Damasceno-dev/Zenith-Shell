@@ -19,13 +19,38 @@ local ITEM_H = 32
 local EMPTY_H = 46
 local LIST_GAP = 6
 local WIDTH = 280
+local MAX_MENU_H = 480
 
 Keys.on("dockmenu", function(key: string): any
     if key == "Escape" or key == "Esc" then
+        Store.set("ephemeral:dock.kill_confirm", false)
         return "close"
     end
     return nil
 end)
+
+local function dock_window(card_node: any, win_h: number, is_prev: boolean)
+    if is_prev then
+        return card_node
+    end
+    local dock_pos = tostring(Store.get("dock.position", "bottom"))
+    local dock_h = tonumber(Store.get("dock.height", 58)) or 58
+    local win_anchor = if dock_pos == "top" or dock_pos == "left" or dock_pos == "right" then dock_pos else "bottom"
+    local win_margins = if win_anchor == "top" then { top = dock_h + 8 }
+        elseif win_anchor == "left" then { left = dock_h + 8 }
+        elseif win_anchor == "right" then { right = dock_h + 8 }
+        else { bottom = dock_h + 8 }
+    return Zenith.Window({
+        anchor = win_anchor, -- anchor = "bottom"
+        margins = win_margins, -- margins = { bottom = dock_h + 8 }
+        width = WIDTH,
+        height = win_h,
+        layer = "overlay",
+        keyboard = "on_demand",
+        ui_scale = Overlay.ui_scale(),
+        children = { card_node },
+    })
+end
 
 type AppInfo = {
     class: string,
@@ -183,7 +208,11 @@ local function DockMenuOverlay(): any
                 Zenith.action("popup:toggle:Settings")
             end, { grow = true }),
             Overlay.button("dock_menu_autohide", "󰘸", "Alternar ocultação", if is_prev then nil else function()
-                Store.set("dock.autoHide", not Store.get("dock.autoHide", true))
+                if type(Zenith.action) == "function" then
+                    Zenith.action("dock:toggle_autohide")
+                else
+                    Store.set("dock.autoHide", not Store.get("dock.autoHide", true))
+                end
                 Zenith.close()
             end, { grow = true }),
             Overlay.button("dock_menu_expose", "󰕰", "Visão geral (Exposé)", if is_prev then nil else function()
@@ -222,20 +251,7 @@ local function DockMenuOverlay(): any
             border_radius = Theme.radius.xl,
             children = body,
         })
-        if is_prev then
-            return card
-        end
-        local dock_h = tonumber(Store.get("dock.height", 58)) or 58
-        return Zenith.Window({
-            anchor = "bottom",
-            margins = { bottom = dock_h + 8 },
-            width = WIDTH,
-            height = win_height,
-            layer = "overlay",
-            keyboard = "on_demand",
-            ui_scale = Overlay.ui_scale(),
-            children = { card },
-        })
+        return dock_window(card, win_height, is_prev)
     end
 
     app = app :: any
@@ -279,20 +295,7 @@ local function DockMenuOverlay(): any
             border_radius = Theme.radius.xl,
             children = trash_body,
         })
-        if is_prev then
-            return card
-        end
-        local dock_h = tonumber(Store.get("dock.height", 58)) or 58
-        return Zenith.Window({
-            anchor = "bottom",
-            margins = { bottom = dock_h + 8 },
-            width = WIDTH,
-            height = win_height,
-            layer = "overlay",
-            keyboard = "on_demand",
-            ui_scale = Overlay.ui_scale(),
-            children = { card },
-        })
+        return dock_window(card, win_height, is_prev)
     end
 
     if app.class == "recent_files" then
@@ -364,27 +367,13 @@ local function DockMenuOverlay(): any
             border_radius = Theme.radius.xl,
             children = recent_body,
         })
-        if is_prev then
-            return card
-        end
-        local dock_h = tonumber(Store.get("dock.height", 58)) or 58
-        return Zenith.Window({
-            anchor = "bottom",
-            margins = { bottom = dock_h + 8 },
-            width = WIDTH,
-            height = win_height,
-            layer = "overlay",
-            keyboard = "on_demand",
-            ui_scale = Overlay.ui_scale(),
-            children = { card },
-        })
+        return dock_window(card, win_height, is_prev)
     end
 
     local app_name = tostring(app.name or app.class or "Aplicativo")
     local app_icon = tostring(app.icon or app.class or "󱂬")
-    local body: { any } = {
-        Overlay.title(app_icon, app_name, app.class),
-    }
+    local title_node = Overlay.title(app_icon, app_name, app.class)
+    local body: { any } = {}
 
     local sections_count = 1
     local content_height = TITLE_H
@@ -592,6 +581,7 @@ local function DockMenuOverlay(): any
 
     if #app_clients > 0 then
         local on_close_all: any = if is_prev then nil else function()
+            Store.set("ephemeral:dock.kill_confirm", false)
             for _, client in ipairs(app_clients) do
                 if client.address and client.address ~= "" then
                     Zenith.dispatch("closewindow", "address:" .. client.address)
@@ -609,43 +599,51 @@ local function DockMenuOverlay(): any
     end
 
     -- Classe vem da janela (controlada pelo app): argv, nunca string de shell
+    local is_kill_confirmed = Store.get("ephemeral:dock.kill_confirm", false) == true
     local on_kill: any = if is_prev then nil else function()
-        Zenith.spawn("killall", { "-9", "--", app.class })
-        Zenith.close()
+        if is_kill_confirmed then
+            Store.set("ephemeral:dock.kill_confirm", false)
+            Zenith.spawn("killall", { "-9", "--", app.class })
+            Zenith.close()
+        else
+            Store.set("ephemeral:dock.kill_confirm", true)
+        end
     end
-    table.insert(body, Overlay.button("dock_menu_kill", "󰚌", "Forçar encerramento (SIGKILL)", on_kill, { danger = true, grow = true }))
+    local kill_label = if is_kill_confirmed then "Confirmar?" else "Forçar encerramento (SIGKILL)"
+    table.insert(body, Overlay.button("dock_menu_kill", "󰚌", kill_label, on_kill, { danger = true, grow = true }))
     sections_count += 1
     content_height += BTN_H
 
     local win_height = PAD_Y + content_height + ((sections_count - 1) * GAP)
+    local card_height = math.min(win_height, MAX_MENU_H)
     local card = Zenith.Box({
         direction = "column",
         gap = GAP,
         width = WIDTH,
-        height = win_height,
+        height = card_height,
         padding = 14,
         background = Theme.background,
         border_width = 1,
         border_color = Theme.alpha(Theme.outline, 0.35),
         border_radius = Theme.radius.xl,
-        children = body,
+        children = {
+            title_node,
+            Zenith.Box({
+                id = "dock_menu_scroll",
+                scroll_id = "dock_menu_scroll",
+                direction = "column",
+                gap = GAP,
+                width = "100%",
+                flex_grow = 1,
+                flex_basis = 0,
+                min_height = 0,
+                overflow = "scroll",
+                children = body,
+            }),
+        },
     })
 
-    if is_prev then
-        return card
-    end
-
-    local dock_h = tonumber(Store.get("dock.height", 58)) or 58
-    return Zenith.Window({
-        anchor = "bottom",
-        margins = { bottom = dock_h + 8 },
-        width = WIDTH,
-        height = win_height,
-        layer = "overlay",
-        keyboard = "on_demand",
-        ui_scale = Overlay.ui_scale(),
-        children = { card },
-    })
+    return dock_window(card, card_height, is_prev)
 end
 
 Overlay.register("DockMenu", DockMenuOverlay)

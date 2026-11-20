@@ -341,6 +341,7 @@ local function Dock()
             on_middle_click = if is_prev then nil else middle_click_cmd,
             on_right_click = if is_prev then nil else function()
                 if enable_context_menu then
+                    Store.set("ephemeral:dock.kill_confirm", false)
                     Store.set("ephemeral:dock.menu", {
                         class = class,
                         name = name,
@@ -554,7 +555,7 @@ local function Dock()
             border_radius = Theme.radius.lg,
             background = Theme.surface_container_low,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             hover_background = if is_prev then nil else Theme.hover,
             cursor = if is_prev then "default" else "pointer",
             tooltip = media_tooltip,
@@ -597,7 +598,14 @@ local function Dock()
         for _, key in ipairs(order) do
             if not pinned_keys[key] then
                 local run = running[key]
-                table.insert(extra, app_icon(id_prefix .. "running_" .. key, run.title, run.class, nil, run.class, run, false))
+                local res_exec: string?, res_icon: string?, res_name: string? = nil, nil, nil
+                if type(DockPins.resolve_desktop_app) == "function" then
+                    res_exec, res_icon, res_name = DockPins.resolve_desktop_app(run.class, run.title or run.class)
+                end
+                local final_name = res_name or run.title or run.class
+                local final_icon = res_icon or nil
+                local final_exec = res_exec or run.class
+                table.insert(extra, app_icon(id_prefix .. "running_" .. key, final_name, run.class, final_icon, final_exec, run, false))
             end
         end
         if #extra > 0 then
@@ -672,7 +680,7 @@ local function Dock()
                     padding = { horizontal = 8, vertical = 1 },
                     background = Theme.surface,
                     border_width = 1,
-                    border_color = Theme.border,
+                    border_color = Theme.hairline,
                     border_radius = Theme.radius.xl,
                     children = items,
                 }),
@@ -694,6 +702,7 @@ local function Dock()
             reveal_delay_ms = 50,
         } else nil,
         on_right_click = if enable_context_menu then function()
+            Store.set("ephemeral:dock.kill_confirm", false)
             Store.set("ephemeral:dock.menu", nil)
             Zenith.action("popup:toggle:DockMenu")
         end else "popup:toggle:Settings",
@@ -706,7 +715,7 @@ local function Dock()
                 padding = if vertical then { vertical = 8, horizontal = 1 } else { horizontal = 8, vertical = 1 },
                 background = Theme.surface,
                 border_width = 1,
-                border_color = Theme.border,
+                border_color = Theme.hairline,
                 border_radius = Theme.radius.xl,
                 magnification = if enable_magnification and not is_prev then {
                     scale_max = mag_scale,

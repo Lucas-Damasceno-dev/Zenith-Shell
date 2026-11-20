@@ -20,6 +20,7 @@ local SECTION_LABEL_H = 16 -- altura de rótulo de seção
 local BTN_H = 34           -- altura padrão de botão/card de zona
 local ROW_GAP = 6          -- gap interno entre linhas de uma grade
 local FOOTER_H = 16        -- altura do rodapé de dicas
+local EMPTY_H = 46         -- altura de Overlay.empty
 local WIDTH = 440          -- largura do overlay WindowLayout
 
 local TAB_KEY = "ephemeral:windowlayout.tab"
@@ -224,6 +225,9 @@ local function snap_window(zone_id: string, addr: string?)
     if Overlay.is_preview() then
         return
     end
+    if addr == nil or addr == "" then
+        return
+    end
 
     local sw = 1920
     local sh = 1080
@@ -300,6 +304,9 @@ local function apply_window_action(act: string, addr: string?)
     if Overlay.is_preview() then
         return
     end
+    if addr == nil or addr == "" then
+        return
+    end
 
     local raw_addr = addr or ""
     local addr_clean = string.gsub(raw_addr, "^%s*(.-)%s*$", "%1")
@@ -334,6 +341,9 @@ Keys.on("windowlayout", function(key: string, _mods: any): any
 
     local active = Common.service("ActiveWindow")
     local addr = if active and active.address then active.address else ""
+    if addr == "" then
+        return nil
+    end
 
     local upper = string.upper(key)
     if upper == "1" then
@@ -535,11 +545,25 @@ end
 local function WindowLayoutOverlay(): any
     local is_prev = Overlay.is_preview()
     local active_data = Common.service("ActiveWindow")
-    local active: ActiveWindowInfo? = if is_prev then SAMPLE_ACTIVE_WINDOW elseif active_data and type(active_data.title) == "string" and active_data.title ~= "" then {
+    local active: ActiveWindowInfo? = if is_prev then SAMPLE_ACTIVE_WINDOW elseif active_data and type(active_data.title) == "string" and active_data.title ~= "" and active_data.address and active_data.address ~= "" then {
         title = active_data.title,
         class = active_data.class or "",
-        address = active_data.address or "",
+        address = active_data.address,
     } else nil
+
+    if not is_prev and active == nil then
+        local empty_body = {
+            Overlay.title("󰖲", "Arranjos de Janela", "Nenhuma janela ativa em foco", true),
+            Overlay.empty("󰖲", "Foque uma janela para aplicar arranjos e FancyZones"),
+        }
+        local empty_h = PAD_Y + TITLE_H + EMPTY_H + GAP
+        return Overlay.window({
+            side = "center",
+            width = WIDTH,
+            height = empty_h,
+            overlay_name = "WindowLayout",
+        }, empty_body)
+    end
 
     local target_addr = if active then active.address else nil
     local active_title = if active and active.title ~= "" then active.title else "Janela Ativa"

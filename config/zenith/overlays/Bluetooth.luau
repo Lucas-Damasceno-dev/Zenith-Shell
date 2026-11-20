@@ -389,12 +389,13 @@ local function BluetoothOverlay()
 
         table.insert(body, Overlay.list("bluetooth_devices_list", list_children))
     else
-        table.insert(body, Overlay.label("Ligue o Bluetooth para conectar"))
+        table.insert(body, Overlay.empty("󰂲", "Adaptador Bluetooth desligado"))
+        table.insert(body, Overlay.button("bluetooth_turn_on", "󰂯", "Ligar Bluetooth", if is_preview then nil else "bluetooth:toggle", { accent = true, grow = true }))
     end
 
     local win_height = 0
     if not powered then
-        win_height = PAD_Y + TITLE_H + BTN_H + LABEL_H + 2 * GAP
+        win_height = PAD_Y + TITLE_H + BTN_H + EMPTY_H + BTN_H + 3 * GAP
     else
         local base_h = PAD_Y + TITLE_H + BTN_H + 2 * GAP
         local num_list_items = 0

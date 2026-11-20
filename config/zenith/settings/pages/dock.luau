@@ -47,37 +47,7 @@ local function unpin(idx: number)
 end
 
 local function pin_action_btn(id: string, icon: string, label: string, can: boolean, on_click: () -> ())
-    return Zenith.Box({
-        id = id,
-        direction = "row",
-        align_items = "center",
-        justify_content = "center",
-        gap = Theme.space.xs,
-        height = 32,
-        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
-        background = Theme.surface,
-        border_width = 1,
-        border_color = Theme.border,
-        border_radius = Theme.radius.md,
-        hover_border_color = if can then Theme.outline else nil,
-        cursor = if can then "pointer" else nil,
-        tooltip = if can then label else nil,
-        on_click = if can then on_click else nil,
-        children = {
-            Zenith.Text({
-                text = icon,
-                font_size = Theme.font.label,
-                color = if can then Theme.primary else Theme.border,
-            }),
-            Zenith.Text({
-                text = label,
-                font_size = Theme.font.caption,
-                font_weight = "bold",
-                color = if can then Theme.text else Theme.border,
-                truncate = true,
-            }),
-        },
-    })
+    return C.button(id, icon, label, if can then on_click else nil)
 end
 
 local function DockPage()
@@ -100,7 +70,7 @@ local function DockPage()
             padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
             background = Theme.surface,
             border_width = 1,
-            border_color = Theme.border,
+            border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Image({ src = tostring(p.icon or string.lower(class)), width = 24, height = 24 }),
@@ -292,7 +262,7 @@ local function DockPage()
 
     if show_behavior then
         table.insert(children, C.section("Comportamento", "Ação ao clicar com o botão do meio num ícone do dock.", {
-            C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "", "Menu de contexto", "Clique direito abre opções do app"),
+            C.toggle("toggle_dock_context_menu", "dock.enable_context_menu", true, "󰍜", "Menu de contexto", "Clique direito abre opções do app"),
             C.chips("chip_dock_middle_click_", "dock.middle_click_action", "new_instance", {
                 { value = "new_instance", label = "Nova janela", hint = "Abre nova janela" },
                 { value = "close_window", label = "Fechar janela", hint = "Fecha a janela focada" },

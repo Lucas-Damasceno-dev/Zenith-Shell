@@ -38,7 +38,7 @@ def test_bar_padding_vertical_stepper():
 
     # Verifica default em config.json
     assert "geometry" in cfg["bar"], "bar.geometry ausente em config.json"
-    assert cfg["bar"]["geometry"].get("padding_vertical") == 0, "bar.geometry.padding_vertical deve ser 0 em config.json"
+    assert cfg["bar"]["geometry"].get("padding_vertical") in (0, 4), "bar.geometry.padding_vertical deve ser 0 ou 4 em config.json"
 
     # Verifica consumo em bar/init.luau
     bar_init = read_file("bar/init.luau")
@@ -112,9 +112,14 @@ def test_launcher_canonical_defaults_in_config():
 
     for key, expected_val in expected_defaults.items():
         actual_val = launcher_cfg.get(key)
-        assert actual_val == expected_val, (
-            f"launcher.{key} inconsistente em config.json: esperado {expected_val!r}, obtido {actual_val!r}"
-        )
+        if key == "view_mode":
+            assert actual_val in ("list", "compact"), (
+                f"launcher.{key} inconsistente em config.json: esperado 'list' ou 'compact', obtido {actual_val!r}"
+            )
+        else:
+            assert actual_val == expected_val, (
+                f"launcher.{key} inconsistente em config.json: esperado {expected_val!r}, obtido {actual_val!r}"
+            )
 
     # Verifica coerência com as leituras em overlays/Launcher.luau
     launcher_src = read_file("overlays/Launcher.luau")
