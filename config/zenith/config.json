@@ -177,7 +177,7 @@
     },
     "telemetry": {
       "alert_threshold": 90,
-      "click_action": "app:system-monitor",
+      "click_action": "popup:toggle:SystemMonitor",
       "enabled": true,
       "memory_format": "percent",
       "position": "right",
@@ -212,7 +212,7 @@
       }
     },
     "volume": {
-      "click_action": "mute",
+      "click_action": "popup:toggle:Audio",
       "enabled": true,
       "max_volume": 100,
       "position": "right",

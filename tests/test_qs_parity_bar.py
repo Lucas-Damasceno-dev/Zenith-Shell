@@ -146,7 +146,7 @@ def test_interaction_and_gesture_parity():
     win_src = read_bar("window.luau")
     assert "APP_ICONS" in win_src, "window.luau deve mapear ícones por classe de aplicativo"
     assert "togglefloating" in win_src, "window.luau deve suportar alternar janela flutuante no clique direito"
-    assert "killactive" in win_src, "window.luau deve suportar fechar janela no clique do meio"
+    assert "killactive" not in win_src, "window.luau: clique do meio não fecha janela sem confirmação (risco de perda de dados)"
     assert "cyclenext" in win_src, "window.luau deve alternar janelas na rolagem"
 
     # 2. privacy (BarPrivacyIndicator) - não destrutivo, abre painel de áudio
@@ -158,7 +158,7 @@ def test_interaction_and_gesture_parity():
     # 3. power (sessionTile)
     power_src = read_bar("power.luau")
     assert "hyprlock" in power_src or "popup:toggle:LockScreen" in power_src, "power.luau deve suportar bloquear tela no botão direito"
-    assert "suspend" in power_src, "power.luau deve suportar suspender no botão do meio"
+    assert "systemctl suspend" not in power_src, "power.luau: clique do meio não suspende sem confirmação (use o overlay Power)"
 
     # 4. control_center (tweaksTile)
     cc_src = read_bar("control_center.luau")

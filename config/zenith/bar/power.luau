@@ -27,7 +27,6 @@ local function Power(props: any?)
         tooltip = string.format("Menu de Sessão%s\n• Clique: Abrir Menu\n• Botão Direito: Bloquear Tela (hyprlock)\n• Botão Meio: Suspender", if type(profile) == "string" then " • perfil " .. profile else ""),
         on_click = "popup:toggle:Power",
         on_right_click = "cmd:hyprlock",
-        on_middle_click = "cmd:systemctl suspend",
         children = children,
     })
 end

@@ -30,9 +30,9 @@ local function VolumePage()
             }),
         }),
         C.section("Ação do Clique", "Comportamento do botão esquerdo sobre o widget.", {
-            C.chips("chip_volume_click_", "bar.volume.click_action", "mute", {
-                { value = "mute", label = "Alternar Mudo", hint = "padrão" },
-                { value = "popup:toggle:Audio", label = "Abrir Mixer", hint = "painel de áudio" },
+            C.chips("chip_volume_click_", "bar.volume.click_action", "popup:toggle:Audio", {
+                { value = "mute", label = "Alternar Mudo", hint = "silencia a saída" },
+                { value = "popup:toggle:Audio", label = "Abrir Mixer", hint = "padrão" },
                 { value = "popup:toggle:Settings", label = "Abrir Configurações", hint = "menu" },
             }),
         }),

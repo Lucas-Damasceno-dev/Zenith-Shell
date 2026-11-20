@@ -106,7 +106,7 @@ def test_bar_ui_polishing():
 
     # 2. bar/telemetry.luau: tooltip coerente com a ação padrão popup:toggle:Settings
     telem_src = read("bar/telemetry.luau")
-    assert 'local click_desc = if click_action == "app:system-monitor" then "Monitor do Sistema" else "Configurações"' in telem_src
+    assert 'local click_desc = if click_action == "app:system-monitor" then "Monitor no terminal" elseif click_action == "popup:toggle:SystemMonitor" then "Painel do sistema" else "Configurações"' in telem_src
     assert "• Clique: %s" in telem_src
 
     # 3. Ações primárias padrão

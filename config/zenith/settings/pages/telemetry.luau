@@ -32,8 +32,9 @@ local function TelemetryPage()
             }),
         }),
         C.section("Clique", "Ação executada ao clicar no widget.", {
-            C.chips("chip_telemetry_action_", "bar.telemetry.click_action", "popup:toggle:Settings", {
-                { value = "app:system-monitor", label = "󰍛  Monitor do sistema", id = "btn_telemetry_action_monitor" },
+            C.chips("chip_telemetry_action_", "bar.telemetry.click_action", "popup:toggle:SystemMonitor", {
+                { value = "popup:toggle:SystemMonitor", label = "󰍛  Painel do sistema", id = "btn_telemetry_action_panel" },
+                { value = "app:system-monitor", label = "  Monitor no terminal", id = "btn_telemetry_action_monitor" },
                 { value = "popup:toggle:Settings", label = "󰒓  Configurações", id = "btn_telemetry_action_settings" },
             }),
         }),

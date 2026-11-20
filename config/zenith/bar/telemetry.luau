@@ -145,7 +145,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
         }))
     end
 
-    local click_desc = if click_action == "app:system-monitor" then "Monitor do Sistema" else "Configurações"
+    local click_desc = if click_action == "app:system-monitor" then "Monitor no terminal" elseif click_action == "popup:toggle:SystemMonitor" then "Painel do sistema" else "Configurações"
     local tooltip_str = string.format(
         "Telemetria do Sistema:\n• CPU: %s\n• RAM: %s (%d MB / %d MB)\n• Limiar de Alerta: %d%%\n• Clique: %s\n• Clique Direito: Configurações",
         tostring(raw_cpu_pct) .. "%",

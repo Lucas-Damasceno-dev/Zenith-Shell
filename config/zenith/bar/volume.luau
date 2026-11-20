@@ -35,7 +35,7 @@ local function Volume(props: any?)
     local show_percent = Store.get("bar.volume.show_percent", true) ~= false
     local step = math.max(1, math.min(20, tonumber(Store.get("bar.volume.scroll_step", 5)) or 5))
     local max_volume = if Store.get("bar.volume.max_volume", 100) == 150 then 150 else 100
-    local click_action = Store.get("bar.volume.click_action", "mute")
+    local click_action = Store.get("bar.volume.click_action", "popup:toggle:Audio")
 
     local snap = Common.service("Audio") or {}
     local volume = math.floor(tonumber(snap.volume) or 0)
