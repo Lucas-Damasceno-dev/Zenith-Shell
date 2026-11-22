@@ -1,63 +1,58 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="v1-braun" data-mode="dark" data-viewport="desktop">
+<html lang="pt-BR" data-theme="v3-fusion" data-mode="dark" data-viewport="desktop">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zenith-Shell — 5 Direções Autorais de Design (Settings)</title>
+  <title>Zenith-Shell — Atelier × Meridian (5 Direções Refinadas)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Barra externa do estúdio de comparação (não faz parte da janela Zenith) -->
   <header class="studio-bar">
     <div class="studio-left">
-      <span class="studio-tag">ZENITH DESIGN LAB</span>
+      <span class="studio-tag">ZENITH DESIGN LAB · R2</span>
       <nav class="version-switcher" aria-label="Versões de design">
-        <button class="ver-btn active" data-ver="v1-braun">
+        <button class="ver-btn" data-ver="v1-atelier">
           <span class="ver-num">01</span>
-          <span class="ver-name">Braun / Field</span>
+          <span class="ver-name">Washi Atelier</span>
         </button>
-        <button class="ver-btn" data-ver="v2-washi">
+        <button class="ver-btn" data-ver="v2-meridian">
           <span class="ver-num">02</span>
-          <span class="ver-name">Washi / Atelier</span>
+          <span class="ver-name">Zenith Meridian</span>
         </button>
-        <button class="ver-btn" data-ver="v3-meridian">
+        <button class="ver-btn active" data-ver="v3-fusion">
           <span class="ver-num">03</span>
-          <span class="ver-name">Zenith / Meridian</span>
+          <span class="ver-name">Atelier Meridian</span>
         </button>
-        <button class="ver-btn" data-ver="v4-carbon">
+        <button class="ver-btn" data-ver="v4-forge">
           <span class="ver-num">04</span>
-          <span class="ver-name">Carbon / TUI-Next</span>
+          <span class="ver-name">Zenith Forge</span>
         </button>
-        <button class="ver-btn" data-ver="v5-atmos">
+        <button class="ver-btn" data-ver="v5-codex">
           <span class="ver-num">05</span>
-          <span class="ver-name">Atmos / Sculpted</span>
+          <span class="ver-name">Nocturne Codex</span>
         </button>
       </nav>
     </div>
 
     <div class="studio-right">
       <button id="btn-mode" class="studio-ctrl" title="Alternar modo claro/escuro">Escuro</button>
-      <button id="btn-viewport" class="studio-ctrl" title="Alternar 1040×660 vs 860×560 (1366×768)">1040×660</button>
+      <button id="btn-viewport" class="studio-ctrl" title="Alternar 1040×660 vs 860×556 (1366×768)">1040×660</button>
       <button id="btn-notes" class="studio-ctrl" title="Mostrar notas de design e viabilidade em Luau">Manifesto</button>
     </div>
   </header>
 
-  <!-- Palco central simulando o desktop Hyprland -->
   <main class="stage">
-    <div class="zenith-window" id="zenith-window" role="application" aria-label="Zenith Settings">
-      <!-- Renderizado dinamicamente por app.js conforme a direção visual escolhida -->
-    </div>
+    <div class="zenith-window" id="zenith-window" role="application" aria-label="Zenith Settings"></div>
 
-    <!-- Cartão de manifesto e mapeamento Luau (ocultável) -->
     <aside class="manifesto-drawer hidden" id="manifesto-drawer">
       <div class="manifesto-head">
-        <span id="manifesto-code">01</span>
-        <h2 id="manifesto-title">Braun / Field</h2>
+        <span id="manifesto-code">03</span>
+        <h2 id="manifesto-title">Atelier Meridian</h2>
         <button id="manifesto-close" aria-label="Fechar">×</button>
       </div>
       <p id="manifesto-desc" class="manifesto-desc"></p>
       <div class="manifesto-block">
-        <h3>Referências reais</h3>
+        <h3>DNA &amp; Referências</h3>
         <p id="manifesto-refs"></p>
       </div>
       <div class="manifesto-block">
