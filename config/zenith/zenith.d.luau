@@ -627,6 +627,18 @@ type ZenithStatic = {
         -- Opção do Hyprland em runtime ("animations:enabled", "false"); true = aplicada
         HyprKeyword: (key: string, value: string) -> boolean,
         hypr_keyword: (key: string, value: string) -> boolean,
+        -- Lê valor atual de uma opção do Hyprland via socket ("general:gaps_in"); nil fora do Hyprland
+        HyprGetOption: (key: string) -> any?,
+        hypr_get_option: (key: string) -> any?,
+        -- Persiste tabela { ["general:gaps_in"] = "4", ... } em ~/.config/hypr/zenith-overrides.lua
+        HyprSaveOverrides: (entries: { [string]: string }) -> (boolean, string?),
+        hypr_save_overrides: (entries: { [string]: string }) -> (boolean, string?),
+        -- True se ~/.config/hypr/hyprland.lua já referencia zenith-overrides.lua
+        HyprOverridesWired: () -> boolean,
+        hypr_overrides_wired: () -> boolean,
+        -- Recarrega a configuração do Hyprland via socket ("reload")
+        HyprReload: () -> boolean,
+        hypr_reload: () -> boolean,
 
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },

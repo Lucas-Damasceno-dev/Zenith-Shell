@@ -77,6 +77,7 @@ config/zenith/
 │   ├── theme.luau          # Papéis de cor + escalas (radius, font); ver §4.3 Design System
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
+│   ├── hypr_apply.luau     # Catálogo Hyprland (44 opções), live apply (HyprKeyword), presets e overrides Lua
 │   └── strings.luau        # Truncamento UTF-8 (texto não quebra linha no engine: trunque)
 │
 ├── launcher/               # Lógica do overlays/Launcher.luau: apps (categorias, frecência), calc
@@ -129,10 +130,10 @@ config/zenith/
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # text_field, action_field, color_picker, confirm_button, placement_card,
     │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # 30 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
-                            # clipboard, clock, control_center, custom, disk, dock, keyboard, launcher, media,
-                            # network, notifications, overlays, power, recorder, shortcuts, system, telemetry,
-                            # tray, usb, volume, wallpaper, weather, window, workspaces
+    └── pages/              # 31 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
+                            # clipboard, clock, control_center, custom, disk, dock, hyprland, keyboard, launcher,
+                            # media, network, notifications, overlays, power, recorder, shortcuts, system,
+                            # telemetry, tray, usb, volume, wallpaper, weather, window, workspaces
 ```
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
@@ -207,7 +208,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Dados nunca em `cmd:` (shell):** `cmd:` roda `sh -c` quando há metacaracteres. Texto/URL/classe de janela/ID vindos de fora usam `copy:<texto>` (`wl-copy --` por argv) e `open:<alvo>` (`xdg-open` por argv) — `spawner::data_action_argv` — ou `Zenith.spawn(prog, {args})`. Quando o shell é o objetivo (rodar no terminal o comando digitado), cite com `Strings.shell_quote`. `copy:`/`open:` contam em `actionable_indices` (seleção do Launcher) como `cmd:`. `cmd:`/`copy:`/`open:` são inertes em `new_isolated()` (`spawn_enabled = false`). Guarda: `test_data_never_concatenated_into_shell_copy_open`.
 - **Imagens (`ImageService`):** raster é reduzido ao tamanho da caixa no decode (`fit_to_target`; o renderer só estica) e o cache é limitado por bytes (32 MB) e entradas (128). Renderers pedem a imagem no tamanho **final** da caixa (sem a mola): tamanho que muda a cada frame re-rasteriza SVG por frame.
 - **Mola de abertura do popup:** `zenith_render::spring_rect` — uma transformação em torno da raiz para todas as caixas (nunca escalar cada caixa no próprio centro).
-- **Opções do Hyprland em runtime:** `Services.HyprKeyword(chave, valor)` (ex.: `animations:enabled`, `decoration:blur:enabled`) → `true` só se aplicado; opção de config não é dispatcher.
+- **Opções do Hyprland em runtime & página Hyprland (estilo HyprMod):** `Services.HyprKeyword(chave, valor)` aplica via socket (`hl.config` no 0.57); `Services.HyprGetOption(chave)` lê via `j/getoption`; `Services.HyprSaveOverrides(mapa)` persiste atomicamente em `~/.config/hypr/zenith-overrides.lua` (compatível com NixOS/Home Manager read-only via `pcall(dofile, ...)`); `Services.HyprOverridesWired()` detecta se `hyprland.lua` já o carrega; `Services.HyprReload()` recarrega o compositor. `HyprKeyword`/`HyprSaveOverrides`/`HyprReload` ficam em `MUTATING_ACTIONS` (inertes em `new_isolated()`). Página: `settings/pages/hyprland.luau` + `core/hypr_apply.luau`.
 - **Texto dinâmico sem dança:** número que muda (sinais `Cpu`/`Memory`, %, relógio) declara `width_template = "100%"`/`"00:00"` no `Text` — largura reservada pelo modelo; sem isso a pílula/cápsula muda de largura a cada tick. `apply_layout_animations` não anima variações ≤ `SNAP_PX` (2 px).
 - **Smoke de uso diário:** `just smoke` (sway headless + D-Bus isolados; todo overlay, notificação real, serviços nativos, log sem ERROR/panic). Rode antes de deploy de mudança de engine.
 - **Filhos opcionais:** `children = { if c then A else nil, B }` é válido: o parser (`ordered_child_tables`) percorre os índices em ordem e pula buracos (antes `sequence_values` parava no 1º `nil` e descartava B).

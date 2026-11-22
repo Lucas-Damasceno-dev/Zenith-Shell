@@ -26,6 +26,8 @@ pub const MUTATING_ACTIONS: &[&str] = &[
     "ToggleStreamMute",
     "MediaSeek",
     "HyprKeyword",
+    "HyprSaveOverrides",
+    "HyprReload",
 ];
 
 fn done(res: Result<(), String>) -> Result<TaskOutput, String> {
@@ -156,6 +158,54 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
         Ok(zenith_services::HyprlandService::keyword(&key, &value).is_ok())
     })?;
     set_both(services, "HyprKeyword", "hypr_keyword", f)?;
+
+    // Leitura de opção atual do compositor via socket (`j/getoption`)
+    let f = lua.create_function(|lua, key: String| {
+        let Ok(val) = zenith_services::HyprlandService::get_option(&key) else {
+            return Ok(LuaValue::Nil);
+        };
+        match val {
+            serde_json::Value::Bool(b) => Ok(LuaValue::Boolean(b)),
+            serde_json::Value::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    Ok(LuaValue::Integer(i))
+                } else if let Some(fl) = n.as_f64() {
+                    Ok(LuaValue::Number(fl))
+                } else {
+                    Ok(LuaValue::Nil)
+                }
+            }
+            serde_json::Value::String(s) => Ok(LuaValue::String(lua.create_string(&s)?)),
+            _ => Ok(LuaValue::Nil),
+        }
+    })?;
+    set_both(services, "HyprGetOption", "hypr_get_option", f)?;
+
+    // Persistência atômica de overrides em ~/.config/hypr/zenith-overrides.lua
+    let f = lua.create_function(|_, entries: LuaTable| {
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for pair in entries.pairs::<String, String>() {
+            let (k, v) = pair?;
+            pairs.push((k, v));
+        }
+        match zenith_services::HyprlandService::write_overrides_lua(&pairs) {
+            Ok(_) => Ok((true, None::<String>)),
+            Err(e) => Ok((false, Some(e))),
+        }
+    })?;
+    set_both(services, "HyprSaveOverrides", "hypr_save_overrides", f)?;
+
+    // Verifica se ~/.config/hypr/hyprland.lua já referencia zenith-overrides.lua
+    let f = lua.create_function(|_, ()| {
+        Ok(zenith_services::HyprlandService::is_overrides_wired())
+    })?;
+    set_both(services, "HyprOverridesWired", "hypr_overrides_wired", f)?;
+
+    // Recarrega a configuração do Hyprland via socket (`reload`)
+    let f = lua.create_function(|_, ()| {
+        Ok(zenith_services::HyprlandService::reload().is_ok())
+    })?;
+    set_both(services, "HyprReload", "hypr_reload", f)?;
 
     Ok(())
 }

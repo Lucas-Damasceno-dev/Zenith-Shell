@@ -59,6 +59,21 @@ Registry.general = {
         badge = function() return "Lista", false end },
     { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
         prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor canvas desktop desenho screendraw gromit aichat ia gemini assistente tradutor translator layout utilidades cheatsheet phone celular degraded errorlog" },
+    { id = "hyprland", icon = "", label = "Hyprland", breadcrumb = "Compositor Hyprland", module = "settings/pages/hyprland",
+        prefixes = { "hyprland" },
+        keywords = "hyprland compositor gaps borda border rounding blur sombra shadow animacao animacoes animation bezier input teclado mouse touchpad layout dwindle master vrr vfr performance monitor monitores dpms tearing hyprmod overrides",
+        badge = function()
+            local count = 0
+            for k in pairs(Store.overrides()) do
+                if string.sub(k, 1, 9) == "hyprland." and k ~= "hyprland.auto_save" then
+                    count += 1
+                end
+            end
+            if count > 0 then
+                return tostring(count) .. " alt.", true
+            end
+            return "Padrão", false
+        end },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
         prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura cheatsheet", },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",

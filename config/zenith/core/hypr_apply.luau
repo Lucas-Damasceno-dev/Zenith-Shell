@@ -1,0 +1,358 @@
+--!strict
+-- Zenith Desktop Shell — Sincronização e aplicação de opções do Hyprland
+-- Mapeamento declarativo entre chaves do Store (hyprland.*) e keywords do compositor,
+-- live preview via Zenith.Services.HyprKeyword e persistência via Zenith.Services.HyprSaveOverrides.
+
+local Store = Zenith.import("core/store")
+
+export type CatalogKind = "int" | "float" | "bool" | "string"
+
+export type CatalogEntry = {
+    store_key: string,
+    hypr_key: string,
+    label: string,
+    kind: CatalogKind,
+    default: any,
+}
+
+export type Preset = {
+    id: string,
+    name: string,
+    icon: string,
+    desc: string,
+    values: { [string]: any },
+}
+
+export type PendingEntry = {
+    store_key: string,
+    hypr_key: string,
+    label: string,
+    value: string,
+}
+
+local HyprApply = {}
+
+HyprApply.DOFILE_SNIPPET = 'pcall(dofile, os.getenv("HOME") .. "/.config/hypr/zenith-overrides.lua")'
+
+HyprApply.CATALOG = {
+    -- Geral & Layout
+    { store_key = "hyprland.general.gaps_in", hypr_key = "general:gaps_in", label = "Gaps internos", kind = "int", default = 4 },
+    { store_key = "hyprland.general.gaps_out", hypr_key = "general:gaps_out", label = "Gaps externos", kind = "int", default = 8 },
+    { store_key = "hyprland.general.border_size", hypr_key = "general:border_size", label = "Tamanho da borda", kind = "int", default = 2 },
+    { store_key = "hyprland.general.layout", hypr_key = "general:layout", label = "Layout de janelas", kind = "string", default = "dwindle" },
+    { store_key = "hyprland.general.resize_on_border", hypr_key = "general:resize_on_border", label = "Redimensionar na borda", kind = "bool", default = true },
+    { store_key = "hyprland.general.allow_tearing", hypr_key = "general:allow_tearing", label = "Permitir tearing", kind = "bool", default = false },
+    { store_key = "hyprland.dwindle.pseudotile", hypr_key = "dwindle:pseudotile", label = "Pseudotile (Dwindle)", kind = "bool", default = true },
+    { store_key = "hyprland.dwindle.preserve_split", hypr_key = "dwindle:preserve_split", label = "Preservar split (Dwindle)", kind = "bool", default = true },
+    { store_key = "hyprland.master.mfact", hypr_key = "master:mfact", label = "Proporção master (mfact)", kind = "float", default = 0.55 },
+    { store_key = "hyprland.master.orientation", hypr_key = "master:orientation", label = "Orientação master", kind = "string", default = "left" },
+
+    -- Decoração
+    { store_key = "hyprland.decoration.rounding", hypr_key = "decoration:rounding", label = "Arredondamento de cantos", kind = "int", default = 10 },
+    { store_key = "hyprland.decoration.active_opacity", hypr_key = "decoration:active_opacity", label = "Opacidade da janela ativa", kind = "float", default = 1.0 },
+    { store_key = "hyprland.decoration.inactive_opacity", hypr_key = "decoration:inactive_opacity", label = "Opacidade da janela inativa", kind = "float", default = 0.95 },
+    { store_key = "hyprland.decoration.dim_inactive", hypr_key = "decoration:dim_inactive", label = "Escurecer janelas inativas", kind = "bool", default = false },
+    { store_key = "hyprland.decoration.dim_strength", hypr_key = "decoration:dim_strength", label = "Intensidade do escurecimento", kind = "float", default = 0.15 },
+    { store_key = "hyprland.decoration.blur.enabled", hypr_key = "decoration:blur:enabled", label = "Desfoque (Blur)", kind = "bool", default = true },
+    { store_key = "hyprland.decoration.blur.size", hypr_key = "decoration:blur:size", label = "Tamanho do blur", kind = "int", default = 6 },
+    { store_key = "hyprland.decoration.blur.passes", hypr_key = "decoration:blur:passes", label = "Passes de blur", kind = "int", default = 2 },
+    { store_key = "hyprland.decoration.blur.vibrancy", hypr_key = "decoration:blur:vibrancy", label = "Vivacidade do blur", kind = "float", default = 0.17 },
+    { store_key = "hyprland.decoration.blur.xray", hypr_key = "decoration:blur:xray", label = "Blur modo raio-x (xray)", kind = "bool", default = false },
+    { store_key = "hyprland.decoration.blur.new_optimizations", hypr_key = "decoration:blur:new_optimizations", label = "Novas otimizações de blur", kind = "bool", default = true },
+    { store_key = "hyprland.decoration.shadow.enabled", hypr_key = "decoration:shadow:enabled", label = "Sombras", kind = "bool", default = true },
+    { store_key = "hyprland.decoration.shadow.range", hypr_key = "decoration:shadow:range", label = "Alcance da sombra", kind = "int", default = 12 },
+    { store_key = "hyprland.decoration.shadow.render_power", hypr_key = "decoration:shadow:render_power", label = "Potência da sombra", kind = "int", default = 3 },
+
+    -- Animações & Vídeo & Misc
+    { store_key = "hyprland.animations.enabled", hypr_key = "animations:enabled", label = "Animações", kind = "bool", default = true },
+    { store_key = "hyprland.misc.vfr", hypr_key = "misc:vfr", label = "Taxa de quadros variável (VFR)", kind = "bool", default = true },
+    { store_key = "hyprland.misc.vrr", hypr_key = "misc:vrr", label = "Taxa de atualização variável (VRR)", kind = "int", default = 0 },
+    { store_key = "hyprland.misc.disable_hyprland_logo", hypr_key = "misc:disable_hyprland_logo", label = "Desativar logo do Hyprland", kind = "bool", default = true },
+    { store_key = "hyprland.misc.disable_splash_rendering", hypr_key = "misc:disable_splash_rendering", label = "Desativar tela de splash", kind = "bool", default = true },
+    { store_key = "hyprland.misc.mouse_move_enables_dpms", hypr_key = "misc:mouse_move_enables_dpms", label = "Mover mouse acorda monitor (DPMS)", kind = "bool", default = true },
+    { store_key = "hyprland.misc.key_press_enables_dpms", hypr_key = "misc:key_press_enables_dpms", label = "Pressionar tecla acorda monitor (DPMS)", kind = "bool", default = true },
+    { store_key = "hyprland.misc.focus_on_activate", hypr_key = "misc:focus_on_activate", label = "Focar ao ativar", kind = "bool", default = false },
+
+    -- Entrada (Teclado, Mouse, Touchpad)
+    { store_key = "hyprland.input.kb_layout", hypr_key = "input:kb_layout", label = "Layout do teclado", kind = "string", default = "br" },
+    { store_key = "hyprland.input.kb_variant", hypr_key = "input:kb_variant", label = "Variante do teclado", kind = "string", default = "" },
+    { store_key = "hyprland.input.repeat_rate", hypr_key = "input:repeat_rate", label = "Taxa de repetição", kind = "int", default = 35 },
+    { store_key = "hyprland.input.repeat_delay", hypr_key = "input:repeat_delay", label = "Atraso de repetição", kind = "int", default = 300 },
+    { store_key = "hyprland.input.follow_mouse", hypr_key = "input:follow_mouse", label = "Foco segue o mouse", kind = "int", default = 1 },
+    { store_key = "hyprland.input.sensitivity", hypr_key = "input:sensitivity", label = "Sensibilidade do mouse", kind = "float", default = 0.0 },
+    { store_key = "hyprland.input.accel_profile", hypr_key = "input:accel_profile", label = "Perfil de aceleração", kind = "string", default = "flat" },
+    { store_key = "hyprland.input.numlock_by_default", hypr_key = "input:numlock_by_default", label = "NumLock ativo por padrão", kind = "bool", default = false },
+    { store_key = "hyprland.input.touchpad.natural_scroll", hypr_key = "input:touchpad:natural_scroll", label = "Rolagem natural", kind = "bool", default = true },
+    { store_key = "hyprland.input.touchpad.tap_to_click", hypr_key = "input:touchpad:tap-to-click", label = "Toque para clicar", kind = "bool", default = true },
+    { store_key = "hyprland.input.touchpad.disable_while_typing", hypr_key = "input:touchpad:disable_while_typing", label = "Desativar touchpad ao digitar", kind = "bool", default = true },
+    { store_key = "hyprland.input.touchpad.scroll_factor", hypr_key = "input:touchpad:scroll_factor", label = "Fator de velocidade de rolagem", kind = "float", default = 1.0 },
+} :: { CatalogEntry }
+
+local entry_by_store_key: { [string]: CatalogEntry } = {}
+for _, entry in ipairs(HyprApply.CATALOG) do
+    entry_by_store_key[entry.store_key] = entry
+end
+
+local function find_entry(store_key: string): CatalogEntry?
+    return entry_by_store_key[store_key]
+end
+
+function HyprApply.format_value(kind: string, val: any): string
+    if kind == "bool" then
+        return if val then "true" else "false"
+    elseif kind == "float" then
+        local n = tonumber(val) or 0
+        return string.format("%.2f", n)
+    elseif kind == "int" then
+        local n = tonumber(val) or 0
+        return tostring(math.floor(n + 0.5))
+    else
+        return tostring(val or "")
+    end
+end
+
+function HyprApply.apply_option(store_key: string, val: any): boolean
+    local entry = find_entry(store_key)
+    if not entry then
+        return false
+    end
+    local formatted = HyprApply.format_value(entry.kind, val)
+    local services = (Zenith :: any).Services
+    local fn = if services then services.HyprKeyword or services.hypr_keyword else nil
+    if type(fn) == "function" then
+        local ok, res = pcall(fn, entry.hypr_key, formatted)
+        if ok and res ~= nil then
+            return res == true
+        end
+        return ok
+    end
+    return false
+end
+
+function HyprApply.set_and_apply(store_key: string, val: any)
+    Store.set(store_key, val)
+    HyprApply.apply_option(store_key, val)
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+end
+
+function HyprApply.pending_entries(): { PendingEntry }
+    local ov = Store.overrides()
+    local list: { PendingEntry } = {}
+    for _, entry in ipairs(HyprApply.CATALOG) do
+        local val = ov[entry.store_key]
+        if val ~= nil and entry.store_key ~= "hyprland.auto_save" then
+            table.insert(list, {
+                store_key = entry.store_key,
+                hypr_key = entry.hypr_key,
+                label = entry.label,
+                value = HyprApply.format_value(entry.kind, val),
+            })
+        end
+    end
+    return list
+end
+
+function HyprApply.save_overrides(): (boolean, string?)
+    local pending = HyprApply.pending_entries()
+    local map: { [string]: string } = {}
+    for _, item in ipairs(pending) do
+        map[item.hypr_key] = item.value
+    end
+    local services = (Zenith :: any).Services
+    local fn = if services then services.HyprSaveOverrides or services.hypr_save_overrides else nil
+    if type(fn) == "function" then
+        local ok, res, err = pcall(fn, map)
+        if ok then
+            return (res == true), (if type(err) == "string" then err else nil)
+        end
+        return false, tostring(res)
+    end
+    return false, "HyprSaveOverrides indisponível"
+end
+
+function HyprApply.apply_all(): number
+    local count = 0
+    for _, entry in ipairs(HyprApply.CATALOG) do
+        local val = Store.get(entry.store_key, entry.default)
+        if HyprApply.apply_option(entry.store_key, val) then
+            count += 1
+        end
+    end
+    return count
+end
+
+function HyprApply.sync_from_hyprland(): number
+    local services = (Zenith :: any).Services
+    local fn = if services then services.HyprGetOption or services.hypr_get_option else nil
+    if type(fn) ~= "function" then
+        return 0
+    end
+    local count = 0
+    local updates: { { key: string, val: any } } = {}
+    for _, entry in ipairs(HyprApply.CATALOG) do
+        local ok, raw = pcall(fn, entry.hypr_key)
+        if ok and raw ~= nil then
+            local parsed: any = nil
+            if entry.kind == "bool" then
+                if type(raw) == "boolean" then
+                    parsed = raw
+                elseif type(raw) == "number" then
+                    parsed = (raw ~= 0)
+                elseif type(raw) == "string" then
+                    parsed = (raw == "true" or raw == "1" or raw == "yes")
+                end
+            elseif entry.kind == "int" then
+                if type(raw) == "number" then
+                    parsed = math.floor(raw + 0.5)
+                elseif type(raw) == "string" then
+                    local n = tonumber(raw)
+                    if n then parsed = math.floor(n + 0.5) end
+                end
+            elseif entry.kind == "float" then
+                if type(raw) == "number" then
+                    parsed = raw
+                elseif type(raw) == "string" then
+                    parsed = tonumber(raw)
+                end
+            elseif entry.kind == "string" then
+                parsed = tostring(raw)
+            end
+
+            if parsed ~= nil then
+                table.insert(updates, { key = entry.store_key, val = parsed })
+                count += 1
+            end
+        end
+    end
+
+    if #updates > 0 then
+        Store.batch("Sincronizar do Hyprland", function()
+            for _, u in ipairs(updates) do
+                Store.set(u.key, u.val)
+            end
+        end)
+    end
+    return count
+end
+
+HyprApply.PRESETS = {
+    {
+        id = "equilibrado",
+        name = "Equilibrado",
+        icon = "󰾲",
+        desc = "Balanço ideal entre estética fluida e consumo moderado",
+        values = {
+            ["hyprland.general.gaps_in"] = 4,
+            ["hyprland.general.gaps_out"] = 8,
+            ["hyprland.general.border_size"] = 2,
+            ["hyprland.decoration.rounding"] = 10,
+            ["hyprland.decoration.blur.enabled"] = true,
+            ["hyprland.decoration.blur.size"] = 6,
+            ["hyprland.decoration.blur.passes"] = 2,
+            ["hyprland.decoration.shadow.enabled"] = true,
+            ["hyprland.animations.enabled"] = true,
+            ["hyprland.misc.vfr"] = true,
+        },
+    },
+    {
+        id = "performance",
+        name = "Performance / Jogo",
+        icon = "󰓅",
+        desc = "Máxima taxa de quadros e latência mínima sem efeitos gráficos",
+        values = {
+            ["hyprland.general.gaps_in"] = 0,
+            ["hyprland.general.gaps_out"] = 0,
+            ["hyprland.general.border_size"] = 1,
+            ["hyprland.general.allow_tearing"] = true,
+            ["hyprland.decoration.rounding"] = 0,
+            ["hyprland.decoration.blur.enabled"] = false,
+            ["hyprland.decoration.shadow.enabled"] = false,
+            ["hyprland.animations.enabled"] = false,
+            ["hyprland.misc.vfr"] = true,
+        },
+    },
+    {
+        id = "suave",
+        name = "Visual Suave",
+        icon = "󰔎",
+        desc = "Cantos amplos, sombras difusas e blur enriquecido",
+        values = {
+            ["hyprland.general.gaps_in"] = 6,
+            ["hyprland.general.gaps_out"] = 12,
+            ["hyprland.decoration.rounding"] = 14,
+            ["hyprland.decoration.blur.enabled"] = true,
+            ["hyprland.decoration.blur.size"] = 8,
+            ["hyprland.decoration.blur.passes"] = 3,
+            ["hyprland.decoration.shadow.enabled"] = true,
+            ["hyprland.decoration.shadow.range"] = 16,
+            ["hyprland.decoration.inactive_opacity"] = 0.92,
+            ["hyprland.animations.enabled"] = true,
+        },
+    },
+    {
+        id = "minimal",
+        name = "Minimalista",
+        icon = "󰒃",
+        desc = "Bordas finas, gaps compactos e foco na janela ativa sem desfoque",
+        values = {
+            ["hyprland.general.gaps_in"] = 2,
+            ["hyprland.general.gaps_out"] = 4,
+            ["hyprland.general.border_size"] = 1,
+            ["hyprland.decoration.rounding"] = 6,
+            ["hyprland.decoration.blur.enabled"] = false,
+            ["hyprland.decoration.shadow.enabled"] = false,
+            ["hyprland.decoration.dim_inactive"] = true,
+            ["hyprland.animations.enabled"] = true,
+        },
+    },
+} :: { Preset }
+
+function HyprApply.apply_preset(preset_id: string)
+    local p: Preset? = nil
+    for _, item in ipairs(HyprApply.PRESETS) do
+        if item.id == preset_id then
+            p = item
+            break
+        end
+    end
+    if not p then return end
+    local preset = p :: Preset
+
+    Store.batch("Perfil Hyprland: " .. preset.name, function()
+        for key, val in pairs(preset.values) do
+            Store.set(key, val)
+        end
+    end)
+
+    for key, val in pairs(preset.values) do
+        HyprApply.apply_option(key, val)
+    end
+
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+end
+
+function HyprApply.reload(): boolean
+    local services = (Zenith :: any).Services
+    local fn = if services then services.HyprReload or services.hypr_reload else nil
+    if type(fn) == "function" then
+        local ok, res = pcall(fn)
+        return ok and res == true
+    end
+    return false
+end
+
+function HyprApply.is_wired(): boolean
+    local services = (Zenith :: any).Services
+    local fn = if services then services.HyprOverridesWired or services.hypr_overrides_wired else nil
+    if type(fn) == "function" then
+        local ok, res = pcall(fn)
+        return ok and res == true
+    end
+    return false
+end
+
+return HyprApply
