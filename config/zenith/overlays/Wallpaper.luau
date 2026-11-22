@@ -119,7 +119,7 @@ local PYTHON_CATALOG_FETCHER = [[
 import os, sys, json
 
 home = os.path.expanduser('~')
-wp_dir = os.path.join(home, '.local/share/wallpapers')
+wp_dir = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].strip() else os.path.join(home, '.local/share/wallpapers')
 cache_dir = os.path.join(home, '.cache/wallpaper')
 cat_file = os.path.join(cache_dir, 'catalog.json')
 fav_file = os.path.join(cache_dir, 'favorites.log')
@@ -225,7 +225,8 @@ local function fetch_wallpapers()
     end
 
     Store.set(FETCHING_KEY, true)
-    local p = Zenith.spawn("python3", { "-c", PYTHON_CATALOG_FETCHER }, 5000)
+    local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
+    local p = Zenith.spawn("python3", { "-c", PYTHON_CATALOG_FETCHER, wp_dir }, 5000)
     p:andThen(function(res: any): any
         Store.set(FETCHING_KEY, false)
         if not res or type(res.stdout) ~= "string" then

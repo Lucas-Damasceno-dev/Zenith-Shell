@@ -189,7 +189,7 @@ local function DockPage()
                         align_items = "center",
                         gap = Theme.space.xs,
                         children = {
-                            C.button("btn_dock_toggle_enable", if enabled then "󰘸 Ocultar" else "󱂬 Ativar", function()
+                            C.button("btn_dock_toggle_enable", if enabled then "󰘸" else "󱂬", if enabled then "Ocultar" else "Ativar", function()
                                 Store.set("dock.enabled", not enabled)
                             end),
                             C.button("btn_dock_open_context_menu", "󰍜", "Menu de Contexto", function()

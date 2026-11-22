@@ -328,8 +328,8 @@ impl WaylandApp {
         let output = target.as_deref().and_then(|name| {
             self.output_state.outputs().find(|o| self.output_state.info(o).and_then(|i| i.name).as_deref() == Some(name))
         });
-        // Saída pedida e ainda não anunciada: fica na do compositor e tenta de novo na próxima atualização
-        self.dock_placement = (if output.is_some() { target } else { None }, edge);
+        // Registra o alvo pedido para evitar loop infinito destroy/open quando a saída ainda não foi anunciada
+        self.dock_placement = (target, edge);
 
         let wl_surface = self.compositor_state.create_surface(&self.qh);
         let layer_surface = self.layer_shell.create_layer_surface(

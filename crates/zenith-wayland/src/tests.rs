@@ -755,3 +755,31 @@ use super::*;
         engine.open_popup("AudioPopup").expect("open AudioPopup alias");
         assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Audio"));
     }
+
+    #[test]
+    fn test_luau_callbacks_never_auto_dismiss_popups() {
+        // Callbacks internos Luau (abas do Calendário/Foco, categorias do Launcher, toggles, etc.)
+        // jamais podem fechar o popup automaticamente; só fecham via Zenith.close()/popup:close.
+        for cb in [
+            "click_42",
+            "right_click_7",
+            "middle_click_3",
+            "scroll_up_1",
+            "scroll_down_2",
+            "change_5",
+            "submit_9",
+            "switch_toggle_11",
+            "slider_change_12",
+        ] {
+            assert!(!WaylandApp::should_dismiss_popup_on_action("Calendar", cb), "Calendar + {cb} must stay open");
+            assert!(!WaylandApp::should_dismiss_popup_on_action("Launcher", cb), "Launcher + {cb} must stay open");
+            assert!(!WaylandApp::should_dismiss_popup_on_action("Wallpaper", cb), "Wallpaper + {cb} must stay open");
+        }
+        // Ações externas diretas continuam fechando popups normais
+        assert!(WaylandApp::should_dismiss_popup_on_action("Launcher", "launch:foot"));
+        assert!(WaylandApp::should_dismiss_popup_on_action("Calendar", "cmd:foot"));
+        assert!(WaylandApp::should_dismiss_popup_on_action("Launcher", "open:https://example.com"));
+        // Settings/Lock/Dock nunca fecham por ações externas
+        assert!(!WaylandApp::should_dismiss_popup_on_action("Settings", "cmd:foot"));
+        assert!(!WaylandApp::should_dismiss_popup_on_action("LockScreen", "cmd:foot"));
+    }

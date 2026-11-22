@@ -3,6 +3,48 @@
 use super::*;
 
 impl WaylandApp {
+    /// Decide se uma ação executada enquanto um popup está aberto deve fechá-lo automaticamente.
+    /// Callbacks Luau (`click_`, `right_click_`, etc.) NUNCA fecham automaticamente — eles
+    /// atualizam estado interno do popup e chamam `Zenith.close()` quando desejam fechar.
+    pub fn should_dismiss_popup_on_action(popup_id: &str, action: &str) -> bool {
+        if popup_id.eq_ignore_ascii_case("lock")
+            || popup_id.eq_ignore_ascii_case("lockscreen")
+            || popup_id == "dock"
+            || popup_id.eq_ignore_ascii_case("settings")
+            || popup_id.eq_ignore_ascii_case("screenframe")
+            || popup_id.eq_ignore_ascii_case("frame")
+        {
+            return false;
+        }
+        if action.starts_with("click_")
+            || action.starts_with("right_click_")
+            || action.starts_with("middle_click_")
+            || action.starts_with("scroll_up_")
+            || action.starts_with("scroll_down_")
+            || action.starts_with("change_")
+            || action.starts_with("submit_")
+            || action.starts_with("switch_toggle_")
+            || action.starts_with("slider_change_")
+        {
+            return false;
+        }
+        !action.starts_with("cmd:wpctl")
+            && !action.starts_with("media:")
+            && !action.starts_with("notification:")
+            && !action.starts_with("clipboard:delete:")
+            && !action.starts_with("audio:")
+            && !action.starts_with("settings:")
+            && !action.starts_with("storage:")
+            && !action.starts_with("idle:")
+            && !action.starts_with("window:toggle_minimize:")
+            && !action.starts_with("expose:")
+            && !action.starts_with("bluetooth:")
+            && !action.starts_with("wifi:")
+            && !action.starts_with("power:profile:")
+            && !action.starts_with("brightness:")
+            && !action.starts_with("dispatch:closewindow:")
+    }
+
     /// Execute an action string (e.g. popup:toggle:audio, dispatch:workspace:1, cmd:...)
     pub fn execute_action(&mut self, action: &str) {
         info!("Executing click action: {}", action);
@@ -70,24 +112,11 @@ impl WaylandApp {
                 let _ = self.inhibit_idle(reason);
             }
         } else {
-            // Dismiss popup on outside actions, except audio tweaks, media controls, dock, settings, and notification actions
-            if self.popup.is_some()
-                && self.popup.as_ref().map(|p| !p.id.eq_ignore_ascii_case("lock") && !p.id.eq_ignore_ascii_case("lockscreen") && p.id != "dock" && !p.id.eq_ignore_ascii_case("settings") && !p.id.eq_ignore_ascii_case("screenframe") && !p.id.eq_ignore_ascii_case("frame")).unwrap_or(true)
-                && !action.starts_with("cmd:wpctl")
-                && !action.starts_with("media:")
-                && !action.starts_with("notification:")
-                && !action.starts_with("clipboard:delete:")
-                && !action.starts_with("audio:")
-                && !action.starts_with("settings:")
-                && !action.starts_with("storage:")
-                && !action.starts_with("idle:")
-                && !action.starts_with("window:toggle_minimize:")
-                && !action.starts_with("expose:")
-                && !action.starts_with("bluetooth:")
-                && !action.starts_with("wifi:")
-                && !action.starts_with("power:profile:")
-                && !action.starts_with("brightness:")
-                && !action.starts_with("dispatch:closewindow:")
+            // Dismiss popup on outside actions, keeping Luau internal callbacks and in-place controls open
+            if self
+                .popup
+                .as_ref()
+                .is_some_and(|p| Self::should_dismiss_popup_on_action(&p.id, action))
             {
                 self.close_popup();
             }
