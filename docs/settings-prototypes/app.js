@@ -1,5 +1,4 @@
-// Zenith-Shell — Rodada 2: Atelier × Meridian × Zenith Forge (Lore Terraria)
-// Todas as 5 direções usam apenas Flexbox, Box, Text, Slider, Switch e Hairlines (100% Luau).
+// Zenith-Shell — 4 Variações Finas do Atelier + Simulador Matugen ao Vivo
 
 const DEFAULTS = {
   "appearance.palette": "matugen",
@@ -23,8 +22,8 @@ const DEFAULTS = {
 };
 
 const CATALOG = [
-  { key: "appearance.palette", cat: "visual", label: "Paleta de cores", hint: "Matugen segue seu papel de parede; Catppuccin mantém tema fixo", type: "enum", options: [["matugen", "Matugen"], ["catppuccin", "Catppuccin"]] },
-  { key: "appearance.uiScale", cat: "visual", label: "Escala da interface", hint: "Proporção das superfícies em 1366×768", type: "range", min: 0.8, max: 1.4, step: 0.05, unit: "×" },
+  { key: "appearance.palette", cat: "visual", label: "Paleta de cores", hint: "Matugen segue o wallpaper; Catppuccin mantém tema fixo", type: "enum", options: [["matugen", "Matugen"], ["catppuccin", "Catppuccin"]] },
+  { key: "appearance.uiScale", cat: "visual", label: "Escala da interface", hint: "Ajuste fino para 1366×768", type: "range", min: 0.8, max: 1.4, step: 0.05, unit: "×" },
   { key: "bar.format_preset", cat: "barra", label: "Formato da barra", hint: "Geometria base e agrupamento das ilhas", type: "enum", options: [["quickshell", "Quickshell"], ["floating", "Flutuante"], ["island", "Cápsula"], ["notch_hugger", "Notch"], ["continuous", "Contínua"]] },
   { key: "bar.position", cat: "barra", label: "Posição na tela", hint: "Overlays acompanham automaticamente", type: "enum", options: [["top", "Topo"], ["bottom", "Base"]] },
   { key: "bar.geometry.height", cat: "barra", label: "Altura da barra", hint: "Espessura em pixels lógicos", type: "range", min: 24, max: 44, step: 2, unit: " px" },
@@ -32,90 +31,28 @@ const CATALOG = [
   { key: "dock.enabled", cat: "superficies", label: "Mostrar dock", hint: "Superfície layer-shell com apps fixados e abertos", type: "bool" },
   { key: "dock.position", cat: "superficies", label: "Borda do dock", hint: "Ancoragem da superfície do dock", type: "enum", options: [["bottom", "Base"], ["left", "Esquerda"], ["right", "Direita"]] },
   { key: "dock.magnification", cat: "superficies", label: "Ampliação sob o cursor", hint: "Curva gaussiana nativa no engine", type: "bool" },
-  { key: "hyprland.general.gaps_in", cat: "hyprland", hypr: "general:gaps_in", label: "Gaps internos", hint: "Respiro entre janelas em tile", type: "range", min: 0, max: 24, step: 1, unit: " px" },
-  { key: "hyprland.general.gaps_out", cat: "hyprland", hypr: "general:gaps_out", label: "Gaps externos", hint: "Margem até as bordas do monitor", type: "range", min: 0, max: 32, step: 2, unit: " px" },
-  { key: "hyprland.general.border_size", cat: "hyprland", hypr: "general:border_size", label: "Espessura da borda", hint: "Contorno de foco das janelas", type: "range", min: 0, max: 6, step: 1, unit: " px" },
-  { key: "hyprland.general.layout", cat: "hyprland", hypr: "general:layout", label: "Algoritmo de tiling", hint: "Aplicado ao vivo via hl.config", type: "enum", options: [["dwindle", "Dwindle"], ["master", "Master"]] },
-  { key: "hyprland.decoration.rounding", cat: "hyprland", hypr: "decoration:rounding", label: "Arredondamento", hint: "Raio dos cantos de todas as janelas", type: "range", min: 0, max: 24, step: 1, unit: " px" },
-  { key: "hyprland.decoration.blur.enabled", cat: "hyprland", hypr: "decoration:blur:enabled", label: "Desfoque (Kawase Blur)", hint: "Desligar economiza GPU em notebooks", type: "bool" },
-  { key: "hyprland.decoration.blur.size", cat: "hyprland", hypr: "decoration:blur:size", label: "Raio do blur", hint: "Intensidade do desfoque nos overlays", type: "range", min: 1, max: 14, step: 1, unit: " px" },
-  { key: "hyprland.animations.enabled", cat: "hyprland", hypr: "animations:enabled", label: "Animações do compositor", hint: "Desligue para resposta instantânea", type: "bool" },
-  { key: "hyprland.misc.vfr", cat: "hyprland", hypr: "misc:vfr", label: "Taxa variável (VFR)", hint: "Reduz quadros quando a tela está estática", type: "bool" },
+  { key: "hyprland.general.gaps_in", cat: "hyprland", label: "Gaps internos", hint: "Respiro entre janelas em tile", type: "range", min: 0, max: 24, step: 1, unit: " px" },
+  { key: "hyprland.general.gaps_out", cat: "hyprland", label: "Gaps externos", hint: "Margem até as bordas do monitor", type: "range", min: 0, max: 32, step: 2, unit: " px" },
+  { key: "hyprland.general.border_size", cat: "hyprland", label: "Espessura da borda", hint: "Contorno de foco das janelas", type: "range", min: 0, max: 6, step: 1, unit: " px" },
+  { key: "hyprland.general.layout", cat: "hyprland", label: "Algoritmo de tiling", hint: "Aplicado ao vivo via hl.config", type: "enum", options: [["dwindle", "Dwindle"], ["master", "Master"]] },
+  { key: "hyprland.decoration.rounding", cat: "hyprland", label: "Arredondamento", hint: "Raio dos cantos de todas as janelas", type: "range", min: 0, max: 24, step: 1, unit: " px" },
+  { key: "hyprland.decoration.blur.enabled", cat: "hyprland", label: "Desfoque (Kawase Blur)", hint: "Desligar economiza GPU em notebooks", type: "bool" },
+  { key: "hyprland.decoration.blur.size", cat: "hyprland", label: "Raio do blur", hint: "Intensidade do desfoque nos overlays", type: "range", min: 1, max: 14, step: 1, unit: " px" },
+  { key: "hyprland.animations.enabled", cat: "hyprland", label: "Animações do compositor", hint: "Desligue para resposta instantânea", type: "bool" },
+  { key: "hyprland.misc.vfr", cat: "hyprland", label: "Taxa variável (VFR)", hint: "Reduz quadros quando a tela está estática", type: "bool" },
 ];
 
 const CATEGORIES = [
-  { id: "hyprland", deg: "00°", blade: "var(--blade-1)", shard: "Lâmina I · Compositor", name: "Hyprland", subtitle: "Geometria de janelas, blur e desempenho aplicados ao vivo." },
-  { id: "barra", deg: "01°", blade: "var(--blade-2)", shard: "Lâmina II · Horizonte", name: "Barra", subtitle: "Formato, altura, posição e ritmo visual das ilhas." },
-  { id: "visual", deg: "02°", blade: "var(--blade-3)", shard: "Lâmina III · Tinta", name: "Aparência", subtitle: "Paleta derivada do papel de parede e proporção tipográfica." },
-  { id: "superficies", deg: "03°", blade: "var(--blade-4)", shard: "Lâmina IV · Órbita", name: "Superfícies", subtitle: "Dock, overlays e comportamento sob o ponteiro." },
+  { id: "hyprland", group: "Compositor", name: "Hyprland", subtitle: "Geometria das janelas, blur e desempenho aplicados ao vivo." },
+  { id: "barra", group: "Interface", name: "Barra", subtitle: "Formato, altura, posição e ritmo visual das ilhas." },
+  { id: "visual", group: "Interface", name: "Aparência", subtitle: "Paleta viva derivada do papel de parede e escala da UI." },
+  { id: "superficies", group: "Superfícies", name: "Dock & Overlays", subtitle: "Superfícies auxiliares e comportamento sob o ponteiro." },
 ];
 
-const MANIFESTOS = {
-  "v1-atelier": {
-    code: "01",
-    title: "Washi Atelier (Base)",
-    desc: "Sua base editorial aprovada: superfícies quentes (sumi/washi), títulos leves, muito espaço negativo e controles discretos que descansam os olhos.",
-    refs: "Muji, editorial japonês, Arc Browser, papelaria artesanal.",
-    luau: [
-      "Fundo quente com Theme.mix(background, accent, 0.03)",
-      "Sidebar limpa sem caixas — só texto + ponto de modificação",
-      "Separação exclusivamente por fios de cabelo (height = 1) e respiro",
-    ],
-    fit: "Máxima calma visual e simplicidade absoluta sem painel lateral de código.",
-  },
-  "v2-meridian": {
-    code: "02",
-    title: "Zenith Meridian (Base)",
-    desc: "Sua base autoral aprovada: obsidiana + ouro fosco, navegação superior tipo bússola (00°..03°) e espelho ao vivo mostrando os tiles e o Lua gerado.",
-    refs: "Horologia suíça, instrumentos astronômicos, visores Leica.",
-    luau: [
-      "Header horizontal de graus libera largura para 2 colunas",
-      "Espelho ao vivo desenhado com Box usando gaps/rounding reais do Store",
-      "Bloco de código gerado direto de HyprApply.pending_entries()",
-    ],
-    fit: "Visual mais técnico/preciso com feedback imediato ao ajustar Hyprland e Barra.",
-  },
-  "v3-fusion": {
-    code: "03",
-    title: "Atelier Meridian (Fusão 50/50)",
-    desc: "Une o calor orgânico e a tipografia editorial do Atelier com a assinatura autoral (⌖ ZENITH, graus 00°..03°) e o Espelho Vivo emoldurado como uma prancha do Meridian.",
-    refs: "Fusão direta: Washi Atelier + Zenith Meridian.",
-    luau: [
-      "Mesmo layout 2 colunas do Meridian, mas sem caixas pesadas ao redor das opções",
-      "Paleta quente (sumi/areia/ouro suave) adaptável automaticamente ao Matugen",
-      "Prancha lateral direita com prévia da barra + simulação de tiles + overrides Lua",
-    ],
-    fit: "O equilíbrio mais natural entre beleza humana/orgânica e a identidade autoral do Zenith.",
-  },
-  "v4-forge": {
-    code: "04",
-    title: "Zenith Forge (Lore Terraria)",
-    desc: "Inspirada diretamente na espada Zenith do Terraria — o artefato final forjado pela convergência de todas as lâminas conquistadas. Cada módulo do seu desktop (Hyprland, Barra, Aparência, Superfícies) é uma 'lâmina' com micro-gema própria que converge no artefato final.",
-    refs: "Espada Zenith (Terraria) + relojoaria de precisão + acabamento editorial do Atelier.",
-    luau: [
-      "Barra superior de Convergência mostrando os módulos ativos como fragmentos",
-      "Sidebar limpa do Atelier com micro-losangos coloridos sutis por domínio",
-      "Rodapé de Forja com contagem real de overrides e botão 'Forjar / Salvar Lua'",
-    ],
-    fit: "Carregar a história pessoal de por que você escolheu o nome Zenith de forma sutil, adulta e elegante (sem virar tema gamer caricato).",
-  },
-  "v5-codex": {
-    code: "05",
-    title: "Nocturne Codex (Otimizado 1366×768)",
-    desc: "Variação editorial noturna de Atelier + Meridian feita sob medida para sua tela 1366×768: sem sidebar fixa nem coluna direita apertando os controles — o Espelho Vivo vira uma faixa horizontal panorâmica no topo e as opções fluem em 2 colunas limpas como um caderno de astronomia.",
-    refs: "Cadernos celestes, livros tipográficos, Atelier + Meridian em largura total.",
-    luau: [
-      "100% da largura aproveitada em 860×556 (zero aperto em 1366×768)",
-      "Busca integrada em linha fina no topo + abas com sublinhado dourado",
-      "Faixa panorâmica superior combinando miniatura de tiles + snippet Lua",
-    ],
-    fit: "O melhor aproveitamento de tela em notebook 1366×768 mantendo a alma editorial + espelho vivo.",
-  },
-};
-
 const state = {
-  ver: "v3-fusion",
+  ver: "v1-pure",
   mode: "dark",
+  matugen: "sand",
   viewport: "desktop",
   cat: "hyprland",
   query: "",
@@ -139,12 +76,12 @@ function undo() {
   render();
 }
 
-function modifiedKeys() {
-  return Object.keys(DEFAULTS).filter((k) => state.values[k] !== DEFAULTS[k]);
+function modifiedItems() {
+  return CATALOG.filter((i) => state.values[i.key] !== DEFAULTS[i.key]);
 }
 
 function formatVal(item, v) {
-  if (item.type === "bool") return v ? "ON" : "OFF";
+  if (item.type === "bool") return v ? "Ativo" : "Desligado";
   if (item.type === "range") {
     const s = Number.isInteger(item.step) ? String(Math.round(v)) : Number(v).toFixed(2);
     return s + (item.unit || "");
@@ -156,26 +93,14 @@ function filteredItems(catId) {
   const q = state.query.trim().toLowerCase();
   if (q) {
     return CATALOG.filter((i) =>
-      (i.label + " " + i.hint + " " + i.key + " " + (i.hypr || "")).toLowerCase().includes(q)
+      (i.label + " " + i.hint + " " + i.key).toLowerCase().includes(q)
     );
   }
   return CATALOG.filter((i) => i.cat === catId);
 }
 
-function generateLuaPreview() {
-  const lines = [];
-  for (const item of CATALOG) {
-    if (!item.hypr) continue;
-    const v = state.values[item.key];
-    if (v === DEFAULTS[item.key]) continue;
-    const parts = item.hypr.split(":");
-    let rhs = typeof v === "string" ? `"${v}"` : String(v);
-    for (let i = parts.length - 1; i >= 0; i--) rhs = `{ ${parts[i]} = ${rhs} }`;
-    lines.push(`hl.config(${rhs})`);
-  }
-  if (!lines.length) return "-- Nenhum override pendente.\n-- Ajuste qualquer opção para gerar Lua.";
-  return "-- ~/.config/hypr/zenith-overrides.lua\n" + lines.join("\n");
-}
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
 
 function renderMiniBar() {
   const preset = state.values["bar.format_preset"];
@@ -187,24 +112,22 @@ function renderMiniBar() {
         <span class="mini-pill">2</span>
         <span class="mini-pill">3</span>
       </div>
-      <div class="mini-bar-group"><span class="mini-pill">20:48 · Dom</span></div>
-      <div class="mini-bar-group">
-        <span class="mini-pill">${state.values["hyprland.decoration.blur.enabled"] ? "BLUR" : "RAW"}</span>
-      </div>
+      <div class="mini-bar-group"><span class="mini-pill">21:05 · Dom</span></div>
+      <div class="mini-bar-group"><span class="mini-pill">${state.values["hyprland.decoration.blur.enabled"] ? "BLUR" : "RAW"}</span></div>
     </div>`;
 }
 
-function renderScreenSim(compact = false) {
+function renderScreenSim() {
   const gap = state.values["hyprland.general.gaps_in"];
   const pad = state.values["hyprland.general.gaps_out"];
   const rad = state.values["hyprland.decoration.rounding"];
   const bw = state.values["hyprland.general.border_size"];
   return `
-    <div class="screen-sim" style="padding:${Math.max(4, Math.round(pad / 2))}px;${compact ? "min-height:92px;flex:1" : ""}">
+    <div class="screen-sim" style="padding:${Math.max(4, Math.round(pad / 2))}px">
       ${renderMiniBar()}
       <div class="wm-tiles" style="gap:${Math.max(2, gap)}px">
         <div class="wm-tile" style="border-radius:${Math.round(rad * 0.7)}px;border-width:${bw}px">foot</div>
-        <div class="wm-tile" style="border-radius:${Math.round(rad * 0.7)}px;border-width:${bw}px;opacity:0.65">yazi</div>
+        <div class="wm-tile" style="border-radius:${Math.round(rad * 0.7)}px;border-width:${bw}px;opacity:0.62">yazi</div>
       </div>
     </div>`;
 }
@@ -230,310 +153,213 @@ function renderControl(item) {
     </div>`;
 }
 
-// ── 01: Washi Atelier ────────────────────────────────────────────────────────
-function renderAtelier() {
-  const mods = modifiedKeys();
+function renderRows(items) {
+  return items.map((item) => `
+    <div class="at-row">
+      <div style="min-width:0;flex:1">
+        <div class="at-row-label">${item.label}</div>
+        <div class="at-row-hint">${item.hint}</div>
+      </div>
+      ${renderControl(item)}
+    </div>`).join("");
+}
+
+function renderFooterActions(mods) {
+  return `
+    <div style="display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)">
+      <span style="font-size:11.5px;color:var(--muted)">${mods.length ? `${mods.length} ${mods.length === 1 ? "ajuste feito" : "ajustes feitos"}` : "Tudo no padrão"}</span>
+      <div style="display:flex;gap:6px">
+        <button class="action-btn" data-act="undo">Desfazer</button>
+        <button class="action-btn primary" style="flex:1" data-act="save">Salvar</button>
+      </div>
+    </div>`;
+}
+
+// ── 01: Atelier Pure (Editorial Clássico) ────────────────────────────────────
+function renderPure() {
+  const mods = modifiedItems();
   const items = filteredItems(state.cat);
   const catObj = CATEGORIES.find((c) => c.id === state.cat);
   return `
-    <div class="atelier-shell">
-      <aside class="atelier-rail">
-        <div>
-          <div class="atelier-brand">
+    <div class="at-shell">
+      <aside class="at-rail">
+        <div style="display:flex;flex-direction:column;gap:18px;flex:1;min-height:0">
+          <div class="at-brand">
             <strong>Zenith</strong>
             <span>Ateliê do sistema</span>
           </div>
-          <nav class="atelier-nav">
+          <div class="at-search">
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
+            <input id="proto-search" placeholder="Buscar ajuste..." value="${escapeAttr(state.query)}" />
+          </div>
+          <nav class="at-nav">
             ${CATEGORIES.map((c) => {
               const hasMod = CATALOG.some((i) => i.cat === c.id && state.values[i.key] !== DEFAULTS[i.key]);
-              return `<button class="${state.cat === c.id ? "active" : ""}" data-cat="${c.id}"><span>${c.name}</span>${hasMod ? '<span style="width:5px;height:5px;border-radius:99px;background:var(--accent)"></span>' : ""}</button>`;
+              return `<button class="${state.cat === c.id && !state.query ? "active" : ""}" data-cat="${c.id}"><span>${c.name}</span>${hasMod ? '<span class="at-dot"></span>' : ""}</button>`;
             }).join("")}
           </nav>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)">
-          <span style="font-size:11.5px;color:var(--muted)">${mods.length ? `${mods.length} ajustes feitos` : "Tudo no padrão"}</span>
-          <div style="display:flex;gap:6px">
-            <button class="action-btn" data-act="undo">Desfazer</button>
-            <button class="action-btn primary" style="flex:1" data-act="save">Salvar</button>
-          </div>
-        </div>
+        ${renderFooterActions(mods)}
       </aside>
-      <section class="atelier-content">
-        <div class="atelier-head">
-          <h1>${catObj.name}</h1>
-          <p>${catObj.subtitle}</p>
-        </div>
-        <div style="padding:14px 16px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
-            <span>Prévia viva da barra</span>
-            <span>${state.values["bar.format_preset"]} · ${state.values["bar.geometry.height"]}px</span>
+      <section class="at-content">
+        <div class="at-head">
+          <div>
+            <h1>${state.query ? `Busca: "${escapeHtml(state.query)}"` : catObj.name}</h1>
+            <p>${state.query ? `${items.length} resultados encontrados` : catObj.subtitle}</p>
           </div>
+        </div>
+        <div class="at-frame">
+          <div class="at-frame-cap"><span>Prévia viva da barra</span><span>${state.values["bar.format_preset"]} · ${state.values["bar.geometry.height"]}px</span></div>
           ${renderMiniBar()}
         </div>
-        <div>
-          ${items.map((item) => `
-            <div class="atelier-row">
-              <div>
-                <div style="font-size:13.5px">${item.label}</div>
-                <div style="font-size:12px;color:var(--muted);margin-top:2px">${item.hint}</div>
-              </div>
-              ${renderControl(item)}
-            </div>`).join("")}
-        </div>
+        <div>${renderRows(items)}</div>
       </section>
     </div>`;
 }
 
-// ── 02: Zenith Meridian ──────────────────────────────────────────────────────
-function renderMeridian() {
+// ── 02: Atelier Compact (Agrupado + 2 Colunas para 1366×768) ─────────────────
+function renderCompact() {
+  const mods = modifiedItems();
   const items = filteredItems(state.cat);
+  const catObj = CATEGORIES.find((c) => c.id === state.cat);
+  const groups = ["Compositor", "Interface", "Superfícies"];
   return `
-    <div class="meridian-shell">
-      <header class="meridian-top">
-        <div class="meridian-mark">
-          <span style="color:var(--accent);font-size:14px">⌖</span>
-          <span>ZENITH MERIDIAN</span>
-        </div>
-        <nav class="meridian-tabs">
-          ${CATEGORIES.map((c) => `
-            <button class="${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">
-              <span style="font-size:9.5px;color:var(--accent)">${c.deg}</span>
-              <span>${c.name.toUpperCase()}</span>
-            </button>`).join("")}
-        </nav>
-        <button class="action-btn" data-act="undo">UNDO</button>
-      </header>
-      <div class="meridian-split">
-        <section class="meridian-controls">
-          <div style="border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--surface)">
-            <div class="mirror-kicker" style="margin-bottom:10px">
-              <span>+ PARÂMETROS ATIVOS</span><span>${items.length} ITENS</span>
-            </div>
-            ${items.map((item) => `
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line)">
-                <div>
-                  <div style="font-size:12.5px;font-weight:500">${item.label}</div>
-                  <div style="font-size:11px;color:var(--muted)">${item.hint}</div>
-                </div>
-                ${renderControl(item)}
-              </div>`).join("")}
+    <div class="at-shell">
+      <aside class="at-rail slim">
+        <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+          <div class="at-brand">
+            <strong>Zenith</strong>
+            <span>Modo compacto</span>
           </div>
-        </section>
-        <aside class="meridian-mirror">
-          <div class="mirror-kicker"><span>ESPELHO AO VIVO</span><span>1366×768</span></div>
-          ${renderScreenSim()}
-          <div class="mirror-kicker"><span>ZENITH-OVERRIDES.LUA</span><span>${modifiedKeys().length} Δ</span></div>
-          <pre class="lua-box">${escapeHtml(generateLuaPreview())}</pre>
-          <button class="action-btn primary" data-act="save">Gravar overrides Lua</button>
-        </aside>
-      </div>
+          <nav class="at-nav">
+            ${groups.map((g) => `
+              <div class="at-nav-group">${g}</div>
+              ${CATEGORIES.filter((c) => c.group === g).map((c) => {
+                const hasMod = CATALOG.some((i) => i.cat === c.id && state.values[i.key] !== DEFAULTS[i.key]);
+                return `<button class="${state.cat === c.id && !state.query ? "active" : ""}" data-cat="${c.id}"><span>${c.name}</span>${hasMod ? '<span class="at-dot"></span>' : ""}</button>`;
+              }).join("")}
+            `).join("")}
+          </nav>
+        </div>
+        ${renderFooterActions(mods)}
+      </aside>
+      <section class="at-content compact">
+        <div class="at-head">
+          <div>
+            <h1>${state.query ? `Busca: "${escapeHtml(state.query)}"` : catObj.name}</h1>
+            <p>${catObj.subtitle}</p>
+          </div>
+          <div class="at-search-line">
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
+            <input id="proto-search" placeholder="Filtrar..." value="${escapeAttr(state.query)}" />
+          </div>
+        </div>
+        <div class="at-two-col">${renderRows(items)}</div>
+      </section>
     </div>`;
 }
 
-// ── 03: Atelier Meridian (Fusão 50/50) ───────────────────────────────────────
-function renderFusion() {
-  const mods = modifiedKeys();
+// ── 03: Atelier + Prancha Viva (Sidebar leve + Prancha direita suave) ────────
+function renderPlate() {
+  const mods = modifiedItems();
   const items = filteredItems(state.cat);
   const catObj = CATEGORIES.find((c) => c.id === state.cat);
   return `
-    <div class="fusion-shell">
-      <header class="fusion-header">
-        <div class="fusion-brand">
-          <strong>Zenith</strong>
-          <span>⌖ MERIDIAN</span>
+    <div class="at-shell">
+      <aside class="at-rail slim">
+        <div style="display:flex;flex-direction:column;gap:16px;flex:1;min-height:0">
+          <div class="at-brand">
+            <strong>Zenith</strong>
+            <span>Ateliê · Prancha</span>
+          </div>
+          <nav class="at-nav">
+            ${CATEGORIES.map((c) => {
+              const hasMod = CATALOG.some((i) => i.cat === c.id && state.values[i.key] !== DEFAULTS[i.key]);
+              return `<button class="${state.cat === c.id ? "active" : ""}" data-cat="${c.id}"><span>${c.name}</span>${hasMod ? '<span class="at-dot"></span>' : ""}</button>`;
+            }).join("")}
+          </nav>
         </div>
-        <nav class="fusion-tabs">
-          ${CATEGORIES.map((c) => `
-            <button class="${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">
-              <span class="deg">${c.deg}</span>
-              <span>${c.name}</span>
-            </button>`).join("")}
-        </nav>
-        <div style="display:flex;gap:6px">
-          <button class="action-btn" data-act="undo">Desfazer</button>
-          <button class="action-btn primary" data-act="save">Salvar</button>
-        </div>
-      </header>
-      <div class="fusion-body">
-        <section class="fusion-main">
-          <div class="atelier-head">
+        ${renderFooterActions(mods)}
+      </aside>
+      <section class="at-content narrow">
+        <div class="at-head">
+          <div>
             <h1>${catObj.name}</h1>
             <p>${catObj.subtitle}</p>
           </div>
-          <div>
-            ${items.map((item) => `
-              <div class="atelier-row">
-                <div>
-                  <div style="font-size:13.5px">${item.label}</div>
-                  <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${item.hint}</div>
-                </div>
-                ${renderControl(item)}
-              </div>`).join("")}
-          </div>
-        </section>
-        <aside class="fusion-aside">
-          <div class="mirror-kicker"><span>PRANCHA VIVA</span><span>${catObj.deg}</span></div>
-          <div class="fusion-plate">
-            ${renderScreenSim()}
-          </div>
-          <div class="mirror-kicker"><span>OVERRIDES LUA</span><span>${mods.length} ${mods.length === 1 ? "ajuste" : "ajustes"}</span></div>
-          <pre class="lua-box">${escapeHtml(generateLuaPreview())}</pre>
-        </aside>
-      </div>
+        </div>
+        <div>${renderRows(items)}</div>
+      </section>
+      <aside class="at-plate">
+        <div class="at-plate-title"><span>PRANCHA VIVA</span><span>1366×768</span></div>
+        ${renderScreenSim()}
+        <div class="at-plate-title"><span>AJUSTES RECENTES</span><span>${mods.length}</span></div>
+        <div class="change-list">
+          ${mods.length
+            ? mods.map((m) => `<div class="change-item"><span>${m.label}</span><code>${formatVal(m, state.values[m.key])}</code></div>`).join("")
+            : `<span style="font-size:11.5px;color:var(--muted);line-height:1.5">Nenhuma alteração pendente. Tudo segue seu config.json.</span>`
+          }
+        </div>
+      </aside>
     </div>`;
 }
 
-// ── 04: Zenith Forge (Lore Terraria — Convergência das Lâminas) ──────────────
-function renderForge() {
-  const mods = modifiedKeys();
+// ── 04: Atelier Ribbon (Sem Sidebar — Máxima largura em 1366×768) ────────────
+function renderRibbon() {
+  const mods = modifiedItems();
   const items = filteredItems(state.cat);
   const catObj = CATEGORIES.find((c) => c.id === state.cat);
   return `
-    <div class="forge-shell">
-      <header class="forge-convergence">
-        <div class="forge-title">
-          <span style="color:var(--accent);font-size:13px">✦</span>
-          <strong>Zenith</strong>
-          <span>CONVERGÊNCIA DE 4 LÂMINAS</span>
+    <div class="at-shell column">
+      <header class="at-ribbon-head">
+        <div class="at-ribbon-top">
+          <div style="display:flex;align-items:baseline;gap:12px">
+            <strong style="font-family:var(--font-serif);font-size:22px;font-weight:500">Zenith</strong>
+            <span style="font-size:12px;color:var(--muted)">${catObj.subtitle}</span>
+          </div>
+          <div class="at-search-line">
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
+            <input id="proto-search" placeholder="Buscar qualquer opção..." value="${escapeAttr(state.query)}" />
+          </div>
         </div>
-        <div class="forge-shards">
-          ${CATEGORIES.map((c) => `
-            <button class="forge-shard ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">
-              <span class="blade-gem" style="background:${c.blade}"></span>
-              <span>${c.name}</span>
-            </button>`).join("")}
-        </div>
-      </header>
-      <div class="forge-body">
-        <aside class="forge-rail">
+        <nav class="at-ribbon-tabs">
           ${CATEGORIES.map((c) => {
-            const count = CATALOG.filter((i) => i.cat === c.id && state.values[i.key] !== DEFAULTS[i.key]).length;
-            return `
-              <button class="forge-blade-btn ${state.cat === c.id ? "active" : ""}" data-cat="${c.id}">
-                <span class="blade-gem" style="background:${c.blade}"></span>
-                <div style="flex:1;min-width:0">
-                  <div style="font-size:13px;font-weight:500">${c.name}</div>
-                  <div style="font-family:var(--font-mono);font-size:9.5px;color:var(--muted)">${c.shard}</div>
-                </div>
-                ${count ? `<span style="font-family:var(--font-mono);font-size:10px;color:var(--accent)">+${count}</span>` : ""}
-              </button>`;
+            const hasMod = CATALOG.some((i) => i.cat === c.id && state.values[i.key] !== DEFAULTS[i.key]);
+            return `<button class="${state.cat === c.id && !state.query ? "active" : ""}" data-cat="${c.id}"><span>${c.name}</span>${hasMod ? '<span class="at-dot"></span>' : ""}</button>`;
           }).join("")}
-          <div style="margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
-            <div class="mirror-kicker"><span>ESPELHO DA FORJA</span></div>
-            ${renderScreenSim(true)}
-          </div>
-        </aside>
-        <section class="forge-main">
-          <div style="display:flex;align-items:center;gap:12px">
-            <span class="blade-gem" style="width:11px;height:11px;background:${catObj.blade}"></span>
-            <div>
-              <h1 style="font-family:var(--font-serif);font-size:26px;font-weight:400">${catObj.name}</h1>
-              <p style="font-size:12.5px;color:var(--muted)">${catObj.subtitle}</p>
-            </div>
-          </div>
-          <div>
-            ${items.map((item) => `
-              <div class="atelier-row">
-                <div>
-                  <div style="font-size:13.5px">${item.label}</div>
-                  <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${item.hint}</div>
-                </div>
-                ${renderControl(item)}
-              </div>`).join("")}
-          </div>
-          <pre class="lua-box">${escapeHtml(generateLuaPreview())}</pre>
-        </section>
-      </div>
-      <footer class="forge-footer">
-        <span>ARTEFATO ZENITH · HYPRLAND 0.57.2 · 21.4 MB SHM · ${mods.length} OVERRIDES</span>
+        </nav>
+      </header>
+      <section class="at-content compact">
+        <div class="at-frame">
+          <div class="at-frame-cap"><span>Prévia viva da barra</span><span>${state.values["bar.format_preset"]} · ${state.values["bar.geometry.height"]}px</span></div>
+          ${renderMiniBar()}
+        </div>
+        <div class="at-two-col">${renderRows(items)}</div>
+      </section>
+      <footer class="at-ribbon-foot">
+        <span>${mods.length ? `${mods.length} ${mods.length === 1 ? "alteração pendente" : "alterações pendentes"}` : "Tudo sincronizado com config.json"}</span>
         <div style="display:flex;gap:8px">
           <button class="action-btn" data-act="undo">Desfazer</button>
-          <button class="action-btn primary" data-act="save">Forjar zenith-overrides.lua</button>
+          <button class="action-btn primary" data-act="save">Salvar alterações</button>
         </div>
       </footer>
     </div>`;
 }
 
-// ── 05: Nocturne Codex (Editorial + Espelho Panorâmico para 1366×768) ────────
-function renderCodex() {
-  const mods = modifiedKeys();
-  const items = filteredItems(state.cat);
-  return `
-    <div class="codex-shell">
-      <header class="codex-top">
-        <div class="codex-bar">
-          <div class="codex-title">
-            <strong>Zenith</strong>
-            <span>⌖ CODEX · 1366×768</span>
-          </div>
-          <div class="codex-search">
-            <span style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">/</span>
-            <input id="proto-search" placeholder="Buscar qualquer ajuste..." value="${escapeAttr(state.query)}" />
-          </div>
-        </div>
-        <div class="codex-ribbon">
-          <nav class="codex-nav">
-            ${CATEGORIES.map((c) => `
-              <button class="${state.cat === c.id && !state.query ? "active" : ""}" data-cat="${c.id}">
-                <span style="font-family:var(--font-mono);font-size:10px;color:var(--accent)">${c.deg}</span>
-                <span>${c.name}</span>
-              </button>`).join("")}
-          </nav>
-          <div style="display:flex;align-items:center;gap:8px">
-            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--muted)">${mods.length} Δ</span>
-            <button class="action-btn" data-act="undo">Desfazer</button>
-            <button class="action-btn primary" data-act="save">Salvar Lua</button>
-          </div>
-        </div>
-      </header>
-      <section class="codex-body">
-        <div class="codex-preview-strip">
-          ${renderScreenSim(true)}
-          <pre class="lua-box" style="flex:1;max-height:110px">${escapeHtml(generateLuaPreview())}</pre>
-        </div>
-        <div class="codex-columns">
-          ${items.map((item) => `
-            <div class="codex-item">
-              <div style="min-width:0;flex:1">
-                <div style="font-size:13px">${item.label}</div>
-                <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${item.hint}</div>
-              </div>
-              ${renderControl(item)}
-            </div>`).join("")}
-        </div>
-      </section>
-    </div>`;
-}
-
-function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
-
-function updateManifesto() {
-  const m = MANIFESTOS[state.ver];
-  document.getElementById("manifesto-code").textContent = m.code;
-  document.getElementById("manifesto-title").textContent = m.title;
-  document.getElementById("manifesto-desc").textContent = m.desc;
-  document.getElementById("manifesto-refs").textContent = m.refs;
-  document.getElementById("manifesto-fit").textContent = m.fit;
-  document.getElementById("manifesto-luau").innerHTML = m.luau.map((l) => `<li>${escapeHtml(l)}</li>`).join("");
-}
-
 function render() {
-  document.documentElement.dataset.theme = state.ver;
+  document.documentElement.dataset.variant = state.ver;
   document.documentElement.dataset.mode = state.mode;
+  document.documentElement.dataset.matugen = state.matugen;
   document.documentElement.dataset.viewport = state.viewport;
 
   const win = document.getElementById("zenith-window");
   const activeId = document.activeElement && document.activeElement.id;
   const selStart = activeId === "proto-search" ? document.activeElement.selectionStart : null;
 
-  if (state.ver === "v1-atelier") win.innerHTML = renderAtelier();
-  else if (state.ver === "v2-meridian") win.innerHTML = renderMeridian();
-  else if (state.ver === "v3-fusion") win.innerHTML = renderFusion();
-  else if (state.ver === "v4-forge") win.innerHTML = renderForge();
-  else win.innerHTML = renderCodex();
-
-  updateManifesto();
+  if (state.ver === "v1-pure") win.innerHTML = renderPure();
+  else if (state.ver === "v2-compact") win.innerHTML = renderCompact();
+  else if (state.ver === "v3-plate") win.innerHTML = renderPlate();
+  else win.innerHTML = renderRibbon();
 
   if (activeId === "proto-search") {
     const inp = document.getElementById("proto-search");
@@ -581,6 +407,15 @@ document.querySelectorAll(".ver-btn").forEach((btn) => {
   });
 });
 
+document.querySelectorAll(".swatch").forEach((sw) => {
+  sw.addEventListener("click", () => {
+    document.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
+    sw.classList.add("active");
+    state.matugen = sw.dataset.matugen;
+    render();
+  });
+});
+
 document.getElementById("btn-mode").addEventListener("click", (e) => {
   state.mode = state.mode === "dark" ? "light" : "dark";
   e.target.textContent = state.mode === "dark" ? "Escuro" : "Claro";
@@ -591,13 +426,6 @@ document.getElementById("btn-viewport").addEventListener("click", (e) => {
   state.viewport = state.viewport === "desktop" ? "compact" : "desktop";
   e.target.textContent = state.viewport === "desktop" ? "1040×660" : "860×556";
   render();
-});
-
-document.getElementById("btn-notes").addEventListener("click", () => {
-  document.getElementById("manifesto-drawer").classList.toggle("hidden");
-});
-document.getElementById("manifesto-close").addEventListener("click", () => {
-  document.getElementById("manifesto-drawer").classList.add("hidden");
 });
 
 window.addEventListener("keydown", (e) => {
