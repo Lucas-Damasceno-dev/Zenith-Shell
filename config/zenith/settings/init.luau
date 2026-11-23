@@ -12,7 +12,7 @@ local Keys = Zenith.import("core/keys")
 local Geometry = Zenith.import("settings/geometry")
 
 -- Itens gerais com altura fixa; listas roláveis (widgets, resultados) ocupam o que sobrar da sidebar
-local GENERAL_ITEM_H = 34
+local GENERAL_ITEM_H = 28
 local SEARCH_KEY = "ephemeral:settings.search"
 
 -- Categorias na ordem da navegação atual (resultados da busca, se houver)
@@ -142,8 +142,8 @@ local function Settings()
             right = Zenith.Box({ width = 0, height = 0 })
         end
         local label: { any } = {
-            Zenith.Text({ text = cat.icon, font_size = if compact then Theme.font.body else Theme.font.title, color = if is_active then Theme.primary else Theme.text_muted }),
-            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.label else Theme.font.body, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.text else Theme.text_muted, truncate = true }),
+            Zenith.Text({ text = cat.icon, font_size = Theme.font.body, color = if is_active then Theme.primary else Theme.text_muted }),
+            Zenith.Text({ text = cat.label, font_size = Theme.font.label, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.text else Theme.text_muted, truncate = true }),
         }
         if modified(cat) > 0 then
             table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.primary }))
@@ -156,7 +156,7 @@ local function Settings()
             width = "100%",
             height = GENERAL_ITEM_H,
             flex_shrink = 0,
-            padding = { horizontal = 12, vertical = 4 },
+            padding = { horizontal = 8, vertical = 2 },
             background = if is_active then Theme.primary_container else "transparent",
             border_width = 0,
             border_radius = Theme.radius.md,
@@ -318,41 +318,41 @@ local function Settings()
         border_radius = Theme.radius.xl,
         padding = 0,
         children = {
-            -- Sidebar Atelier Pure
+            -- Sidebar Atelier Pure (compacta)
             Zenith.Box({
                 id = "settings_sidebar",
                 direction = "column",
                 justify_content = "space_between",
-                gap = 12,
+                gap = 8,
                 width = geom.sidebar_width,
                 height = "100%",
                 background = Theme.surface_container_low,
                 border_width = 0,
-                padding = if geom.is_compact then 12 else 18,
+                padding = if geom.is_compact then 10 else 12,
                 children = {
                     Zenith.Box({
                         direction = "column",
-                        gap = 12,
+                        gap = 8,
                         width = "100%",
                         flex_grow = 1,
                         flex_basis = 0,
                         min_height = 0,
                         children = {
-                            -- Marca Atelier (editorial limpa)
+                            -- Marca Atelier (editorial limpa e compacta)
                             Zenith.Box({
                                 direction = "row",
                                 align_items = "center",
                                 justify_content = "space_between",
                                 width = "100%",
-                                padding = { horizontal = 4, vertical = 2 },
+                                padding = { horizontal = 4, vertical = 0 },
                                 children = {
-                                    Zenith.Box({ direction = "column", gap = 1, children = {
-                                        Zenith.Text({ text = "Zenith", font_size = if geom.is_compact then Theme.font.headline else Theme.font.display, font_weight = "medium", color = Theme.text }),
+                                    Zenith.Box({ direction = "column", gap = 0, children = {
+                                        Zenith.Text({ text = "Zenith", font_size = if geom.is_compact then Theme.font.title else Theme.font.headline, font_weight = "semibold", color = Theme.text }),
                                         Zenith.Text({ text = "Ateliê do sistema", font_size = Theme.font.caption, color = Theme.text_muted }),
                                     } }),
                                     Zenith.Box({
-                                        width = 8,
-                                        height = 8,
+                                        width = 7,
+                                        height = 7,
                                         background = Theme.primary,
                                         border_radius = Theme.radius.full,
                                     }),
@@ -365,8 +365,8 @@ local function Settings()
                                 align_items = "center",
                                 gap = 6,
                                 width = "100%",
-                                height = 32,
-                                padding = { horizontal = 10, vertical = 2 },
+                                height = 28,
+                                padding = { horizontal = 8, vertical = 2 },
                                 background = Theme.surface,
                                 border_width = 1,
                                 border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.55) else Theme.hairline,
@@ -461,23 +461,23 @@ local function Settings()
 
             Zenith.Box({ width = 1, height = "100%", background = Theme.hairline }),
 
-            -- Conteúdo Atelier
+            -- Conteúdo Atelier (compacto)
             Zenith.Box({
                 id = "settings_content_area",
                 direction = "column",
                 flex_grow = 1,
                 height = "100%",
                 padding = if geom.is_compact
-                    then { top = 14, bottom = 12, left = 18, right = 18 }
-                    else { top = 18, bottom = 14, left = 26, right = 26 },
+                    then { top = 10, bottom = 10, left = 14, right = 14 }
+                    else { top = 12, bottom = 10, left = 18, right = 18 },
                 children = {
                     Zenith.Box({
                         direction = "row",
                         align_items = "center",
                         justify_content = "space_between",
                         width = "100%",
-                        height = 32,
-                        margin = { bottom = 10 },
+                        height = 28,
+                        margin = { bottom = 6 },
                         children = {
                             Zenith.Box({
                                 direction = "row",

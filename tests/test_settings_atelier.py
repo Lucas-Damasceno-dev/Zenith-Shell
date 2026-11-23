@@ -31,8 +31,8 @@ class TestSettingsAtelier(unittest.TestCase):
         m = re.search(r"function\s+C\.toggle\s*\([^)]*\)(.*?)\nend", src, re.DOTALL)
         self.assertIsNotNone(m)
         body = m.group(1)
-        self.assertIn("width = 38", body)
-        self.assertIn("height = 22", body)
+        self.assertIn("width = 34", body)
+        self.assertIn("height = 18", body)
         self.assertIn("border_radius = Theme.radius.full", body)
 
     def test_overlay_preview_is_compact_live_launcher(self):
@@ -40,7 +40,7 @@ class TestSettingsAtelier(unittest.TestCase):
         m = re.search(r"function\s+C\.overlay_preview\s*\([^)]*\)(.*?)\nend", src, re.DOTALL)
         self.assertIsNotNone(m)
         body = m.group(1)
-        self.assertIn("height = 44", body)
+        self.assertIn("height = 36", body)
         self.assertIn('Zenith.action("popup:toggle:" .. name)', body)
         self.assertNotIn("Overlay.preview", body)
 
