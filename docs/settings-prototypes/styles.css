@@ -1,18 +1,17 @@
 /* ============================================================================
-   ZENITH-SHELL — 4 VARIAÇÕES DO ATELIER + SIMULADOR MATUGEN DINÂMICO
+   ZENITH-SHELL — SIDEBAR LAB (5 VARIAÇÕES DA COLUNA ESQUERDA NO ATELIER PURE)
    100% replicável em Luau (Taffy Flexbox + SHM tiny-skia + core/theme.luau)
    ============================================================================ */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --font-sans: "Inter", "SF Pro Text", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Inter Display", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace;
-  --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }
 
-/* ── Paletas Matugen simuladas (espelham exatamente core/theme.luau) ──────── */
-/* 1. Dunas / Terracota (Escuro) */
+/* ── Paletas Matugen simuladas ─────────────────────────────────────────────── */
 html[data-matugen="sand"][data-mode="dark"] {
   --bg: #171513; --surface: #1f1c19; --surface-2: #292521;
   --ink: #eee8dd; --muted: #9a9082; --line: rgba(238, 232, 221, 0.09);
@@ -23,8 +22,6 @@ html[data-matugen="sand"][data-mode="light"] {
   --ink: #221e19; --muted: #756c5f; --line: rgba(34, 30, 25, 0.11);
   --accent: #9e5b34; --accent-ink: #ffffff; --accent-soft: rgba(158, 91, 52, 0.12);
 }
-
-/* 2. Floresta / Musgo */
 html[data-matugen="forest"][data-mode="dark"] {
   --bg: #121614; --surface: #191f1c; --surface-2: #222a26;
   --ink: #e5ede8; --muted: #88998f; --line: rgba(229, 237, 232, 0.09);
@@ -35,8 +32,6 @@ html[data-matugen="forest"][data-mode="light"] {
   --ink: #18211b; --muted: #5d6e63; --line: rgba(24, 33, 27, 0.11);
   --accent: #35744d; --accent-ink: #ffffff; --accent-soft: rgba(53, 116, 77, 0.12);
 }
-
-/* 3. Oceano / Noite */
 html[data-matugen="ocean"][data-mode="dark"] {
   --bg: #11151b; --surface: #171d25; --surface-2: #202833;
   --ink: #e5ebf3; --muted: #8493a8; --line: rgba(229, 235, 243, 0.09);
@@ -47,8 +42,6 @@ html[data-matugen="ocean"][data-mode="light"] {
   --ink: #161e29; --muted: #5b6a7d; --line: rgba(22, 30, 41, 0.11);
   --accent: #2c679c; --accent-ink: #ffffff; --accent-soft: rgba(44, 103, 156, 0.12);
 }
-
-/* 4. Cerejeira / Névoa */
 html[data-matugen="sakura"][data-mode="dark"] {
   --bg: #181417; --surface: #211b20; --surface-2: #2b232a;
   --ink: #f0e8ee; --muted: #9e8c99; --line: rgba(240, 232, 238, 0.09);
@@ -59,8 +52,6 @@ html[data-matugen="sakura"][data-mode="light"] {
   --ink: #241920; --muted: #786270; --line: rgba(36, 25, 32, 0.11);
   --accent: #9e4765; --accent-ink: #ffffff; --accent-soft: rgba(158, 71, 101, 0.12);
 }
-
-/* 5. Monocromático (com fallback suave) */
 html[data-matugen="mono"][data-mode="dark"] {
   --bg: #141416; --surface: #1c1c1f; --surface-2: #252529;
   --ink: #ececef; --muted: #8e8e96; --line: rgba(236, 236, 239, 0.09);
@@ -73,14 +64,9 @@ html[data-matugen="mono"][data-mode="light"] {
 }
 
 html, body {
-  height: 100%;
-  background: #0a0a0b;
-  color: #e4e4e7;
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  height: 100%; background: #0a0a0b; color: #e4e4e7;
+  font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+  overflow: hidden; display: flex; flex-direction: column;
 }
 
 /* ── Barra externa do Estúdio ──────────────────────────────────────────────── */
@@ -92,7 +78,7 @@ html, body {
 .studio-tag { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; color: #71717a; white-space: nowrap; }
 .version-switcher { display: flex; align-items: center; gap: 4px; }
 .ver-btn {
-  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
   border: 1px solid transparent; border-radius: 5px; background: transparent;
   color: #a1a1aa; font-family: var(--font-sans); font-size: 12px; font-weight: 500; cursor: pointer;
 }
@@ -100,30 +86,26 @@ html, body {
 .ver-btn.active { background: #27272a; border-color: #3f3f46; color: #ffffff; }
 .ver-num { font-family: var(--font-mono); font-size: 10px; opacity: 0.6; }
 
-.studio-right { display: flex; align-items: center; gap: 10px; }
+.studio-right { display: flex; align-items: center; gap: 8px; }
 .matugen-bar {
   display: flex; align-items: center; gap: 6px; padding: 3px 9px;
   border: 1px solid #27272a; border-radius: 99px; background: #121215;
 }
-.matugen-label { font-family: var(--font-mono); font-size: 10px; color: #a1a1aa; margin-right: 2px; }
+.matugen-label { font-family: var(--font-mono); font-size: 10px; color: #a1a1aa; }
 .swatch {
-  width: 14px; height: 14px; border-radius: 99px; border: 2px solid transparent;
-  background: var(--sw); cursor: pointer; transition: transform 120ms ease;
+  width: 13px; height: 13px; border-radius: 99px; border: 2px solid transparent;
+  background: var(--sw); cursor: pointer;
 }
-.swatch:hover { transform: scale(1.15); }
 .swatch.active { border-color: #ffffff; transform: scale(1.15); }
-
 .studio-ctrl {
   height: 28px; padding: 0 10px; border: 1px solid #27272a; border-radius: 4px;
   background: #121215; color: #d4d4d8; font-family: var(--font-mono); font-size: 11px; cursor: pointer;
 }
-.studio-ctrl:hover { border-color: #52525b; color: #ffffff; }
 
 /* ── Palco ─────────────────────────────────────────────────────────────────── */
 .stage {
   flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
   padding: 20px; background: radial-gradient(circle at 22% 18%, var(--accent-soft), transparent 48%), #0b0b0d;
-  transition: background 250ms ease;
 }
 html[data-mode="light"] .stage {
   background: radial-gradient(circle at 22% 18%, var(--accent-soft), transparent 48%), #d8d6cf;
@@ -131,186 +113,190 @@ html[data-mode="light"] .stage {
 
 .zenith-window {
   width: 1040px; height: 660px; max-width: 100%; max-height: 100%;
-  display: flex; flex-direction: column; overflow: hidden;
-  transition: width 180ms ease, height 180ms ease;
-}
-html[data-viewport="compact"] .zenith-window { width: 860px; height: 556px; }
-
-/* ── Shell base do Atelier (compartilhada pelas 4 variações) ───────────────── */
-.at-shell {
-  flex: 1; min-height: 0; display: flex;
+  display: flex; overflow: hidden;
   background: var(--bg); color: var(--ink);
   border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.45);
-  transition: background 220ms ease, color 220ms ease, border-color 220ms ease;
+  transition: width 180ms ease, height 180ms ease, background 200ms ease;
 }
-.at-shell.column { flex-direction: column; }
+html[data-viewport="compact"] .zenith-window { width: 860px; height: 556px; }
 
-.at-rail {
-  width: 224px; flex-shrink: 0; padding: 26px 18px 18px 22px;
-  border-right: 1px solid var(--line);
-  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+/* ── Primitivas comuns da Sidebar ──────────────────────────────────────────── */
+.sb {
+  width: 222px; flex-shrink: 0; height: 100%;
+  background: var(--surface); border-right: 1px solid var(--line);
+  padding: 16px 14px 14px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
 }
-.at-rail.slim { width: 196px; padding: 20px 14px 16px 16px; }
 
-.at-brand strong { font-family: var(--font-serif); font-size: 21px; font-weight: 500; display: block; letter-spacing: -0.01em; }
-.at-brand span { font-size: 11px; color: var(--muted); }
+.sb-brand { padding: 2px 6px; display: flex; flex-direction: column; gap: 1px; }
+.sb-brand strong { font-family: var(--font-display); font-size: 19px; font-weight: 400; letter-spacing: -0.02em; }
+.sb-brand span { font-size: 10.5px; color: var(--muted); }
 
-.at-search {
-  display: flex; align-items: center; gap: 7px;
-  padding: 6px 10px; border-radius: 8px;
-  background: var(--surface); border: 1px solid var(--line);
+.sb-search {
+  display: flex; align-items: center; gap: 6px; height: 28px;
+  padding: 0 9px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--line);
 }
-.at-search input {
+.sb-search input {
   border: none; outline: none; background: transparent; color: var(--ink);
-  font-size: 12px; width: 100%;
+  font-size: 11.5px; width: 100%;
 }
-.at-search-line {
-  display: flex; align-items: center; gap: 7px;
-  padding: 5px 2px; border-bottom: 1px solid var(--line); width: 220px;
-}
-.at-search-line input {
-  border: none; outline: none; background: transparent; color: var(--ink);
-  font-size: 12px; width: 100%;
+.sb-search.underline {
+  background: transparent; border: none; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 0 2px; height: 26px;
 }
 
-.at-nav { display: flex; flex-direction: column; gap: 3px; flex: 1; overflow-y: auto; }
-.at-nav-group {
-  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em;
-  color: var(--muted); text-transform: uppercase; padding: 10px 10px 4px;
+.sb-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+
+.sb-group-title {
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.11em;
+  text-transform: uppercase; color: var(--muted);
+  padding: 10px 8px 4px;
+  display: flex; align-items: center; justify-content: space-between;
 }
-.at-nav button {
-  border: none; background: transparent; color: var(--muted); text-align: left;
-  padding: 8px 11px; border-radius: 8px; font-size: 13px; cursor: pointer;
+.sb-group-title.clickable { cursor: pointer; border-radius: 6px; }
+.sb-group-title.clickable:hover { color: var(--ink); background: var(--surface-2); }
+
+.sb-item {
+  height: 28px; flex-shrink: 0; padding: 0 9px;
+  border: none; border-radius: 7px; background: transparent;
+  color: var(--muted); font-size: 12px; font-weight: 400;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  transition: background 120ms ease, color 120ms ease;
+  cursor: pointer; text-align: left;
+  transition: background 110ms ease, color 110ms ease;
 }
-.at-nav button:hover { color: var(--ink); background: var(--surface); }
-.at-nav button.active { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
-.at-dot { width: 5px; height: 5px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
+.sb-item:hover { background: var(--surface-2); color: var(--ink); }
+.sb-item.active { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+.sb-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.sb-ic { font-size: 12px; width: 14px; text-align: center; opacity: 0.8; }
+.sb-item.active .sb-ic { color: var(--accent); opacity: 1; }
+.sb-dot { width: 5px; height: 5px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
 
-.at-content {
-  flex: 1; min-width: 0; overflow-y: auto; padding: 32px 42px;
-  display: flex; flex-direction: column; gap: 24px;
+.sb-footer {
+  padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 7px;
 }
-.at-content.compact { padding: 24px 28px; gap: 18px; }
-.at-content.narrow { padding: 28px 32px; gap: 20px; }
-
-.at-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.at-head h1 { font-family: var(--font-serif); font-size: 27px; font-weight: 400; letter-spacing: -0.02em; }
-.at-head p { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
-
-.at-frame {
-  padding: 14px 16px; border-radius: 12px; background: var(--surface);
-  display: flex; flex-direction: column; gap: 10px;
+.sb-foot-status { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--muted); padding: 0 2px; }
+.sb-foot-btns { display: flex; gap: 6px; }
+.btn-ghost {
+  height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px;
+  background: transparent; color: var(--ink); font-size: 11px; cursor: pointer;
 }
-.at-frame-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
-
-.at-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 22px;
-  padding: 14px 0; border-bottom: 1px solid var(--line);
-}
-.at-row-label { font-size: 13.5px; font-weight: 400; }
-.at-row-hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
-
-/* Grid fluido 2 colunas (Atelier Compact & Ribbon) */
-.at-two-col { display: flex; flex-wrap: wrap; gap: 0 32px; }
-.at-two-col .at-row { flex: 1 1 320px; padding: 12px 0; }
-
-/* Prancha lateral (Variação 03) */
-.at-plate {
-  width: 268px; flex-shrink: 0; border-left: 1px solid var(--line);
-  background: var(--surface); padding: 22px 18px;
-  display: flex; flex-direction: column; gap: 16px;
-}
-.at-plate-title {
-  display: flex; justify-content: space-between; align-items: center;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; color: var(--muted);
+.btn-ghost:hover { background: var(--surface-2); }
+.btn-solid {
+  height: 26px; padding: 0 10px; border: none; border-radius: 7px; flex: 1;
+  background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; cursor: pointer;
 }
 
-/* Header Ribbon (Variação 04) */
-.at-ribbon-head {
-  padding: 18px 28px 0; border-bottom: 1px solid var(--line);
-  display: flex; flex-direction: column; gap: 14px; flex-shrink: 0;
+/* ── S2: Abas Geral | Widgets ──────────────────────────────────────────────── */
+.sb-seg {
+  display: flex; gap: 3px; padding: 3px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--line);
 }
-.at-ribbon-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.at-ribbon-tabs { display: flex; gap: 20px; }
-.at-ribbon-tabs button {
-  border: none; border-bottom: 2px solid transparent; background: transparent;
-  color: var(--muted); padding: 8px 2px 10px; font-size: 13px; cursor: pointer;
-  display: flex; align-items: center; gap: 6px;
+.sb-seg button {
+  flex: 1; height: 24px; border: none; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer;
 }
-.at-ribbon-tabs button:hover { color: var(--ink); }
-.at-ribbon-tabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 500; }
+.sb-seg button.active { background: var(--surface-2); color: var(--ink); }
 
-.at-ribbon-foot {
-  height: 44px; flex-shrink: 0; border-top: 1px solid var(--line);
-  padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
-  font-size: 12px; color: var(--muted);
+/* ── S3: Editorial Sem Ícones (barra vertical 2px) ─────────────────────────── */
+.sb.editorial { background: var(--bg); padding: 20px 18px 16px; width: 210px; }
+.sb-item.editorial-item {
+  height: 28px; border-radius: 0; padding: 0 0 0 12px;
+  border-left: 2px solid transparent;
+}
+.sb-item.editorial-item:hover { background: transparent; color: var(--ink); border-left-color: var(--line); }
+.sb-item.editorial-item.active {
+  background: transparent; color: var(--ink); font-weight: 500;
+  border-left-color: var(--accent);
 }
 
-/* ── Controles orgânicos do Atelier ────────────────────────────────────────── */
+/* ── S4: Rail + Sublista ───────────────────────────────────────────────────── */
+.sb-dual {
+  width: 232px; flex-shrink: 0; height: 100%;
+  display: flex; border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.sb-rail-icons {
+  width: 52px; flex-shrink: 0; border-right: 1px solid var(--line);
+  padding: 14px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: var(--bg);
+}
+.rail-btn {
+  width: 38px; height: 38px; border: none; border-radius: 10px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 13px;
+}
+.rail-btn span { font-size: 8.5px; }
+.rail-btn:hover { background: var(--surface); color: var(--ink); }
+.rail-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.sb-sublist {
+  flex: 1; min-width: 0; padding: 14px 10px 12px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+}
+
+/* ── S5: Folha Flutuante ───────────────────────────────────────────────────── */
+.sb-float-wrap {
+  width: 232px; flex-shrink: 0; height: 100%;
+  padding: 10px 0 10px 10px; display: flex;
+}
+.sb.floating {
+  width: 100%; border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 12px 12px;
+}
+.sb-widget-grid { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
+.sb-chip-w {
+  padding: 4px 8px; border-radius: 99px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.sb-chip-w:hover { color: var(--ink); border-color: var(--accent); }
+.sb-chip-w.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+
+/* ── Área direita fixa (Atelier Pure 2 colunas, igual em todas as 5) ───────── */
+.content {
+  flex: 1; min-width: 0; height: 100%;
+  padding: 16px 24px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.content-top {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; color: var(--muted);
+}
+.content-head h1 { font-family: var(--font-display); font-size: 21px; font-weight: 400; }
+.content-head p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.sec-line { width: 100%; height: 1px; background: var(--line); }
+.sec-title { font-size: 12px; font-weight: 600; margin-top: 4px; }
+.sec-sub { font-size: 10.5px; color: var(--muted); }
+.two-col { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.opt-row {
+  flex: 1 1 280px; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 7px 6px; border-radius: 8px;
+}
+.opt-row:hover { background: var(--surface); }
+.opt-name { font-size: 12px; font-weight: 500; }
+.opt-hint { font-size: 10.5px; color: var(--muted); }
+
 .pill-toggle {
-  width: 42px; height: 24px; border-radius: 99px;
+  width: 34px; height: 18px; border-radius: 99px;
   border: 1px solid var(--line); background: var(--surface-2);
   position: relative; cursor: pointer; flex-shrink: 0;
 }
 .pill-toggle[data-on="true"] { background: var(--accent); border-color: var(--accent); }
 .pill-toggle::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-  border-radius: 99px; background: var(--ink); transition: transform 150ms ease;
+  content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+  border-radius: 99px; background: var(--ink); transition: transform 140ms ease;
 }
-.pill-toggle[data-on="true"]::after { transform: translateX(18px); background: var(--accent-ink); }
+.pill-toggle[data-on="true"]::after { transform: translateX(16px); background: var(--accent-ink); }
 
-.inline-slider { display: flex; align-items: center; gap: 10px; width: 200px; flex-shrink: 0; }
-.inline-slider-track { flex: 1; height: 5px; border-radius: 99px; background: var(--surface-2); cursor: pointer; overflow: hidden; }
-.inline-slider-fill { height: 100%; background: var(--accent); border-radius: 99px; }
-.inline-slider-val { font-family: var(--font-mono); font-size: 11.5px; width: 46px; text-align: right; color: var(--muted); }
-
-.soft-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.soft-chips button {
-  padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line);
-  background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer;
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn {
+  padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); font-size: 11px; cursor: pointer;
 }
-.soft-chips button:hover { color: var(--ink); border-color: var(--accent); }
-.soft-chips button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.chip-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 
-.action-btn {
-  height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
-  background: transparent; color: var(--ink); font-size: 11.5px; cursor: pointer;
-}
-.action-btn:hover { border-color: var(--accent); }
-.action-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-
-/* ── Miniaturas vivas ──────────────────────────────────────────────────────── */
-.mini-bar {
-  width: 100%; height: 30px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 10px; font-family: var(--font-mono); font-size: 10px;
-  background: var(--surface-2); border: 1px solid var(--line);
-}
-.mini-bar-group { display: flex; align-items: center; gap: 5px; }
-.mini-pill { padding: 2px 7px; border-radius: 99px; background: var(--bg); color: var(--ink); }
-.mini-pill.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-
-.screen-sim {
-  border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
-  padding: 10px; display: flex; flex-direction: column; justify-content: space-between;
-  gap: 8px; min-height: 150px;
-}
-.wm-tiles { flex: 1; display: flex; gap: 6px; }
-.wm-tile {
-  flex: 1; border: 1px solid var(--accent); background: var(--surface-2);
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--font-mono); font-size: 10px; color: var(--muted);
-}
-
-.change-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; flex: 1; }
-.change-item {
-  display: flex; justify-content: space-between; gap: 8px;
-  font-size: 11px; padding: 6px 8px; border-radius: 7px; background: var(--bg);
-}
-.change-item code { font-family: var(--font-mono); color: var(--accent); font-size: 10.5px; }
-
-::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.28); border-radius: 99px; }
+::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.26); border-radius: 99px; }

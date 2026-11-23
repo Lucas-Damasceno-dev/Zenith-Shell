@@ -1,31 +1,35 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-variant="v1-pure" data-mode="dark" data-matugen="sand" data-viewport="desktop">
+<html lang="pt-BR" data-sidebar="s1-grouped" data-mode="dark" data-matugen="sand" data-viewport="desktop">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zenith-Shell — 4 Variações do Atelier + Simulador Matugen</title>
+  <title>Zenith-Shell — 5 Variações da Sidebar (Atelier Pure)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="studio-bar">
     <div class="studio-left">
-      <span class="studio-tag">ZENITH · ATELIER LAB</span>
-      <nav class="version-switcher" aria-label="Variações do Atelier">
-        <button class="ver-btn active" data-ver="v1-pure">
+      <span class="studio-tag">ZENITH · SIDEBAR LAB</span>
+      <nav class="version-switcher" aria-label="Variações da Sidebar">
+        <button class="ver-btn active" data-ver="s1-grouped">
           <span class="ver-num">01</span>
-          <span class="ver-name">Atelier Pure</span>
+          <span class="ver-name">Agrupada + Colapsável</span>
         </button>
-        <button class="ver-btn" data-ver="v2-compact">
+        <button class="ver-btn" data-ver="s2-tabs">
           <span class="ver-num">02</span>
-          <span class="ver-name">Atelier Compact</span>
+          <span class="ver-name">Abas Geral | Widgets</span>
         </button>
-        <button class="ver-btn" data-ver="v3-plate">
+        <button class="ver-btn" data-ver="s3-editorial">
           <span class="ver-num">03</span>
-          <span class="ver-name">Atelier + Prancha</span>
+          <span class="ver-name">Editorial Sem Ícones</span>
         </button>
-        <button class="ver-btn" data-ver="v4-ribbon">
+        <button class="ver-btn" data-ver="s4-rail">
           <span class="ver-num">04</span>
-          <span class="ver-name">Atelier Ribbon</span>
+          <span class="ver-name">Rail + Sublista</span>
+        </button>
+        <button class="ver-btn" data-ver="s5-floating">
+          <span class="ver-num">05</span>
+          <span class="ver-name">Folha Flutuante</span>
         </button>
       </nav>
     </div>
@@ -33,19 +37,19 @@
     <div class="studio-right">
       <div class="matugen-bar" title="Simula troca de wallpaper via Matugen">
         <span class="matugen-label">Matugen:</span>
-        <button class="swatch active" data-matugen="sand" style="--sw:#c98a5b" title="Wallpaper Dunas / Terracota"></button>
-        <button class="swatch" data-matugen="forest" style="--sw:#7ab88f" title="Wallpaper Floresta / Musgo"></button>
-        <button class="swatch" data-matugen="ocean" style="--sw:#6fa8dc" title="Wallpaper Oceano / Noite"></button>
-        <button class="swatch" data-matugen="sakura" style="--sw:#d98fa7" title="Wallpaper Cerejeira / Névoa"></button>
-        <button class="swatch" data-matugen="mono" style="--sw:#b5b5c0" title="Wallpaper Monocromático (fallback)"></button>
+        <button class="swatch active" data-matugen="sand" style="--sw:#c98a5b" title="Dunas / Terracota"></button>
+        <button class="swatch" data-matugen="forest" style="--sw:#7ab88f" title="Floresta / Musgo"></button>
+        <button class="swatch" data-matugen="ocean" style="--sw:#6fa8dc" title="Oceano / Noite"></button>
+        <button class="swatch" data-matugen="sakura" style="--sw:#d98fa7" title="Cerejeira / Névoa"></button>
+        <button class="swatch" data-matugen="mono" style="--sw:#b5b5c0" title="Monocromático"></button>
       </div>
-      <button id="btn-mode" class="studio-ctrl" title="Alternar modo claro/escuro">Escuro</button>
-      <button id="btn-viewport" class="studio-ctrl" title="Alternar 1040×660 vs 860×556 (1366×768)">1040×660</button>
+      <button id="btn-mode" class="studio-ctrl">Escuro</button>
+      <button id="btn-viewport" class="studio-ctrl">1040×660</button>
     </div>
   </header>
 
   <main class="stage">
-    <div class="zenith-window" id="zenith-window" role="application" aria-label="Zenith Settings — Atelier"></div>
+    <div class="zenith-window" id="zenith-window" role="application" aria-label="Zenith Settings — Sidebar Lab"></div>
   </main>
 
   <script src="app.js"></script>
