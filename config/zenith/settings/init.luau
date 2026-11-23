@@ -412,8 +412,8 @@ local function Settings()
             align_items = "center",
             justify_content = "center",
             gap = 1,
-            width = 36,
-            height = 36,
+            width = 44,
+            height = 38,
             background = if is_dom then Theme.primary_container else "transparent",
             border_radius = Theme.radius.md,
             hover_background = if is_dom then nil else Theme.hover,
@@ -447,7 +447,7 @@ local function Settings()
             -- Tríade: Folha Flutuante Unificada (Rail embutido + Sublista + Abas Barra|Widgets)
             Zenith.Box({
                 direction = "row",
-                width = geom.sidebar_width + 20,
+                width = geom.sidebar_width + 26,
                 height = "100%",
                 padding = { top = 10, bottom = 10, left = 10, right = 0 },
                 children = {
@@ -468,7 +468,7 @@ local function Settings()
                                 direction = "column",
                                 align_items = "center",
                                 gap = 6,
-                                width = 46,
+                                width = 52,
                                 height = "100%",
                                 padding = { top = 12, bottom = 10, horizontal = 4 },
                                 background = Theme.alpha(Theme.background, 0.35),
