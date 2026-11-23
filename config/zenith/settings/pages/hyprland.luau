@@ -121,6 +121,112 @@ local function get_outputs(): { any }
     return {}
 end
 
+-- Obtém metadados do compositor ativo
+local function get_compositor(): { kind: string, name: string, supports_hypr_config: boolean }
+    local comp = nil
+    if (Zenith :: any).Services then
+        local s = (Zenith :: any).Services
+        local fn = s.Compositor or s.compositor
+        if type(fn) == "function" then
+            local ok, res = pcall(fn)
+            if ok and type(res) == "table" then
+                comp = res
+            end
+        end
+    end
+    if comp then
+        return {
+            kind = tostring(comp.kind or "hyprland"),
+            name = tostring(comp.name or "Hyprland"),
+            supports_hypr_config = if comp.supports_hypr_config ~= nil then comp.supports_hypr_config else true,
+        }
+    end
+    return { kind = "hyprland", name = "Hyprland", supports_hypr_config = true }
+end
+
+-- Obtém janelas e clientes ativos
+local function get_clients(): { any }
+    local cls = nil
+    if (Zenith :: any).Services then
+        local s = (Zenith :: any).Services
+        local fn = s.Clients or s.clients
+        if type(fn) == "function" then
+            local ok, res = pcall(fn)
+            if ok and type(res) == "table" then
+                cls = res
+            end
+        end
+    end
+    if type(cls) == "table" then
+        return cls
+    end
+    return {}
+end
+
+-- Chips compactos para seleção de Curva Bézier HyprMod
+local function hypr_bezier_chips()
+    local current = Store.get("hyprland.animations.bezier_preset", "smooth")
+    local items: { any } = {}
+    for _, opt in ipairs(HyprApply.BEZIER_PRESETS) do
+        local selected = current == opt.id
+        local id_val = opt.id
+        table.insert(items, Zenith.Box({
+            id = "chip_hypr_bezier_" .. id_val,
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            gap = 2,
+            flex_grow = 1,
+            flex_basis = 80,
+            min_width = 0,
+            overflow = "hidden",
+            height = 48,
+            padding = { horizontal = 8, vertical = 4 },
+            background = if selected then Theme.primary_container else Theme.surface,
+            border_width = 1,
+            border_color = if selected then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
+            border_radius = Theme.radius.md,
+            hover_border_color = if selected then nil else Theme.outline,
+            cursor = "pointer",
+            on_click = function()
+                HyprApply.apply_bezier(id_val)
+            end,
+            children = {
+                Zenith.Box({
+                    direction = "column",
+                    align_items = "center",
+                    justify_content = "center",
+                    gap = 2,
+                    width = "100%",
+                    min_width = 0,
+                    children = {
+                        Zenith.Text({
+                            text = opt.name,
+                            font_size = Theme.font.caption,
+                            font_weight = "bold",
+                            color = if selected then Theme.primary else Theme.text,
+                            truncate = true,
+                        }),
+                        Zenith.Text({
+                            text = opt.curve,
+                            font_size = Theme.font.caption,
+                            color = if selected then Theme.primary else Theme.text_muted,
+                            truncate = true,
+                        }),
+                    },
+                }),
+            },
+        }))
+    end
+    return Zenith.Box({
+        direction = "row",
+        flex_wrap = "wrap",
+        gap = 10,
+        width = "100%",
+        children = items,
+    })
+end
+
 local function HyprlandPage()
     local active_tab = Store.get("ui.settings.hyprland_tab", "geral")
 
@@ -168,7 +274,8 @@ local function HyprlandPage()
             make_tab_button("geral", "Geral & Layout", "󱂬"),
             make_tab_button("decoracao", "Decoração", "󰂵"),
             make_tab_button("animacoes", "Animações & Perf", "󰑮"),
-            make_tab_button("entrada", "Entrada", "󰌌"),
+            make_tab_button("entrada", "Entrada & Cursor", "󰌌"),
+            make_tab_button("regras", "Regras & Binds", "󰄲"),
             make_tab_button("overrides", "Overrides & Monitores", "󰆓"),
         },
     })
@@ -365,6 +472,11 @@ local function HyprlandPage()
                 hypr_toggle("toggle_hypr_animations_enabled", "hyprland.animations.enabled", true, "󰑮", "Ativar Animações", "Transições suaves de janelas e workspaces"),
                 hypr_toggle("toggle_hypr_misc_vfr", "hyprland.misc.vfr", true, "󱎫", "Taxa Variável (VFR)", "Taxa de quadros variável — economiza bateria/CPU"),
             }),
+            C.row({
+                hypr_stepper("stepper_hypr_anim_speed", "hyprland.animations.speed", "Velocidade da animação", "󰑮", 1.0, 0.2, 3.0, 0.1, { 0.5, 1.0, 1.5, 2.0 }, function(v) return string.format("%.1fx", v) end),
+            }),
+            Zenith.Text({ text = "Curvas Bézier (HyprMod)", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+            hypr_bezier_chips(),
             Zenith.Text({ text = "Taxa de Atualização Variável (VRR)", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             hypr_chips("chip_hypr_vrr_", "hyprland.misc.vrr", 0, {
                 { value = 0, label = "0: Desligado", hint = "Sem VRR / Adaptive Sync" },
@@ -434,6 +546,150 @@ local function HyprlandPage()
                 hypr_stepper("stepper_hypr_scroll_factor", "hyprland.input.touchpad.scroll_factor", "Fator de rolagem", "󰛴", 1.0, 0.2, 3.0, 0.2, { 0.5, 1.0, 1.5, 2.0 }, function(v) return string.format("%.1f", v) end),
             }),
         }))
+
+        table.insert(tab_content, C.section("Gestos & Cursor", "Navegação por gestos no touchpad e comportamento do cursor", {
+            C.row({
+                hypr_toggle("toggle_hypr_workspace_swipe", "hyprland.gestures.workspace_swipe", true, "󰟀", "Swipe de workspace", "Alterna workspaces ao deslizar dedos no touchpad"),
+                hypr_stepper("stepper_hypr_swipe_fingers", "hyprland.gestures.workspace_swipe_fingers", "Dedos para swipe", "󰟀", 3, 3, 5, 1, { 3, 4 }),
+            }),
+            C.row({
+                hypr_stepper("stepper_hypr_swipe_distance", "hyprland.gestures.workspace_swipe_distance", "Distância do swipe (px)", "󰛴", 300, 100, 800, 50, { 200, 300, 400 }),
+                hypr_stepper("stepper_hypr_cursor_inactive", "hyprland.cursor.inactive_timeout", "Ocultar cursor inativo (s)", "󰍽", 5, 0, 60, 5, { 0, 3, 5, 10 }),
+            }),
+            C.row({
+                hypr_toggle("toggle_hypr_no_hardware_cursors", "hyprland.cursor.no_hardware_cursors", false, "󰍽", "Cursor por software", "Renderiza cursor por software caso haja glitches de GPU"),
+            }),
+        }))
+
+    elseif active_tab == "regras" then
+        table.insert(tab_content, C.section("Sistema & Compatibilidade", "Ajustes de emulação XWayland e registros de depuração", {
+            C.row({
+                hypr_toggle("toggle_hypr_xwayland_zero_scaling", "hyprland.xwayland.force_zero_scaling", true, "󰖲", "Escala zero no XWayland", "Evita borrões em aplicativos legados X11"),
+                hypr_toggle("toggle_hypr_debug_disable_logs", "hyprland.debug.disable_logs", true, "󰋼", "Desativar logs de debug", "Economiza CPU e espaço de log no journal"),
+            }),
+        }))
+
+        table.insert(tab_content, C.section("Atalhos do Teclado", "Visualizador interativo de todas as combinações de teclas registradas", {
+            C.row({
+                C.button("btn_open_cheatsheet", "󰌌", "Abrir CheatSheet de Atalhos", function()
+                    Zenith.action("popup:toggle:CheatSheet")
+                end, true),
+            }),
+        }))
+
+        local clients = get_clients()
+        local client_rows: { any } = {}
+        if #clients == 0 then
+            table.insert(client_rows, Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = Theme.space.sm,
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Text({ text = "󰖲", font_size = Theme.font.title, color = Theme.text_muted }),
+                    Zenith.Text({
+                        text = "Nenhuma janela ativa reportada pelo compositor no momento.",
+                        font_size = Theme.font.caption,
+                        color = Theme.text_muted,
+                    }),
+                },
+            }))
+        else
+            for i, c in ipairs(clients) do
+                local cls_name = if type(c.class) == "string" and c.class ~= "" then c.class else "Sem classe"
+                local win_title = if type(c.title) == "string" and c.title ~= "" then c.title else cls_name
+                local ws_num = if type(c.workspace) == "number" then tostring(c.workspace) else "?"
+                local is_floating = (c :: any).floating == true
+
+                table.insert(client_rows, Zenith.Box({
+                    id = "hypr_client_row_" .. tostring(i),
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    gap = Theme.space.sm,
+                    width = "100%",
+                    padding = { horizontal = Theme.space.md, vertical = Theme.space.xs },
+                    background = Theme.surface,
+                    border_width = 1,
+                    border_color = Theme.hairline,
+                    border_radius = Theme.radius.md,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = Theme.space.sm,
+                            flex_grow = 1,
+                            flex_basis = 0,
+                            min_width = 0,
+                            children = {
+                                Zenith.Text({ text = "󱂬", font_size = Theme.font.body, color = Theme.primary }),
+                                Zenith.Box({
+                                    direction = "column",
+                                    gap = 2,
+                                    flex_grow = 1,
+                                    min_width = 0,
+                                    children = {
+                                        Zenith.Text({
+                                            text = cls_name,
+                                            font_family = Theme.mono,
+                                            font_size = Theme.font.label,
+                                            font_weight = "bold",
+                                            color = Theme.text,
+                                            truncate = true,
+                                        }),
+                                        Zenith.Text({
+                                            text = win_title,
+                                            font_size = Theme.font.caption,
+                                            color = Theme.text_muted,
+                                            truncate = true,
+                                        }),
+                                    },
+                                }),
+                            },
+                        }),
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = Theme.space.xs,
+                            children = {
+                                Zenith.Box({
+                                    padding = { horizontal = 6, vertical = 2 },
+                                    background = Theme.primary_container,
+                                    border_radius = Theme.radius.sm,
+                                    children = {
+                                        Zenith.Text({
+                                            text = "WS " .. ws_num,
+                                            font_family = Theme.mono,
+                                            font_size = Theme.font.caption,
+                                            font_weight = "bold",
+                                            color = Theme.primary,
+                                        }),
+                                    },
+                                }),
+                                Zenith.Box({
+                                    padding = { horizontal = 6, vertical = 2 },
+                                    background = if is_floating then Theme.surface_variant else Theme.surface_container_low,
+                                    border_radius = Theme.radius.sm,
+                                    children = {
+                                        Zenith.Text({
+                                            text = if is_floating then "Flutuante" else "Tiled",
+                                            font_size = Theme.font.caption,
+                                            color = Theme.text_muted,
+                                        }),
+                                    },
+                                }),
+                            },
+                        }),
+                    },
+                }))
+            end
+        end
+
+        table.insert(tab_content, C.section("Janelas Abertas & Regras (Window Rules)", "Classes e propriedades das janelas ativas para criação de regras de janela", client_rows))
 
     elseif active_tab == "overrides" then
         table.insert(tab_content, C.section("Persistência & Sincronização", "Salvar e sincronizar customizações com zenith-overrides.lua", {
@@ -611,7 +867,37 @@ local function HyprlandPage()
         table.insert(tab_content, C.section("Monitores Detectados", "Saídas ativas reportadas pela sessão Wayland/Hyprland", output_nodes))
     end
 
+    local comp = get_compositor()
+    local comp_banner: any = nil
+    if not comp.supports_hypr_config then
+        comp_banner = Zenith.Box({
+            id = "hypr_compositor_readonly_banner",
+            direction = "row",
+            align_items = "center",
+            gap = Theme.space.sm,
+            width = "100%",
+            max_width = C.content_width(),
+            padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.md,
+            children = {
+                Zenith.Text({ text = "󰌌", font_size = Theme.font.title, color = Theme.warning }),
+                Zenith.Text({
+                    text = "Compositor ativo: " .. comp.name .. " — ajustes específicos do Hyprland ficam em modo somente leitura",
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                    truncate = true,
+                }),
+            },
+        })
+    end
+
     local children: { any } = { tab_bar }
+    if comp_banner then
+        table.insert(children, comp_banner)
+    end
     if banner then
         table.insert(children, banner)
     end

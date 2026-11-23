@@ -105,11 +105,14 @@ local function render_page(cat: any): any
     return C.error_page(cat.id, cat.label, tostring(node))
 end
 
--- Domínios do rail lateral (Tríade: Folha Flutuante + Rail + Sublista + Abas Barra|Widgets)
+-- Domínios do rail lateral (Tríade: Folha Flutuante + Rail + Sublista + Árvore e Widgets)
 type DomainDef = { id: string, icon: string, label: string, default_cat: string }
 local DOMAINS: { DomainDef } = {
     { id = "visual", icon = "󰏘", label = "Visual", default_cat = "appearance" },
     { id = "barra", icon = "󰘵", label = "Barra", default_cat = "bar" },
+    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
+    { id = "launcher", icon = "󰍉", label = "Apps", default_cat = "launcher" },
+    { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
     { id = "hypr", icon = "", label = "Hypr", default_cat = "hyprland" },
     { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
 }
@@ -117,14 +120,14 @@ local DOMAINS: { DomainDef } = {
 local CAT_DOMAIN: { [string]: string } = {
     appearance = "visual",
     wallpaper = "visual",
-    dock = "visual",
-    launcher = "visual",
+    dock = "dock",
+    launcher = "launcher",
     overlays = "visual",
     bar = "barra",
-    clock = "barra",
-    telemetry = "barra",
+    clock = "widgets",
+    telemetry = "widgets",
     hyprland = "hypr",
-    shortcuts = "hypr",
+    shortcuts = "system",
     system = "system",
 }
 
@@ -137,14 +140,27 @@ local function domain_of(cat: any): string
         return mapped
     end
     if cat.widget then
-        return "barra"
+        return "widgets"
     end
     return "system"
 end
 
-local function is_bar_widget(cat: any): boolean
-    return cat ~= nil and cat.widget ~= nil and cat.id ~= "clock" and cat.id ~= "telemetry"
-end
+type TreeSubItem = { id: string, label: string, store_key: string }
+
+local BAR_SUBITEMS: { TreeSubItem } = {
+    { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab" },
+    { id = "geometry", label = "Geometria", store_key = "ui.settings.bar_tab" },
+    { id = "clusters", label = "Clusters", store_key = "ui.settings.bar_tab" },
+    { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab" },
+}
+
+local HYPR_SUBITEMS: { TreeSubItem } = {
+    { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab" },
+    { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
+    { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab" },
+    { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab" },
+    { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab" },
+}
 
 local function Settings()
     local active_category = Store.get("ui.settings.category", "bar")
@@ -162,21 +178,79 @@ local function Settings()
         end
     end
 
-    local stored_bar_tab = tostring(Store.get("ui.settings.bar_subtab", "bar") or "bar")
-    local bar_subtab = if is_bar_widget(active) then "widgets" else stored_bar_tab
-
     local function modified(cat: any): number
         return Registry.modified_count(cat, overrides)
     end
 
-    -- Item da sublista Atelier: tipografia limpa sem ícones repetitivos, só ponto se modificado
+    local function nav_sub_item(parent_id: string, sub: TreeSubItem)
+        local current_tab = tostring(Store.get(sub.store_key, if parent_id == "bar" then "formats" else "geral") or "")
+        local is_sub_active = active ~= nil and active.id == parent_id and current_tab == sub.id
+        return Zenith.Box({
+            id = "nav_sub_" .. parent_id .. "_" .. sub.id,
+            direction = "row",
+            align_items = "center",
+            width = "100%",
+            height = 24,
+            flex_shrink = 0,
+            padding = { left = 18, right = 8, vertical = 2 },
+            background = if is_sub_active then Theme.surface_container_high else "transparent",
+            border_radius = Theme.radius.sm,
+            hover_background = if is_sub_active then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ui.settings.category", parent_id)
+                Store.set(sub.store_key, sub.id)
+            end,
+            children = {
+                Zenith.Text({
+                    text = sub.label,
+                    font_size = Theme.font.caption,
+                    font_weight = if is_sub_active then "semibold" else "regular",
+                    color = if is_sub_active then Theme.primary else Theme.text_muted,
+                    truncate = true,
+                }),
+            },
+        })
+    end
+
+    -- Item da sublista Atelier: tipografia limpa sem ícones repetitivos, ponto se modificado e expansor de árvore
     local function nav_item(cat: any)
         local is_active = active ~= nil and active.id == cat.id
         local is_modified = modified(cat) > 0
-        local right: any = if is_modified
-            then Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.primary })
-            else Zenith.Box({ width = 0, height = 0 })
-        return Zenith.Box({
+        local has_tree = cat.id == "bar" or cat.id == "hyprland"
+        local is_tree_open = false
+        if has_tree then
+            local tree_key = if cat.id == "bar" then "ephemeral:settings.tree.bar" else "ephemeral:settings.tree.hyprland"
+            local def_open = if cat.id == "bar" then (active_domain == "barra") else (active_domain == "hypr")
+            is_tree_open = Store.get(tree_key, def_open) == true
+        end
+
+        local right_content: { any } = {}
+        if is_modified then
+            table.insert(right_content, Zenith.Box({
+                id = "nav_modified_" .. cat.id,
+                width = 5,
+                height = 5,
+                border_radius = Theme.radius.full,
+                background = Theme.primary,
+            }))
+        end
+        if has_tree then
+            table.insert(right_content, Zenith.Text({
+                text = if is_tree_open then "▾" else "▸",
+                font_size = Theme.font.caption,
+                color = Theme.text_muted,
+            }))
+        end
+
+        local right: any = if #right_content > 0 then Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 4,
+            children = right_content,
+        }) else Zenith.Box({ width = 0, height = 0 })
+
+        local node = Zenith.Box({
             id = "nav_item_" .. cat.id,
             direction = "row",
             align_items = "center",
@@ -192,10 +266,12 @@ local function Settings()
             cursor = "pointer",
             on_click = function()
                 Store.set("ui.settings.category", cat.id)
-                if is_bar_widget(cat) then
-                    Store.set("ui.settings.bar_subtab", "widgets")
-                elseif domain_of(cat) == "barra" then
-                    Store.set("ui.settings.bar_subtab", "bar")
+                if has_tree then
+                    if is_active then
+                        Store.set("ephemeral:settings.tree." .. cat.id, not is_tree_open)
+                    else
+                        Store.set("ephemeral:settings.tree." .. cat.id, true)
+                    end
                 end
             end,
             children = {
@@ -210,20 +286,22 @@ local function Settings()
                 right,
             },
         })
+        return node, has_tree and is_tree_open
     end
 
     local function group_label(text: string)
         return Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted })
     end
 
-    -- Sublista: busca global quando query ~= ""; senão itens do domínio ativo (com toggle Barra | Widgets)
+    -- Sublista: busca global quando query ~= ""; senão itens do domínio ativo com navegação em árvore
     local all_widgets = Registry.widgets()
     local nav: { any } = {}
     if query ~= "" then
         local results: { any } = {}
         local found = Registry.search(query)
         for _, cat in ipairs(found) do
-            table.insert(results, nav_item(cat))
+            local node = nav_item(cat)
+            table.insert(results, node)
         end
         if #results == 0 then
             table.insert(results, Zenith.Text({ id = "settings_search_empty", text = "Nada encontrado para \"" .. query .. "\"", font_size = Theme.font.label, color = Theme.text_muted }))
@@ -242,66 +320,23 @@ local function Settings()
             children = results,
         }))
     else
-        if active_domain == "barra" then
-            local function seg_btn(id: string, tab: string, label: string)
-                local sel = bar_subtab == tab
-                return Zenith.Box({
-                    id = id,
-                    direction = "row",
-                    align_items = "center",
-                    justify_content = "center",
-                    flex_grow = 1,
-                    flex_basis = 0,
-                    min_width = 0,
-                    height = 24,
-                    background = if sel then Theme.surface_container_high else "transparent",
-                    border_radius = Theme.radius.sm,
-                    cursor = "pointer",
-                    on_click = function()
-                        Store.set("ui.settings.bar_subtab", tab)
-                        if tab == "bar" and is_bar_widget(active) then
-                            Store.set("ui.settings.category", "bar")
-                        elseif tab == "widgets" and not is_bar_widget(active) and all_widgets[1] then
-                            Store.set("ui.settings.category", all_widgets[1].id)
-                        end
-                    end,
-                    children = {
-                        Zenith.Text({
-                            text = label,
-                            font_size = Theme.font.caption,
-                            font_weight = if sel then "semibold" else "medium",
-                            color = if sel then Theme.text else Theme.text_muted,
-                            truncate = true,
-                        }),
-                    },
-                })
-            end
-            table.insert(nav, Zenith.Box({
-                id = "settings_bar_subtabs",
-                direction = "row",
-                gap = 3,
-                width = "100%",
-                padding = 3,
-                background = Theme.background,
-                border_width = 1,
-                border_color = Theme.hairline,
-                border_radius = Theme.radius.md,
-                children = {
-                    seg_btn("settings_bar_tab_bar", "bar", "Barra"),
-                    seg_btn("settings_bar_tab_widgets", "widgets", string.format("Widgets (%d)", #all_widgets)),
-                },
-            }))
-        end
-
         local list_items: { any } = {}
-        if active_domain == "barra" and bar_subtab == "widgets" then
+        if active_domain == "widgets" then
             for _, cat in ipairs(all_widgets) do
-                table.insert(list_items, nav_item(cat))
+                local node = nav_item(cat)
+                table.insert(list_items, node)
             end
         else
             for _, cat in ipairs(Registry.general) do
                 if domain_of(cat) == active_domain then
-                    table.insert(list_items, nav_item(cat))
+                    local node, tree_open = nav_item(cat)
+                    table.insert(list_items, node)
+                    if tree_open then
+                        local sublist = if cat.id == "bar" then BAR_SUBITEMS else HYPR_SUBITEMS
+                        for _, sub in ipairs(sublist) do
+                            table.insert(list_items, nav_sub_item(cat.id, sub))
+                        end
+                    end
                 end
             end
         end
@@ -315,7 +350,7 @@ local function Settings()
             flex_basis = 0,
             min_height = 0,
             overflow = "scroll",
-            scroll_id = "settings_nav_" .. active_domain .. "_" .. bar_subtab,
+            scroll_id = "settings_nav_" .. active_domain,
             children = list_items,
         }))
     end
@@ -412,8 +447,8 @@ local function Settings()
             align_items = "center",
             justify_content = "center",
             gap = 1,
-            width = 44,
-            height = 38,
+            width = 42,
+            height = 32,
             background = if is_dom then Theme.primary_container else "transparent",
             border_radius = Theme.radius.md,
             hover_background = if is_dom then nil else Theme.hover,
@@ -421,13 +456,10 @@ local function Settings()
             tooltip = d.label,
             on_click = function()
                 Store.set(SEARCH_KEY, "")
-                if d.id == "barra" then
-                    Store.set("ui.settings.bar_subtab", "bar")
-                end
                 Store.set("ui.settings.category", d.default_cat)
             end,
             children = {
-                Zenith.Text({ text = d.icon, font_size = Theme.font.body, color = if is_dom then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = d.icon, font_size = Theme.font.label, color = if is_dom then Theme.primary else Theme.text_muted }),
                 Zenith.Text({ text = d.label, font_size = Theme.font.caption, font_weight = if is_dom then "semibold" else "regular", color = if is_dom then Theme.primary else Theme.text_muted, truncate = true }),
             },
         }))
@@ -444,7 +476,7 @@ local function Settings()
         border_radius = Theme.radius.xl,
         padding = 0,
         children = {
-            -- Tríade: Folha Flutuante Unificada (Rail embutido + Sublista + Abas Barra|Widgets)
+            -- Tríade: Folha Flutuante Unificada (Rail embutido + Sublista + Árvore e Widgets)
             Zenith.Box({
                 direction = "row",
                 width = geom.sidebar_width + 26,
@@ -462,15 +494,15 @@ local function Settings()
                         border_radius = Theme.radius.lg,
                         overflow = "hidden",
                         children = {
-                            -- Rail de 4 domínios
+                            -- Rail de 7 domínios
                             Zenith.Box({
                                 id = "settings_domain_rail",
                                 direction = "column",
                                 align_items = "center",
-                                gap = 6,
+                                gap = 3,
                                 width = 52,
                                 height = "100%",
-                                padding = { top = 12, bottom = 10, horizontal = 4 },
+                                padding = { top = 10, bottom = 10, horizontal = 4 },
                                 background = Theme.alpha(Theme.background, 0.35),
                                 children = rail_buttons,
                             }),

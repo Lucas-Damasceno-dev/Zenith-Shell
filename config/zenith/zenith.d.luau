@@ -639,6 +639,12 @@ type ZenithStatic = {
         -- Recarrega a configuração do Hyprland via socket ("reload")
         HyprReload: () -> boolean,
         hypr_reload: () -> boolean,
+        -- Compositor Wayland ativo ("hyprland" | "niri" | "sway" | "wayland")
+        Compositor: () -> { kind: string, name: string, supports_hypr_config: boolean },
+        compositor: () -> { kind: string, name: string, supports_hypr_config: boolean },
+        -- Distribuição Linux (/etc/os-release) e metadados NixOS
+        Distro: () -> { id: string, name: string, version: string, is_nixos: boolean, generation: string, nixos_config_path: string },
+        distro: () -> { id: string, name: string, version: string, is_nixos: boolean, generation: string, nixos_config_path: string },
 
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },

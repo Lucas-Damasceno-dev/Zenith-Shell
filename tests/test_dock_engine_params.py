@@ -57,7 +57,7 @@ class TestDockEngineParams(unittest.TestCase):
         self.assertIn('"dock.autohide_mode"', self.dock_page)
         self.assertIn('"chip_dock_autohide_mode_"', self.dock_page)
         self.assertIn('"intellihide"', self.dock_page)
-        self.assertIn("Com janelas", self.dock_page)
+        self.assertTrue("Inteligente" in self.dock_page or "Com janelas" in self.dock_page)
         self.assertIn('"always"', self.dock_page)
         self.assertIn("Sempre", self.dock_page)
 

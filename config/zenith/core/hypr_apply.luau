@@ -30,9 +30,24 @@ export type PendingEntry = {
     value: string,
 }
 
+export type BezierPreset = {
+    id: string,
+    name: string,
+    curve: string,
+    value: string,
+}
+
 local HyprApply = {}
 
 HyprApply.DOFILE_SNIPPET = 'pcall(dofile, os.getenv("HOME") .. "/.config/hypr/zenith-overrides.lua")'
+
+HyprApply.BEZIER_PRESETS = {
+    { id = "smooth", name = "Suave", curve = "0.25, 0.1, 0.25, 1.0", value = "0.25, 0.1, 0.25, 1.0" },
+    { id = "snappy", name = "Ágil", curve = "0.05, 0.9, 0.1, 1.05", value = "0.05, 0.9, 0.1, 1.05" },
+    { id = "overshoot", name = "Elástica", curve = "0.13, 0.99, 0.29, 1.1", value = "0.13, 0.99, 0.29, 1.1" },
+    { id = "quint", name = "Quint", curve = "0.23, 1.0, 0.32, 1.0", value = "0.23, 1.0, 0.32, 1.0" },
+    { id = "linear", name = "Linear", curve = "0.0, 0.0, 1.0, 1.0", value = "0.0, 0.0, 1.0, 1.0" },
+} :: { BezierPreset }
 
 HyprApply.CATALOG = {
     -- Geral & Layout
@@ -86,6 +101,19 @@ HyprApply.CATALOG = {
     { store_key = "hyprland.input.touchpad.tap_to_click", hypr_key = "input:touchpad:tap-to-click", label = "Toque para clicar", kind = "bool", default = true },
     { store_key = "hyprland.input.touchpad.disable_while_typing", hypr_key = "input:touchpad:disable_while_typing", label = "Desativar touchpad ao digitar", kind = "bool", default = true },
     { store_key = "hyprland.input.touchpad.scroll_factor", hypr_key = "input:touchpad:scroll_factor", label = "Fator de velocidade de rolagem", kind = "float", default = 1.0 },
+
+    -- Gestos de Touchpad
+    { store_key = "hyprland.gestures.workspace_swipe", hypr_key = "gestures:workspace_swipe", label = "Swipe de workspace", kind = "bool", default = true },
+    { store_key = "hyprland.gestures.workspace_swipe_fingers", hypr_key = "gestures:workspace_swipe_fingers", label = "Dedos para swipe", kind = "int", default = 3 },
+    { store_key = "hyprland.gestures.workspace_swipe_distance", hypr_key = "gestures:workspace_swipe_distance", label = "Distância do swipe", kind = "int", default = 300 },
+
+    -- Cursor
+    { store_key = "hyprland.cursor.inactive_timeout", hypr_key = "cursor:inactive_timeout", label = "Ocultar cursor inativo (s)", kind = "int", default = 5 },
+    { store_key = "hyprland.cursor.no_hardware_cursors", hypr_key = "cursor:no_hardware_cursors", label = "Desativar cursor por hardware", kind = "bool", default = false },
+
+    -- Debug & XWayland
+    { store_key = "hyprland.debug.disable_logs", hypr_key = "debug:disable_logs", label = "Desativar logs de debug", kind = "bool", default = true },
+    { store_key = "hyprland.xwayland.force_zero_scaling", hypr_key = "xwayland:force_zero_scaling", label = "Forçar escala zero no XWayland", kind = "bool", default = true },
 } :: { CatalogEntry }
 
 local entry_by_store_key: { [string]: CatalogEntry } = {}
@@ -351,6 +379,24 @@ function HyprApply.is_wired(): boolean
     if type(fn) == "function" then
         local ok, res = pcall(fn)
         return ok and res == true
+    end
+    return false
+end
+
+function HyprApply.apply_bezier(id: string): boolean
+    for _, p in ipairs(HyprApply.BEZIER_PRESETS) do
+        if p.id == id then
+            Store.set("hyprland.animations.bezier_preset", id)
+            local services = (Zenith :: any).Services
+            local fn = if services then services.HyprKeyword or services.hypr_keyword else nil
+            if type(fn) == "function" then
+                pcall(fn, "bezier", "zenith_curve," .. p.value)
+            end
+            if Store.get("hyprland.auto_save", true) == true then
+                HyprApply.save_overrides()
+            end
+            return true
+        end
     end
     return false
 end

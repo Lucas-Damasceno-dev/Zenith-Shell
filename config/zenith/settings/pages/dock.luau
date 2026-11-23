@@ -212,17 +212,39 @@ local function DockPage()
                 },
             }),
             C.row({
-                C.toggle("toggle_dock_enabled", "dock.enabled", false, "󱂬", "Mostrar dock", "Cria ou remove a superfície na hora"),
-                C.toggle("toggle_dock_autohide", "dock.autoHide", true, "󰘸", "Ocultar automaticamente", "Aparece ao encostar o cursor na base"),
+                C.toggle("toggle_dock_enabled", "dock.enabled", false, "󱂬", "Mostrar dock", "Cria ou remove a superfície"),
+                C.toggle("toggle_dock_autohide", "dock.autoHide", true, "󰘸", "Ocultar automaticamente", "Aparece com o cursor na borda"),
             }),
-            C.chips("chip_dock_autohide_mode_", "dock.autohide_mode", "intellihide", {
-                { value = "intellihide", label = "Com janelas", hint = "Oculta se houver janela sob o dock" },
-                { value = "always", label = "Sempre", hint = "Oculta sempre que o cursor sair" },
-            }),
-            C.chips("chip_dock_position_", "dock.position", "bottom", {
-                { value = "bottom", label = "󱔓  Base" },
-                { value = "left", label = "󱂪  Esquerda" },
-                { value = "right", label = "󱂫  Direita" },
+            C.row({
+                Zenith.Box({
+                    direction = "column",
+                    gap = Theme.space.xxs,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Text({ text = "Posição", font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
+                        C.chips("chip_dock_position_", "dock.position", "bottom", {
+                            { value = "bottom", label = "󱔓  Base" },
+                            { value = "left", label = "󱂪  Esquerda" },
+                            { value = "right", label = "󱂫  Direita" },
+                        }),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "column",
+                    gap = Theme.space.xxs,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        Zenith.Text({ text = "Modo de ocultação", font_size = Theme.font.label, font_weight = "medium", color = Theme.text }),
+                        C.chips("chip_dock_autohide_mode_", "dock.autohide_mode", "intellihide", {
+                            { value = "intellihide", label = "Inteligente" },
+                            { value = "always", label = "Sempre" },
+                        }),
+                    },
+                }),
             }),
             C.chips("chip_dock_monitor_", "dock.monitor", "", monitor_options()),
             C.stepper("stepper_dock_autohide_delay", "Atraso para ocultar (ms)", "󱫡", tonumber(Store.get("dock.autohide_delay_ms", 350)) or 350, 0, 2000, 50, { 150, 350, 600, 1000 }, function(v: number)
@@ -234,7 +256,7 @@ local function DockPage()
     }
 
     if show_general then
-        table.insert(children, C.section("Aparência", "Tamanho dos ícones e comportamento sob o cursor.", {
+        table.insert(children, C.section("Aparência", "Ícones e ampliação sob o cursor.", {
             C.row({
                 C.toggle("toggle_dock_magnification", "dock.magnification", true, "󰍉", "Ampliar sob o cursor", "Ícones crescem perto do ponteiro"),
                 C.toggle("toggle_dock_running", "dock.show_running", true, "󰖯", "Mostrar abertos", "Apps não fixados à direita do divisor"),

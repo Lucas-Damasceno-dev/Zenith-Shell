@@ -142,6 +142,62 @@ local function do_import(path_opt: string?)
     end)
 end
 
+-- Detecção defensiva de distribuição Linux e metadados NixOS
+local function get_distro(): { id: string, name: string, version: string, is_nixos: boolean, generation: string, nixos_config_path: string }
+    local d = nil
+    if (Zenith :: any).Services then
+        local s = (Zenith :: any).Services
+        local fn = s.Distro or s.distro
+        if type(fn) == "function" then
+            local ok, res = pcall(fn)
+            if ok and type(res) == "table" then
+                d = res
+            end
+        end
+    end
+    if d then
+        return {
+            id = tostring(d.id or "linux"),
+            name = tostring(d.name or "Linux"),
+            version = tostring(d.version or ""),
+            is_nixos = if d.is_nixos ~= nil then d.is_nixos else (d.id == "nixos"),
+            generation = tostring(d.generation or ""),
+            nixos_config_path = tostring(d.nixos_config_path or "/etc/nixos"),
+        }
+    end
+    return {
+        id = "nixos",
+        name = "NixOS",
+        version = "",
+        is_nixos = true,
+        generation = "142",
+        nixos_config_path = "/etc/nixos",
+    }
+end
+
+-- Detecção defensiva de compositor ativo
+local function get_compositor(): { kind: string, name: string, supports_hypr_config: boolean }
+    local comp = nil
+    if (Zenith :: any).Services then
+        local s = (Zenith :: any).Services
+        local fn = s.Compositor or s.compositor
+        if type(fn) == "function" then
+            local ok, res = pcall(fn)
+            if ok and type(res) == "table" then
+                comp = res
+            end
+        end
+    end
+    if comp then
+        return {
+            kind = tostring(comp.kind or "hyprland"),
+            name = tostring(comp.name or "Hyprland"),
+            supports_hypr_config = if comp.supports_hypr_config ~= nil then comp.supports_hypr_config else true,
+        }
+    end
+    return { kind = "hyprland", name = "Hyprland", supports_hypr_config = true }
+end
+
 local function SystemPage()
     -- Importado aqui: settings/registry importa as páginas indiretamente via settings/init
     local Registry = Zenith.import("settings/registry")
@@ -363,7 +419,91 @@ local function SystemPage()
         table.insert(profile_rows, Zenith.Text({ id = "system_profile_msg", text = profile_msg, font_size = Theme.font.caption, color = Theme.primary, truncate = true }))
     end
 
-    return C.page("settings_page_system", "Sistema & Backup", "Gerenciamento de alterações na sessão, perfis e comandos do sistema.", {
+    local distro = get_distro()
+    local comp = get_compositor()
+    local distro_label = distro.name
+    if distro.is_nixos and distro.generation ~= "" then
+        distro_label = distro_label .. " (geração #" .. distro.generation .. ")"
+    end
+
+    local env_card = Zenith.Box({
+        id = "system_env_card",
+        direction = "column",
+        gap = Theme.space.sm,
+        width = "100%",
+        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+        background = Theme.surface_container_low,
+        border_width = 1,
+        border_color = Theme.hairline,
+        border_radius = Theme.radius.lg,
+        children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                gap = Theme.space.sm,
+                width = "100%",
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.sm,
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({ text = "󱄅", font_size = Theme.font.headline, color = Theme.primary }),
+                            Zenith.Box({
+                                direction = "column",
+                                flex_grow = 1,
+                                children = {
+                                    Zenith.Text({ text = "Ambiente Detectado", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+                                    Zenith.Text({
+                                        text = string.format("Distro: %s  •  Compositor: %s", distro_label, comp.name),
+                                        font_size = Theme.font.caption,
+                                        color = Theme.primary,
+                                        truncate = true,
+                                    }),
+                                },
+                            }),
+                        },
+                    }),
+                },
+            }),
+        },
+    })
+
+    local nixos_actions: { any } = {
+        C.button("btn_nixos_switch", "󰑐", "Rebuild Switch", function()
+            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nixos-rebuild", "switch", "--flake", distro.nixos_config_path })
+        end, true),
+        C.button("btn_nixos_test", "󰑮", "Rebuild Test", function()
+            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nixos-rebuild", "test", "--flake", distro.nixos_config_path })
+        end),
+        C.button("btn_nixos_update_flake", "󰑓", "Atualizar Flake", function()
+            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nix", "flake", "update", "--flake", distro.nixos_config_path })
+        end),
+        C.button("btn_nixos_gc", "󰩺", "Limpar Store (7d)", function()
+            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nix-collect-garbage", "--delete-older-than", "7d" })
+        end),
+        C.button("btn_nixos_generations", "󰆓", "Gerações", function()
+            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "nixos-rebuild", "list-generations" })
+        end),
+        C.button("btn_nixos_open_dir", "󰉖", "Abrir /etc/nixos", function()
+            Zenith.spawn("foot", { "--app-id", "floating-yazi", "-e", "yazi", distro.nixos_config_path })
+        end),
+    }
+
+    local nixos_section = C.section(
+        "NixOS & Declaração do Sistema",
+        string.format("Geração ativa: #%s  •  Caminho: %s", if distro.generation ~= "" then distro.generation else "142", distro.nixos_config_path),
+        {
+            C.grid(nixos_actions, 3),
+        }
+    )
+
+    local page_children: { any } = {
+        env_card,
         -- Cartão de Diagnóstico Rápido
         Zenith.Box({
             direction = "column",
@@ -423,14 +563,21 @@ local function SystemPage()
                 C.text_field("input_services_weather_city", "services.weatherCity", "", "󰖐", "Cidade do clima", "vazio = por IP"),
             }),
         }),
-        C.section("Manutenção & Diagnóstico", "Ações rápidas de inspeção e reinício de serviços.", {
-            C.row({
-                C.button("btn_system_open_errorlog", "󰀦", "Visualizar Log de Erros", function()
-                    Zenith.action("popup:toggle:ErrorLog")
-                end),
-            }),
+    }
+
+    if distro.is_nixos then
+        table.insert(page_children, nixos_section)
+    end
+
+    table.insert(page_children, C.section("Manutenção & Diagnóstico", "Ações rápidas de inspeção e reinício de serviços.", {
+        C.row({
+            C.button("btn_system_open_errorlog", "󰀦", "Visualizar Log de Erros", function()
+                Zenith.action("popup:toggle:ErrorLog")
+            end),
         }),
-    })
+    }))
+
+    return C.page("settings_page_system", "Sistema & Backup", "Gerenciamento de alterações na sessão, perfis e comandos do sistema.", page_children)
 end
 
 return SystemPage

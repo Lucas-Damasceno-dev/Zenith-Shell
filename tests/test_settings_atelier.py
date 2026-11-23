@@ -14,7 +14,7 @@ class TestSettingsAtelier(unittest.TestCase):
         src = (SETTINGS / "init.luau").read_text(encoding="utf-8")
         self.assertIn('text = "Ateliê do sistema"', src)
         self.assertIn('id = "settings_domain_rail"', src)
-        self.assertIn('id = "settings_bar_subtabs"', src)
+        self.assertIn('"settings_domain_" .. d.id', src)
         self.assertIn("border_color = Theme.hairline", src)
         self.assertNotRegex(src, r'"#[0-9a-fA-F]{6}"')
 

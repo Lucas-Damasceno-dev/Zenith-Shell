@@ -320,6 +320,152 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
     })
 end
 
+-- Botão compacto somente ícone para ações rápidas
+function C.icon_button(id: string, icon: string, tooltip: string, on_click: any, accent: boolean?)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        width = 28,
+        height = 28,
+        border_radius = Theme.radius.md,
+        tooltip = tooltip,
+        background = if accent then Theme.primary else Theme.surface_container_low,
+        border_width = 1,
+        border_color = if accent then Theme.primary else Theme.hairline,
+        hover_background = if accent then nil else Theme.surface,
+        hover_border_color = if accent then nil else Theme.outline,
+        cursor = "pointer",
+        on_click = on_click,
+        children = {
+            Zenith.Text({
+                text = icon,
+                font_size = Theme.font.body,
+                color = if accent then Theme.on_primary else Theme.text,
+            }),
+        },
+    })
+end
+
+-- Linha horizontal compacta (rótulo + hint opcional à esquerda, controle à direita)
+function C.inline_row(label: string, hint: string?, control: any)
+    local text_children: { any } = {
+        Zenith.Text({
+            text = label,
+            font_size = Theme.font.label,
+            font_weight = "medium",
+            color = Theme.text,
+            truncate = true,
+        }),
+    }
+    if hint and hint ~= "" then
+        table.insert(text_children, Zenith.Text({
+            text = hint,
+            font_size = Theme.font.caption,
+            color = Theme.text_muted,
+            truncate = true,
+        }))
+    end
+
+    return Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        justify_content = "space_between",
+        gap = 12,
+        width = "100%",
+        padding = { vertical = 4, horizontal = 4 },
+        children = {
+            Zenith.Box({
+                direction = "column",
+                gap = 1,
+                flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
+                children = text_children,
+            }),
+            control,
+        },
+    })
+end
+
+-- Sanfona retrátil estilo Atelier para agrupar controles secundários
+function C.accordion(id: string, title: string, summary: string?, default_open: boolean?, children: { any })
+    local is_open = Store.get("ephemeral:settings.acc." .. id, default_open == true) == true
+    local left_items: { any } = {
+        Zenith.Text({
+            text = title,
+            font_size = Theme.font.body,
+            font_weight = "semibold",
+            color = Theme.text,
+            truncate = true,
+        }),
+    }
+    if not is_open and summary and summary ~= "" then
+        table.insert(left_items, Zenith.Text({
+            text = summary,
+            font_size = Theme.font.caption,
+            color = Theme.text_muted,
+            truncate = true,
+        }))
+    end
+
+    local acc_children: { any } = {
+        Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
+        Zenith.Box({
+            id = "acc_header_" .. id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            height = 30,
+            padding = { horizontal = 6, vertical = 2 },
+            border_radius = Theme.radius.md,
+            hover_background = Theme.surface_container_low,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ephemeral:settings.acc." .. id, not is_open)
+            end,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 8,
+                    flex_grow = 1,
+                    min_width = 0,
+                    children = left_items,
+                }),
+                Zenith.Text({
+                    text = if is_open then "▾" else "▸",
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                }),
+            },
+        }),
+    }
+
+    if is_open then
+        local body: { any } = {}
+        append_present(body, children)
+        table.insert(acc_children, Zenith.Box({
+            id = "acc_body_" .. id,
+            direction = "column",
+            gap = 8,
+            width = "100%",
+            padding = { top = 6, left = 6 },
+            children = body,
+        }))
+    end
+
+    return Zenith.Box({
+        id = id,
+        direction = "column",
+        gap = 2,
+        width = "100%",
+        children = acc_children,
+    })
+end
+
 -- Ajuste numérico: − valor + e atalhos rápidos (chips com os valores mais usados)
 function C.stepper(id: string, label: string, icon: string, value: number, min_v: number, max_v: number, step: number, quick: { number }?, on_change: (number) -> (), fmt: ((number) -> string)?)
     local v = math.max(min_v, math.min(max_v, value))

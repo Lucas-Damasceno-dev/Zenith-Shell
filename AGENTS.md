@@ -34,7 +34,7 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 ```text
 crates/
 ├── zenith-core/        # Tipos compartilhados, física de molas (Springs), KineticScroll, tratamento de erros
-├── zenith-services/    # Telemetria de hardware, áudio PipeWire, zbus (D-Bus), Hyprland IPC, Bluetooth, Weather, CAVA
+├── zenith-services/    # Telemetria de hardware, áudio PipeWire, zbus (D-Bus), Compositor agnóstico (Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather, CAVA
 ├── zenith-layout/      # Flexbox/Grid via Taffy 0.14, cosmic-text sizing, TextEditorEngine, bounded scrolling
 ├── zenith-render/      # Pipeline gráfico standalone (GLES 3.0 shader blur, tiny-skia SHM, texture atlas, image cache)
 ├── zenith-runtime/     # Luau VM (mlua), parser, security/lockout, sinais reativos (Zenith.signal), Storage (Zenith.Storage), async worker pool
@@ -128,8 +128,8 @@ config/zenith/
     ├── registry.luau       # FONTE ÚNICA da navegação: categorias gerais + uma por widget de bar/widgets
     ├── init.luau           # Hub derivado do registro: busca, selo "modificado", restaurar página, pcall por página
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
-    │                       # text_field, action_field, color_picker, confirm_button, placement_card,
-    │                       # drag_board, overlay_preview, widget_options, auto_page, error_page
+    │                       # icon_button, inline_row, accordion, text_field, action_field, color_picker,
+    │                       # confirm_button, placement_card, drag_board, overlay_preview, widget_options, auto_page, error_page
     └── pages/              # 31 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
                             # clipboard, clock, control_center, custom, disk, dock, hyprland, keyboard, launcher,
                             # media, network, notifications, overlays, power, recorder, shortcuts, system,

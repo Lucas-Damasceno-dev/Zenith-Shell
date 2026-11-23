@@ -207,5 +207,30 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
     })?;
     set_both(services, "HyprReload", "hypr_reload", f)?;
 
+    // ── Compositor ativo (Hyprland / Niri / Sway / Wayland genérico) ──────────
+    let f = lua.create_function(|lua, ()| {
+        let info = zenith_services::CompositorService::info();
+        let t = lua.create_table()?;
+        t.set("kind", info.kind.as_str())?;
+        t.set("name", info.name)?;
+        t.set("supports_hypr_config", info.supports_hypr_config)?;
+        Ok(t)
+    })?;
+    set_both(services, "Compositor", "compositor", f)?;
+
+    // ── Distribuição Linux & NixOS (/etc/os-release + geração) ────────────────
+    let f = lua.create_function(|lua, ()| {
+        let info = zenith_services::DistroService::detect();
+        let t = lua.create_table()?;
+        t.set("id", info.id)?;
+        t.set("name", info.name)?;
+        t.set("version", info.version)?;
+        t.set("is_nixos", info.is_nixos)?;
+        t.set("generation", info.generation)?;
+        t.set("nixos_config_path", info.nixos_config_path)?;
+        Ok(t)
+    })?;
+    set_both(services, "Distro", "distro", f)?;
+
     Ok(())
 }

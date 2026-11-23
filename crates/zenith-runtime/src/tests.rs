@@ -2284,6 +2284,8 @@ fn test_all_concave_bar_presets_eval() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let ids: String = runtime.lua.load(format!(r#"{}{}
             Store.set("ui.settings.category", "appearance")
+            Store.set("ephemeral:settings.acc.appearance_palette_source", true)
+            Store.set("ephemeral:settings.acc.appearance_palette_swatches", true)
             local root = Zenith.import("settings/init")()
             local found = {{}}
             for _, id in ipairs({{ "nav_item_appearance", "page_appearance_settings", "appearance_swatches", "chip_accent_auto", "chip_accent_teal", "chip_appearance_mode_true", "chip_appearance_palette_catppuccin" }}) do
@@ -2407,12 +2409,14 @@ fn test_all_concave_bar_presets_eval() {
             local Registry = Zenith.import("settings/registry")
             local Widgets = Zenith.import("bar/widgets")
             local Settings = Zenith.import("settings/init")
-            -- Todo item do registro (gerais + um por widget) aparece na sidebar
-            local root = Settings()
+            -- Todo item do registro aparece na sidebar quando seu domínio está ativo
             local missing = {{}}
             for _, c in ipairs(Registry.all()) do
+                Store.set("ui.settings.category", c.id)
+                local root = Settings()
                 if not find_id(root, "nav_item_" .. c.id) then table.insert(missing, c.id) end
             end
+            Store.set("ui.settings.category", "bar")
             -- Busca sem acento: "bateria" acha Bateria e não Volume; termo inexistente mostra o vazio
             Store.set("ephemeral:settings.search", "BATERIA")
             local found = Settings()
@@ -2430,7 +2434,7 @@ fn test_all_concave_bar_presets_eval() {
             table.insert(Registry.general, {{ id = "broken_probe", icon = "x", label = "Quebrada", breadcrumb = "Quebrada", module = "settings/pages/__inexistente__", prefixes = {{}} }})
             Store.set("ui.settings.category", "broken_probe")
             local broken = Settings()
-            local broken_ok = find_id(broken, "settings_page_error_broken_probe") ~= nil and find_id(broken, "nav_item_bar") ~= nil
+            local broken_ok = find_id(broken, "settings_page_error_broken_probe") ~= nil and find_id(broken, "settings_domain_barra") ~= nil
             table.remove(Registry.general)
             return table.concat(missing, ",") .. "|" .. search .. "|" .. tostring(empty) .. "|" .. tostring(auto_ok) .. "|" .. tostring(broken_ok)"#,
             WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
@@ -2843,12 +2847,13 @@ fn test_all_concave_bar_presets_eval() {
             -- Cabeçalho mostra Desfazer depois de uma mudança
             Store.set("bar.opacity", 0.8)
             local undo_btn = find_id(Settings(), "settings_undo_btn") ~= nil
-            -- Prévias: cartão do overlay sem Zenith.Window; Energia inerte
+            -- Prévias: faixa compacta ao vivo em Settings + Overlay.preview("Power") inerte
             Store.set("ui.settings.category", "overlays")
             local page = Settings()
             local osd = find_id(page, "preview_overlay_osd")
-            local power_btn = find_id(page, "power_reboot")
             local Overlay = Zenith.import("core/overlay")
+            local power_prev = Overlay.preview("Power")
+            local power_btn = find_id(power_prev, "power_reboot")
             local window = Zenith.import("overlays/OSD")
             return table.concat({{ tostring(scaled), accent, tostring(undo), tostring(after_undo), next_cat, tostring(focus), tostring(in_input),
                 tostring(undo_btn), tostring(osd ~= nil and osd.children[2].__type ~= "Window"), tostring(power_btn ~= nil and power_btn.on_click == nil),
@@ -3028,7 +3033,8 @@ fn test_all_concave_bar_presets_eval() {
 
             local sidebar = find_id(root, "settings_sidebar")
             assert(sidebar ~= nil, "settings_sidebar must exist")
-            assert(sidebar.width == 180, "Sidebar width must be compact (180), got " .. tostring(sidebar.width))
+            assert(sidebar.width == "100%", "Floating sheet settings_sidebar must fill wrapper, got " .. tostring(sidebar.width))
+            assert(root.children[1].width == 206, "Compact floating sidebar wrapper must be 206, got " .. tostring(root.children[1].width))
             return "ok"
         "##, WIDGET_MOCKS, TREE_PROBE, settings_src);
 

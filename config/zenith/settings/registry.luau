@@ -33,7 +33,7 @@ local function enabled_badge(key: string, default_on: boolean): () -> (string, b
     end
 end
 
--- Categorias gerais (ordem da sidebar). Hora e Data / Telemetria são widgets com destaque próprio.
+-- Categorias gerais (ordem da sidebar). Hora e Data e Telemetria são gerenciados em Widgets.
 Registry.general = {
     { id = "appearance", icon = "󰏘", label = "Aparência", breadcrumb = "Aparência", module = "settings/pages/appearance",
         prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI zoom dpi",
@@ -45,10 +45,6 @@ Registry.general = {
             "bar.border_color_type", "bar.border_color_custom", "bar.icon_tint" },
         keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda resolucao refresh taxa hz monitores script personalizado bash",
         badge = function() return Strings.truncate(Formats.get(Store.get("bar.format_preset", "split_islands")).name, 11), true end },
-    { id = "clock", icon = "󰅐", label = "Hora e Data", breadcrumb = "Hora e Data", module = "settings/pages/clock", widget = "clock",
-        prefixes = { "bar.clock" }, keywords = "relógio relogio 24h segundos data hora tempo calendário calendario formato", badge = enabled_badge("bar.clock.enabled", true) },
-    { id = "telemetry", icon = "󰍛", label = "Telemetria", breadcrumb = "Telemetria & Recursos", module = "settings/pages/telemetry", widget = "telemetry",
-        prefixes = { "bar.telemetry", "services.systemMonitor" }, keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria", badge = enabled_badge("bar.telemetry.enabled", true) },
     { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
         prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
     { id = "wallpaper", icon = "󰸉", label = "Papel de Parede", breadcrumb = "Papel de Parede", module = "settings/pages/wallpaper",
@@ -81,8 +77,24 @@ Registry.general = {
         keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
 } :: { Category }
 
--- Ids que já têm item geral: não se repetem na lista de widgets
-local PRIMARY_WIDGETS = { clock = true, telemetry = true }
+-- Ids que já têm item geral: todos os widgets residem em Registry.widgets()
+local PRIMARY_WIDGETS = {}
+
+-- Metadados de widgets promovidos ao domínio de Widgets com página dedicada:
+-- id = "clock", widget = "clock", module = "settings/pages/clock", "Hora e Data"
+-- id = "telemetry", widget = "telemetry", module = "settings/pages/telemetry", "Telemetria"
+local DEDICATED_WIDGET_CONFIG: { [string]: { module: string, prefixes: { string }, keywords: string } } = {
+    clock = {
+        module = "settings/pages/clock",
+        prefixes = { "bar.clock" },
+        keywords = "relógio relogio 24h segundos data hora tempo calendário calendario formato",
+    },
+    telemetry = {
+        module = "settings/pages/telemetry",
+        prefixes = { "bar.telemetry", "services.systemMonitor" },
+        keywords = "cpu memória memoria ram recursos hardware btop carga uso disco telemetria",
+    },
+}
 
 -- Chaves fora de bar.<id> editadas na página do widget (Restaurar página e selo "modificado")
 local EXTRA_PREFIXES: { [string]: { string } } = {
@@ -128,17 +140,22 @@ function Registry.widgets(): { Category }
     local out: { Category } = {}
     for _, def in ipairs(Widgets.all()) do
         if not PRIMARY_WIDGETS[def.id] then
-            local extra_kw = EXTRA_KEYWORDS[def.id]
+            local dedicated = DEDICATED_WIDGET_CONFIG[def.id]
+            local extra_kw = EXTRA_KEYWORDS[def.id] or (if dedicated then dedicated.keywords else nil)
             local kw = if extra_kw then (def.keywords or "") .. " " .. extra_kw else def.keywords
+            local prefixes = if def.custom then {}
+                elseif dedicated then dedicated.prefixes
+                else { "bar." .. def.id, table.unpack(EXTRA_PREFIXES[def.id] or {}) }
+            local mod = if dedicated then dedicated.module else (def.page or ("settings/pages/" .. def.id))
             table.insert(out, {
                 id = def.id,
                 icon = def.icon,
                 label = def.label,
                 breadcrumb = def.label,
-                module = def.page or ("settings/pages/" .. def.id),
+                module = mod,
                 widget = def.id,
                 -- Personalizado: as opções só existem em overrides (restaurar apagaria o comando)
-                prefixes = if def.custom then {} else { "bar." .. def.id, table.unpack(EXTRA_PREFIXES[def.id] or {}) },
+                prefixes = prefixes,
                 keywords = kw,
                 badge = enabled_badge("bar." .. def.id .. ".enabled", true),
             })
