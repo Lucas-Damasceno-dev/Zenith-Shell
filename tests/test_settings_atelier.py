@@ -12,8 +12,9 @@ SETTINGS = ROOT / "config/zenith/settings"
 class TestSettingsAtelier(unittest.TestCase):
     def test_settings_init_atelier_identity(self):
         src = (SETTINGS / "init.luau").read_text(encoding="utf-8")
-        self.assertIn('text = "Zenith"', src)
         self.assertIn('text = "Ateliê do sistema"', src)
+        self.assertIn('id = "settings_domain_rail"', src)
+        self.assertIn('id = "settings_bar_subtabs"', src)
         self.assertIn("border_color = Theme.hairline", src)
         self.assertNotRegex(src, r'"#[0-9a-fA-F]{6}"')
 
