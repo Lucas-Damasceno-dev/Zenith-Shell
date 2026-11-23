@@ -1,4 +1,4 @@
-// Zenith-Shell — Sidebar Lab (5 Variações da Coluna Esquerda no Atelier Pure)
+// Zenith-Shell — Sidebar Lab R2 (5 Fusões: Folha Flutuante × Rail × Abas Geral|Widgets)
 
 const GENERAL = [
   { id: "appearance", group: "Visual", domain: "visual", icon: "◐", label: "Aparência", mod: true },
@@ -36,14 +36,14 @@ const DOMAINS = [
 ];
 
 const state = {
-  ver: "s1-grouped",
+  ver: "f1-float-tabs",
   mode: "dark",
   matugen: "sand",
   viewport: "desktop",
   activeId: "appearance",
-  domain: "visual",
+  domain: "barra",
   sbTab: "general",
-  widgetsOpen: false,
+  barSubTab: "widgets",
   query: "",
   toggles: { blur: true, vfr: true, anims: true, dock: false },
   modeChip: "dark",
@@ -51,24 +51,16 @@ const state = {
 
 function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(s) { return escapeHtml(s).replace(/"/g, "&quot;"); }
-
-function allItems() {
-  return [...GENERAL, ...WIDGETS.map((w) => ({ ...w, group: "Widgets", domain: "barra" }))];
-}
-
+function allItems() { return [...GENERAL, ...WIDGETS.map((w) => ({ ...w, group: "Widgets", domain: "barra" }))]; }
 function searchList() {
   const q = state.query.trim().toLowerCase();
-  if (!q) return null;
-  return allItems().filter((i) => i.label.toLowerCase().includes(q));
+  return q ? allItems().filter((i) => i.label.toLowerCase().includes(q)) : null;
 }
 
 function renderFooter() {
   return `
     <div class="sb-footer">
-      <div class="sb-foot-status">
-        <span>4 ajustes pendentes</span>
-        <span class="sb-dot"></span>
-      </div>
+      <div class="sb-foot-status"><span>4 ajustes</span><span class="sb-dot"></span></div>
       <div class="sb-foot-btns">
         <button class="btn-ghost">Desfazer</button>
         <button class="btn-solid">Salvar</button>
@@ -76,10 +68,10 @@ function renderFooter() {
     </div>`;
 }
 
-function renderItem(item, extraClass = "", hideIcon = false) {
+function renderItem(item, { hideIcon = false, pill = false } = {}) {
   const isAct = state.activeId === item.id;
   return `
-    <button class="sb-item ${extraClass} ${isAct ? "active" : ""}" data-pick="${item.id}">
+    <button class="sb-item ${pill ? "pill" : ""} ${isAct ? "active" : ""}" data-pick="${item.id}">
       <span class="sb-item-left">
         ${hideIcon ? "" : `<span class="sb-ic">${item.icon}</span>`}
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.label}</span>
@@ -88,149 +80,153 @@ function renderItem(item, extraClass = "", hideIcon = false) {
     </button>`;
 }
 
-// ── 01: Agrupada + Widgets Colapsáveis ───────────────────────────────────────
-function renderS1() {
-  const found = searchList();
-  const groups = ["Visual", "Superfícies", "Compositor", "Sistema"];
-  return `
-    <aside class="sb">
-      <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-height:0">
-        <div class="sb-brand"><strong>Zenith</strong><span>Ateliê do sistema</span></div>
-        <div class="sb-search">
-          <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
-          <input id="sb-search" placeholder="Buscar ajuste..." value="${escapeAttr(state.query)}" />
-        </div>
-        <div class="sb-scroll">
-          ${found
-            ? found.map((i) => renderItem(i)).join("")
-            : groups.map((g) => `
-                <div class="sb-group-title"><span>${g}</span></div>
-                ${GENERAL.filter((i) => i.group === g).map((i) => renderItem(i)).join("")}
-              `).join("") + `
-              <div class="sb-group-title clickable" data-toggle-widgets="1">
-                <span>Widgets da barra (${WIDGETS.length})</span>
-                <span>${state.widgetsOpen ? "▾" : "▸"}</span>
-              </div>
-              ${state.widgetsOpen ? WIDGETS.map((w) => renderItem(w)).join("") : ""}
-            `
-          }
-        </div>
-      </div>
-      ${renderFooter()}
-    </aside>`;
-}
-
-// ── 02: Abas Geral | Widgets no topo da Sidebar ──────────────────────────────
-function renderS2() {
+// ── 01: Folha Flutuante + Abas Geral | Widgets ───────────────────────────────
+function renderF1() {
   const found = searchList();
   const list = found || (state.sbTab === "general" ? GENERAL : WIDGETS);
   return `
-    <aside class="sb">
-      <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-height:0">
-        <div class="sb-brand"><strong>Zenith</strong><span>Ateliê do sistema</span></div>
-        <div class="sb-search">
-          <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
-          <input id="sb-search" placeholder="Buscar ajuste..." value="${escapeAttr(state.query)}" />
-        </div>
-        ${!found ? `
-          <div class="sb-seg">
-            <button class="${state.sbTab === "general" ? "active" : ""}" data-sbtab="general">Geral (${GENERAL.length})</button>
-            <button class="${state.sbTab === "widgets" ? "active" : ""}" data-sbtab="widgets">Widgets (${WIDGETS.length})</button>
-          </div>` : ""}
-        <div class="sb-scroll">
-          ${list.map((i) => renderItem(i)).join("")}
-        </div>
-      </div>
-      ${renderFooter()}
-    </aside>`;
-}
-
-// ── 03: Editorial Sem Ícones (barra vertical 2px) ────────────────────────────
-function renderS3() {
-  const found = searchList();
-  const groups = ["Visual", "Superfícies", "Compositor", "Sistema"];
-  return `
-    <aside class="sb editorial">
-      <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
-        <div class="sb-brand" style="padding:0"><strong>Zenith</strong><span>Ateliê do sistema</span></div>
-        <div class="sb-search underline">
-          <input id="sb-search" placeholder="Filtrar..." value="${escapeAttr(state.query)}" />
-        </div>
-        <div class="sb-scroll">
-          ${found
-            ? found.map((i) => renderItem(i, "editorial-item", true)).join("")
-            : groups.map((g) => `
-                <div class="sb-group-title" style="padding-left:0"><span>${g}</span></div>
-                ${GENERAL.filter((i) => i.group === g).map((i) => renderItem(i, "editorial-item", true)).join("")}
-              `).join("") + `
-              <div class="sb-group-title clickable" style="padding-left:0" data-toggle-widgets="1">
-                <span>Widgets (${WIDGETS.length})</span>
-                <span>${state.widgetsOpen ? "−" : "+"}</span>
-              </div>
-              ${state.widgetsOpen ? WIDGETS.map((w) => renderItem(w, "editorial-item", true)).join("") : ""}
-            `
-          }
-        </div>
-      </div>
-      ${renderFooter()}
-    </aside>`;
-}
-
-// ── 04: Rail de 4 Domínios + Sublista Focada ─────────────────────────────────
-function renderS4() {
-  const found = searchList();
-  const domItems = state.domain === "barra"
-    ? [GENERAL.find((g) => g.id === "bar"), ...WIDGETS]
-    : GENERAL.filter((g) => g.domain === state.domain);
-  const domObj = DOMAINS.find((d) => d.id === state.domain);
-  return `
-    <aside class="sb-dual">
-      <nav class="sb-rail-icons">
-        <div style="font-family:var(--font-display);font-size:15px;font-weight:500;margin-bottom:6px;color:var(--accent)">Z</div>
-        ${DOMAINS.map((d) => `
-          <button class="rail-btn ${state.domain === d.id ? "active" : ""}" data-domain="${d.id}" title="${d.label}">
-            <div>${d.icon}</div>
-            <span>${d.label}</span>
-          </button>`).join("")}
-      </nav>
-      <div class="sb-sublist">
-        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
-          <div style="padding:2px 6px">
-            <div style="font-family:var(--font-display);font-size:15px;font-weight:500">${domObj.label}</div>
-            <div style="font-size:10px;color:var(--muted)">${domItems.length} páginas</div>
-          </div>
-          <div class="sb-search">
-            <input id="sb-search" placeholder="Buscar..." value="${escapeAttr(state.query)}" />
-          </div>
-          <div class="sb-scroll">
-            ${(found || domItems).map((i) => renderItem(i, "", true)).join("")}
-          </div>
-        </div>
-        ${renderFooter()}
-      </div>
-    </aside>`;
-}
-
-// ── 05: Folha Flutuante + Chips de Widgets ───────────────────────────────────
-function renderS5() {
-  const found = searchList();
-  return `
-    <div class="sb-float-wrap">
-      <aside class="sb floating">
-        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
+    <div class="float-col">
+      <aside class="sheet sheet-pad" style="width:222px">
+        <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-height:0">
           <div class="sb-brand"><strong>Zenith</strong><span>Ateliê do sistema</span></div>
-          <div class="sb-search underline">
+          <div class="sb-search-line">
             <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
             <input id="sb-search" placeholder="Buscar ajuste..." value="${escapeAttr(state.query)}" />
           </div>
+          ${!found ? `
+            <div class="sb-seg">
+              <button class="${state.sbTab === "general" ? "active" : ""}" data-sbtab="general">Geral (${GENERAL.length})</button>
+              <button class="${state.sbTab === "widgets" ? "active" : ""}" data-sbtab="widgets">Widgets (${WIDGETS.length})</button>
+            </div>` : ""}
+          <div class="sb-scroll">${list.map((i) => renderItem(i)).join("")}</div>
+        </div>
+        ${renderFooter()}
+      </aside>
+    </div>`;
+}
+
+// ── 02: Folha Dupla (Rail Flutuante separado + Sublista Flutuante) ───────────
+function renderF2() {
+  const found = searchList();
+  const domObj = DOMAINS.find((d) => d.id === state.domain);
+  const domItems = state.domain === "barra"
+    ? [GENERAL.find((g) => g.id === "bar"), ...WIDGETS]
+    : GENERAL.filter((g) => g.domain === state.domain);
+  return `
+    <div class="float-col">
+      <nav class="sheet rail-sheet">
+        <div class="rail-logo">Z</div>
+        ${DOMAINS.map((d) => `
+          <button class="rail-btn ${state.domain === d.id ? "active" : ""}" data-domain="${d.id}" title="${d.label}">
+            <div>${d.icon}</div><span>${d.label}</span>
+          </button>`).join("")}
+      </nav>
+      <aside class="sheet sheet-pad" style="width:180px">
+        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
+          <div class="sb-brand"><strong>${domObj.label}</strong><span>${domItems.length} páginas</span></div>
+          <div class="sb-search-line">
+            <input id="sb-search" placeholder="Buscar..." value="${escapeAttr(state.query)}" />
+          </div>
+          <div class="sb-scroll">${(found || domItems).map((i) => renderItem(i, { hideIcon: true })).join("")}</div>
+        </div>
+        ${renderFooter()}
+      </aside>
+    </div>`;
+}
+
+// ── 03: Tríade (1 Folha Unificada: Rail + Sublista + Abas Geral|Widgets) ─────
+function renderF3() {
+  const found = searchList();
+  const domObj = DOMAINS.find((d) => d.id === state.domain);
+  let list = [];
+  if (found) list = found;
+  else if (state.domain === "barra") {
+    list = state.barSubTab === "bar" ? [GENERAL.find((g) => g.id === "bar")] : WIDGETS;
+  } else {
+    list = GENERAL.filter((g) => g.domain === state.domain);
+  }
+  return `
+    <div class="float-col">
+      <aside class="sheet" style="width:236px;flex-direction:row">
+        <nav class="rail-inner">
+          <div class="rail-logo">Z</div>
+          ${DOMAINS.map((d) => `
+            <button class="rail-btn ${state.domain === d.id ? "active" : ""}" data-domain="${d.id}" title="${d.label}">
+              <div>${d.icon}</div><span>${d.label}</span>
+            </button>`).join("")}
+        </nav>
+        <div class="sheet-pad" style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
+            <div class="sb-brand"><strong>${domObj.label}</strong><span>Ateliê Zenith</span></div>
+            <div class="sb-search-line">
+              <input id="sb-search" placeholder="Buscar..." value="${escapeAttr(state.query)}" />
+            </div>
+            ${!found && state.domain === "barra" ? `
+              <div class="sb-seg">
+                <button class="${state.barSubTab === "bar" ? "active" : ""}" data-barsub="bar">Barra</button>
+                <button class="${state.barSubTab === "widgets" ? "active" : ""}" data-barsub="widgets">Widgets (${WIDGETS.length})</button>
+              </div>` : ""}
+            <div class="sb-scroll">${list.map((i) => renderItem(i, { hideIcon: true })).join("")}</div>
+          </div>
+          ${renderFooter()}
+        </div>
+      </aside>
+    </div>`;
+}
+
+// ── 04: Rail Fino de Ícones + Folha com Pílulas (Otimizado 1366×768) ─────────
+function renderF4() {
+  const found = searchList();
+  const domObj = DOMAINS.find((d) => d.id === state.domain);
+  const domItems = state.domain === "barra"
+    ? [GENERAL.find((g) => g.id === "bar"), ...WIDGETS]
+    : GENERAL.filter((g) => g.domain === state.domain);
+  return `
+    <div class="float-col">
+      <nav class="sheet rail-sheet slim">
+        <div class="rail-logo">Z</div>
+        ${DOMAINS.map((d) => `
+          <button class="rail-btn slim ${state.domain === d.id ? "active" : ""}" data-domain="${d.id}" title="${d.label}">
+            <div>${d.icon}</div>
+          </button>`).join("")}
+      </nav>
+      <aside class="sheet sheet-pad" style="width:186px">
+        <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
+          <div class="sb-brand"><strong>${domObj.label}</strong><span>Zenith</span></div>
+          <div class="sb-search-line">
+            <input id="sb-search" placeholder="Filtrar..." value="${escapeAttr(state.query)}" />
+          </div>
+          <div class="sb-scroll">${(found || domItems).map((i) => renderItem(i, { hideIcon: true, pill: true })).join("")}</div>
+        </div>
+        ${renderFooter()}
+      </aside>
+    </div>`;
+}
+
+// ── 05: Folha + Abas em Pílula + Editorial Sem Ícones ────────────────────────
+function renderF5() {
+  const found = searchList();
+  const groups = ["Visual", "Superfícies", "Compositor", "Sistema"];
+  return `
+    <div class="float-col">
+      <aside class="sheet sheet-pad" style="width:222px">
+        <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-height:0">
+          <div class="sb-brand"><strong>Zenith</strong><span>Ateliê do sistema</span></div>
+          <div class="sb-search-line">
+            <span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">/</span>
+            <input id="sb-search" placeholder="Buscar ajuste..." value="${escapeAttr(state.query)}" />
+          </div>
+          ${!found ? `
+            <div class="sb-seg pill">
+              <button class="${state.sbTab === "general" ? "active" : ""}" data-sbtab="general">Geral</button>
+              <button class="${state.sbTab === "widgets" ? "active" : ""}" data-sbtab="widgets">Widgets (${WIDGETS.length})</button>
+            </div>` : ""}
           <div class="sb-scroll">
             ${found
-              ? found.map((i) => renderItem(i)).join("")
-              : GENERAL.map((i) => renderItem(i)).join("") + `
-                <div class="sb-group-title"><span>Widgets da barra</span></div>
-                <div class="sb-widget-grid">
-                  ${WIDGETS.map((w) => `<button class="sb-chip-w ${state.activeId === w.id ? "active" : ""}" data-pick="${w.id}">${w.label}</button>`).join("")}
-                </div>`
+              ? found.map((i) => renderItem(i, { hideIcon: true, pill: true })).join("")
+              : state.sbTab === "general"
+                ? groups.map((g) => `<div class="sb-group-title">${g}</div>` + GENERAL.filter((i) => i.group === g).map((i) => renderItem(i, { hideIcon: true, pill: true })).join("")).join("")
+                : WIDGETS.map((w) => renderItem(w, { hideIcon: true, pill: true })).join("")
             }
           </div>
         </div>
@@ -239,7 +235,6 @@ function renderS5() {
     </div>`;
 }
 
-// ── Área direita (igual nas 5 para comparação justa) ─────────────────────────
 function renderContent() {
   const active = allItems().find((i) => i.id === state.activeId) || GENERAL[0];
   return `
@@ -252,17 +247,15 @@ function renderContent() {
         <h1>${active.label}</h1>
         <p>Ajustes aplicados ao vivo em toda a interface com adaptação automática ao Matugen.</p>
       </div>
-
       <div class="sec-line"></div>
       <div>
         <div class="sec-title">Modo e Paleta</div>
-        <div class="sec-sub">Escolha direta sem caixas pesadas — pílulas orgânicas no tamanho do texto.</div>
+        <div class="sec-sub">Pílulas orgânicas no tamanho do texto.</div>
       </div>
       <div class="chips-row">
         <button class="chip-btn ${state.modeChip === "dark" ? "active" : ""}" data-mchip="dark">Escuro</button>
         <button class="chip-btn ${state.modeChip === "light" ? "active" : ""}" data-mchip="light">Claro</button>
       </div>
-
       <div class="sec-line"></div>
       <div>
         <div class="sec-title">Comportamento &amp; Eficiência</div>
@@ -299,11 +292,11 @@ function render() {
   const selStart = activeEl === "sb-search" ? document.activeElement.selectionStart : null;
 
   let sidebar = "";
-  if (state.ver === "s1-grouped") sidebar = renderS1();
-  else if (state.ver === "s2-tabs") sidebar = renderS2();
-  else if (state.ver === "s3-editorial") sidebar = renderS3();
-  else if (state.ver === "s4-rail") sidebar = renderS4();
-  else sidebar = renderS5();
+  if (state.ver === "f1-float-tabs") sidebar = renderF1();
+  else if (state.ver === "f2-dual-float") sidebar = renderF2();
+  else if (state.ver === "f3-tri-fusion") sidebar = renderF3();
+  else if (state.ver === "f4-slim-rail") sidebar = renderF4();
+  else sidebar = renderF5();
 
   document.getElementById("zenith-window").innerHTML = sidebar + renderContent();
 
@@ -316,19 +309,14 @@ function render() {
 document.getElementById("zenith-window").addEventListener("click", (e) => {
   const pick = e.target.closest("[data-pick]");
   if (pick) { state.activeId = pick.dataset.pick; render(); return; }
-
-  const tw = e.target.closest("[data-toggle-widgets]");
-  if (tw) { state.widgetsOpen = !state.widgetsOpen; render(); return; }
-
   const st = e.target.closest("[data-sbtab]");
   if (st) { state.sbTab = st.dataset.sbtab; render(); return; }
-
+  const bs = e.target.closest("[data-barsub]");
+  if (bs) { state.barSubTab = bs.dataset.barsub; render(); return; }
   const dm = e.target.closest("[data-domain]");
   if (dm) { state.domain = dm.dataset.domain; render(); return; }
-
   const tg = e.target.closest("[data-t]");
   if (tg) { const k = tg.dataset.t; state.toggles[k] = !state.toggles[k]; render(); return; }
-
   const mc = e.target.closest("[data-mchip]");
   if (mc) { state.modeChip = mc.dataset.mchip; render(); return; }
 });

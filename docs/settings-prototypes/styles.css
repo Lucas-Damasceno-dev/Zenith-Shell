@@ -1,5 +1,5 @@
 /* ============================================================================
-   ZENITH-SHELL — SIDEBAR LAB (5 VARIAÇÕES DA COLUNA ESQUERDA NO ATELIER PURE)
+   ZENITH-SHELL — SIDEBAR LAB R2: FOLHA FLUTUANTE × RAIL × ABAS GERAL|WIDGETS
    100% replicável em Luau (Taffy Flexbox + SHM tiny-skia + core/theme.luau)
    ============================================================================ */
 
@@ -92,10 +92,7 @@ html, body {
   border: 1px solid #27272a; border-radius: 99px; background: #121215;
 }
 .matugen-label { font-family: var(--font-mono); font-size: 10px; color: #a1a1aa; }
-.swatch {
-  width: 13px; height: 13px; border-radius: 99px; border: 2px solid transparent;
-  background: var(--sw); cursor: pointer;
-}
+.swatch { width: 13px; height: 13px; border-radius: 99px; border: 2px solid transparent; background: var(--sw); cursor: pointer; }
 .swatch.active { border-color: #ffffff; transform: scale(1.15); }
 .studio-ctrl {
   height: 28px; padding: 0 10px; border: 1px solid #27272a; border-radius: 4px;
@@ -121,51 +118,69 @@ html[data-mode="light"] .stage {
 }
 html[data-viewport="compact"] .zenith-window { width: 860px; height: 556px; }
 
-/* ── Primitivas comuns da Sidebar ──────────────────────────────────────────── */
-.sb {
-  width: 222px; flex-shrink: 0; height: 100%;
-  background: var(--surface); border-right: 1px solid var(--line);
-  padding: 16px 14px 14px;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+/* ── Folha Flutuante Base ──────────────────────────────────────────────────── */
+.float-col {
+  padding: 10px 0 10px 10px;
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 100%;
 }
 
-.sb-brand { padding: 2px 6px; display: flex; flex-direction: column; gap: 1px; }
-.sb-brand strong { font-family: var(--font-display); font-size: 19px; font-weight: 400; letter-spacing: -0.02em; }
-.sb-brand span { font-size: 10.5px; color: var(--muted); }
-
-.sb-search {
-  display: flex; align-items: center; gap: 6px; height: 28px;
-  padding: 0 9px; border-radius: 8px;
-  background: var(--bg); border: 1px solid var(--line);
+.sheet {
+  height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
 }
-.sb-search input {
+
+.sheet-pad { padding: 14px 12px 12px; gap: 9px; }
+
+.sb-brand { padding: 0 4px; display: flex; flex-direction: column; gap: 1px; }
+.sb-brand strong { font-family: var(--font-display); font-size: 18px; font-weight: 400; letter-spacing: -0.02em; }
+.sb-brand span { font-size: 10px; color: var(--muted); }
+
+.sb-search-line {
+  display: flex; align-items: center; gap: 6px; height: 26px;
+  padding: 0 4px; border-bottom: 1px solid var(--line);
+}
+.sb-search-line input {
   border: none; outline: none; background: transparent; color: var(--ink);
   font-size: 11.5px; width: 100%;
 }
-.sb-search.underline {
-  background: transparent; border: none; border-bottom: 1px solid var(--line);
-  border-radius: 0; padding: 0 2px; height: 26px;
+
+.sb-seg {
+  display: flex; gap: 3px; padding: 3px; border-radius: 9px;
+  background: var(--bg); border: 1px solid var(--line);
 }
+.sb-seg.pill { border-radius: 99px; }
+.sb-seg button {
+  flex: 1; height: 24px; border: none; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer;
+}
+.sb-seg.pill button { border-radius: 99px; }
+.sb-seg button.active { background: var(--surface-2); color: var(--ink); }
 
 .sb-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 
 .sb-group-title {
-  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.11em;
-  text-transform: uppercase; color: var(--muted);
-  padding: 10px 8px 4px;
-  display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--muted); padding: 8px 6px 3px;
 }
-.sb-group-title.clickable { cursor: pointer; border-radius: 6px; }
-.sb-group-title.clickable:hover { color: var(--ink); background: var(--surface-2); }
 
 .sb-item {
   height: 28px; flex-shrink: 0; padding: 0 9px;
-  border: none; border-radius: 7px; background: transparent;
+  border: none; border-radius: 8px; background: transparent;
   color: var(--muted); font-size: 12px; font-weight: 400;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   cursor: pointer; text-align: left;
   transition: background 110ms ease, color 110ms ease;
 }
+.sb-item.pill { border-radius: 99px; padding: 0 11px; }
 .sb-item:hover { background: var(--surface-2); color: var(--ink); }
 .sb-item.active { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
 .sb-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
@@ -174,10 +189,10 @@ html[data-viewport="compact"] .zenith-window { width: 860px; height: 556px; }
 .sb-dot { width: 5px; height: 5px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
 
 .sb-footer {
-  padding-top: 10px; border-top: 1px solid var(--line);
+  padding-top: 9px; border-top: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 7px;
 }
-.sb-foot-status { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--muted); padding: 0 2px; }
+.sb-foot-status { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--muted); padding: 0 2px; }
 .sb-foot-btns { display: flex; gap: 6px; }
 .btn-ghost {
   height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px;
@@ -189,81 +204,42 @@ html[data-viewport="compact"] .zenith-window { width: 860px; height: 556px; }
   background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; cursor: pointer;
 }
 
-/* ── S2: Abas Geral | Widgets ──────────────────────────────────────────────── */
-.sb-seg {
-  display: flex; gap: 3px; padding: 3px; border-radius: 8px;
-  background: var(--bg); border: 1px solid var(--line);
+/* ── Rail Flutuante / Embutido ─────────────────────────────────────────────── */
+.rail-sheet {
+  width: 50px; padding: 12px 6px; align-items: center; justify-content: flex-start; gap: 6px;
 }
-.sb-seg button {
-  flex: 1; height: 24px; border: none; border-radius: 6px;
-  background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer;
+.rail-sheet.slim { width: 42px; padding: 12px 4px; }
+.rail-inner {
+  width: 46px; flex-shrink: 0; border-right: 1px solid var(--line);
+  padding: 12px 5px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: rgba(0, 0, 0, 0.12);
 }
-.sb-seg button.active { background: var(--surface-2); color: var(--ink); }
+html[data-mode="light"] .rail-inner { background: rgba(0, 0, 0, 0.03); }
 
-/* ── S3: Editorial Sem Ícones (barra vertical 2px) ─────────────────────────── */
-.sb.editorial { background: var(--bg); padding: 20px 18px 16px; width: 210px; }
-.sb-item.editorial-item {
-  height: 28px; border-radius: 0; padding: 0 0 0 12px;
-  border-left: 2px solid transparent;
-}
-.sb-item.editorial-item:hover { background: transparent; color: var(--ink); border-left-color: var(--line); }
-.sb-item.editorial-item.active {
-  background: transparent; color: var(--ink); font-weight: 500;
-  border-left-color: var(--accent);
+.rail-logo {
+  font-family: var(--font-display); font-size: 15px; font-weight: 500;
+  color: var(--accent); margin-bottom: 6px;
 }
 
-/* ── S4: Rail + Sublista ───────────────────────────────────────────────────── */
-.sb-dual {
-  width: 232px; flex-shrink: 0; height: 100%;
-  display: flex; border-right: 1px solid var(--line);
-  background: var(--surface);
-}
-.sb-rail-icons {
-  width: 52px; flex-shrink: 0; border-right: 1px solid var(--line);
-  padding: 14px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px;
-  background: var(--bg);
-}
 .rail-btn {
-  width: 38px; height: 38px; border: none; border-radius: 10px;
+  width: 36px; height: 36px; border: none; border-radius: 10px;
   background: transparent; color: var(--muted); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 13px;
+  font-size: 13px; position: relative;
 }
-.rail-btn span { font-size: 8.5px; }
-.rail-btn:hover { background: var(--surface); color: var(--ink); }
+.rail-btn.slim { width: 32px; height: 32px; border-radius: 99px; }
+.rail-btn span { font-size: 8px; }
+.rail-btn:hover { background: var(--surface-2); color: var(--ink); }
 .rail-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.sb-sublist {
-  flex: 1; min-width: 0; padding: 14px 10px 12px;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
-}
+.rail-btn.slim.active { background: var(--accent); color: var(--accent-ink); }
 
-/* ── S5: Folha Flutuante ───────────────────────────────────────────────────── */
-.sb-float-wrap {
-  width: 232px; flex-shrink: 0; height: 100%;
-  padding: 10px 0 10px 10px; display: flex;
-}
-.sb.floating {
-  width: 100%; border: 1px solid var(--line); border-radius: 12px;
-  padding: 14px 12px 12px;
-}
-.sb-widget-grid { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
-.sb-chip-w {
-  padding: 4px 8px; border-radius: 99px; border: 1px solid var(--line);
-  background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer;
-}
-.sb-chip-w:hover { color: var(--ink); border-color: var(--accent); }
-.sb-chip-w.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
-
-/* ── Área direita fixa (Atelier Pure 2 colunas, igual em todas as 5) ───────── */
+/* ── Conteúdo direito (fixo Atelier Pure 2 colunas) ────────────────────────── */
 .content {
   flex: 1; min-width: 0; height: 100%;
   padding: 16px 24px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 14px;
 }
-.content-top {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 11px; color: var(--muted);
-}
+.content-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .content-head h1 { font-family: var(--font-display); font-size: 21px; font-weight: 400; }
 .content-head p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .sec-line { width: 100%; height: 1px; background: var(--line); }
