@@ -51,18 +51,18 @@ function C.set_widget_context(widget_id: string?)
     context_widget = widget_id
 end
 
--- Raiz rolável com cabeçalho editorial Atelier Pure (compacto)
+-- Raiz rolável com cabeçalho editorial Atelier Pure (orgânico e compacto)
 function C.page(id: string, title: string, subtitle: string, children: { any })
     local content: { any } = {
         Zenith.Box({
             direction = "column",
-            gap = 2,
+            gap = 3,
             width = "100%",
             max_width = content_width(),
-            padding = { bottom = 2 },
+            padding = { bottom = 4 },
             children = {
-                Zenith.Text({ text = title, font_size = Theme.font.headline, font_weight = "semibold", color = Theme.text }),
-                Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+                Zenith.Text({ text = title, font_family = "Inter Display", font_size = Theme.font.display, font_weight = "regular", color = Theme.text }),
+                Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted, wrap = true }),
             },
         }),
     }
@@ -241,13 +241,11 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
         flex_basis = 0,
         min_width = 0,
         height = if hint then 44 else 34,
-        padding = { horizontal = 10, vertical = 4 },
-        background = Theme.surface_container_low,
-        border_width = 1,
-        border_color = if on then Theme.alpha(Theme.primary, 0.35) else Theme.hairline,
+        padding = { horizontal = 8, vertical = 4 },
+        background = "transparent",
+        border_width = 0,
         border_radius = Theme.radius.md,
-        hover_background = Theme.surface,
-        hover_border_color = if on then Theme.alpha(Theme.primary, 0.55) else Theme.outline,
+        hover_background = Theme.surface_container_low,
         cursor = "pointer",
         tooltip = if hint then (label .. "\n" .. hint) else nil,
         on_click = function()
@@ -470,12 +468,12 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             align_items = "center",
             justify_content = "center",
             gap = 2,
-            flex_grow = 1,
-            flex_basis = if #options > 4 then 80 else 0,
-            min_width = 0,
+            flex_grow = if opt.hint then 1 else 0,
+            flex_basis = if opt.hint then 0 else nil,
+            min_width = if opt.hint then 0 else nil,
             overflow = "hidden",
             height = if opt.hint then 40 else 28,
-            padding = { horizontal = 8, vertical = 2 },
+            padding = { horizontal = if opt.hint then 10 else 14, vertical = 2 },
             background = if selected then (if opt.hint then Theme.primary_container else Theme.primary) else "transparent",
             border_width = 1,
             border_color = if selected then (if opt.hint then Theme.alpha(Theme.primary, 0.55) else Theme.primary) else Theme.hairline,
@@ -491,11 +489,19 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
     end
     if has_hints and #options > 3 then
         return C.grid(items, 2)
+    elseif not has_hints then
+        return Zenith.Box({
+            direction = "row",
+            flex_wrap = "wrap",
+            gap = 6,
+            width = "100%",
+            children = items,
+        })
     elseif #options > 4 then
         return Zenith.Box({
             direction = "row",
             flex_wrap = "wrap",
-            gap = 10,
+            gap = 8,
             width = "100%",
             children = items,
         })

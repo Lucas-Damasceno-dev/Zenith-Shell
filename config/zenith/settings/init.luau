@@ -116,38 +116,17 @@ local function Settings()
         return Registry.modified_count(cat, overrides)
     end
 
-    -- Item da sidebar: ícone + rótulo (+ • se a página difere do config.json) + selo/estado à direita
-    local function nav_item(cat: any, compact: boolean)
+    -- Item da sidebar Atelier: limpo e sereno (sem badges poluindo a coluna direita; só ponto se modificado)
+    local function nav_item(cat: any, _compact: boolean)
         local is_active = active ~= nil and active.id == cat.id
-        local badge_text, badge_on = "", false
-        if cat.badge then
-            badge_text, badge_on = cat.badge()
-        end
-        local right: any
-        if compact then
-            right = Zenith.Box({ width = 6, height = 6, border_radius = Theme.radius.full, background = if badge_on then Theme.primary else Theme.border })
-        elseif badge_text ~= "" then
-            right = Zenith.Box({
-                direction = "row",
-                align_items = "center",
-                flex_shrink = 0,
-                padding = { horizontal = 6, vertical = 1 },
-                background = if badge_on then Theme.primary_container else Theme.surface_variant,
-                border_radius = Theme.radius.full,
-                children = {
-                    Zenith.Text({ text = badge_text, font_size = Theme.font.caption, font_weight = "medium", color = if badge_on then Theme.primary else Theme.text_muted }),
-                },
-            })
-        else
-            right = Zenith.Box({ width = 0, height = 0 })
-        end
+        local is_modified = modified(cat) > 0
         local label: { any } = {
             Zenith.Text({ text = cat.icon, font_size = Theme.font.body, color = if is_active then Theme.primary else Theme.text_muted }),
-            Zenith.Text({ text = cat.label, font_size = Theme.font.label, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.text else Theme.text_muted, truncate = true }),
+            Zenith.Text({ text = cat.label, font_size = Theme.font.body, font_weight = if is_active then "medium" else "regular", color = if is_active then Theme.text else Theme.text_muted, truncate = true }),
         }
-        if modified(cat) > 0 then
-            table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.primary }))
-        end
+        local right: any = if is_modified
+            then Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.primary })
+            else Zenith.Box({ width = 0, height = 0 })
         return Zenith.Box({
             id = "nav_item_" .. cat.id,
             direction = "row",
@@ -156,7 +135,7 @@ local function Settings()
             width = "100%",
             height = GENERAL_ITEM_H,
             flex_shrink = 0,
-            padding = { horizontal = 8, vertical = 2 },
+            padding = { horizontal = 10, vertical = 2 },
             background = if is_active then Theme.primary_container else "transparent",
             border_width = 0,
             border_radius = Theme.radius.md,
@@ -166,8 +145,7 @@ local function Settings()
                 Store.set("ui.settings.category", cat.id)
             end,
             children = {
-                -- Rótulo encolhe e trunca; o selo à direita nunca sai da sidebar
-                Zenith.Box({ direction = "row", align_items = "center", gap = 10, flex_grow = 1, flex_basis = 0, min_width = 0, children = label }),
+                Zenith.Box({ direction = "row", align_items = "center", gap = 9, flex_grow = 1, flex_basis = 0, min_width = 0, children = label }),
                 right,
             },
         })
@@ -338,24 +316,15 @@ local function Settings()
                         flex_basis = 0,
                         min_height = 0,
                         children = {
-                            -- Marca Atelier (editorial limpa e compacta)
+                            -- Marca Atelier (editorial limpa e humana)
                             Zenith.Box({
-                                direction = "row",
-                                align_items = "center",
-                                justify_content = "space_between",
+                                direction = "column",
+                                gap = 1,
                                 width = "100%",
-                                padding = { horizontal = 4, vertical = 0 },
+                                padding = { horizontal = 6, top = 4, bottom = 2 },
                                 children = {
-                                    Zenith.Box({ direction = "column", gap = 0, children = {
-                                        Zenith.Text({ text = "Zenith", font_size = if geom.is_compact then Theme.font.title else Theme.font.headline, font_weight = "semibold", color = Theme.text }),
-                                        Zenith.Text({ text = "Ateliê do sistema", font_size = Theme.font.caption, color = Theme.text_muted }),
-                                    } }),
-                                    Zenith.Box({
-                                        width = 7,
-                                        height = 7,
-                                        background = Theme.primary,
-                                        border_radius = Theme.radius.full,
-                                    }),
+                                    Zenith.Text({ text = "Zenith", font_family = "Inter Display", font_size = Theme.font.display, font_weight = "regular", color = Theme.text }),
+                                    Zenith.Text({ text = "Ateliê do sistema", font_size = Theme.font.caption, color = Theme.text_muted }),
                                 },
                             }),
 
@@ -412,7 +381,7 @@ local function Settings()
                         },
                     }),
 
-                    -- Rodapé editorial separado por hairline (sem cartão pesado)
+                    -- Rodapé editorial com status e ações diretas (Desfazer / Salvar)
                     Zenith.Box({
                         direction = "column",
                         gap = 8,
@@ -421,36 +390,72 @@ local function Settings()
                             Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
                             Zenith.Box({
                                 id = "settings_footer_status",
-                                direction = "column",
-                                gap = 2,
+                                direction = "row",
+                                align_items = "center",
+                                justify_content = "space_between",
                                 width = "100%",
-                                padding = { horizontal = 6, vertical = 4 },
+                                padding = { horizontal = 4, vertical = 2 },
                                 background = "transparent",
-                                border_radius = Theme.radius.md,
+                                border_radius = Theme.radius.sm,
                                 hover_background = Theme.hover,
                                 cursor = "pointer",
                                 on_click = function()
                                     Store.set("ui.settings.category", "system")
                                 end,
                                 children = {
-                                    Zenith.Box({
-                                        direction = "row",
-                                        align_items = "center",
-                                        gap = 6,
-                                        children = {
-                                            Zenith.Box({ width = 6, height = 6, background = if total_modified > 0 then Theme.primary else Theme.success, border_radius = Theme.radius.full }),
-                                            Zenith.Text({
-                                                text = if total_modified > 0 then string.format("%d alterações pendentes", total_modified) else "Tudo no padrão",
-                                                font_size = Theme.font.caption,
-                                                font_weight = "medium",
-                                                color = Theme.text,
-                                            }),
-                                        },
-                                    }),
                                     Zenith.Text({
-                                        text = if total_modified > 0 then "Sistema › salvar no config.json" else "Alterações aplicadas ao vivo",
+                                        text = if total_modified > 0 then string.format("%d ajustes pendentes", total_modified) else "Tudo no padrão",
                                         font_size = Theme.font.caption,
                                         color = Theme.text_muted,
+                                        truncate = true,
+                                    }),
+                                    Zenith.Box({ width = 5, height = 5, background = if total_modified > 0 then Theme.primary else Theme.success, border_radius = Theme.radius.full }),
+                                },
+                            }),
+                            Zenith.Box({
+                                direction = "row",
+                                gap = 6,
+                                width = "100%",
+                                children = {
+                                    Zenith.Box({
+                                        id = "settings_footer_undo",
+                                        direction = "row",
+                                        align_items = "center",
+                                        justify_content = "center",
+                                        height = 28,
+                                        padding = { horizontal = 10, vertical = 2 },
+                                        background = "transparent",
+                                        border_width = 1,
+                                        border_color = Theme.hairline,
+                                        border_radius = Theme.radius.md,
+                                        hover_background = Theme.surface,
+                                        cursor = "pointer",
+                                        on_click = function()
+                                            Store.undo()
+                                        end,
+                                        children = {
+                                            Zenith.Text({ text = "Desfazer", font_size = Theme.font.caption, color = Theme.text }),
+                                        },
+                                    }),
+                                    Zenith.Box({
+                                        id = "settings_footer_save",
+                                        direction = "row",
+                                        align_items = "center",
+                                        justify_content = "center",
+                                        flex_grow = 1,
+                                        flex_basis = 0,
+                                        min_width = 0,
+                                        height = 28,
+                                        padding = { horizontal = 10, vertical = 2 },
+                                        background = Theme.primary,
+                                        border_radius = Theme.radius.md,
+                                        cursor = "pointer",
+                                        on_click = function()
+                                            Store.sync_to_config()
+                                        end,
+                                        children = {
+                                            Zenith.Text({ text = "Salvar", font_size = Theme.font.caption, font_weight = "semibold", color = Theme.on_primary }),
+                                        },
                                     }),
                                 },
                             }),
