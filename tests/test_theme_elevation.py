@@ -109,24 +109,14 @@ class TestThemeElevation(unittest.TestCase):
             "Overlay.item must use elevation.border_color when unselected without highlight",
         )
 
-    def test_components_section_uses_elevation_2(self):
-        """settings/components.luau C.section must use Theme.elevation(2)."""
-        self.assertIn("Theme.elevation(2)", self.components_text)
-        # C.section function body check
+    def test_components_section_uses_atelier_editorial_divider(self):
+        """settings/components.luau C.section usa separador editorial Atelier (hairline + fundo transparente, sem sombra)."""
         section_match = re.search(r"function\s+C\.section\s*\([^)]*\)(.*?)\nend", self.components_text, re.DOTALL)
         self.assertIsNotNone(section_match, "C.section definition must be present")
         section_body = section_match.group(1)
 
-        self.assertIn("Theme.elevation(2)", section_body)
-        self.assertTrue(
-            re.search(r"background\s*=\s*\w+\.background", section_body),
-            "C.section must use elevation.background",
-        )
-        self.assertTrue(
-            re.search(r"border_color\s*=\s*\w+\.border_color", section_body),
-            "C.section must use elevation.border_color",
-        )
-        # No shadow in C.section
+        self.assertIn("Theme.hairline", section_body)
+        self.assertIn('background = "transparent"', section_body)
         self.assertNotIn("shadow", section_body, "C.section must not contain shadow")
 
     def test_bar_page_collapsible_experimental_section(self):

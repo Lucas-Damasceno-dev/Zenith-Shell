@@ -12,7 +12,7 @@ local Keys = Zenith.import("core/keys")
 local Geometry = Zenith.import("settings/geometry")
 
 -- Itens gerais com altura fixa; listas roláveis (widgets, resultados) ocupam o que sobrar da sidebar
-local GENERAL_ITEM_H = 32
+local GENERAL_ITEM_H = 34
 local SEARCH_KEY = "ephemeral:settings.search"
 
 -- Categorias na ordem da navegação atual (resultados da busca, se houver)
@@ -142,11 +142,11 @@ local function Settings()
             right = Zenith.Box({ width = 0, height = 0 })
         end
         local label: { any } = {
-            Zenith.Text({ text = cat.icon, font_size = if compact then Theme.font.title else Theme.font.headline, color = if is_active then Theme.primary else Theme.text_muted }),
-            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.body else Theme.font.title, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.primary else Theme.text, truncate = true }),
+            Zenith.Text({ text = cat.icon, font_size = if compact then Theme.font.body else Theme.font.title, color = if is_active then Theme.primary else Theme.text_muted }),
+            Zenith.Text({ text = cat.label, font_size = if compact then Theme.font.label else Theme.font.body, font_weight = if is_active then "semibold" else "regular", color = if is_active then Theme.text else Theme.text_muted, truncate = true }),
         }
         if modified(cat) > 0 then
-            table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.warning }))
+            table.insert(label, Zenith.Box({ id = "nav_modified_" .. cat.id, width = 5, height = 5, border_radius = Theme.radius.full, background = Theme.primary }))
         end
         return Zenith.Box({
             id = "nav_item_" .. cat.id,
@@ -156,11 +156,9 @@ local function Settings()
             width = "100%",
             height = GENERAL_ITEM_H,
             flex_shrink = 0,
-            padding = { horizontal = 10, vertical = 4 },
+            padding = { horizontal = 12, vertical = 4 },
             background = if is_active then Theme.primary_container else "transparent",
-            gradient = if is_active then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_active then Theme.alpha(Theme.primary, 0.45) else "transparent",
+            border_width = 0,
             border_radius = Theme.radius.md,
             hover_background = if is_active then nil else Theme.hover,
             cursor = "pointer",
@@ -316,74 +314,69 @@ local function Settings()
         height = geom.height,
         background = Theme.background,
         border_width = 1,
-        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
+        border_color = Theme.hairline,
         border_radius = Theme.radius.xl,
         padding = 0,
         children = {
-            -- Sidebar
+            -- Sidebar Atelier Pure
             Zenith.Box({
                 id = "settings_sidebar",
                 direction = "column",
                 justify_content = "space_between",
-                gap = 10,
+                gap = 12,
                 width = geom.sidebar_width,
                 height = "100%",
                 background = Theme.surface_container_low,
                 border_width = 0,
-                padding = if geom.is_compact then 10 else 14,
+                padding = if geom.is_compact then 12 else 18,
                 children = {
                     Zenith.Box({
                         direction = "column",
-                        gap = 10,
+                        gap = 12,
                         width = "100%",
                         flex_grow = 1,
                         flex_basis = 0,
                         min_height = 0,
                         children = {
-                            -- Marca
+                            -- Marca Atelier (editorial limpa)
                             Zenith.Box({
                                 direction = "row",
                                 align_items = "center",
-                                gap = 8,
-                                padding = { horizontal = 6, vertical = 4 },
+                                justify_content = "space_between",
+                                width = "100%",
+                                padding = { horizontal = 4, vertical = 2 },
                                 children = {
-                                    Zenith.Box({
-                                        direction = "row",
-                                        align_items = "center",
-                                        justify_content = "center",
-                                        width = 26,
-                                        height = 26,
-                                        background = Theme.primary,
-                                        gradient = Theme.gradient("accent"),
-                                        shadow = Theme.glow(nil, 0.30),
-                                        border_radius = Theme.radius.md,
-                                        children = { Zenith.Text({ text = "󰘵", font_size = Theme.font.headline, color = Theme.on_primary }) },
-                                    }),
-                                    Zenith.Box({ direction = "column", children = {
-                                        Zenith.Text({ text = "ZENITH SHELL", font_size = if geom.is_compact then Theme.font.body else Theme.font.title, font_weight = "bold", color = Theme.primary }),
-                                        Zenith.Text({ text = "Configurações", font_size = Theme.font.caption, color = Theme.text_muted }),
+                                    Zenith.Box({ direction = "column", gap = 1, children = {
+                                        Zenith.Text({ text = "Zenith", font_size = if geom.is_compact then Theme.font.headline else Theme.font.display, font_weight = "medium", color = Theme.text }),
+                                        Zenith.Text({ text = "Ateliê do sistema", font_size = Theme.font.caption, color = Theme.text_muted }),
                                     } }),
+                                    Zenith.Box({
+                                        width = 8,
+                                        height = 8,
+                                        background = Theme.primary,
+                                        border_radius = Theme.radius.full,
+                                    }),
                                 },
                             }),
 
-                            -- Busca (rótulo, id e palavras-chave; sem acento/caixa)
+                            -- Busca discreta
                             Zenith.Box({
                                 direction = "row",
                                 align_items = "center",
                                 gap = 6,
                                 width = "100%",
-                                height = 30,
+                                height = 32,
                                 padding = { horizontal = 10, vertical = 2 },
                                 background = Theme.surface,
                                 border_width = 1,
-                                border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.7) else Theme.hairline,
+                                border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.55) else Theme.hairline,
                                 border_radius = Theme.radius.md,
                                 hover_border_color = Theme.alpha(Theme.outline, 0.45),
                                 children = {
                                     Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = if query ~= "" then Theme.primary else Theme.text_muted }),
                                     Zenith.TextInput({
                                         id = "settings_search_input",
-                                        placeholder = "Buscar configuração…",
+                                        placeholder = "Buscar ajuste…",
                                         text = query,
                                         font_size = Theme.font.label,
                                         color = Theme.text,
@@ -419,41 +412,47 @@ local function Settings()
                         },
                     }),
 
-                    -- Rodapé: alterações em runtime ainda fora do config.json (abre Sistema)
+                    -- Rodapé editorial separado por hairline (sem cartão pesado)
                     Zenith.Box({
-                        id = "settings_footer_status",
                         direction = "column",
-                        gap = 2,
+                        gap = 8,
                         width = "100%",
-                        padding = { horizontal = 10, vertical = 6 },
-                        background = Theme.surface_variant,
-                        border_width = 1,
-                        border_color = Theme.hairline,
-                        border_radius = Theme.radius.md,
-                        hover_background = Theme.surface_container_high,
-                        cursor = "pointer",
-                        on_click = function()
-                            Store.set("ui.settings.category", "system")
-                        end,
                         children = {
+                            Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
                             Zenith.Box({
-                                direction = "row",
-                                align_items = "center",
-                                gap = 6,
+                                id = "settings_footer_status",
+                                direction = "column",
+                                gap = 2,
+                                width = "100%",
+                                padding = { horizontal = 6, vertical = 4 },
+                                background = "transparent",
+                                border_radius = Theme.radius.md,
+                                hover_background = Theme.hover,
+                                cursor = "pointer",
+                                on_click = function()
+                                    Store.set("ui.settings.category", "system")
+                                end,
                                 children = {
-                                    Zenith.Box({ width = 6, height = 6, background = if total_modified > 0 then Theme.warning else Theme.success, border_radius = Theme.radius.full }),
+                                    Zenith.Box({
+                                        direction = "row",
+                                        align_items = "center",
+                                        gap = 6,
+                                        children = {
+                                            Zenith.Box({ width = 6, height = 6, background = if total_modified > 0 then Theme.primary else Theme.success, border_radius = Theme.radius.full }),
+                                            Zenith.Text({
+                                                text = if total_modified > 0 then string.format("%d alterações pendentes", total_modified) else "Tudo no padrão",
+                                                font_size = Theme.font.caption,
+                                                font_weight = "medium",
+                                                color = Theme.text,
+                                            }),
+                                        },
+                                    }),
                                     Zenith.Text({
-                                        text = if total_modified > 0 then string.format("%d alterações pendentes", total_modified) else "Igual ao config.json",
+                                        text = if total_modified > 0 then "Sistema › salvar no config.json" else "Alterações aplicadas ao vivo",
                                         font_size = Theme.font.caption,
-                                        font_weight = "semibold",
-                                        color = Theme.text,
+                                        color = Theme.text_muted,
                                     }),
                                 },
-                            }),
-                            Zenith.Text({
-                                text = if total_modified > 0 then "Sistema › salvar no config.json" else "Mudanças aplicadas ao vivo",
-                                font_size = Theme.font.caption,
-                                color = Theme.text_muted,
                             }),
                         },
                     }),
@@ -462,13 +461,15 @@ local function Settings()
 
             Zenith.Box({ width = 1, height = "100%", background = Theme.hairline }),
 
-            -- Conteúdo
+            -- Conteúdo Atelier
             Zenith.Box({
                 id = "settings_content_area",
                 direction = "column",
                 flex_grow = 1,
                 height = "100%",
-                padding = { top = 14, bottom = 12, left = 16, right = 16 },
+                padding = if geom.is_compact
+                    then { top = 14, bottom = 12, left = 18, right = 18 }
+                    else { top = 18, bottom = 14, left = 26, right = 26 },
                 children = {
                     Zenith.Box({
                         direction = "row",
@@ -476,23 +477,21 @@ local function Settings()
                         justify_content = "space_between",
                         width = "100%",
                         height = 32,
-                        margin = { bottom = 8 },
+                        margin = { bottom = 10 },
                         children = {
                             Zenith.Box({
                                 direction = "row",
                                 align_items = "center",
                                 gap = 6,
                                 children = {
-                                    Zenith.Text({ text = "Zenith", font_size = Theme.font.body, color = Theme.text_muted }),
-                                    Zenith.Text({ text = "›", font_size = Theme.font.body, color = Theme.outline }),
-                                    Zenith.Text({ text = "Configurações", font_size = Theme.font.body, color = Theme.text_muted }),
-                                    Zenith.Text({ text = "›", font_size = Theme.font.body, color = Theme.outline }),
+                                    Zenith.Text({ text = "Zenith", font_size = Theme.font.label, color = Theme.text_muted }),
+                                    Zenith.Text({ text = "›", font_size = Theme.font.label, color = Theme.outline }),
                                     Zenith.Text({
                                         id = "settings_breadcrumb",
                                         text = if active then active.breadcrumb else "Barra de Status",
-                                        font_size = Theme.font.body,
-                                        font_weight = "bold",
-                                        color = Theme.primary,
+                                        font_size = Theme.font.label,
+                                        font_weight = "semibold",
+                                        color = Theme.text,
                                     }),
                                 },
                             }),

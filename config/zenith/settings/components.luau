@@ -51,17 +51,18 @@ function C.set_widget_context(widget_id: string?)
     context_widget = widget_id
 end
 
--- Raiz rolável com cabeçalho (mesma geometria de settings/pages/clock.luau)
+-- Raiz rolável com cabeçalho editorial Atelier Pure
 function C.page(id: string, title: string, subtitle: string, children: { any })
     local content: { any } = {
         Zenith.Box({
             direction = "column",
-            gap = 2,
+            gap = 4,
             width = "100%",
             max_width = content_width(),
+            padding = { bottom = 6 },
             children = {
-                Zenith.Text({ text = title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
-                Zenith.Text({ text = subtitle, font_size = Theme.font.label, color = Theme.text_muted, wrap = true }),
+                Zenith.Text({ text = title, font_size = Theme.font.display, font_weight = "medium", color = Theme.text }),
+                Zenith.Text({ text = subtitle, font_size = Theme.font.body, color = Theme.text_muted, wrap = true }),
             },
         }),
     }
@@ -69,8 +70,6 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
     if context_widget then
         table.insert(content, C.widget_options(context_widget))
     end
-    -- Ocupa o espaço que sobra na área de conteúdo (sem altura fixa); rolagem própria por página
-    -- (scroll_id) e entrada com mola quando a página muda (transition)
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -80,8 +79,8 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
         overflow = "scroll",
         scroll_id = id,
         transition = { key = id, kind = "slide" },
-        gap = 14,
-        padding = { horizontal = 0, top = 2, bottom = 36 },
+        gap = 18,
+        padding = { horizontal = 0, top = 2, bottom = 40 },
         children = content,
     })
 end
@@ -125,24 +124,30 @@ function C.preview(id: string, widget_id: string)
     })
 end
 
--- Cartão de seção com título e descrição
+-- Seção editorial Atelier (sem cartão pesado: fio de cabelo 1px + respiro limpo)
 function C.section(title: string, desc: string, children: { any })
     local content: { any } = {
-        Zenith.Text({ text = title, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
-        Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+        Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
+        Zenith.Box({
+            direction = "column",
+            gap = 2,
+            width = "100%",
+            padding = { top = 8, bottom = 2 },
+            children = {
+                Zenith.Text({ text = title, font_size = Theme.font.title, font_weight = "semibold", color = Theme.text }),
+                Zenith.Text({ text = desc, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+            },
+        }),
     }
     append_present(content, children)
-    local elev = Theme.elevation(2)
     return Zenith.Box({
         direction = "column",
-        gap = 8,
+        gap = 10,
         width = "100%",
         max_width = content_width(),
-        padding = { horizontal = 14, vertical = 10 },
-        background = elev.background,
-        border_width = 1,
-        border_color = elev.border_color,
-        border_radius = Theme.radius.lg,
+        padding = { horizontal = 0, top = 2, bottom = 6 },
+        background = "transparent",
+        border_width = 0,
         children = content,
     })
 end
@@ -216,13 +221,12 @@ function C.enable_card(widget_id: string, desc: string)
     })
 end
 
--- Toggle booleano em azulejo. `hint` adiciona uma linha de descrição; `on_change(novo)` substitui o
--- Store.set direto (para toggles que mexem em mais de uma chave)
+-- Toggle booleano estilo Atelier (célula limpa + switch orgânico)
 function C.toggle(id: string, key: string, default_val: boolean, icon: string, label: string, hint: string?, on_change: ((boolean) -> ())?)
     local value = Store.get(key, default_val)
     local on = if default_val then value ~= false else value == true
     local text: { any } = {
-        Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
+        Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = "medium", color = Theme.text, truncate = true }),
     }
     if hint then
         table.insert(text, Zenith.Text({ text = hint, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
@@ -232,17 +236,18 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
         direction = "row",
         align_items = "center",
         justify_content = "space_between",
-        gap = 8,
+        gap = 10,
         flex_grow = 1,
         flex_basis = 0,
         min_width = 0,
-        height = if hint then 50 else 40,
-        padding = { horizontal = 10, vertical = 4 },
-        background = if on then Theme.primary_container else Theme.surface,
+        height = if hint then 54 else 42,
+        padding = { horizontal = 12, vertical = 6 },
+        background = Theme.surface_container_low,
         border_width = 1,
-        border_color = if on then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
-        border_radius = Theme.radius.md,
-        hover_border_color = if on then nil else Theme.outline,
+        border_color = if on then Theme.alpha(Theme.primary, 0.35) else Theme.hairline,
+        border_radius = Theme.radius.lg,
+        hover_background = Theme.surface,
+        hover_border_color = if on then Theme.alpha(Theme.primary, 0.55) else Theme.outline,
         cursor = "pointer",
         tooltip = if hint then (label .. "\n" .. hint) else nil,
         on_click = function()
@@ -256,24 +261,41 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
-                gap = 8,
+                gap = 10,
                 flex_grow = 1,
                 flex_basis = 0,
                 min_width = 0,
                 children = {
                     Zenith.Text({ text = icon, font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }),
-                    Zenith.Box({ direction = "column", align_items = "flex_start", gap = 1, flex_grow = 1, flex_basis = 0, min_width = 0, children = text }),
+                    Zenith.Box({ direction = "column", align_items = "flex_start", gap = 2, flex_grow = 1, flex_basis = 0, min_width = 0, children = text }),
                 },
             }),
             Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = if on then "flex_end" else "flex_start",
+                width = 38,
+                height = 22,
+                padding = { horizontal = 3, vertical = 3 },
+                background = if on then Theme.primary else Theme.surface_container_high,
+                border_width = 1,
+                border_color = if on then Theme.primary else Theme.hairline,
+                border_radius = Theme.radius.full,
                 transition = { key = tostring(on), kind = "fade" },
-                children = { Zenith.Text({ text = if on then "󰄲" else "󰄱", font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }) },
+                children = {
+                    Zenith.Box({
+                        width = 14,
+                        height = 14,
+                        background = if on then Theme.on_primary else Theme.text_muted,
+                        border_radius = Theme.radius.full,
+                    }),
+                },
             }),
         },
     })
 end
 
--- Botão de ação (redefinir, abrir página...). `accent` = destaque tonal
+-- Botão de ação Atelier (`accent` = destaque sólido principal)
 function C.button(id: string, icon: string, label: string, on_click: any, accent: boolean?)
     return Zenith.Box({
         id = id,
@@ -284,17 +306,18 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
         min_width = 0,
         overflow = "hidden",
         height = 34,
-        padding = { horizontal = 12, vertical = 4 },
-        background = if accent then Theme.primary_container else Theme.surface,
+        padding = { horizontal = 14, vertical = 4 },
+        background = if accent then Theme.primary else Theme.surface_container_low,
         border_width = 1,
-        border_color = if accent then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
+        border_color = if accent then Theme.primary else Theme.hairline,
         border_radius = Theme.radius.md,
-        hover_border_color = Theme.outline,
+        hover_background = if accent then nil else Theme.surface,
+        hover_border_color = if accent then nil else Theme.outline,
         cursor = "pointer",
         on_click = on_click,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
-            Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+            Zenith.Text({ text = icon, font_size = Theme.font.title, color = if accent then Theme.on_primary else Theme.primary }),
+            Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "semibold", color = if accent then Theme.on_primary else Theme.text, truncate = true }),
         },
     })
 end
@@ -315,7 +338,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             background = Theme.surface,
             border_width = 1,
             border_color = Theme.hairline,
-            border_radius = Theme.radius.sm,
+            border_radius = Theme.radius.full,
             hover_border_color = if enabled then Theme.outline else nil,
             cursor = if enabled then "pointer" else nil,
             on_click = if enabled then function() on_change(target) end else nil,
@@ -333,29 +356,29 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
             flex_grow = 1,
             flex_basis = 0,
             min_width = 0,
-            height = 22,
-            background = if selected then Theme.primary_container else Theme.surface,
+            height = 24,
+            background = if selected then Theme.primary else "transparent",
             border_width = 1,
-            border_color = if selected then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
-            border_radius = Theme.radius.sm,
+            border_color = if selected then Theme.primary else Theme.hairline,
+            border_radius = Theme.radius.full,
             hover_border_color = if selected then nil else Theme.outline,
             cursor = "pointer",
             on_click = function() on_change(q) end,
             children = {
-                Zenith.Text({ text = if fmt then fmt(q) elseif q >= 999 then "∞" else tostring(q), font_size = Theme.font.caption, font_weight = if selected then "bold" else "medium", color = if selected then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = if fmt then fmt(q) elseif q >= 999 then "∞" else tostring(q), font_size = Theme.font.caption, font_family = Theme.mono, font_weight = if selected then "bold" else "medium", color = if selected then Theme.on_primary else Theme.text_muted }),
             },
         }))
     end
     local rows: { any } = {
         Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", min_height = 32, children = {
-            Zenith.Box({ direction = "row", align_items = "center", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
+            Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                 Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
+                Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = "medium", color = Theme.text, truncate = true }),
             } }),
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, height = 32, children = {
                 step_btn("_dec", "−", math.max(min_v, v - step)),
                 Zenith.Box({ width = 46, height = 32, align_items = "center", justify_content = "center", children = {
-                    Zenith.Text({ text = val_str, font_size = Theme.font.body, font_weight = "bold", color = Theme.text }),
+                    Zenith.Text({ text = val_str, font_size = Theme.font.body, font_family = Theme.mono, font_weight = "bold", color = Theme.text }),
                 } }),
                 step_btn("_inc", "+", math.min(max_v, v + step)),
             } }),
@@ -371,11 +394,11 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
         flex_grow = 1,
         flex_basis = 0,
         min_width = 0,
-        padding = { horizontal = 10, vertical = 8 },
-        background = Theme.surface,
+        padding = { horizontal = 12, vertical = 10 },
+        background = Theme.surface_container_low,
         border_width = 1,
         border_color = Theme.hairline,
-        border_radius = Theme.radius.md,
+        border_radius = Theme.radius.lg,
         children = rows,
     })
 end
@@ -419,8 +442,8 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             Zenith.Text({
                 text = opt.label,
                 font_size = Theme.font.caption,
-                font_weight = "bold",
-                color = if selected then Theme.primary else Theme.text,
+                font_weight = if selected then "bold" else "medium",
+                color = if selected then (if opt.hint then Theme.primary else Theme.on_primary) else Theme.text,
                 truncate = true,
             }),
         }
@@ -451,12 +474,13 @@ function C.chips(id_prefix: string, key: string, default_val: any, options: { an
             flex_basis = if #options > 4 then 80 else 0,
             min_width = 0,
             overflow = "hidden",
-            height = if opt.hint then 48 else 36,
-            padding = { horizontal = 8, vertical = 4 },
-            background = if selected then Theme.primary_container else Theme.surface,
+            height = if opt.hint then 48 else 34,
+            padding = { horizontal = 10, vertical = 4 },
+            background = if selected then (if opt.hint then Theme.primary_container else Theme.primary) else "transparent",
             border_width = 1,
-            border_color = if selected then Theme.alpha(Theme.primary, 0.6) else Theme.hairline,
-            border_radius = Theme.radius.md,
+            border_color = if selected then (if opt.hint then Theme.alpha(Theme.primary, 0.55) else Theme.primary) else Theme.hairline,
+            border_radius = if opt.hint then Theme.radius.lg else Theme.radius.full,
+            hover_background = if selected then nil else Theme.surface,
             hover_border_color = if selected then nil else Theme.outline,
             cursor = "pointer",
             on_click = function()
@@ -1107,33 +1131,44 @@ function C.color_picker(id: string, key: string, default_val: string, opts: { ex
     })
 end
 
--- Prévia de um overlay dentro da página (o próprio overlay, renderizado como cartão)
+-- Atalho compacto ao vivo (substitui a prévia duplicada com dados de amostra)
 function C.overlay_preview(id: string, name: string)
-    local Overlay = Zenith.import("core/overlay")
-    local node = Overlay.preview(name)
-    local preview_node = node or Zenith.Text({ text = "Prévia indisponível", font_size = Theme.font.label, color = Theme.text_muted })
     return Zenith.Box({
         id = id,
-        direction = "column",
+        direction = "row",
         align_items = "center",
-        gap = 6,
+        justify_content = "space_between",
+        gap = 10,
         width = "100%",
         max_width = content_width(),
+        height = 44,
         overflow = "hidden",
-        padding = { horizontal = 12, vertical = 10 },
+        padding = { horizontal = 14, vertical = 6 },
         background = Theme.surface_container_low,
         border_width = 1,
         border_color = Theme.hairline,
         border_radius = Theme.radius.lg,
         children = {
-            Zenith.Text({ text = "Prévia ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             Zenith.Box({
-                width = "100%",
-                max_height = 340,
-                overflow = "hidden",
+                direction = "row",
                 align_items = "center",
-                children = { preview_node },
-            } :: any),
+                gap = 8,
+                flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
+                children = {
+                    Zenith.Box({ width = 6, height = 6, background = Theme.primary, border_radius = Theme.radius.full }),
+                    Zenith.Text({
+                        text = "Alterações aplicadas ao vivo em " .. name,
+                        font_size = Theme.font.caption,
+                        color = Theme.text_muted,
+                        truncate = true,
+                    }),
+                },
+            }),
+            C.button(id .. "_open_live", "󰏌", "Abrir " .. name, function()
+                Zenith.action("popup:toggle:" .. name)
+            end),
         },
     })
 end

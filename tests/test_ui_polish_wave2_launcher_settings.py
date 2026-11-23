@@ -162,44 +162,30 @@ class TestWave2LauncherPreviewPolish(unittest.TestCase):
 
 
 class TestWave2SettingsInitPolish(unittest.TestCase):
-    """Valida requisitos visuais de settings/init.luau."""
+    """Valida requisitos visuais Atelier Pure de settings/init.luau."""
 
     @classmethod
     def setUpClass(cls):
         cls.src = read_file(os.path.join(ZENITH_DIR, "settings", "init.luau"))
 
-    def test_brand_badge_aurora(self):
-        # Brand box with gradient accent, glow, primary background and on_primary icon
-        self.assertIn('gradient = Theme.gradient("accent")', self.src)
-        self.assertIn("shadow = Theme.glow(nil, 0.30)", self.src)
-        self.assertIn("color = Theme.on_primary", self.src)
+    def test_brand_atelier_minimal(self):
+        self.assertIn('text = "Zenith"', self.src)
+        self.assertIn('text = "Ateliê do sistema"', self.src)
 
-    def test_nav_item_active_border(self):
-        self.assertIn(
-            'border_color = if is_active then Theme.alpha(Theme.primary, 0.45) else "transparent"',
-            self.src,
-        )
+    def test_nav_item_atelier_clean(self):
+        self.assertIn('background = if is_active then Theme.primary_container else "transparent"', self.src)
+        self.assertIn("border_width = 0", self.src)
 
     def test_window_search_header_and_divider(self):
-        # Window border
+        self.assertIn("border_color = Theme.hairline", self.src)
         self.assertIn(
-            "border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30)",
-            self.src,
-        )
-        # Search input wrapper
-        self.assertIn(
-            'border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.7) else Theme.hairline',
+            'border_color = if query ~= "" then Theme.alpha(Theme.primary, 0.55) else Theme.hairline',
             self.src,
         )
         self.assertIn("hover_border_color = Theme.alpha(Theme.outline, 0.45)", self.src)
-        # Header action buttons
         self.assertIn("hover_border_color = Theme.alpha(Theme.outline, 0.42)", self.src)
-        # Vertical divider
         self.assertIn('Zenith.Box({ width = 1, height = "100%", background = Theme.hairline })', self.src)
-        # Footer status
-        footer_match = re.search(r'id\s*=\s*"settings_footer_status",[\s\S]*?children\s*=', self.src)
-        self.assertIsNotNone(footer_match)
-        self.assertIn("border_color = Theme.hairline", footer_match.group(0))
+        self.assertIn('id = "settings_footer_status"', self.src)
 
 
 class TestWave2SettingsBarPolish(unittest.TestCase):

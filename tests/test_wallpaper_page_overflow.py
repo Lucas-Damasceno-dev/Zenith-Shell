@@ -65,9 +65,8 @@ class TestWallpaperPageOverflow(unittest.TestCase):
 
         self.assertIn('overflow = "hidden"', op_body, "C.overlay_preview deve ter overflow = 'hidden'")
         self.assertIn("max_width = content_width()", op_body, "C.overlay_preview deve ter max_width = content_width()")
-        self.assertIn("padding = { horizontal = 12, vertical = 10 }", op_body, "C.overlay_preview deve ter padding com horizontal = 12")
-        self.assertIn("max_height = 340", op_body, "C.overlay_preview deve conter inner box com max_height = 340")
-        self.assertIn('width = "100%"', op_body, "C.overlay_preview deve conter inner box com width = '100%'")
+        self.assertIn("height = 44", op_body, "C.overlay_preview Atelier deve ser faixa compacta de altura 44")
+        self.assertIn('width = "100%"', op_body, "C.overlay_preview deve manter width = '100%'")
 
     def test_overlay_window_preview_containment(self):
         """Overlay.window deve aplicar overflow = 'hidden' e max_width = '100%' quando preview_depth > 0."""
