@@ -117,17 +117,11 @@ class TestWallpaperPageOverflow(unittest.TestCase):
     def test_wallpaper_buttons_grid_containment(self):
         """Botões da galeria em wallpaper.luau devem usar C.grid com flex containers."""
         gallery_section = re.search(
-            r'C\.section\(\s*"Galeria de Wallpapers".*?children\s*=\s*\{(.*?)\}\s*\),\s*C\.section',
+            r'local gallery_children.*?C\.section\(\s*"Ações Rápidas"',
             self.wallpaper_src,
             re.DOTALL,
         )
-        if not gallery_section:
-            gallery_section = re.search(
-                r'C\.section\(\s*"Galeria de Wallpapers".*?preview_wallpaper_overlay.*?\),\s*2\),',
-                self.wallpaper_src,
-                re.DOTALL,
-            )
-        self.assertIsNotNone(gallery_section, "Seção Galeria de Wallpapers não encontrada")
+        self.assertIsNotNone(gallery_section, "Seção Wallpapers não encontrada")
         sec_text = gallery_section.group(0)
 
         self.assertIn("C.grid", sec_text, "Botões da galeria devem usar C.grid")

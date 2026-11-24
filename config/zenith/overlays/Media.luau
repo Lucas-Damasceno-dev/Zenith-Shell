@@ -291,15 +291,25 @@ local function MediaOverlay()
 
         if cached_art ~= art_url then
             Store.set("ephemeral:media.cached_art_url", art_url)
-            local p_art = Zenith.spawn("python3", { "-c", EXTRACT_ALBUM_COLOR_PY, art_url }, 4000)
-            p_art:andThen(function(res: any): any
-                local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                local color_str = string.match(stdout, "%S+")
-                if color_str and color_str ~= "" then
-                    Store.set("ephemeral:media.dynamic_accent", color_str)
-                end
-                return nil
-            end)
+            local native_dom = (Zenith.Services :: any).DominantColor
+            if type(native_dom) == "function" and not string.find(art_url, "^https?://") then
+                native_dom(art_url):andThen(function(hex: any): any
+                    if type(hex) == "string" and hex ~= "" then
+                        Store.set("ephemeral:media.dynamic_accent", hex)
+                    end
+                    return nil
+                end)
+            else
+                local p_art = Zenith.spawn("python3", { "-c", EXTRACT_ALBUM_COLOR_PY, art_url }, 4000)
+                p_art:andThen(function(res: any): any
+                    local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
+                    local color_str = string.match(stdout, "%S+")
+                    if color_str and color_str ~= "" then
+                        Store.set("ephemeral:media.dynamic_accent", color_str)
+                    end
+                    return nil
+                end)
+            end
         end
     end
 

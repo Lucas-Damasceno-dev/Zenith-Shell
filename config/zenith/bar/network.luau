@@ -27,7 +27,7 @@ local function Network(props: any?)
     end
 
     local compact = Common.style(props)
-    local label_mode = Store.get("bar.network.label_mode", "name")
+    local label_mode = Store.get("bar.network.label_mode", "none")
     local show_signal = Store.get("bar.network.show_signal", false) == true
     local max_chars = math.max(6, math.min(40, tonumber(Store.get("bar.network.max_chars", 16)) or 16))
 

@@ -86,10 +86,42 @@ void main() {
 }
 "#;
 
+/// Resolve o nome padrão da família tipográfica a partir de `ZENITH_FONT`.
+pub fn resolve_default_font(env_val: Option<&str>) -> &str {
+    match env_val {
+        Some(val) if !val.trim().is_empty() => val,
+        _ => "Inter",
+    }
+}
+
 #[inline]
 fn current_font_family() -> &'static str {
     static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    FONT.get_or_init(|| std::env::var("ZENITH_FONT").unwrap_or_else(|_| "JetBrainsMono Nerd Font".to_string()))
+    FONT.get_or_init(|| {
+        let env_val = std::env::var("ZENITH_FONT").ok();
+        resolve_default_font(env_val.as_deref()).to_string()
+    })
+}
+
+#[inline]
+fn shadow_quad_rect(
+    inner: Rect4,
+    shadow: Option<super::primitives::BoxShadow>,
+    default_pad: f32,
+) -> Rect4 {
+    let pad = shadow.map(|(_, _, blur)| blur * 2.5).unwrap_or(default_pad);
+    let (ox, oy) = shadow.map(|(_, off, _)| off).unwrap_or((0.0, 0.0));
+    (
+        inner.0 + ox.min(0.0) - pad,
+        inner.1 + oy.min(0.0) - pad,
+        inner.2 + ox.abs() + pad * 2.0,
+        inner.3 + oy.abs() + pad * 2.0,
+    )
+}
+
+#[inline]
+fn gradient_fill(g: &zenith_layout::GradientStyle) -> (Rect4, (Rect4, f32)) {
+    (color_to_norm(g.from), (color_to_norm(g.to), g.angle))
 }
 
 #[derive(Clone, Debug)]
@@ -410,267 +442,16 @@ impl GlesRenderer {
             );
 
             // Pass 1: Analytical SDF Geometries & Drop Shadows (Single Batched Instanced Draw Call)
-            self.sdf_instances.clear();
-            for (i, b) in boxes.iter().enumerate() {
-                let alpha_factor = surface_alpha * b.opacity;
-                if b.width <= 0.0 || b.height <= 0.0 {
-                    continue;
-                }
-                let bx = b.x * scale_factor;
-                let by = b.y * scale_factor;
-                let bw = b.width * scale_factor;
-                let bh = b.height * scale_factor;
-                let border_radius = b.border_radius * scale_factor;
-                let border_width_orig = b.border_width * scale_factor;
-
-                let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
-                    [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
-                });
-                if let Some([cx, cy, cw, ch]) = clip_rect {
-                    if by + bh <= cy || by >= cy + ch || bx + bw <= cx || bx >= cx + cw {
-                        continue;
-                    }
-                }
-                if i > 0 && by >= root_max_y - 2.0 * scale_factor {
-                    continue;
-                }
-
-                // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
-                let (box_x, box_y, box_w, mut box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
-                if i > 0 && box_y + box_h > root_max_y {
-                    box_h = (root_max_y - box_y).max(0.0);
-                    if box_h <= 1.0 {
-                        continue;
-                    }
-                }
-
-                let shadow_spec = b.shadow.as_ref().and_then(|s| {
-                    if s.color.a > 0 && s.blur > 0.0 {
-                        let c = (
-                            s.color.r as f32 / 255.0,
-                            s.color.g as f32 / 255.0,
-                            s.color.b as f32 / 255.0,
-                            s.color.a as f32 / 255.0,
-                        );
-                        Some((c, (s.offset_x * scale_factor, s.offset_y * scale_factor), s.blur * scale_factor))
-                    } else {
-                        None
-                    }
-                });
-
-                let pad = shadow_spec.map(|(_, _, blur)| blur * 2.5).unwrap_or(2.0 * scale_factor);
-                if let Some(rect) = damage_rect {
-                    if !rect.intersects_rect(
-                        (bx - pad) as i32,
-                        (by - pad) as i32,
-                        (bw + pad * 2.0) as i32,
-                        (bh + pad * 2.0) as i32,
-                    ) {
-                        continue;
-                    }
-                }
-                if box_x + box_w <= 0.0 || box_x >= width as f32 || box_y + box_h <= 0.0 || box_y >= height as f32 {
-                    continue;
-                }
-                let (ox, oy) = shadow_spec.map(|(_, off, _)| off).unwrap_or((0.0, 0.0));
-                let quad_rect = (
-                    box_x + ox.min(0.0) - pad,
-                    box_y + oy.min(0.0) - pad,
-                    box_w + ox.abs() + pad * 2.0,
-                    box_h + oy.abs() + pad * 2.0,
-                );
-
-                // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
-                let bg_color = b.effective_background();
-                let border_color = b.effective_border();
-                let bg = (
-                    bg_color.r as f32 / 255.0,
-                    bg_color.g as f32 / 255.0,
-                    bg_color.b as f32 / 255.0,
-                    bg_color.a as f32 / 255.0,
-                );
-
-                let (border, border_width) = if self.inspect_mode {
-                    ((0.0f32, 0.95f32, 1.0f32, 0.65f32), (1.0f32 * scale_factor).max(border_width_orig))
-                } else {
-                    (
-                        (
-                            border_color.r as f32 / 255.0,
-                            border_color.g as f32 / 255.0,
-                            border_color.b as f32 / 255.0,
-                            border_color.a as f32 / 255.0,
-                        ),
-                        border_width_orig,
-                    )
-                };
-
-                let has_visible_geometry = bg_color.a > 0
-                    || (border.3 > 0.0 && border_width > 0.0)
-                    || shadow_spec.is_some()
-                    || self.inspect_mode;
-
-                if has_visible_geometry {
-                    self.sdf_instances.push(
-                        SdfInstance::new(
-                            quad_rect,
-                            (box_x, box_y, box_w, box_h),
-                            border_radius,
-                            bg,
-                            border,
-                            border_width,
-                            shadow_spec,
-                            alpha_factor,
-                            clip_rect,
-                        )
-                        .with_corners(b.corner_radii.map(|c| c.map(|r| r * scale_factor))),
-                    );
-                }
-
-                // Focus outline for active TextInput
-                if let Some(ref input) = b.text_input {
-                    if input.active {
-                        // Destaque do tema (accent_color) ou o violeta histórico do engine
-                        let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
-                        let (ar, ag, ab) = (accent.r as f32 / 255.0, accent.g as f32 / 255.0, accent.b as f32 / 255.0);
-                        // Alfa do destaque controla só o anel (0 = container já sinaliza o foco)
-                        let focus_col = (ar, ag, ab, 0.86 * accent.a as f32 / 255.0);
-                        let pad2 = 2.0 * scale_factor;
-                        self.sdf_instances.push(SdfInstance::new(
-                            (box_x - pad2, box_y - pad2, box_w + pad2 * 2.0, box_h + pad2 * 2.0),
-                            (box_x, box_y, box_w, box_h),
-                            border_radius,
-                            (0.0, 0.0, 0.0, 0.0),
-                            focus_col,
-                            pad2,
-                            None,
-                            alpha_factor,
-                            clip_rect,
-                        ));
-
-                        // Quad de seleção com cor de destaque (theme.primary_container)
-                        if let Some((sel_rx, sel_ry, sel_rw, sel_rh)) = input.selection_rect {
-                            let sel_quad = (
-                                box_x + sel_rx * scale_factor,
-                                box_y + sel_ry * scale_factor,
-                                sel_rw * scale_factor,
-                                sel_rh * scale_factor,
-                            );
-                            let sel_bg = (ar, ag, ab, 0.40 * alpha_factor);
-                            self.sdf_instances.push(SdfInstance::new(
-                                sel_quad,
-                                sel_quad,
-                                2.0 * scale_factor,
-                                sel_bg,
-                                (0.0, 0.0, 0.0, 0.0),
-                                0.0,
-                                None,
-                                alpha_factor,
-                                clip_rect,
-                            ));
-                        }
-                    }
-                }
-
-                // Render Zenith.Slider
-                if let Some(ref sl) = b.slider {
-                    let track_h = (sl.track_height * scale_factor).max(2.0 * scale_factor);
-                    let track_y = box_y + (box_h - track_h) * 0.5;
-                    let track_col = color_to_norm(sl.track_color);
-                    let active_track_col = color_to_norm(sl.active_track_color);
-                    let thumb_col = color_to_norm(sl.thumb_color);
-                    let norm = ((sl.value - sl.min) / (sl.max - sl.min).max(0.001)).clamp(0.0, 1.0);
-
-                    // Background track
-                    self.sdf_instances.push(SdfInstance::new(
-                        (box_x, track_y, box_w, track_h),
-                        (box_x, track_y, box_w, track_h),
-                        track_h * 0.5,
-                        track_col,
-                        (0.0, 0.0, 0.0, 0.0),
-                        0.0,
-                        None,
-                        alpha_factor,
-                        clip_rect,
-                    ));
-
-                    // Active filled track
-                    let active_w = box_w * norm;
-                    if active_w > 1.0 {
-                        self.sdf_instances.push(SdfInstance::new(
-                            (box_x, track_y, active_w, track_h),
-                            (box_x, track_y, active_w, track_h),
-                            track_h * 0.5,
-                            active_track_col,
-                            (0.0, 0.0, 0.0, 0.0),
-                            0.0,
-                            None,
-                            alpha_factor,
-                            clip_rect,
-                        ));
-                    }
-
-                    // Thumb
-                    let thumb_d = sl.thumb_radius * 2.0 * scale_factor;
-                    let thumb_x = (box_x + norm * (box_w - thumb_d)).clamp(box_x, box_x + box_w - thumb_d);
-                    let thumb_y = box_y + (box_h - thumb_d) * 0.5;
-                    self.sdf_instances.push(SdfInstance::new(
-                        (thumb_x, thumb_y, thumb_d, thumb_d),
-                        (thumb_x, thumb_y, thumb_d, thumb_d),
-                        sl.thumb_radius * scale_factor,
-                        thumb_col,
-                        (0.0, 0.0, 0.0, 0.0),
-                        0.0,
-                        None,
-                        alpha_factor,
-                        clip_rect,
-                    ));
-                }
-
-                // Render Zenith.Switch
-                if let Some(ref sw) = b.switch {
-                    let pill_radius = box_h * 0.5;
-                    let bg_color = if sw.checked {
-                        color_to_norm(sw.active_color)
-                    } else {
-                        color_to_norm(sw.inactive_color)
-                    };
-                    let thumb_color = color_to_norm(sw.thumb_color);
-
-                    // Pill body
-                    self.sdf_instances.push(SdfInstance::new(
-                        (box_x, box_y, box_w, box_h),
-                        (box_x, box_y, box_w, box_h),
-                        pill_radius,
-                        bg_color,
-                        (0.0, 0.0, 0.0, 0.0),
-                        0.0,
-                        None,
-                        alpha_factor,
-                        clip_rect,
-                    ));
-
-                    // Sliding thumb
-                    let thumb_d = (box_h - 4.0 * scale_factor).max(4.0 * scale_factor);
-                    let thumb_r = thumb_d * 0.5;
-                    let thumb_y = box_y + 2.0 * scale_factor;
-                    let thumb_x = if sw.checked {
-                        box_x + box_w - thumb_d - 2.0 * scale_factor
-                    } else {
-                        box_x + 2.0 * scale_factor
-                    };
-                    self.sdf_instances.push(SdfInstance::new(
-                        (thumb_x, thumb_y, thumb_d, thumb_d),
-                        (thumb_x, thumb_y, thumb_d, thumb_d),
-                        thumb_r,
-                        thumb_color,
-                        (0.0, 0.0, 0.0, 0.0),
-                        0.0,
-                        None,
-                        alpha_factor,
-                        clip_rect,
-                    ));
-                }
-            }
+            collect_sdf_instances(
+                &mut self.sdf_instances,
+                boxes,
+                width,
+                height,
+                spring_val,
+                damage_rect,
+                scale_factor,
+                self.inspect_mode,
+            );
             self.sdf_shader.draw_batch(res, &self.sdf_instances);
             self.sdf_instances.clear();
 
@@ -1126,6 +907,342 @@ impl Drop for GlesRenderer {
             self.gl.delete_program(self.text_program);
             self.gl.delete_vertex_array(self.text_vao);
             self.gl.delete_buffer(self.text_vbo);
+        }
+    }
+}
+
+/// Constrói o lote de instâncias SDF da passagem 1 (caixas, focos, sliders e switches),
+/// mantendo paridade visual com o pipeline SHM (`ShmFallbackRenderer`).
+#[allow(clippy::too_many_arguments)]
+pub fn collect_sdf_instances(
+    out: &mut Vec<SdfInstance>,
+    boxes: &[ComputedBox],
+    width: u32,
+    height: u32,
+    spring_val: f32,
+    damage_rect: Option<crate::damage::DamageRect>,
+    scale_factor: f32,
+    inspect_mode: bool,
+) {
+    out.clear();
+    let surface_alpha = spring_val.clamp(0.0, 1.0);
+    let scale_y = (0.88 + 0.12 * spring_val.clamp(0.0, 1.15)).max(0.0);
+    let scale_x = (0.95 + 0.05 * spring_val.clamp(0.0, 1.15)).max(0.0);
+    let spring_anchor = boxes
+        .first()
+        .map(|r| ((r.x + r.width * 0.5) * scale_factor, r.y * scale_factor))
+        .unwrap_or((width as f32 * 0.5, 0.0));
+    let root_max_y = if !boxes.is_empty() {
+        (boxes[0].y + boxes[0].height) * scale_factor
+    } else {
+        height as f32
+    };
+
+    for (i, b) in boxes.iter().enumerate() {
+        let alpha_factor = surface_alpha * b.opacity;
+        if b.width <= 0.0 || b.height <= 0.0 {
+            continue;
+        }
+        let bx = b.x * scale_factor;
+        let by = b.y * scale_factor;
+        let bw = b.width * scale_factor;
+        let bh = b.height * scale_factor;
+        let border_radius = b.border_radius * scale_factor;
+        let border_width_orig = b.border_width * scale_factor;
+
+        let clip_rect = b.clip_rect.map(|[cx, cy, cw, ch]| {
+            [cx * scale_factor, cy * scale_factor, cw * scale_factor, ch * scale_factor]
+        });
+        if let Some([cx, cy, cw, ch]) = clip_rect {
+            if by + bh <= cy || by >= cy + ch || bx + bw <= cx || bx >= cx + cw {
+                continue;
+            }
+        }
+        if i > 0 && by >= root_max_y - 2.0 * scale_factor {
+            continue;
+        }
+
+        // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
+        let (box_x, box_y, box_w, mut box_h) = crate::spring_rect(bx, by, bw, bh, spring_anchor, scale_x, scale_y);
+        if i > 0 && box_y + box_h > root_max_y {
+            box_h = (root_max_y - box_y).max(0.0);
+            if box_h <= 1.0 {
+                continue;
+            }
+        }
+
+        let shadow_spec = b.shadow.as_ref().and_then(|s| {
+            if s.color.a > 0 && s.blur > 0.0 {
+                Some((
+                    color_to_norm(s.color),
+                    (s.offset_x * scale_factor, s.offset_y * scale_factor),
+                    s.blur * scale_factor,
+                ))
+            } else {
+                None
+            }
+        });
+
+        let pad = shadow_spec.map(|(_, _, blur)| blur * 2.5).unwrap_or(2.0 * scale_factor);
+        if let Some(rect) = damage_rect {
+            if !rect.intersects_rect(
+                (bx - pad) as i32,
+                (by - pad) as i32,
+                (bw + pad * 2.0) as i32,
+                (bh + pad * 2.0) as i32,
+            ) {
+                continue;
+            }
+        }
+        if box_x + box_w <= 0.0 || box_x >= width as f32 || box_y + box_h <= 0.0 || box_y >= height as f32 {
+            continue;
+        }
+        let quad_rect = shadow_quad_rect((box_x, box_y, box_w, box_h), shadow_spec, 2.0 * scale_factor);
+
+        // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
+        let bg_color = b.effective_background();
+        let border_color = b.effective_border();
+        // Slider e Switch: o gradiente pertence à trilha ativa/pílula, não ao container externo
+        let box_gradient = b
+            .gradient
+            .as_ref()
+            .filter(|_| b.slider.is_none() && b.switch.is_none() && !(b.hovered && b.hover_background.is_some()));
+        let (bg, box_grad_arg) = match box_gradient {
+            Some(g) => {
+                let (from, to) = gradient_fill(g);
+                (from, Some(to))
+            }
+            None => (color_to_norm(bg_color), None),
+        };
+
+        let (border, border_width) = if inspect_mode {
+            ((0.0f32, 0.95f32, 1.0f32, 0.65f32), (1.0f32 * scale_factor).max(border_width_orig))
+        } else {
+            (color_to_norm(border_color), border_width_orig)
+        };
+
+        let has_visible_geometry = bg_color.a > 0
+            || box_gradient.is_some()
+            || (border.3 > 0.0 && border_width > 0.0)
+            || shadow_spec.is_some()
+            || inspect_mode;
+
+        if has_visible_geometry {
+            out.push(
+                SdfInstance::new(
+                    quad_rect,
+                    (box_x, box_y, box_w, box_h),
+                    border_radius,
+                    bg,
+                    border,
+                    border_width,
+                    shadow_spec,
+                    alpha_factor,
+                    clip_rect,
+                )
+                .with_corners(b.corner_radii.map(|c| c.map(|r| r * scale_factor)))
+                .with_gradient(box_grad_arg),
+            );
+        }
+
+        // Focus outline for active TextInput
+        if let Some(ref input) = b.text_input {
+            if input.active {
+                // Destaque do tema (accent_color) ou o violeta histórico do engine
+                let accent = input.accent_color.unwrap_or(zenith_layout::Color::rgb(124, 77, 255));
+                let (ar, ag, ab) = (accent.r as f32 / 255.0, accent.g as f32 / 255.0, accent.b as f32 / 255.0);
+                // Alfa do destaque controla só o anel (0 = container já sinaliza o foco)
+                let focus_col = (ar, ag, ab, 0.86 * accent.a as f32 / 255.0);
+                let pad2 = 2.0 * scale_factor;
+                out.push(SdfInstance::new(
+                    (box_x - pad2, box_y - pad2, box_w + pad2 * 2.0, box_h + pad2 * 2.0),
+                    (box_x, box_y, box_w, box_h),
+                    border_radius,
+                    (0.0, 0.0, 0.0, 0.0),
+                    focus_col,
+                    pad2,
+                    None,
+                    alpha_factor,
+                    clip_rect,
+                ));
+
+                // Quad de seleção com cor de destaque (theme.primary_container)
+                if let Some((sel_rx, sel_ry, sel_rw, sel_rh)) = input.selection_rect {
+                    let sel_quad = (
+                        box_x + sel_rx * scale_factor,
+                        box_y + sel_ry * scale_factor,
+                        sel_rw * scale_factor,
+                        sel_rh * scale_factor,
+                    );
+                    let sel_bg = (ar, ag, ab, 0.40 * alpha_factor);
+                    out.push(SdfInstance::new(
+                        sel_quad,
+                        sel_quad,
+                        2.0 * scale_factor,
+                        sel_bg,
+                        (0.0, 0.0, 0.0, 0.0),
+                        0.0,
+                        None,
+                        alpha_factor,
+                        clip_rect,
+                    ));
+                }
+            }
+        }
+
+        // Render Zenith.Slider
+        if let Some(ref sl) = b.slider {
+            let track_h = (sl.track_height * scale_factor).max(2.0 * scale_factor);
+            let track_y = box_y + (box_h - track_h) * 0.5;
+            let track_col = color_to_norm(sl.track_color);
+            let active_track_col = color_to_norm(sl.active_track_color);
+            let thumb_col = color_to_norm(sl.thumb_color);
+            let norm = ((sl.value - sl.min) / (sl.max - sl.min).max(0.001)).clamp(0.0, 1.0);
+
+            // Background track
+            out.push(SdfInstance::new(
+                (box_x, track_y, box_w, track_h),
+                (box_x, track_y, box_w, track_h),
+                track_h * 0.5,
+                track_col,
+                (0.0, 0.0, 0.0, 0.0),
+                0.0,
+                None,
+                alpha_factor,
+                clip_rect,
+            ));
+
+            // Active filled track (gradiente mapeado na trilha inteira, igual ao SHM)
+            let active_w = box_w * norm;
+            if active_w > 1.0 {
+                let (active_bg, active_grad) = match b.gradient {
+                    Some(ref g) => {
+                        let (from, to) = gradient_fill(g);
+                        (from, Some(to))
+                    }
+                    None => (active_track_col, None),
+                };
+                out.push(
+                    SdfInstance::new(
+                        (box_x, track_y, active_w, track_h),
+                        (box_x, track_y, active_w, track_h),
+                        track_h * 0.5,
+                        active_bg,
+                        (0.0, 0.0, 0.0, 0.0),
+                        0.0,
+                        None,
+                        alpha_factor,
+                        clip_rect,
+                    )
+                    .with_gradient(active_grad)
+                    .with_gradient_box(active_grad.map(|_| (box_x, track_y, box_w, track_h))),
+                );
+            }
+
+            // Thumb com sombra suave, borda sutil de 1px e ponto central de destaque
+            let thumb_d = sl.thumb_radius * 2.0 * scale_factor;
+            let thumb_max_x = (box_x + box_w - thumb_d).max(box_x);
+            let thumb_x = (box_x + norm * (box_w - thumb_d)).clamp(box_x, thumb_max_x);
+            let thumb_y = box_y + (box_h - thumb_d) * 0.5;
+            let thumb_box = (thumb_x, thumb_y, thumb_d, thumb_d);
+            let thumb_shadow = Some(((0.0, 0.0, 0.0, 0.28), (0.0, 1.0 * scale_factor), 2.5 * scale_factor));
+            let thumb_border_w = if thumb_d > 1.0 * scale_factor { 1.0 * scale_factor } else { 0.0 };
+            let thumb_border_col = (0.0, 0.0, 0.0, 42.0 / 255.0);
+            out.push(SdfInstance::new(
+                shadow_quad_rect(thumb_box, thumb_shadow, 0.0),
+                thumb_box,
+                sl.thumb_radius * scale_factor,
+                thumb_col,
+                thumb_border_col,
+                thumb_border_w,
+                thumb_shadow,
+                alpha_factor,
+                clip_rect,
+            ));
+
+            if thumb_d >= 8.0 * scale_factor {
+                let core_d = (thumb_d * 0.36).max(3.0 * scale_factor);
+                let core_r = core_d * 0.5;
+                let core_x = thumb_x + (thumb_d - core_d) * 0.5;
+                let core_y = thumb_y + (thumb_d - core_d) * 0.5;
+                out.push(SdfInstance::new(
+                    (core_x, core_y, core_d, core_d),
+                    (core_x, core_y, core_d, core_d),
+                    core_r,
+                    active_track_col,
+                    (0.0, 0.0, 0.0, 0.0),
+                    0.0,
+                    None,
+                    alpha_factor,
+                    clip_rect,
+                ));
+            }
+        }
+
+        // Render Zenith.Switch
+        if let Some(ref sw) = b.switch {
+            let pill_radius = box_h * 0.5;
+            let (pill_bg, pill_grad) = if sw.checked {
+                match b.gradient {
+                    Some(ref g) => {
+                        let (from, to) = gradient_fill(g);
+                        (from, Some(to))
+                    }
+                    None => (color_to_norm(sw.active_color), None),
+                }
+            } else {
+                (color_to_norm(sw.inactive_color), None)
+            };
+            let (pill_border_col, pill_border_w) = if box_w > 1.0 * scale_factor && box_h > 1.0 * scale_factor {
+                let c = if sw.checked {
+                    (0.0, 0.0, 0.0, 24.0 / 255.0)
+                } else {
+                    (1.0, 1.0, 1.0, 30.0 / 255.0)
+                };
+                (c, 1.0 * scale_factor)
+            } else {
+                ((0.0, 0.0, 0.0, 0.0), 0.0)
+            };
+            let thumb_color = color_to_norm(sw.thumb_color);
+
+            // Pill body
+            out.push(
+                SdfInstance::new(
+                    (box_x, box_y, box_w, box_h),
+                    (box_x, box_y, box_w, box_h),
+                    pill_radius,
+                    pill_bg,
+                    pill_border_col,
+                    pill_border_w,
+                    None,
+                    alpha_factor,
+                    clip_rect,
+                )
+                .with_gradient(pill_grad),
+            );
+
+            // Sliding thumb com sombra suave (checked à direita, desmarcado à esquerda)
+            let thumb_d = (box_h - 4.0 * scale_factor).max(4.0 * scale_factor);
+            let thumb_r = thumb_d * 0.5;
+            let thumb_y = box_y + 2.0 * scale_factor;
+            let thumb_x = if sw.checked {
+                box_x + box_w - thumb_d - 2.0 * scale_factor
+            } else {
+                box_x + 2.0 * scale_factor
+            };
+            let knob_box = (thumb_x, thumb_y, thumb_d, thumb_d);
+            let knob_shadow = Some(((0.0, 0.0, 0.0, 0.25), (0.0, 1.0 * scale_factor), 2.5 * scale_factor));
+            out.push(SdfInstance::new(
+                shadow_quad_rect(knob_box, knob_shadow, 0.0),
+                knob_box,
+                thumb_r,
+                thumb_color,
+                (0.0, 0.0, 0.0, 0.0),
+                0.0,
+                knob_shadow,
+                alpha_factor,
+                clip_rect,
+            ));
         }
     }
 }

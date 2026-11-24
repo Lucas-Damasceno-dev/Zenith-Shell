@@ -52,7 +52,7 @@ pub fn resolve_socket_path() -> PathBuf {
 
     #[cfg(target_os = "linux")]
     {
-        let uid = unsafe { libc::getuid() };
+        let uid = zenith_core::current_uid();
         let modern = PathBuf::from(format!("/run/user/{}/zenith-shell.sock", uid));
         let legacy = PathBuf::from(format!("/run/user/{}/zenith.sock", uid));
         if modern.exists() {
@@ -161,7 +161,7 @@ fn verify_peer_credentials(stream: &UnixStream) -> bool {
         )
     };
     if ret == 0 {
-        let current_uid = unsafe { libc::getuid() };
+        let current_uid = zenith_core::current_uid();
         ucred.uid == current_uid
     } else {
         false

@@ -566,7 +566,7 @@ impl NotificationService {
                 let mut backoff = Duration::from_secs(3);
                 let mut warned = false;
                 loop {
-                    let uid = unsafe { libc::getuid() };
+                    let uid = zenith_core::current_uid();
                     let direct = format!("unix:path=/run/user/{}/bus", uid);
 
                     let b = if let Ok(addr) = std::env::var("DBUS_SESSION_BUS_ADDRESS") {

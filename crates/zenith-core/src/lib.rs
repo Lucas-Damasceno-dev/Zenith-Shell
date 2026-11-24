@@ -19,6 +19,7 @@ pub use clamp::{clamp, clamp_nan_safe, clamp_safe, ClampExt, ClampRange};
 pub use errors::{CoreError, KineticScrollError, SpringError};
 pub use kinetic_scroll::{KineticScroll, KineticScrollEngine};
 pub use magnification::{MagnificationConfig, MagnificationCurve, MagnificationModel, MagnificationSpringTracker};
+pub use process::{command_in_path, current_uid};
 pub use spring::{SpringAnimation, SpringConfig};
 pub use sync::{SharedKineticScroll, SharedSpringAnimation};
 pub use traits::{Animation, ConcurrentAnimation, ConcurrentScrollEngine, ScrollEngine};

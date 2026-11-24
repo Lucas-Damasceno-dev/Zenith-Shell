@@ -70,14 +70,38 @@ function Common.text_size(compact: boolean): number
     return math.floor((if compact then 10 else 11) * font_scale() * render_scale + 0.5)
 end
 
+-- Cache efêmero por passe de render da barra (`begin_frame`/`end_frame`): evita chamar o mesmo
+-- serviço FFI e alocar tabelas Lua 2–6× no mesmo frame entre `Registry.signature` e os 28 widgets.
+local frame_cache: { [string]: any }? = nil
+local NIL_SENTINEL = {}
+
+function Common.begin_frame()
+    frame_cache = {}
+end
+
+function Common.end_frame()
+    frame_cache = nil
+end
+
 -- Chama um serviço do engine sem nunca propagar erro para a árvore da barra
 function Common.service(name: string, ...: any): any
+    local cache = frame_cache
+    local no_args = select("#", ...) == 0
+    if cache and no_args then
+        local hit = cache[name]
+        if hit ~= nil then
+            return if hit == NIL_SENTINEL then nil else hit
+        end
+    end
     local services = (Zenith :: any).Services
     if not services or type(services[name]) ~= "function" then
         return nil
     end
     local ok, res = pcall(services[name], ...)
     if ok then
+        if cache and no_args and name ~= "time" then
+            cache[name] = if res == nil then NIL_SENTINEL else res
+        end
         return res
     end
     return nil

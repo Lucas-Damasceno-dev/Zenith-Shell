@@ -145,9 +145,9 @@ def test_bar_ui_polishing():
 def test_slot_boundary_gap():
     with open(os.path.join(CONFIG_DIR, "bar", "init.luau"), encoding="utf-8") as f:
         init = f.read()
-    assert '_slot_gap_' in init, "vagas com widgets visíveis devem ter respiro extra entre si"
-    assert 'slot_has_visible and visible > 0' in init, "respiro só entre vagas visíveis (nunca antes da 1ª)"
-    print("✓ Respiro entre vagas\n")
+    assert 'node.width == 0 and node.height == 0' in init, "widgets ocultos (0x0) não devem entrar na lista para não gerar gap vazio"
+    assert '_slot_gap_' not in init, "distância entre widgets deve ser uniforme (module_gap)"
+    print("✓ Espaçamento uniforme entre widgets\n")
 
 
 def test_small_widgets_new_options():

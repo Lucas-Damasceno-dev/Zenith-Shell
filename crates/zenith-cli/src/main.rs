@@ -326,11 +326,16 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     app.runtime.update_system_signals();
                     let pomo_running = app.runtime.storage.get("services.pomodoro.running").and_then(|v| v.as_bool()).unwrap_or(false);
                     let sw_running = app.runtime.storage.get("ui.calendar.sw_running").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let epoch_secs = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let periodic_poll = epoch_secs.is_multiple_of(10);
                     if pomo_running {
                         let _ = app.runtime.eval_code("Zenith.import('core/pomodoro').tick()");
                     }
                     let status_fp = zenith_services::SystemService::bar_status_fingerprint();
-                    if status_fp != last_status_fp || pomo_running || sw_running {
+                    if status_fp != last_status_fp || pomo_running || sw_running || periodic_poll {
                         last_status_fp = status_fp;
                         // Estado mudou (volume/bateria/rede/pomodoro/cronômetro): reavalia barra e overlay aberto
                         // com os módulos em cache e DamageRing preservado.

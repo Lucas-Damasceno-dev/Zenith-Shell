@@ -105,17 +105,26 @@ function Recent.get_recent_files(query: string, is_preview: boolean): { string }
             Store.set("ephemeral:launcher.rf_fetching", true)
             Store.set("ephemeral:launcher.rf_query", query)
 
-            local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_FILES, query }, 3000)
-            p:andThen(function(res: any): any
-                Store.set("ephemeral:launcher.rf_fetching", false)
-                if res and type(res.stdout) == "string" then
-                    local parsed = split_lines(res.stdout)
-                    Store.set("ephemeral:launcher.recent_files", parsed)
-                else
-                    Store.set("ephemeral:launcher.recent_files", {})
-                end
-                return nil
-            end)
+            local native_rf = (Zenith.Services :: any).RecentFiles
+            if type(native_rf) == "function" then
+                native_rf(query, 30):andThen(function(list: any): any
+                    Store.set("ephemeral:launcher.rf_fetching", false)
+                    Store.set("ephemeral:launcher.recent_files", if type(list) == "table" then list else {})
+                    return nil
+                end)
+            else
+                local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_FILES, query }, 3000)
+                p:andThen(function(res: any): any
+                    Store.set("ephemeral:launcher.rf_fetching", false)
+                    if res and type(res.stdout) == "string" then
+                        local parsed = split_lines(res.stdout)
+                        Store.set("ephemeral:launcher.recent_files", parsed)
+                    else
+                        Store.set("ephemeral:launcher.recent_files", {})
+                    end
+                    return nil
+                end)
+            end
         end
     end
 
@@ -175,17 +184,26 @@ function Recent.get_recent_projects(query: string, is_preview: boolean): { strin
             Store.set("ephemeral:launcher.rp_fetching", true)
             Store.set("ephemeral:launcher.rp_query", query)
 
-            local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_PROJECTS, query }, 3000)
-            p:andThen(function(res: any): any
-                Store.set("ephemeral:launcher.rp_fetching", false)
-                if res and type(res.stdout) == "string" then
-                    local parsed = split_lines(res.stdout)
-                    Store.set("ephemeral:launcher.recent_projects", parsed)
-                else
-                    Store.set("ephemeral:launcher.recent_projects", {})
-                end
-                return nil
-            end)
+            local native_rp = (Zenith.Services :: any).RecentProjects
+            if type(native_rp) == "function" then
+                native_rp(query, 30):andThen(function(list: any): any
+                    Store.set("ephemeral:launcher.rp_fetching", false)
+                    Store.set("ephemeral:launcher.recent_projects", if type(list) == "table" then list else {})
+                    return nil
+                end)
+            else
+                local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_PROJECTS, query }, 3000)
+                p:andThen(function(res: any): any
+                    Store.set("ephemeral:launcher.rp_fetching", false)
+                    if res and type(res.stdout) == "string" then
+                        local parsed = split_lines(res.stdout)
+                        Store.set("ephemeral:launcher.recent_projects", parsed)
+                    else
+                        Store.set("ephemeral:launcher.recent_projects", {})
+                    end
+                    return nil
+                end)
+            end
         end
     end
 

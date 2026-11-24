@@ -89,8 +89,8 @@
             touch $out
           '';
           shell-static = pkgs.runCommand "zenith-shell-static" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-            cp -r ${./.}/tests ${./.}/config . && chmod -R u+w .
-            for t in tests/test_*.py; do python3 "$t"; done
+            cp -r ${./.}/tests ${./.}/config ${./.}/scripts ${./.}/nix ${./.}/systemd ${./.}/crates ${./.}/justfile ${./.}/flake.nix ${./.}/README.md ${./.}/AGENTS.md . && chmod -R u+w .
+            python3 scripts/run-fast-tests.py
             touch $out
           '';
         }

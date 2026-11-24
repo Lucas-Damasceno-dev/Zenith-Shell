@@ -416,6 +416,8 @@ pub struct WaylandApp {
     /// Assinatura dos parâmetros que exigem recriar as superfícies da barra (camada, monitores).
     bar_surface_sig: String,
     pub popup: Option<PopupWindow>,
+    /// Bounds `(x, y, w, h)` of the bar widget that triggered the next popup.
+    pub popup_anchor_box: Option<(f32, f32, f32, f32)>,
     pub osd: Option<PopupWindow>,
     pub dock: Option<PopupWindow>,
     pub dock_autohide: bool,
@@ -588,6 +590,7 @@ impl WaylandApp {
             bars: Vec::new(),
             bar_surface_sig: String::new(),
             popup: None,
+            popup_anchor_box: None,
             osd: None,
             dock: None,
             dock_autohide: false,
@@ -655,6 +658,14 @@ impl WaylandApp {
     /// Polls completed background workers and triggers Promise resolution callbacks.
     pub fn poll_async_tasks(&mut self) -> Result<usize, Box<dyn std::error::Error>> {
         let mut count = self.runtime.poll_async_events()?;
+        for requested in self.runtime.take_requested_actions() {
+            self.execute_action(&requested);
+            count += 1;
+        }
+        if self.runtime.check_close_requested() {
+            self.close_popup();
+            count += 1;
+        }
         if let Some(ref rx) = self.pam_auth_rx {
             if let Ok(success) = rx.try_recv() {
                 self.pam_auth_rx = None;

@@ -13,10 +13,10 @@ local function NetworkPage()
         }),
         C.enable_card("network", "Habilita ou oculta o widget de rede sem perder suas preferências."),
         C.section("Exibição na barra", "Formato do rótulo, intensidade do sinal Wi-Fi e truncamento do nome.", {
-            C.chips("chip_network_label_", "bar.network.label_mode", "name", {
+            C.chips("chip_network_label_", "bar.network.label_mode", "none", {
                 { value = "name", label = "Nome da Rede", hint = "SSID / Cabeada" },
                 { value = "ip", label = "Endereço IP", hint = "ex: 192.168.1.10" },
-                { value = "none", label = "Só Ícone", hint = "mínimo" },
+                { value = "none", label = "Só Ícone", hint = "padrão" },
             }),
             C.row({
                 C.toggle("toggle_network_show_signal", "bar.network.show_signal", false, "󰤨", "Sinal Wi-Fi", "Exibe a porcentagem do sinal em redes Wi-Fi"),

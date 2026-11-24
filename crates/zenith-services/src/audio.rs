@@ -211,7 +211,7 @@ impl AudioService {
                 return p;
             }
         }
-        let uid = unsafe { libc::getuid() };
+        let uid = zenith_core::current_uid();
         PathBuf::from(format!("/run/user/{}/pipewire-0", uid))
     }
 

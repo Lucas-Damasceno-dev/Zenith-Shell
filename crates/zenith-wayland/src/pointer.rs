@@ -709,6 +709,7 @@ impl PointerHandler for WaylandApp {
                             }
                             let mut bar_toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
                             let mut bar_clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
+                            let mut bar_target_bounds: Option<(f32, f32, f32, f32)> = None;
 
                             for b in bar.computed_boxes.iter_mut().rev() {
                                 if box_contains_point(b, px, py) {
@@ -730,6 +731,7 @@ impl PointerHandler for WaylandApp {
                                     let action_opt = if is_middle { b.on_middle_click.as_ref() } else if is_right { b.on_right_click.as_ref() } else { b.on_click.as_ref() };
                                     if let Some(action) = action_opt {
                                         target_action = Some(action.clone());
+                                        bar_target_bounds = Some((b.x, b.y, b.width, b.height));
                                         break;
                                     }
                                 }
@@ -767,6 +769,7 @@ impl PointerHandler for WaylandApp {
                                         self.close_popup();
                                     }
                                 }
+                                self.popup_anchor_box = bar_target_bounds;
                                 self.execute_action(&action);
                             } else if self.popup.is_some()
                                 && !is_right

@@ -223,9 +223,16 @@ impl NetworkService {
                     ("Wi-Fi".to_string(), format!("Conectando a {}", ssid))
                 }
             };
-            if let Ok(child) = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn() {
-                zenith_core::process::reap_child(child);
-            }
+            let _ = crate::NotificationService::notify(
+                "Zenith".to_string(),
+                0,
+                "network-wireless".to_string(),
+                title,
+                body,
+                Vec::new(),
+                1,
+                5000,
+            );
         });
     }
 
@@ -237,7 +244,7 @@ impl NetworkService {
         args
     }
 
-    /// Conecta a uma rede oculta em segundo plano (resultado por notificação, como `connect_wifi_async`).
+    /// Conecta a uma rede oculta em segundo plano (resultado por notificação interna, como `connect_wifi_async`).
     pub fn connect_hidden_wifi_async(ssid: &str, password: Option<&str>) {
         let args = Self::nmcli_connect_hidden_args(ssid, password);
         let ssid = ssid.to_string();
@@ -250,9 +257,16 @@ impl NetworkService {
                 }
                 Err(e) => ("Wi-Fi".to_string(), format!("nmcli indisponível: {}", e)),
             };
-            if let Ok(child) = std::process::Command::new("notify-send").args(["-a", "Zenith", &title, &body]).spawn() {
-                zenith_core::process::reap_child(child);
-            }
+            let _ = crate::NotificationService::notify(
+                "Zenith".to_string(),
+                0,
+                "network-wireless".to_string(),
+                title,
+                body,
+                Vec::new(),
+                1,
+                5000,
+            );
         });
     }
 

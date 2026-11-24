@@ -85,9 +85,19 @@ local redo_stack: { Entry } = {}
 local batch_entry: Entry? = nil
 local replaying = false
 
+local POMODORO_RUNTIME_KEYS: { [string]: boolean } = {
+    ["services.pomodoro.running"] = true,
+    ["services.pomodoro.is_break"] = true,
+    ["services.pomodoro.remaining"] = true,
+    ["services.pomodoro.duration"] = true,
+    ["services.pomodoro.session"] = true,
+    ["services.pomodoro.started_at"] = true,
+    ["services.pomodoro.target_end_at"] = true,
+}
+
 local function recordable(key: string): boolean
     return not (string.sub(key, 1, 3) == "ui." or string.sub(key, 1, 10) == "ephemeral:" or string.sub(key, 1, 5) == "temp:"
-        or key == "search_query" or key == "selected_index")
+        or key == "search_query" or key == "selected_index" or POMODORO_RUNTIME_KEYS[key] == true)
 end
 
 local function same(a: any, b: any): boolean

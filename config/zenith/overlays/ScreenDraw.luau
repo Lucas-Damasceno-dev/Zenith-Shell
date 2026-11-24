@@ -65,11 +65,11 @@ Keys.on("screendraw", function(key: string): any
         return true
     elseif key == "u" or key == "U" then
         local cmd = tostring(Store.get("overlays.screen_draw.command", "gromit-mpx"))
-        Zenith.spawn("sh", { "-c", cmd .. " --undo" })
+        Zenith.spawn(cmd, { "--undo" })
         return true
     elseif key == "c" or key == "C" or key == "Delete" then
         local cmd = tostring(Store.get("overlays.screen_draw.command", "gromit-mpx"))
-        Zenith.spawn("sh", { "-c", cmd .. " --clear" })
+        Zenith.spawn(cmd, { "--clear" })
         return true
     end
     return nil

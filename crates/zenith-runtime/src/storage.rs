@@ -254,6 +254,13 @@ impl StorageEngine {
                 | "searchQuery"
                 | "selected_index"
                 | "selectedIndex"
+                | "services.pomodoro.running"
+                | "services.pomodoro.is_break"
+                | "services.pomodoro.remaining"
+                | "services.pomodoro.duration"
+                | "services.pomodoro.session"
+                | "services.pomodoro.started_at"
+                | "services.pomodoro.target_end_at"
         ) || key.starts_with("ephemeral:")
             || key.starts_with("temp:")
     }

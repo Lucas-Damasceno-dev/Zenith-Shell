@@ -28,6 +28,12 @@ pub const MUTATING_ACTIONS: &[&str] = &[
     "HyprKeyword",
     "HyprSaveOverrides",
     "HyprReload",
+    "ScanWallpapers",
+    "RecentFiles",
+    "RecentProjects",
+    "TrashCount",
+    "DominantColor",
+    "HyprKeybinds",
 ];
 
 fn done(res: Result<(), String>) -> Result<TaskOutput, String> {
@@ -231,6 +237,61 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
         Ok(t)
     })?;
     set_both(services, "Distro", "distro", f)?;
+
+    // ── Catálogos nativos em Rust (substituem spawns de python3 / hyprctl / gio) ──
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, (dir, limit): (Option<String>, Option<usize>)| {
+        submit(lua, &p, move || {
+            let cat = zenith_services::scan_wallpapers(dir.as_deref(), limit.unwrap_or(0));
+            serde_json::to_value(cat).map(TaskOutput::Json).map_err(|e| e.to_string())
+        })
+    })?;
+    set_both(services, "ScanWallpapers", "scan_wallpapers", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, (query, limit): (Option<String>, Option<usize>)| {
+        submit(lua, &p, move || {
+            let list = zenith_services::recent_files(&query.unwrap_or_default(), limit.unwrap_or(30));
+            serde_json::to_value(list).map(TaskOutput::Json).map_err(|e| e.to_string())
+        })
+    })?;
+    set_both(services, "RecentFiles", "recent_files", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, (query, limit): (Option<String>, Option<usize>)| {
+        submit(lua, &p, move || {
+            let list = zenith_services::recent_projects(&query.unwrap_or_default(), limit.unwrap_or(30));
+            serde_json::to_value(list).map(TaskOutput::Json).map_err(|e| e.to_string())
+        })
+    })?;
+    set_both(services, "RecentProjects", "recent_projects", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, ()| {
+        submit(lua, &p, move || {
+            Ok(TaskOutput::Json(serde_json::Value::from(zenith_services::trash_count() as u64)))
+        })
+    })?;
+    set_both(services, "TrashCount", "trash_count", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, src: String| {
+        submit(lua, &p, move || {
+            match zenith_services::ImageService::dominant_color_hex(&src) {
+                Some(hex) => Ok(TaskOutput::Json(serde_json::Value::String(hex))),
+                None => Ok(TaskOutput::Empty),
+            }
+        })
+    })?;
+    set_both(services, "DominantColor", "dominant_color", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, ()| {
+        submit(lua, &p, move || {
+            Ok(TaskOutput::Json(serde_json::Value::String(zenith_services::HyprlandService::keybinds_json())))
+        })
+    })?;
+    set_both(services, "HyprKeybinds", "hypr_keybinds", f)?;
 
     Ok(())
 }

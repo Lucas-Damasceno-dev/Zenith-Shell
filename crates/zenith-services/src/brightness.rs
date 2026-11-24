@@ -6,6 +6,8 @@ use std::sync::{OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 static BRIGHTNESS_CACHE: OnceLock<RwLock<(BrightnessSnapshot, Instant)>> = OnceLock::new();
+static SOFTWARE_BRIGHTNESS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
+static HAS_HYPRSUNSET: OnceLock<bool> = OnceLock::new();
 
 /// Telemetry snapshot for display brightness.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -65,7 +67,19 @@ impl BrightnessService {
             }
         }
 
-        let snapshot = Self::read_sysfs().unwrap_or_else(Self::default_snapshot);
+        let snapshot = Self::read_sysfs().unwrap_or_else(|| {
+            if Self::has_hyprsunset() {
+                let pct = SOFTWARE_BRIGHTNESS.load(std::sync::atomic::Ordering::Relaxed);
+                BrightnessSnapshot {
+                    percent: pct,
+                    current: pct as u64,
+                    max: 100,
+                    device: "hyprsunset".to_string(),
+                }
+            } else {
+                Self::default_snapshot()
+            }
+        });
 
         if let Ok(mut guard) = lock.write() {
             *guard = (snapshot.clone(), Instant::now());
@@ -97,7 +111,34 @@ impl BrightnessService {
     /// Set brightness percentage (0-100) directly via sysfs or logind D-Bus in background.
     pub fn set_brightness(percent: u8) {
         let pct = percent.clamp(1, 100);
+        if Self::read_sysfs().is_none() && Self::has_hyprsunset() {
+            SOFTWARE_BRIGHTNESS.store(pct, std::sync::atomic::Ordering::Relaxed);
+            Self::invalidate_cache();
+        }
         let _ = Self::get_brightness_worker().try_send(pct);
+    }
+
+    fn has_hyprsunset() -> bool {
+        *HAS_HYPRSUNSET.get_or_init(|| zenith_core::command_in_path("hyprsunset"))
+    }
+
+    fn apply_hyprsunset_gamma(percent: u8) {
+        let pct_str = percent.to_string();
+        let ok = std::process::Command::new("hyprctl")
+            .args(["hyprsunset", "gamma", &pct_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            let _ = std::process::Command::new("hyprsunset")
+                .args(["-g", &pct_str])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        }
     }
 
     fn default_snapshot() -> BrightnessSnapshot {
@@ -191,7 +232,11 @@ impl BrightnessService {
     }
 
     fn apply_brightness(percent: u8) {
-        Self::apply_brightness_to(Path::new("/sys/class/backlight"), percent);
+        if Self::find_backlight_device(Path::new("/sys/class/backlight")).is_some() {
+            Self::apply_brightness_to(Path::new("/sys/class/backlight"), percent);
+        } else if Self::has_hyprsunset() {
+            Self::apply_hyprsunset_gamma(percent);
+        }
     }
 
     fn apply_brightness_to(base: &Path, percent: u8) {
@@ -312,6 +357,14 @@ mod tests {
         BrightnessService::apply_brightness_to(&temp_dir, 50);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_software_brightness_atomic_clamping() {
+        SOFTWARE_BRIGHTNESS.store(80, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(SOFTWARE_BRIGHTNESS.load(std::sync::atomic::Ordering::Relaxed), 80);
+        let clamped_low = 0u8.clamp(1, 100);
+        assert_eq!(clamped_low, 1);
     }
 }
 

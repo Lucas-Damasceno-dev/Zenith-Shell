@@ -1531,7 +1531,7 @@ fn test_all_concave_bar_presets_eval() {
             _ => panic!("esperado Box"),
         }
 
-        let telem_custom = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true) Store.set("bar.telemetry.click_action", "app:system-monitor")"#, "bar/telemetry");
+        let telem_custom = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true) Store.set("bar.telemetry.actions.click", "default") Store.set("bar.telemetry.click_action", "app:system-monitor")"#, "bar/telemetry");
         match &telem_custom {
             UiNode::Box { on_click, tooltip, .. } => {
                 assert!(on_click.as_deref().unwrap_or("").starts_with("cmd:"));
@@ -2177,9 +2177,11 @@ fn test_all_concave_bar_presets_eval() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let bar = runtime.eval_ui(&format!("{}\nreturn Zenith.import(\"bar/init\")()", WIDGET_MOCKS)).expect("barra completa");
         let texts = texts_of(&bar);
-        for expected in ["55%", "MinhaRede", "15%"] {
+        for expected in ["55%", "15%"] {
             assert!(texts.iter().any(|t| t == expected), "barra sem '{}': {:?}", expected, texts);
         }
+        let bar_with_net = runtime.eval_ui(&format!("{}\nStore.set(\"bar.network.label_mode\", \"name\")\nreturn Zenith.import(\"bar/init\")()", WIDGET_MOCKS)).expect("barra com nome de rede");
+        assert!(texts_of(&bar_with_net).iter().any(|t| t == "MinhaRede"), "barra com label_mode=name sem 'MinhaRede'");
 
         for (category, page) in [
             ("workspaces", "settings/pages/workspaces"),
@@ -2729,11 +2731,14 @@ fn test_all_concave_bar_presets_eval() {
             local coalesced = Store.get("bar.volume.scroll_step", 0) == base_v
             Store.redo()
             local redone = Store.get("bar.volume.scroll_step", 0) == 8
+            local base_preset = Store.get("bar.format_preset", "")
+            local target_preset = if base_preset == "compact" then "floating" else "compact"
             -- Aplicar formato é um lote rotulado
-            Formats.apply(Store, "compact")
-            local label = Store.last_change().label
+            Formats.apply(Store, target_preset)
+            local label = Formats.get(target_preset).name
+            local label_ok = Store.last_change().label == ("Formato " .. label)
             Store.undo()
-            local preset_back = Store.get("bar.geometry.height", 0) == base_h and Store.get("bar.format_preset", "") ~= "compact"
+            local preset_back = Store.get("bar.geometry.height", 0) == base_h and Store.get("bar.format_preset", "") == base_preset
             -- Restaurar página (reset de prefixo) também é desfazível
             Store.reset("bar.volume")
             local reset_ok = Store.get("bar.volume.scroll_step", 0) == base_v
@@ -2742,9 +2747,9 @@ fn test_all_concave_bar_presets_eval() {
             -- Voltar ao valor do config.json não deixa override (página deixa de contar como modificada)
             Store.set("bar.volume.scroll_step", base_v)
             local pruned = Store.overrides()["bar.volume.scroll_step"] == nil
-            return table.concat({{ tostring(coalesced), tostring(redone), tostring(label), tostring(preset_back), tostring(reset_ok), tostring(reset_undone), tostring(pruned) }}, ",")"#,
+            return table.concat({{ tostring(coalesced), tostring(redone), tostring(label_ok), tostring(preset_back), tostring(reset_ok), tostring(reset_undone), tostring(pruned) }}, ",")"#,
             WIDGET_MOCKS)).eval().unwrap();
-        assert_eq!(out, "true,true,Formato Compacta,true,true,true,true");
+        assert_eq!(out, "true,true,true,true,true,true,true");
     }
 
     #[test]
@@ -3115,5 +3120,42 @@ fn test_all_concave_bar_presets_eval() {
         );
 
         let res: String = runtime.lua.load(&eval_script).eval().expect("pomodoro/stopwatch epoch eval");
+        assert_eq!(res, "ok");
+    }
+
+    #[test]
+    fn test_pomodoro_ticks_never_pollute_undo_or_overrides_and_advance_signature() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let script = r#"
+            local Store = Zenith.import("core/store")
+            local Pomo = Zenith.import("core/pomodoro")
+            local Widgets = Zenith.import("bar/widgets")
+
+            local pomo_def = Widgets.get("pomodoro")
+            assert(pomo_def ~= nil, "pomodoro widget must exist")
+
+            -- Idle signature is stable ("idle")
+            local sig_idle_1 = Widgets.signature(pomo_def, nil)
+            local sig_idle_2 = Widgets.signature(pomo_def, nil)
+            assert(sig_idle_1 == sig_idle_2, "idle pomodoro signature must be stable")
+
+            -- Starting and ticking Pomodoro must NOT pollute undo history or Storage.overrides()
+            Pomo.set_mode(false, 120)
+            Pomo.toggle()
+            Store.set("services.pomodoro.target_end_at", os.time() + 90)
+            local st = Pomo.tick(false)
+            assert(st.running == true and st.remaining >= 89, "pomodoro must tick via epoch")
+            assert(Store.last_change() == nil, "pomodoro runtime state must never enter undo_stack")
+
+            local ovr = Store.overrides()
+            local ovr_services = type(ovr) == "table" and ovr.services or nil
+            local ovr_pomo = type(ovr_services) == "table" and ovr_services.pomodoro or nil
+            assert(ovr_pomo == nil, "pomodoro runtime state must stay ephemeral and out of overrides()")
+
+            local sig_running = Widgets.signature(pomo_def, nil)
+            assert(sig_running ~= sig_idle_1, "running pomodoro signature must differ from idle")
+            return "ok"
+        "#;
+        let res: String = runtime.lua.load(script).eval().expect("pomodoro undo/override isolation");
         assert_eq!(res, "ok");
     }

@@ -645,6 +645,19 @@ type ZenithStatic = {
         -- Distribuição Linux (/etc/os-release) e metadados NixOS
         Distro: () -> { id: string, name: string, version: string, is_nixos: boolean, generation: string, nixos_config_path: string },
         distro: () -> { id: string, name: string, version: string, is_nixos: boolean, generation: string, nixos_config_path: string },
+        -- Catálogos nativos em Rust (substituem spawns de python3/hyprctl/gio)
+        ScanWallpapers: (dir: string?, limit: number?) -> Promise<{ current: string, count: number, items: { { path: string, thumb: string, title: string, name: string, favorite: boolean, category: string, current: boolean, is_video: boolean, size: number } } }?>,
+        scan_wallpapers: (dir: string?, limit: number?) -> Promise<{ current: string, count: number, items: { { path: string, thumb: string, title: string, name: string, favorite: boolean, category: string, current: boolean, is_video: boolean, size: number } } }?>,
+        RecentFiles: (query: string?, limit: number?) -> Promise<{ string }?>,
+        recent_files: (query: string?, limit: number?) -> Promise<{ string }?>,
+        RecentProjects: (query: string?, limit: number?) -> Promise<{ string }?>,
+        recent_projects: (query: string?, limit: number?) -> Promise<{ string }?>,
+        TrashCount: () -> Promise<number?>,
+        trash_count: () -> Promise<number?>,
+        DominantColor: (src: string) -> Promise<string?>,
+        dominant_color: (src: string) -> Promise<string?>,
+        HyprKeybinds: () -> Promise<string?>,
+        hypr_keybinds: () -> Promise<string?>,
 
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },
@@ -661,8 +674,8 @@ type ZenithStatic = {
         -- Screen & Outputs
         Screen: () -> { width: number, height: number, scale: number },
         screen: () -> { width: number, height: number, scale: number },
-        Outputs: () -> { { name: string, width: number, height: number, refresh_rate: number, focused: boolean } },
-        outputs: () -> { { name: string, width: number, height: number, refresh_rate: number, focused: boolean } },
+        Outputs: () -> { { name: string, width: number, height: number, refresh_rate: number, focused: boolean, x: number?, y: number?, scale: number? } },
+        outputs: () -> { { name: string, width: number, height: number, refresh_rate: number, focused: boolean, x: number?, y: number?, scale: number? } },
 
         -- Notifications
         Notifications: () -> { { id: number, app_name: string, summary: string, body: string, urgency: number } },

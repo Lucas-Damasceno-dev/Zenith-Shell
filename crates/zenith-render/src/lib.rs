@@ -15,7 +15,7 @@ pub use custom_shader::CustomShaderPipeline;
 pub use damage::{box_visual_bounds, compute_damage_rect, DamageRect, DamageRing};
 pub use gles::GlesRenderer;
 pub use image_cache::ImageCache;
-pub use primitives::SdfRectShader;
+pub use primitives::{gradient_projection_t, SdfInstance, SdfRectShader};
 pub use shm::ShmFallbackRenderer;
 
 #[cfg(test)]
@@ -179,6 +179,200 @@ mod tests {
 
         // Ensure canvas was drawn to (non-zero alpha / bytes)
         assert!(canvas.iter().any(|&b| b != 0));
+    }
+
+    #[test]
+    fn test_sdf_instance_layout_and_gradient_builder() {
+        let base = SdfInstance::new(
+            (0.0, 0.0, 120.0, 40.0),
+            (4.0, 4.0, 112.0, 32.0),
+            8.0,
+            (0.2, 0.4, 0.8, 1.0),
+            (1.0, 1.0, 1.0, 0.2),
+            1.0,
+            None,
+            1.0,
+            None,
+        );
+        assert_eq!(std::mem::size_of::<SdfInstance>(), 48 * std::mem::size_of::<f32>());
+        assert_eq!(std::mem::size_of::<SdfInstance>() % std::mem::align_of::<f32>(), 0);
+        assert_eq!(base.gradient_geom, [0.0; 4]);
+        assert_eq!(base.bg_color_to, [0.0; 4]);
+        assert_eq!(base.gradient_box, [0.0; 4]);
+
+        let with_grad = base
+            .with_corners(Some([4.0, 6.0, 8.0, 10.0]))
+            .with_gradient(Some(((0.9, 0.3, 0.6, 0.85), 135.0)))
+            .with_gradient_box(Some((10.0, 20.0, 200.0, 6.0)));
+        assert_eq!(with_grad.bg_color, [0.2, 0.4, 0.8, 1.0]);
+        assert_eq!(with_grad.bg_color_to, [0.9, 0.3, 0.6, 0.85]);
+        assert_eq!(with_grad.corner_radii, [4.0, 6.0, 8.0, 10.0]);
+        assert_eq!(with_grad.gradient_geom[0], 1.0);
+        assert!((with_grad.gradient_geom[1] - 135.0f32.to_radians()).abs() < 1e-6);
+        assert_eq!(with_grad.gradient_box, [10.0, 20.0, 200.0, 6.0]);
+
+        let cleared = with_grad.with_gradient(None);
+        assert_eq!(cleared.gradient_geom, [0.0; 4]);
+        assert_eq!(cleared.bg_color_to, [0.0; 4]);
+    }
+
+    #[test]
+    fn test_gradient_projection_matches_shm_axis() {
+        let shm_t = |local_pos: (f32, f32), w: f32, h: f32, angle: f32| -> f32 {
+            let (dx, dy) = crate::gradient_axis(angle, w, h);
+            let denom = 2.0 * (dx * dx + dy * dy);
+            if denom <= 1e-6 {
+                return 0.5;
+            }
+            ((local_pos.0 * dx + local_pos.1 * dy) / denom + 0.5).clamp(0.0, 1.0)
+        };
+
+        let (w, h) = (200.0f32, 40.0f32);
+        let half = (w * 0.5, h * 0.5);
+
+        // 0°: esquerda -> direita
+        assert!((gradient_projection_t((-half.0, 0.0), half, 0.0) - 0.0).abs() < 1e-5);
+        assert!((gradient_projection_t((0.0, 0.0), half, 0.0) - 0.5).abs() < 1e-5);
+        assert!((gradient_projection_t((half.0, 0.0), half, 0.0) - 1.0).abs() < 1e-5);
+
+        // 90°: cima -> baixo
+        assert!((gradient_projection_t((0.0, -half.1), half, 90.0) - 0.0).abs() < 1e-5);
+        assert!((gradient_projection_t((0.0, 0.0), half, 90.0) - 0.5).abs() < 1e-5);
+        assert!((gradient_projection_t((0.0, half.1), half, 90.0) - 1.0).abs() < 1e-5);
+
+        // 180°: direita -> esquerda
+        assert!((gradient_projection_t((-half.0, 0.0), half, 180.0) - 1.0).abs() < 1e-5);
+        assert!((gradient_projection_t((0.0, 0.0), half, 180.0) - 0.5).abs() < 1e-5);
+        assert!((gradient_projection_t((half.0, 0.0), half, 180.0) - 0.0).abs() < 1e-5);
+
+        // Paridade exata com `shm.rs::gradient_axis` em todos os ângulos (inclusive 45° e 135°)
+        for angle in [0.0, 45.0, 90.0, 135.0, 180.0, 270.0] {
+            for &lx in &[-100.0, -50.0, 0.0, 50.0, 100.0] {
+                for &ly in &[-20.0, 0.0, 20.0] {
+                    let gles_t = gradient_projection_t((lx, ly), half, angle);
+                    let expected_t = shm_t((lx, ly), w, h, angle);
+                    assert!(
+                        (gles_t - expected_t).abs() < 1e-5,
+                        "divergência em angle={angle} pos=({lx},{ly}): gles={gles_t} shm={expected_t}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_resolve_default_font() {
+        assert_eq!(gles::resolve_default_font(None), "Inter");
+        assert_eq!(gles::resolve_default_font(Some("")), "Inter");
+        assert_eq!(gles::resolve_default_font(Some("   ")), "Inter");
+        assert_eq!(gles::resolve_default_font(Some("Custom")), "Custom");
+    }
+
+    #[test]
+    fn test_gles_collect_sdf_instances_gradient_slider_and_switch() {
+        use zenith_layout::{Color, ComputedBox, ComputedSlider, ComputedSwitch, GradientStyle};
+
+        let grad = GradientStyle {
+            from: Color::rgb(200, 100, 250),
+            to: Color::rgb(250, 120, 180),
+            angle: 135.0,
+        };
+
+        // 1. Caixa normal transparente apenas com gradiente -> visível e com gradiente
+        let grad_box = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 120.0,
+            height: 40.0,
+            background_color: Color::transparent(),
+            gradient: Some(grad),
+            ..Default::default()
+        };
+        let mut instances = Vec::new();
+        gles::collect_sdf_instances(&mut instances, std::slice::from_ref(&grad_box), 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0].gradient_geom[0], 1.0);
+        assert!((instances[0].gradient_geom[1] - 135.0f32.to_radians()).abs() < 1e-6);
+        assert!((instances[0].bg_color[0] - 200.0 / 255.0).abs() < 1e-5);
+        assert!((instances[0].bg_color_to[0] - 250.0 / 255.0).abs() < 1e-5);
+
+        // Caixa normal em hover com hover_background usa cor sólida de hover e desliga gradiente
+        let mut hovered_box = grad_box;
+        hovered_box.hovered = true;
+        hovered_box.hover_background = Some(Color::rgb(60, 70, 80));
+        gles::collect_sdf_instances(&mut instances, &[hovered_box], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0].gradient_geom[0], 0.0);
+        assert!((instances[0].bg_color[0] - 60.0 / 255.0).abs() < 1e-5);
+
+        // 2. Slider com gradiente -> 4 instâncias (trilha fundo, trilha ativa gradiente, thumb, núcleo)
+        let slider_box = ComputedBox {
+            x: 20.0,
+            y: 20.0,
+            width: 160.0,
+            height: 24.0,
+            background_color: Color::transparent(),
+            gradient: Some(grad),
+            slider: Some(ComputedSlider {
+                id: Some("vol".into()),
+                min: 0.0,
+                max: 100.0,
+                value: 50.0,
+                track_height: 6.0,
+                thumb_radius: 7.0,
+                track_color: Color::rgba(255, 255, 255, 30),
+                active_track_color: Color::rgb(100, 150, 250),
+                thumb_color: Color::rgb(255, 255, 255),
+                on_change: None,
+            }),
+            ..Default::default()
+        };
+        gles::collect_sdf_instances(&mut instances, &[slider_box], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 4);
+        // Trilha ativa mapeada sobre a trilha inteira
+        assert_eq!(instances[1].gradient_geom[0], 1.0);
+        assert_eq!(instances[1].box_geom, [20.0, 29.0, 80.0, 6.0]);
+        assert_eq!(instances[1].gradient_box, [20.0, 29.0, 160.0, 6.0]);
+        // Thumb com sombra, borda sutil e quad expandido
+        assert_eq!(instances[2].shadow_color, [0.0, 0.0, 0.0, 0.28]);
+        assert_eq!(instances[2].shadow_geom, [0.0, 1.0, 2.5, 1.0]);
+        assert!(instances[2].border_color[3] > 0.0 && instances[2].radius_border_alpha[1] > 0.0);
+        assert!(instances[2].rect[0] < instances[2].box_geom[0]);
+        // Núcleo de destaque usa active_track_color
+        assert!((instances[3].bg_color[0] - 100.0 / 255.0).abs() < 1e-5);
+
+        // 3. Switch checked=true com gradiente -> pílula com gradiente + knob à direita com sombra
+        let switch_on = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 44.0,
+            height: 22.0,
+            background_color: Color::transparent(),
+            gradient: Some(grad),
+            switch: Some(ComputedSwitch {
+                id: Some("sw".into()),
+                checked: true,
+                active_color: Color::rgb(100, 150, 250),
+                inactive_color: Color::rgb(60, 60, 70),
+                thumb_color: Color::rgb(255, 255, 255),
+                on_toggle: None,
+            }),
+            ..Default::default()
+        };
+        gles::collect_sdf_instances(&mut instances, std::slice::from_ref(&switch_on), 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 2);
+        assert_eq!(instances[0].gradient_geom[0], 1.0);
+        assert!(instances[1].shadow_color[3] > 0.0);
+        assert!(instances[1].box_geom[0] > 20.0, "knob checked deve ficar à direita");
+        assert!(instances[1].rect[0] < instances[1].box_geom[0]);
+
+        // Switch checked=false ignora gradiente na pílula e move knob para a esquerda
+        let mut switch_off = switch_on;
+        switch_off.switch.as_mut().unwrap().checked = false;
+        gles::collect_sdf_instances(&mut instances, &[switch_off], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 2);
+        assert_eq!(instances[0].gradient_geom[0], 0.0);
+        assert_eq!(instances[1].box_geom[0], 12.0);
     }
 }
 

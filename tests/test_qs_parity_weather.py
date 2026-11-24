@@ -27,6 +27,8 @@ class TestQSParityWeather(unittest.TestCase):
         self.zenith_d = (ZENITH_DIR / "zenith.d.luau").read_text(encoding="utf-8")
         self.weather_rs = (SERVICES_DIR / "weather.rs").read_text(encoding="utf-8")
         self.runtime_lib = (RUNTIME_DIR / "lib.rs").read_text(encoding="utf-8")
+        if (RUNTIME_DIR / "services_bindings.rs").is_file():
+            self.runtime_lib += "\n" + (RUNTIME_DIR / "services_bindings.rs").read_text(encoding="utf-8")
 
     def test_strict_mode_and_zero_hex(self):
         """Weather.luau must begin with --!strict and have zero hardcoded hex colors."""

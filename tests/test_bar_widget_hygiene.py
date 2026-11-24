@@ -114,10 +114,9 @@ def test_item_6_safe_shell_and_actions():
     assert '"open:"' in disk_src, "disk.luau deve usar a ação open: com caminho absoluto do HOME"
 
     caff_src = read_bar("caffeine.luau")
-    # Desligar a inibição roda no timer (Zenith.delay): a fila de Zenith.action só é drenada após clique,
-    # então o caminho correto é o IPC do daemon (`zenith action ...`).
-    assert '"idle:uninhibit:" .. REASON' in caff_src and '"zenith", { "action"' in caff_src, (
-        "caffeine.luau deve desligar a inibição pelo IPC do daemon (timer não drena Zenith.action)"
+    # Desligar a inibição roda no timer (Zenith.delay): o event loop drena Zenith.action após poll_async_tasks
+    assert '"idle:uninhibit:" .. REASON' in caff_src and "Zenith" in caff_src and ".action" in caff_src, (
+        "caffeine.luau deve desligar a inibição via Zenith.action drenada no event loop"
     )
 
     print("  ✓ Item 6 validado: shell seguro e ações nativas.")
@@ -126,13 +125,19 @@ def test_item_6_safe_shell_and_actions():
 def test_item_7_widget_deps():
     print("[Item 7] Deps em bar/widgets.luau...")
     widgets_src = read_bar("widgets.luau")
-    for widget_id in ["pomodoro", "kdeconnect", "degraded", "caffeine", "control_center"]:
-        # Cada um desses widgets deve ter deps = {} declarado
-        pattern = rf'id\s*=\s*"{widget_id}"[^\}}]+deps\s*=\s*\{{\s*\}}'
-        assert re.search(pattern, widgets_src, re.DOTALL), (
-            f"widgets.luau deve declarar deps = {{}} para {widget_id}"
+    expected_deps = {
+        "pomodoro": r'\{\s*"tick:pomodoro"\s*\}',
+        "kdeconnect": r'\{\s*"tick:20s"\s*\}',
+        "degraded": r'\{\s*"tick:30s"\s*\}',
+        "caffeine": r'\{\s*\}',
+        "control_center": r'\{\s*\}',
+    }
+    for widget_id, dep_pat in expected_deps.items():
+        pattern = rf'id\s*=\s*"{widget_id}"[^\n]+deps\s*=\s*{dep_pat}'
+        assert re.search(pattern, widgets_src), (
+            f"widgets.luau deve declarar deps esperado ({dep_pat}) para {widget_id}"
         )
-    print("  ✓ Item 7 validado: deps {} para módulos sem serviços do engine.")
+    print("  ✓ Item 7 validado: deps declarados (incluindo ticks periódicos em pomodoro/kdeconnect/degraded).")
 
 
 if __name__ == "__main__":

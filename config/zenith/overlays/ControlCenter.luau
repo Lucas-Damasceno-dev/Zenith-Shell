@@ -114,7 +114,7 @@ local function ControlCenterOverlay()
             Store.set("system.night_light", nxt)
             Zenith.spawn("bash", {
                 "-c",
-                'if command -v hyprsunset >/dev/null 2>&1; then if [ "$1" = "true" ]; then hyprsunset -t 4500 >/dev/null 2>&1 & else pkill hyprsunset || true; fi; elif command -v gammastep >/dev/null 2>&1; then if [ "$1" = "true" ]; then gammastep -O 4500 >/dev/null 2>&1 & else pkill gammastep || true; fi; fi',
+                'if command -v hyprsunset >/dev/null 2>&1; then if [ "$1" = "true" ]; then if pgrep -x hyprsunset >/dev/null 2>&1; then hyprctl hyprsunset temperature 4500 >/dev/null 2>&1 || true; else setsid -f hyprsunset -t 4500 >/dev/null 2>&1 </dev/null; fi; else if pgrep -x hyprsunset >/dev/null 2>&1; then hyprctl hyprsunset temperature 6500 >/dev/null 2>&1 || pkill -x hyprsunset || true; fi; fi; elif command -v gammastep >/dev/null 2>&1; then if [ "$1" = "true" ]; then setsid -f gammastep -O 4500 >/dev/null 2>&1 </dev/null; else pkill -x gammastep || true; fi; fi',
                 "--",
                 if nxt then "true" else "false",
             })

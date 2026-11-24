@@ -87,9 +87,10 @@ class TestSettingsTreeAccordion(unittest.TestCase):
         for tab in ["geral", "decoracao", "animacoes", "entrada", "overrides"]:
             self.assertIn(f'id = "{tab}"', self.init_src)
 
-        # Tree toggle ephemeral keys and arrow glyphs
-        self.assertIn('"ephemeral:settings.tree.bar"', self.init_src)
-        self.assertIn('"ephemeral:settings.tree.hyprland"', self.init_src)
+        # Tree toggle ephemeral keys and arrow glyphs (dynamic per cat.id: bar, dock, hyprland)
+        self.assertIn('"ephemeral:settings.tree." .. cat.id', self.init_src)
+        for dtab in ["all", "general", "behavior", "pinned"]:
+            self.assertIn(f'id = "{dtab}"', self.init_src)
         self.assertIn("▾", self.init_src)
         self.assertIn("▸", self.init_src)
 
@@ -109,9 +110,8 @@ class TestSettingsTreeAccordion(unittest.TestCase):
         self.assertIn("height = 26", self.appearance_src)
         self.assertIn('"chip_accent_"', self.appearance_src)
 
-        # Accordions for palette source and swatches
+        # Accordion for palette source and inline active swatches strip
         self.assertIn('"appearance_palette_source"', self.appearance_src)
-        self.assertIn('"appearance_palette_swatches"', self.appearance_src)
         self.assertIn('"appearance_swatches"', self.appearance_src)
 
     def test_dock_compact_layout(self):

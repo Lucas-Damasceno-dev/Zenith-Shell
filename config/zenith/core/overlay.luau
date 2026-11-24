@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Widgets = Zenith.import("bar/widgets")
+local Formats = Zenith.import("bar/formats")
 
 local Overlay = {}
 
@@ -35,9 +36,11 @@ export type WindowOpts = {
 
 -- Distância da borda da tela: altura + margens da barra (mesma conta do engine) + respiro
 local function bar_offset(gap: number): number
-    local h = tonumber(Store.get("bar.geometry.height", 36)) or 36
-    local mt = tonumber(Store.get("bar.geometry.margin_top", 0)) or 0
-    local mb = tonumber(Store.get("bar.geometry.margin_bottom", 0)) or 0
+    local preset_id = Store.get("bar.format_preset", "split_islands")
+    local geom = Formats.get(preset_id).geometry
+    local h = tonumber(Store.get("bar.geometry.height", geom.height or 36)) or (geom.height or 36)
+    local mt = tonumber(Store.get("bar.geometry.margin_top", geom.margin_top or 0)) or (geom.margin_top or 0)
+    local mb = tonumber(Store.get("bar.geometry.margin_bottom", geom.margin_bottom or 0)) or (geom.margin_bottom or 0)
     return h + mt + mb + gap
 end
 

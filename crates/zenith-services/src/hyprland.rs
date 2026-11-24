@@ -603,6 +603,17 @@ impl HyprlandService {
         ]
     }
 
+    /// Queries `j/binds` directly over Hyprland's UNIX command socket without spawning `hyprctl`.
+    pub fn keybinds_json() -> String {
+        let Some(dir) = resolve_hypr_dir() else {
+            return "[]".to_string();
+        };
+        send_socket_command(&dir.join(".socket.sock"), "j/binds")
+            .ok()
+            .filter(|s| s.trim_start().starts_with('['))
+            .unwrap_or_else(|| "[]".to_string())
+    }
+
     /// Register a callback invoked whenever Hyprland state changes.
     pub fn set_change_listener<F>(callback: F)
     where
@@ -806,7 +817,7 @@ impl HyprlandService {
 fn resolve_hypr_dir() -> Option<PathBuf> {
     let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
+        .unwrap_or_else(|_| PathBuf::from(format!("/run/user/{}", zenith_core::current_uid())));
 
     if let Ok(his) = std::env::var("HYPRLAND_INSTANCE_SIGNATURE") {
         let trimmed = his.trim();

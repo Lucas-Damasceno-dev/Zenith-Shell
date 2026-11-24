@@ -73,10 +73,7 @@ function Pomodoro.tick(is_preview: boolean?): PomodoroState
         end
 
         local new_rem = math.max(0, target_end_at - now)
-        if new_rem ~= remaining then
-            remaining = new_rem
-            Store.set("services.pomodoro.remaining", remaining)
-        end
+        remaining = new_rem
 
         if remaining <= 0 then
             running = false

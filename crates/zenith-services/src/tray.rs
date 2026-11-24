@@ -403,7 +403,7 @@ pub fn resolve_tray_icon_dir() -> PathBuf {
             return PathBuf::from(trimmed).join("zenith-tray-icons");
         }
     }
-    let uid = unsafe { libc::getuid() };
+    let uid = zenith_core::current_uid();
     let run_user = PathBuf::from(format!("/run/user/{}", uid));
     if run_user.is_dir() {
         run_user.join("zenith-tray-icons")
@@ -934,7 +934,7 @@ pub fn resolve_bus_address() -> Option<String> {
             return Some(addr);
         }
     }
-    let uid = unsafe { libc::getuid() };
+    let uid = zenith_core::current_uid();
     let candidate = format!("/run/user/{}/bus", uid);
     if std::path::Path::new(&candidate).exists() {
         return Some(format!("unix:path={}", candidate));

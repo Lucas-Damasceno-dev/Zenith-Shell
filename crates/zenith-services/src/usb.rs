@@ -114,9 +114,25 @@ fn is_partition_name(disk_name: &str, entry_name: &str) -> bool {
     false
 }
 
-/// List all USB devices and partitions on the system.
+/// List all USB devices and partitions on the system (cached for 3s to avoid `/sys/block` + `/proc/mounts` I/O per frame).
 pub fn list_usb_devices() -> Vec<UsbDevice> {
-    list_usb_devices_at(Path::new("/sys/block"), Path::new("/proc/mounts"))
+    use std::sync::{OnceLock, RwLock};
+    use std::time::{Duration, Instant};
+
+    static USB_CACHE: OnceLock<RwLock<(Vec<UsbDevice>, Instant)>> = OnceLock::new();
+    let lock = USB_CACHE.get_or_init(|| {
+        RwLock::new((Vec::new(), Instant::now() - Duration::from_secs(10)))
+    });
+    if let Ok(guard) = lock.read() {
+        if guard.1.elapsed() < Duration::from_secs(3) {
+            return guard.0.clone();
+        }
+    }
+    let fresh = list_usb_devices_at(Path::new("/sys/block"), Path::new("/proc/mounts"));
+    if let Ok(mut guard) = lock.write() {
+        *guard = (fresh.clone(), Instant::now());
+    }
+    fresh
 }
 
 /// List all USB devices and partitions inspecting custom `sys_block` and `proc_mounts` paths.

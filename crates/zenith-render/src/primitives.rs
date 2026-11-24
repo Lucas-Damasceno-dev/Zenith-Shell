@@ -16,6 +16,9 @@ layout(location = 6) in vec4 i_shadow_color;
 layout(location = 7) in vec4 i_shadow_geom;
 layout(location = 8) in vec4 i_clip_rect;
 layout(location = 9) in vec4 i_corner_radii;
+layout(location = 10) in vec4 i_bg_color_to;
+layout(location = 11) in vec4 i_gradient_geom;
+layout(location = 12) in vec4 i_gradient_box;
 
 uniform vec2 u_resolution;
 
@@ -25,6 +28,11 @@ out vec4 v_clip_rect;
 out vec2 v_box_half_size;
 out float v_border_radius;
 out vec4 v_bg_color;
+out vec4 v_bg_color_to;
+out float v_has_gradient;
+out float v_grad_angle;
+out vec2 v_grad_local_pos;
+out vec2 v_grad_half_size;
 out vec4 v_border_color;
 out float v_border_width;
 out vec4 v_shadow_color;
@@ -48,6 +56,13 @@ void main() {
     v_border_width = i_radius_border_alpha.y;
     v_alpha_factor = i_radius_border_alpha.z;
     v_bg_color = i_bg_color;
+    v_bg_color_to = i_bg_color_to;
+    v_has_gradient = i_gradient_geom.x;
+    v_grad_angle = i_gradient_geom.y;
+    vec4 grad_box = (i_gradient_box.z > 0.0 && i_gradient_box.w > 0.0) ? i_gradient_box : i_box;
+    vec2 grad_center = grad_box.xy + grad_box.zw * 0.5;
+    v_grad_local_pos = screen_pos - grad_center;
+    v_grad_half_size = grad_box.zw * 0.5;
     v_border_color = i_border_color;
     v_shadow_color = i_shadow_color;
     v_shadow_offset = i_shadow_geom.xy;
@@ -65,6 +80,11 @@ in vec4 v_clip_rect;
 in vec2 v_box_half_size;
 in float v_border_radius;
 in vec4 v_bg_color;
+in vec4 v_bg_color_to;
+in float v_has_gradient;
+in float v_grad_angle;
+in vec2 v_grad_local_pos;
+in vec2 v_grad_half_size;
 in vec4 v_border_color;
 in float v_border_width;
 in vec4 v_shadow_color;
@@ -97,9 +117,19 @@ void main() {
     float r = corner_radius(v_local_pos, v_corner_radii, v_box_half_size);
     float d = sd_round_box(v_local_pos, v_box_half_size, r);
 
+    vec4 bg = v_bg_color;
+    if (v_has_gradient > 0.5) {
+        vec2 g_dir = vec2(cos(v_grad_angle), sin(v_grad_angle));
+        float span = 2.0 * dot(v_grad_half_size, abs(g_dir));
+        float t = (span > 0.0001)
+            ? clamp(dot(v_grad_local_pos, g_dir) / span + 0.5, 0.0, 1.0)
+            : 0.5;
+        bg = mix(v_bg_color, v_bg_color_to, t);
+    }
+
     // Box fill anti-aliasing (smoothstep 1 pixel width) with premultiplied alpha
-    float fill_a = clamp(0.5 - d, 0.0, 1.0) * v_bg_color.a;
-    vec4 col = vec4(v_bg_color.rgb * fill_a, fill_a);
+    float fill_a = clamp(0.5 - d, 0.0, 1.0) * bg.a;
+    vec4 col = vec4(bg.rgb * fill_a, fill_a);
 
     // Stroke border with analytical physical micro-bevel & Fresnel lighting
     if (v_border_width > 0.0 && v_border_color.a > 0.0 && d <= 1.0 && d >= -v_border_width - 1.5) {
@@ -175,9 +205,29 @@ pub struct SdfInstance {
     pub clip_rect: [f32; 4],
     /// Raio por canto (tl, tr, br, bl); `new` replica o raio uniforme nos quatro
     pub corner_radii: [f32; 4],
+    /// Cor final do gradiente linear (usada quando `gradient_geom[0] > 0.5`)
+    pub bg_color_to: [f32; 4],
+    /// `[has_gradient (0.0 | 1.0), angle_rad, 0.0, 0.0]`
+    pub gradient_geom: [f32; 4],
+    /// Caixa de referência `(x, y, w, h)` para mapear o gradiente; `[0.0; 4]` usa `box_geom`
+    pub gradient_box: [f32; 4],
 }
 
 pub type BoxShadow = ((f32, f32, f32, f32), (f32, f32), f32);
+
+/// Projeção normalizada `t` (0.0..=1.0) do gradiente linear em `angle_deg` (0° = esq→dir,
+/// 90° = cima→baixo) para um ponto `local_pos` relativo ao centro de uma caixa de meia-largura
+/// `half_size`. Espelha exatamente `SDF_FRAGMENT_SHADER` e `crate::gradient_axis` (SHM).
+#[inline]
+pub fn gradient_projection_t(local_pos: (f32, f32), half_size: (f32, f32), angle_deg: f32) -> f32 {
+    let rad = angle_deg.to_radians();
+    let (ux, uy) = (rad.cos(), rad.sin());
+    let span = 2.0 * (half_size.0 * ux.abs() + half_size.1 * uy.abs());
+    if span <= 1e-4 {
+        return 0.5;
+    }
+    ((local_pos.0 * ux + local_pos.1 * uy) / span + 0.5).clamp(0.0, 1.0)
+}
 
 impl SdfInstance {
     #[allow(clippy::too_many_arguments)]
@@ -211,6 +261,9 @@ impl SdfInstance {
             shadow_geom: s_geom,
             clip_rect: clip_rect.unwrap_or([0.0, 0.0, 0.0, 0.0]),
             corner_radii: [border_radius; 4],
+            bg_color_to: [0.0; 4],
+            gradient_geom: [0.0; 4],
+            gradient_box: [0.0; 4],
         }
     }
 
@@ -219,6 +272,32 @@ impl SdfInstance {
         if let Some(c) = corners {
             self.corner_radii = c;
         }
+        self
+    }
+
+    /// Gradiente linear opcional: `Some((to_color_rgba, angle_deg))` (0° = esquerda→direita,
+    /// 90° = cima→baixo); `None` desativa o gradiente e usa apenas `bg_color`.
+    pub fn with_gradient(mut self, to_color: Option<((f32, f32, f32, f32), f32)>) -> Self {
+        match to_color {
+            Some(((r, g, b, a), angle_deg)) => {
+                self.bg_color_to = [r, g, b, a];
+                self.gradient_geom = [1.0, angle_deg.to_radians(), 0.0, 0.0];
+            }
+            None => {
+                self.bg_color_to = [0.0; 4];
+                self.gradient_geom = [0.0; 4];
+            }
+        }
+        self
+    }
+
+    /// Caixa de referência `(x, y, w, h)` para o eixo do gradiente (ex.: trilha inteira do
+    /// slider); `None` usa o próprio `box_geom` da instância.
+    pub fn with_gradient_box(mut self, grad_box: Option<(f32, f32, f32, f32)>) -> Self {
+        self.gradient_box = match grad_box {
+            Some((x, y, w, h)) => [x, y, w, h],
+            None => [0.0; 4],
+        };
         self
     }
 }
@@ -278,6 +357,9 @@ impl SdfRectShader {
             (7, 24),
             (8, 28),
             (9, 32),
+            (10, 36),
+            (11, 40),
+            (12, 44),
         ] {
             gl.enable_vertex_attrib_array(loc);
             gl.vertex_attrib_pointer_f32(loc, 4, glow::FLOAT, false, stride, offset_floats * 4);
@@ -362,26 +444,17 @@ impl SdfRectShader {
         shadow: Option<BoxShadow>,
         alpha_factor: f32,
     ) {
-        let (s_col, s_geom) = if let Some((s_c, s_off, s_blur)) = shadow {
-            (
-                [s_c.0, s_c.1, s_c.2, s_c.3],
-                [s_off.0, s_off.1, s_blur, 1.0],
-            )
-        } else {
-            ([0.0; 4], [0.0; 4])
-        };
-
-        let inst = SdfInstance {
-            rect: [rect.0, rect.1, rect.2, rect.3],
-            box_geom: [inner_box.0, inner_box.1, inner_box.2, inner_box.3],
-            radius_border_alpha: [border_radius, border_width, alpha_factor, 0.0],
-            bg_color: [bg_color.0, bg_color.1, bg_color.2, bg_color.3],
-            border_color: [border_color.0, border_color.1, border_color.2, border_color.3],
-            shadow_color: s_col,
-            shadow_geom: s_geom,
-            clip_rect: [0.0; 4],
-            corner_radii: [border_radius; 4],
-        };
+        let inst = SdfInstance::new(
+            rect,
+            inner_box,
+            border_radius,
+            bg_color,
+            border_color,
+            border_width,
+            shadow,
+            alpha_factor,
+            None,
+        );
 
         self.draw_batch(resolution, &[inst]);
     }

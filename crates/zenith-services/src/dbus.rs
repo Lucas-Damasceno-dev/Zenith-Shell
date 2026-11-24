@@ -41,7 +41,7 @@ pub fn resolve_session_bus_address() -> Option<String> {
         }
     }
 
-    let uid = unsafe { libc::getuid() };
+    let uid = zenith_core::current_uid();
     let direct_sock = format!("/run/user/{}/bus", uid);
     if std::path::Path::new(&direct_sock).exists() {
         return Some(format!("unix:path={}", direct_sock));

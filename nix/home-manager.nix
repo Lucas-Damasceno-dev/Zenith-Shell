@@ -19,6 +19,16 @@ let
     slurp
     wf-recorder
     brightnessctl
+    curl # WeatherService (Open-Meteo HTTPS)
+    libnotify # notify-send
+    networkmanager # nmcli
+    udisks2 # udisksctl
+    xdg-utils # xdg-open
+    coreutils
+    procps # pkill
+    bash
+    fd
+    glib # gio
   ];
 in
 {
@@ -96,7 +106,7 @@ in
         MemoryHigh = "192M";
         CPUWeight = 200;
         Environment = [
-          "PATH=${cfg.package}/bin:${lib.makeBinPath runtimeDeps}"
+          "PATH=${cfg.package}/bin:${lib.makeBinPath runtimeDeps}:/run/current-system/sw/bin:/etc/profiles/per-user/%u/bin"
           "ZENITH_CONFIG_DIR=${config.home.homeDirectory}/.config/zenith"
           "MALLOC_ARENA_MAX=2"
         ];

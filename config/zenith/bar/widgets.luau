@@ -9,6 +9,7 @@
 -- e cada uma usa bar/custom com as chaves bar.custom_<n>.{label,icon,command,interval_s,...}.
 
 local Store = Zenith.import("core/store")
+local Common = Zenith.import("bar/common")
 
 export type WidgetDef = {
     id: string,
@@ -47,13 +48,13 @@ Registry.list = {
     { id = "media", label = "Mídia", icon = "󰝚", default_position = "center", default_slot = 1, module = "bar/media", deps = { "Media" }, keywords = "música player spotify tocar pausar faixa artista quickshell" },
     { id = "notifications", label = "Notificações", icon = "󰂚", default_position = "center", default_slot = 1, module = "bar/notifications", deps = { "NotificationHistory", "IsDND" }, keywords = "notificações avisos mensagens alertas dnd quickshell" },
     { id = "clock", label = "Hora e Data", icon = "󰅐", default_position = "center", default_slot = 2, module = "bar/clock", deps = { "time", "date" }, keywords = "hora data relógio calendário tempo quickshell" },
-    { id = "pomodoro", label = "Pomodoro", icon = "󰄉", default_position = "center", default_slot = 2, default_enabled = false, module = "bar/pomodoro", deps = {}, keywords = "pomodoro timer foco produtividade tempo quickshell" },
+    { id = "pomodoro", label = "Pomodoro", icon = "󰄉", default_position = "center", default_slot = 2, default_enabled = false, module = "bar/pomodoro", deps = { "tick:pomodoro" }, keywords = "pomodoro timer foco produtividade tempo quickshell" },
     { id = "weather", label = "Clima", icon = "󰖐", default_position = "center", default_slot = 3, module = "bar/weather", deps = { "Weather" }, keywords = "clima tempo temperatura previsão wttr chuva quickshell" },
     { id = "utility", label = "Hub de Utilidades", icon = "󰚩", default_position = "center", default_slot = 3, module = "bar/utility", deps = { "IsRecording" }, keywords = "utility hub ferramentas ia agy gravador quickshell" },
 
     -- Direita: Sistema, Status e Controles
     { id = "privacy", label = "Privacidade", icon = "󰍬", default_position = "right", default_slot = 1, module = "bar/privacy", deps = { "IsRecording", "Audio" }, keywords = "privacidade gravação microfone câmera mic cam recording quickshell" },
-    { id = "kdeconnect", label = "KDE Connect", icon = "󰄡", default_position = "right", default_slot = 1, module = "bar/kdeconnect", deps = {}, keywords = "kde connect telefone celular phone carga quickshell" },
+    { id = "kdeconnect", label = "KDE Connect", icon = "󰄡", default_position = "right", default_slot = 1, module = "bar/kdeconnect", deps = { "tick:20s" }, keywords = "kde connect telefone celular phone carga quickshell" },
     { id = "tray", label = "Bandeja", icon = "󱊔", default_position = "right", default_slot = 1, module = "bar/tray", deps = { "Tray" }, keywords = "bandeja ícones status dock snixembed quickshell" },
     { id = "usb", label = "Dispositivos USB", icon = "󱊞", default_position = "right", default_slot = 1, module = "bar/usb", deps = { "Usb" }, keywords = "usb pendrive armazenamento disco removível mídias udisks quickshell" },
     { id = "clipboard", label = "Clipboard", icon = "󰅌", default_position = "right", default_slot = 1, module = "bar/clipboard", deps = { "ClipboardHistory" }, keywords = "área de transferência clipboard histórico cópia colar quickshell" },
@@ -65,7 +66,7 @@ Registry.list = {
     { id = "brightness", label = "Brilho", icon = "󰃠", default_position = "right", default_slot = 2, module = "bar/brightness", deps = { "Brightness" }, keywords = "brilho tela luz backlight monitor quickshell" },
     { id = "bluetooth", label = "Bluetooth", icon = "󰂯", default_position = "right", default_slot = 2, module = "bar/bluetooth", deps = { "Bluetooth" }, keywords = "bluetooth fone parear conectar sem fio quickshell" },
     { id = "keyboard", label = "Teclado", icon = "󰌌", default_position = "right", default_slot = 2, module = "bar/keyboard", deps = { "KeyboardLayout" }, keywords = "teclado layout abnt2 us xkb idioma quickshell" },
-    { id = "degraded", label = "Estado do Sistema", icon = "󰅚", default_position = "right", default_slot = 2, module = "bar/degraded", deps = {}, keywords = "status degraded erros falhas alerta saúde quickshell" },
+    { id = "degraded", label = "Estado do Sistema", icon = "󰅚", default_position = "right", default_slot = 2, module = "bar/degraded", deps = { "tick:30s" }, keywords = "status degraded erros falhas alerta saúde quickshell" },
     { id = "recorder", label = "Gravação", icon = "󰑊", default_position = "right", default_slot = 3, module = "bar/recorder", deps = { "IsRecording" }, keywords = "gravação gravar tela vídeo captura wf-recorder quickshell" },
     { id = "caffeine", label = "Cafeína", icon = "󰅶", default_position = "right", default_slot = 3, module = "bar/caffeine", deps = {}, keywords = "cafeína ociosidade suspensão tela ligada swayidle quickshell" },
     { id = "control_center", label = "Central de Controle", icon = "󰕮", default_position = "right", default_slot = 3, module = "bar/control_center", deps = {}, keywords = "central controle atalhos painel quick toggles switches quickshell" },
@@ -293,13 +294,14 @@ local function stamp(v: any, depth: number?): string
 end
 
 local function call_service(name: string): any
-    local services = (Zenith :: any).Services
-    local fn = services and services[name]
-    if type(fn) ~= "function" then
-        return nil
+    if name == "tick:pomodoro" then
+        return if Store.get("services.pomodoro.running", false) == true then os.time() else "idle"
+    elseif name == "tick:20s" then
+        return math.floor(os.time() / 20)
+    elseif name == "tick:30s" then
+        return math.floor(os.time() / 30)
     end
-    local ok, res = pcall(fn)
-    return if ok then res else nil
+    return Common.service(name)
 end
 
 -- Assinatura do que o widget enxerga: versão do Store, saída da árvore (barra por monitor), props e

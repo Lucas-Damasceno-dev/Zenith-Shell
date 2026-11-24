@@ -193,6 +193,67 @@ impl ImageService {
 
         Ok(DecodedImage { width, height, rgba })
     }
+
+    /// Extrai uma cor de destaque vibrante (`#rrggbb`) de uma imagem local (PNG/SVG ou `file://`)
+    /// sem invocar Python/ImageMagick externos.
+    pub fn dominant_color_hex(src: &str) -> Option<String> {
+        let clean = src.strip_prefix("file://").unwrap_or(src).trim();
+        if clean.is_empty() || clean.starts_with("http://") || clean.starts_with("https://") {
+            return None;
+        }
+        let decoded = Self::load_image(clean, Some(24), Some(24)).ok()?;
+        Self::dominant_color_from_rgba(&decoded.rgba)
+    }
+
+    /// Calcula a cor dominante com ponderação por saturação e luminância equilibrada para UI.
+    pub fn dominant_color_from_rgba(rgba: &[u8]) -> Option<String> {
+        if rgba.len() < 4 {
+            return None;
+        }
+        let mut sum_r = 0.0f64;
+        let mut sum_g = 0.0f64;
+        let mut sum_b = 0.0f64;
+        let mut total_w = 0.0f64;
+
+        for px in rgba.chunks_exact(4) {
+            let a = px[3] as f64 / 255.0;
+            if a < 0.2 {
+                continue;
+            }
+            let (r, g, b) = (px[0] as f64, px[1] as f64, px[2] as f64);
+            let max_c = r.max(g).max(b);
+            let min_c = r.min(g).min(b);
+            let chroma = (max_c - min_c) / 255.0;
+            // Prioriza pixels cromáticos sobre cinzas/pretos de fundo de capa
+            let w = a * (0.15 + chroma * 2.5);
+            sum_r += r * w;
+            sum_g += g * w;
+            sum_b += b * w;
+            total_w += w;
+        }
+
+        if total_w <= 0.0 {
+            return None;
+        }
+
+        let mut r = (sum_r / total_w) / 255.0;
+        let mut g = (sum_g / total_w) / 255.0;
+        let mut b = (sum_b / total_w) / 255.0;
+        // Garante legibilidade mínima sobre superfícies escuras
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if lum < 0.35 && lum > 0.001 {
+            let boost = (0.42 / lum).min(2.2);
+            r = (r * boost).min(1.0);
+            g = (g * boost).min(1.0);
+            b = (b * boost).min(1.0);
+        }
+        Some(format!(
+            "#{:02x}{:02x}{:02x}",
+            (r * 255.0).round() as u8,
+            (g * 255.0).round() as u8,
+            (b * 255.0).round() as u8
+        ))
+    }
 }
 
 #[cfg(test)]

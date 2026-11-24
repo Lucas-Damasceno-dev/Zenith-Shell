@@ -9,7 +9,7 @@ local Widgets = Zenith.import("bar/widgets")
 local Common = Zenith.import("bar/common")
 
 -- props.scale (< 1): miniatura proporcional (prévia em Configurações) — geometria, fontes e paddings
-local function build(props: { preset_id: string?, scale: number? }?)
+local function build_inner(props: { preset_id: string?, scale: number? }?)
     local preset_id = if props and props.preset_id then props.preset_id else Store.get("bar.format_preset", "split_islands")
     local format_def = Formats.get(preset_id)
     local shape = format_def.shape or "bar"
@@ -166,21 +166,10 @@ local function build(props: { preset_id: string?, scale: number? }?)
         for s = 1, 3 do
             local mounted = Widgets.render_at(section_id, s, widget_props)
             if #mounted > 0 then
-                -- Fronteira entre vagas com widgets visíveis: respiro extra (gap + 4) para a
-                -- alocação 1/2/3 ser legível sem desenhar separador
-                local slot_has_visible = false
                 for _, node in ipairs(mounted) do
+                    -- Common.hidden (0×0) não entra na lista para não gerar gap vazio antes de widgets visíveis
                     if not (type(node) == "table" and node.width == 0 and node.height == 0) then
-                        slot_has_visible = true
-                    end
-                end
-                if slot_has_visible and visible > 0 then
-                    table.insert(slot_items, Zenith.Box({ id = id .. "_slot_gap_" .. tostring(s), width = sc(4), height = 0 }))
-                end
-                for _, node in ipairs(mounted) do
-                    table.insert(slot_items, node)
-                    -- Common.hidden (0×0) não conta: widget ocioso (mídia parada, sem bateria...)
-                    if not (type(node) == "table" and node.width == 0 and node.height == 0) then
+                        table.insert(slot_items, node)
                         visible += 1
                     end
                 end
@@ -530,9 +519,11 @@ local function build(props: { preset_id: string?, scale: number? }?)
 end
 
 local function Bar(props: { preset_id: string?, scale: number? }?)
-    -- Escala dos widgets (bar/common) vale só durante este render
+    -- Escala dos widgets e memo de serviços (bar/common) valem só durante este render
     Common.set_scale(if props and props.scale then props.scale else 1)
-    local ok, node = pcall(build, props)
+    Common.begin_frame()
+    local ok, node = pcall(build_inner, props)
+    Common.end_frame()
     Common.set_scale(1)
     if not ok then
         error(node, 0)

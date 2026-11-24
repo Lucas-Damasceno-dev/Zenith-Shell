@@ -279,22 +279,36 @@ local function snap_window(zone_id: string, addr: string?)
         end
     end
 
-    Zenith.spawn("hyprctl", { "monitors" }, 2000):andThen(function(res: any): any
-        local out = tostring(res and res.stdout or "")
-        local ox, oy = 0, 0
-        for block in string.gmatch(out .. "\nMonitor ", "(.-)\nMonitor ") do
-            if string.find(block, "focused: yes", 1, true) then
-                local bx, by = string.match(block, " at (%-?%d+)x(%-?%d+)")
-                ox, oy = tonumber(bx) or 0, tonumber(by) or 0
+    local outputs = Common.service("Outputs")
+    local resolved_sync = false
+    if type(outputs) == "table" then
+        for _, mon in ipairs(outputs) do
+            if type(mon) == "table" and mon.focused == true and type(mon.x) == "number" and type(mon.y) == "number" then
+                apply(mon.x, mon.y)
+                resolved_sync = true
                 break
             end
         end
-        apply(ox, oy)
-        return nil
-    end, function(_err: any): any
-        apply(0, 0)
-        return nil
-    end)
+    end
+
+    if not resolved_sync then
+        Zenith.spawn("hyprctl", { "monitors" }, 2000):andThen(function(res: any): any
+            local out = tostring(res and res.stdout or "")
+            local ox, oy = 0, 0
+            for block in string.gmatch(out .. "\nMonitor ", "(.-)\nMonitor ") do
+                if string.find(block, "focused: yes", 1, true) then
+                    local bx, by = string.match(block, " at (%-?%d+)x(%-?%d+)")
+                    ox, oy = tonumber(bx) or 0, tonumber(by) or 0
+                    break
+                end
+            end
+            apply(ox, oy)
+            return nil
+        end, function(_err: any): any
+            apply(0, 0)
+            return nil
+        end)
+    end
 
     Zenith.close()
 end

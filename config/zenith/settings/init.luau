@@ -110,9 +110,9 @@ type DomainDef = { id: string, icon: string, label: string, default_cat: string 
 local DOMAINS: { DomainDef } = {
     { id = "visual", icon = "󰏘", label = "Visual", default_cat = "appearance" },
     { id = "barra", icon = "󰘵", label = "Barra", default_cat = "bar" },
-    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
-    { id = "launcher", icon = "󰍉", label = "Apps", default_cat = "launcher" },
     { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
+    { id = "launcher", icon = "󰍉", label = "Launcher", default_cat = "launcher" },
+    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
     { id = "hypr", icon = "", label = "Hypr", default_cat = "hyprland" },
     { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
 }
@@ -154,6 +154,13 @@ local BAR_SUBITEMS: { TreeSubItem } = {
     { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab" },
 }
 
+local DOCK_SUBITEMS: { TreeSubItem } = {
+    { id = "all", label = "Tudo", store_key = "ui.settings.dock_tab" },
+    { id = "general", label = "Geral & Estilo", store_key = "ui.settings.dock_tab" },
+    { id = "behavior", label = "Comportamento", store_key = "ui.settings.dock_tab" },
+    { id = "pinned", label = "Fixados", store_key = "ui.settings.dock_tab" },
+}
+
 local HYPR_SUBITEMS: { TreeSubItem } = {
     { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab" },
     { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
@@ -183,7 +190,8 @@ local function Settings()
     end
 
     local function nav_sub_item(parent_id: string, sub: TreeSubItem)
-        local current_tab = tostring(Store.get(sub.store_key, if parent_id == "bar" then "formats" else "geral") or "")
+        local def_tab = if parent_id == "bar" then "formats" elseif parent_id == "dock" then "all" else "geral"
+        local current_tab = tostring(Store.get(sub.store_key, def_tab) or "")
         local is_sub_active = active ~= nil and active.id == parent_id and current_tab == sub.id
         return Zenith.Box({
             id = "nav_sub_" .. parent_id .. "_" .. sub.id,
@@ -217,11 +225,13 @@ local function Settings()
     local function nav_item(cat: any)
         local is_active = active ~= nil and active.id == cat.id
         local is_modified = modified(cat) > 0
-        local has_tree = cat.id == "bar" or cat.id == "hyprland"
+        local has_tree = cat.id == "bar" or cat.id == "hyprland" or cat.id == "dock"
         local is_tree_open = false
         if has_tree then
-            local tree_key = if cat.id == "bar" then "ephemeral:settings.tree.bar" else "ephemeral:settings.tree.hyprland"
-            local def_open = if cat.id == "bar" then (active_domain == "barra") else (active_domain == "hypr")
+            local tree_key = "ephemeral:settings.tree." .. cat.id
+            local def_open = (cat.id == "bar" and active_domain == "barra")
+                or (cat.id == "hyprland" and active_domain == "hypr")
+                or (cat.id == "dock" and active_domain == "dock")
             is_tree_open = Store.get(tree_key, def_open) == true
         end
 
@@ -332,7 +342,7 @@ local function Settings()
                     local node, tree_open = nav_item(cat)
                     table.insert(list_items, node)
                     if tree_open then
-                        local sublist = if cat.id == "bar" then BAR_SUBITEMS else HYPR_SUBITEMS
+                        local sublist = if cat.id == "bar" then BAR_SUBITEMS elseif cat.id == "dock" then DOCK_SUBITEMS else HYPR_SUBITEMS
                         for _, sub in ipairs(sublist) do
                             table.insert(list_items, nav_sub_item(cat.id, sub))
                         end

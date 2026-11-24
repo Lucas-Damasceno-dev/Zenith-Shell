@@ -1,5 +1,7 @@
-# Instalação manual (fora do Home Manager): `just install` compila, instala em ~/.local/bin e
-# habilita esta unit + zenith-cliphist.service. Com Home Manager use programs.zenith-shell.
+# LEGADO / COMPATIBILIDADE: a unit canônica agora é `systemd/user/zenith-shell.service`
+# (que declara `Alias=zenith.service` e é instalada por `just install`).
+# Este arquivo é mantido apenas por compatibilidade; `just install` remove cópias legadas
+# de ~/.config/systemd/user/zenith.service para evitar duas instâncias simultâneas.
 [Unit]
 Description=Zenith Desktop Shell (Engine Base v3)
 PartOf=graphical-session.target

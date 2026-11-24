@@ -74,10 +74,11 @@ impl WaylandApp {
         let (mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (48, 14, 0, 0);
         let mut layer_level = Layer::Overlay;
         let mut kb_mode = if is_lock { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
-        let mut exclusive = 0;
+        let mut exclusive = -1;
         let mut focus_input = None;
         let mut auto_close_ms = None;
         let mut ui_scale = 1.0f32;
+        let anchor_box = self.popup_anchor_box.take();
 
         if let Some(meta) = root_ui.window_meta().cloned() {
             let mut dynamic_anchor = Anchor::empty();
@@ -169,6 +170,27 @@ impl WaylandApp {
         } else if (ui_scale - 1.0).abs() > f32::EPSILON {
             width = (width as f32 * ui_scale).ceil() as u32;
             height = (height as f32 * ui_scale).ceil() as u32;
+        }
+
+        // Posiciona popups de barra imediatamente abaixo (ou acima) do widget clicado
+        let is_modal_center = matches!(
+            id.to_lowercase().as_str(),
+            "launcher" | "settings" | "wallpaper" | "cheatsheet" | "displayidentifier" | "windowlayout" | "desktopcanvas" | "lock" | "lockscreen" | "screenframe" | "frame"
+        );
+        if !is_fullscreen && !is_modal_center {
+            if let Some((wx, _wy, ww, _wh)) = anchor_box {
+                let sw = self.screen_width.max(1366) as i32;
+                let side_margin = 8i32;
+                let center_x = wx + ww * 0.5;
+                let max_left = (sw - width as i32 - side_margin).max(side_margin);
+                let left = (center_x - (width as f32 * 0.5)).round() as i32;
+                anchor = (anchor & (Anchor::TOP | Anchor::BOTTOM)) | Anchor::LEFT;
+                if !anchor.intersects(Anchor::TOP | Anchor::BOTTOM) {
+                    anchor |= Anchor::TOP;
+                }
+                margin_left = left.clamp(side_margin, max_left);
+                margin_right = 0;
+            }
         }
 
         let t_ready = t_start.elapsed();

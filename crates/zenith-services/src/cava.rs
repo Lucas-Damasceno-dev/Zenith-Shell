@@ -90,7 +90,7 @@ pub fn open_fifo_safely(path: &Path) -> Option<std::fs::File> {
         .ok()?;
 
     let meta = file.metadata().ok()?;
-    let uid = unsafe { libc::getuid() };
+    let uid = zenith_core::current_uid();
 
     if !meta.file_type().is_fifo() {
         return None;
@@ -104,7 +104,7 @@ pub fn open_fifo_safely(path: &Path) -> Option<std::fs::File> {
 }
 
 fn find_fifo() -> Option<PathBuf> {
-    let uid = unsafe { libc::getuid() };
+    let uid = zenith_core::current_uid();
     let candidates = [
         PathBuf::from(format!("/run/user/{}/cava.fifo", uid)),
         PathBuf::from("/tmp/cava.fifo"),

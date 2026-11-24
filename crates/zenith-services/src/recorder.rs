@@ -23,7 +23,7 @@ impl RecorderService {
     /// Resolves a secure destination directory owned exclusively by the current user
     /// (e.g. $XDG_RUNTIME_DIR or /run/user/<uid>) to prevent symlink and privilege attacks.
     pub fn default_recording_path(now: u64) -> PathBuf {
-        let uid = unsafe { libc::getuid() };
+        let uid = zenith_core::current_uid();
         let run_dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .filter(|p| p.is_dir())
@@ -46,7 +46,7 @@ impl RecorderService {
     }
 
     fn find_recorder_pid() -> Option<i32> {
-        let current_uid = unsafe { libc::getuid() };
+        let current_uid = zenith_core::current_uid();
         if let Ok(entries) = std::fs::read_dir("/proc") {
             for entry in entries.flatten() {
                 // Ensure process directory is owned by the current user
@@ -88,22 +88,32 @@ impl RecorderService {
 
     /// Whether screen recording is currently active.
     /// Também detecta gravações iniciadas fora do `toggle_recording` (ex.: `cmd:wf-recorder ...` da
-    /// barra): varre /proc no máximo 1×/s e cacheia o resultado.
+    /// barra): atualiza `/proc` em background no máximo 1×/s sem bloquear a thread de renderização.
     pub fn is_recording() -> bool {
         if IS_RECORDING.load(Ordering::Relaxed) {
             return true;
         }
+        static PROBING: AtomicBool = AtomicBool::new(false);
         let cache = RECORDER_CACHE.get_or_init(|| std::sync::RwLock::new((false, std::time::Instant::now())));
         if let Ok(guard) = cache.read() {
-            if guard.1.elapsed() < std::time::Duration::from_secs(1) && !guard.0 {
-                return false;
+            if guard.1.elapsed() < std::time::Duration::from_secs(2) {
+                return guard.0;
             }
         }
-        let active = Self::find_recorder_pid().is_some();
-        if let Ok(mut guard) = cache.write() {
-            *guard = (active, std::time::Instant::now());
+        if !PROBING.swap(true, Ordering::AcqRel) {
+            let _ = std::thread::Builder::new()
+                .name("zenith-rec-probe".into())
+                .spawn(|| {
+                    let active = Self::find_recorder_pid().is_some();
+                    if let Some(lock) = RECORDER_CACHE.get() {
+                        if let Ok(mut g) = lock.write() {
+                            *g = (active, std::time::Instant::now());
+                        }
+                    }
+                    PROBING.store(false, Ordering::Release);
+                });
         }
-        active
+        cache.read().map(|g| g.0).unwrap_or(false)
     }
 
     /// Toggle screen recording via `wf-recorder`.

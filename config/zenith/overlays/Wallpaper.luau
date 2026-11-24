@@ -226,6 +226,58 @@ local function fetch_wallpapers()
 
     Store.set(FETCHING_KEY, true)
     local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
+    local native_scan = (Zenith.Services :: any).ScanWallpapers
+    if type(native_scan) == "function" then
+        native_scan(wp_dir, 0):andThen(function(cat: any): any
+            Store.set(FETCHING_KEY, false)
+            if type(cat) ~= "table" or type(cat.items) ~= "table" then
+                return nil
+            end
+            local items: { WallpaperItem } = {}
+            local current_path = tostring(cat.current or "")
+            local total_c = 0
+            local fav_c = 0
+            local bing_c = 0
+            local anime_c = 0
+            local live_c = 0
+            for _, raw in ipairs(cat.items) do
+                local p_fav = raw.favorite == true
+                local p_cat = tostring(raw.category or "general")
+                local p_vid = raw.is_video == true
+                local p_curr = raw.current == true
+                total_c += 1
+                if p_fav then fav_c += 1 end
+                if p_cat == "bing" then bing_c += 1
+                elseif p_cat == "anime" then anime_c += 1
+                elseif p_cat == "live" or p_vid then live_c += 1 end
+                table.insert(items, {
+                    path = tostring(raw.path or ""),
+                    thumb = tostring(raw.thumb or raw.path or ""),
+                    title = tostring(raw.title or ""),
+                    name = tostring(raw.name or ""),
+                    favorite = p_fav,
+                    category = p_cat,
+                    isCurrent = p_curr,
+                    isVideo = p_vid,
+                    size = tonumber(raw.size) or 0,
+                })
+            end
+            Store.set(LIST_KEY, items)
+            if current_path ~= "" then
+                Store.set(CURRENT_KEY, current_path)
+            end
+            Store.set(TOTAL_KEY, total_c)
+            Store.set(FAV_COUNT_KEY, fav_c)
+            Store.set(BING_COUNT_KEY, bing_c)
+            Store.set(ANIME_COUNT_KEY, anime_c)
+            Store.set(LIVE_COUNT_KEY, live_c)
+            return nil
+        end):catch(function(_err: any): any
+            Store.set(FETCHING_KEY, false)
+            return nil
+        end)
+        return
+    end
     local p = Zenith.spawn("python3", { "-c", PYTHON_CATALOG_FETCHER, wp_dir }, 5000)
     p:andThen(function(res: any): any
         Store.set(FETCHING_KEY, false)

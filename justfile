@@ -68,7 +68,7 @@ ci: lint test luau-check test-fast
 
 # Fast-path for UI/Luau agents: static assertions without triggering Cargo locks
 test-fast:
-    for t in tests/test_*.py; do python3 "$t" >/dev/null 2>&1 || { echo "FALHOU: $t"; python3 "$t"; exit 1; }; done; echo "test-fast: $(ls tests/test_*.py | wc -l) arquivos ok"
+    python3 scripts/run-fast-tests.py
 
 # Gate de worker (agy-delegate) para mudanças só em Luau: segundos, sem nix develop nem cargo
 gate: luau-check test-fast
@@ -132,15 +132,17 @@ deploy:
 # Instalação manual (fora do Home Manager): binário em ~/.local/bin + units systemd do usuário
 install:
     {{cargo_bin}} install --locked --path crates/zenith-cli --root ~/.local
-    install -Dm644 systemd/user/zenith.service ~/.config/systemd/user/zenith.service
+    -systemctl --user disable --now zenith.service
+    rm -f ~/.config/systemd/user/zenith.service
+    install -Dm644 systemd/user/zenith-shell.service ~/.config/systemd/user/zenith-shell.service
     install -Dm644 systemd/user/zenith-cliphist.service ~/.config/systemd/user/zenith-cliphist.service
     systemctl --user daemon-reload
-    systemctl --user enable --now zenith.service zenith-cliphist.service
+    systemctl --user enable --now zenith-shell.service zenith-cliphist.service
 
 # Remove a instalação manual (binário e units)
 uninstall:
-    -systemctl --user disable --now zenith.service zenith-cliphist.service
-    rm -f ~/.local/bin/zenith ~/.config/systemd/user/zenith.service ~/.config/systemd/user/zenith-cliphist.service
+    -systemctl --user disable --now zenith-shell.service zenith.service zenith-cliphist.service
+    rm -f ~/.local/bin/zenith ~/.config/systemd/user/zenith-shell.service ~/.config/systemd/user/zenith.service ~/.config/systemd/user/zenith-cliphist.service
     systemctl --user daemon-reload
 
 # Build optimized release binary

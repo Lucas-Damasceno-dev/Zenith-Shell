@@ -79,12 +79,15 @@ impl CompositorService {
         CompositorKind::GenericWayland
     }
 
-    /// Detecta o compositor rodando na sessão atual.
+    /// Detecta o compositor rodando na sessão atual (memoizado por sessão).
     pub fn detect() -> CompositorKind {
-        let hypr = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok();
-        let niri = std::env::var("NIRI_SOCKET").ok();
-        let sway = std::env::var("SWAYSOCK").ok();
-        Self::detect_from_env(hypr.as_deref(), niri.as_deref(), sway.as_deref())
+        static DETECTED: std::sync::OnceLock<CompositorKind> = std::sync::OnceLock::new();
+        *DETECTED.get_or_init(|| {
+            let hypr = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok();
+            let niri = std::env::var("NIRI_SOCKET").ok();
+            let sway = std::env::var("SWAYSOCK").ok();
+            Self::detect_from_env(hypr.as_deref(), niri.as_deref(), sway.as_deref())
+        })
     }
 
     pub fn info() -> CompositorInfo {
@@ -354,7 +357,7 @@ pub fn parse_sway_workspaces(raw: &str) -> Option<WorkspacesSnapshot> {
     })
 }
 
-fn find_sway_focused<'a>(node: &'a Value) -> Option<&'a Value> {
+fn find_sway_focused(node: &Value) -> Option<&Value> {
     if node.get("focused").and_then(Value::as_bool).unwrap_or(false)
         && node.get("type").and_then(Value::as_str).is_some_and(|t| t == "con" || t == "floating_con")
     {

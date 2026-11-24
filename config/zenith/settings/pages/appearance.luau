@@ -141,7 +141,7 @@ local function AppearancePage()
     local theme_source_label = if Theme.source == "matugen" then "Papel de Parede (Matugen)" else "Catppuccin " .. (if dark then "Mocha" else "Latte")
 
     return C.page("page_appearance_settings", "Aparência", "Cores, tipografia e escalas visuais de toda a shell.", {
-        -- Cartão de Resumo Visual & Ações Rápidas
+        -- Cartão de Resumo Visual & Ações Rápidas + Paleta em uso
         C.section("Resumo do Tema Ativo", string.format("Modo %s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
             Zenith.Box({
                 direction = "row",
@@ -201,14 +201,51 @@ local function AppearancePage()
                 },
             }),
             component_preview(),
+            Zenith.Box({ id = "appearance_swatches", direction = "row", gap = Theme.space.xs, width = "100%", padding = { top = Theme.space.xs }, children = swatches }),
         }),
         C.inline_row("Modo", "Variante escura ou clara", C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
             { value = true, label = "󰖔  Escuro" },
             { value = false, label = "󰖨  Claro" },
         })),
-        C.section("Cor de destaque", "Ajustada ao modo claro/escuro", {
-            Zenith.Box({ id = "appearance_accents", direction = "row", flex_wrap = "wrap", gap = Theme.space.xs, width = "100%", children = accents }),
-            C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
+        Zenith.Box({
+            direction = "column",
+            gap = 6,
+            width = "100%",
+            max_width = C.content_width(),
+            padding = { horizontal = 0, top = 0, bottom = 2 },
+            children = {
+                Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    gap = Theme.space.sm,
+                    width = "100%",
+                    padding = { top = 5, bottom = 0 },
+                    children = {
+                        Zenith.Box({
+                            direction = "column",
+                            gap = 1,
+                            flex_shrink = 0,
+                            children = {
+                                Zenith.Text({ text = "Cor de destaque", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
+                                Zenith.Text({ text = "Ajustada ao modo claro/escuro", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            },
+                        }),
+                        Zenith.Box({
+                            id = "appearance_accents",
+                            direction = "row",
+                            flex_wrap = "wrap",
+                            justify_content = "flex_end",
+                            gap = Theme.space.xs,
+                            flex_grow = 1,
+                            min_width = 0,
+                            children = accents,
+                        }),
+                    },
+                }),
+                C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
+            },
         }),
         C.accordion("appearance_palette_source", "Fonte da paleta", "· " .. (if palette == "matugen" then "Matugen" else "Catppuccin"), false, {
             Zenith.Text({ text = fallback_note, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
@@ -216,9 +253,6 @@ local function AppearancePage()
                 { value = "matugen", label = "Papel de parede", hint = "Cores do wallpaper" },
                 { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
             }),
-        }),
-        C.accordion("appearance_palette_swatches", "Paleta em uso", "· " .. theme_source_label, false, {
-            Zenith.Box({ id = "appearance_swatches", direction = "row", gap = Theme.space.xs, width = "100%", children = swatches }),
         }),
         C.section("Tipografia", "Família da fonte da interface", {
             C.row({

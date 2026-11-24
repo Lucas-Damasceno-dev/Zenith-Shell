@@ -99,6 +99,12 @@ pub use power::{PowerProfileService, PowerService};
 pub mod image;
 pub use image::{DecodedImage, ImageService};
 
+pub mod fs_catalog;
+pub use fs_catalog::{
+    percent_decode, recent_files, recent_projects, scan_wallpapers, trash_count, WallpaperCatalog,
+    WallpaperCatalogItem,
+};
+
 pub mod icon;
 pub use icon::XdgIconResolver;
 

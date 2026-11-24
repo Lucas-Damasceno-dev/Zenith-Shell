@@ -96,32 +96,85 @@ local function WallpaperPage()
     end
 
     local real_count = Store.get("ephemeral:wallpaper.settings_count", nil)
-    if real_count == nil and not is_preview and Store.get("ephemeral:wallpaper.settings_counting", false) ~= true then
+    local thumbs = Store.get("ephemeral:wallpaper.settings_thumbs", nil)
+    if (real_count == nil or thumbs == nil) and not is_preview and Store.get("ephemeral:wallpaper.settings_counting", false) ~= true then
         Store.set("ephemeral:wallpaper.settings_counting", true)
         pcall(function()
-            local count_py = [[
-import os, sys
-d = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else os.path.expanduser('~/.local/share/wallpapers')
-exts = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm')
-n = 0
-if os.path.isdir(d):
-    for _, _, files in os.walk(d):
-        for f in files:
-            if f.lower().endswith(exts):
-                n += 1
-print(n)
-]]
-            local p = Zenith.spawn("python3", { "-c", count_py, wp_dir_display }, 3000)
-            if p and type(p.andThen) == "function" then
-                p:andThen(function(res: any): any
+            local native_scan = (Zenith.Services :: any).ScanWallpapers
+            if type(native_scan) == "function" then
+                native_scan(wp_dir_display, 12):andThen(function(cat: any): any
                     Store.set("ephemeral:wallpaper.settings_counting", false)
-                    local out = if type(res) == "table" and type(res.stdout) == "string" then tonumber(string.match(res.stdout, "%d+")) else nil
-                    Store.set("ephemeral:wallpaper.settings_count", out or 0)
+                    local parsed_thumbs: { { path: string, name: string } } = {}
+                    local count_val = if type(cat) == "table" then (tonumber(cat.count) or 0) else 0
+                    if type(cat) == "table" and type(cat.items) == "table" then
+                        for _, item in ipairs(cat.items) do
+                            if item.is_video ~= true and type(item.path) == "string" then
+                                table.insert(parsed_thumbs, { path = item.path, name = tostring(item.name or "") })
+                            end
+                        end
+                    end
+                    Store.set("ephemeral:wallpaper.settings_count", count_val)
+                    Store.set("ephemeral:wallpaper.settings_thumbs", parsed_thumbs)
                     return nil
                 end):catch(function(_err: any): any
                     Store.set("ephemeral:wallpaper.settings_counting", false)
                     return nil
                 end)
+                return
+            end
+            local scan_py = [[
+import os, sys, json
+d = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else os.path.expanduser('~/.local/share/wallpapers')
+img_exts = ('.jpg', '.jpeg', '.png', '.webp')
+vid_exts = ('.gif', '.mp4', '.webm')
+imgs = []
+n = 0
+if os.path.isdir(d):
+    for root, _, files in os.walk(d):
+        for f in files:
+            fl = f.lower()
+            if fl.endswith(img_exts) or fl.endswith(vid_exts):
+                n += 1
+                if fl.endswith(img_exts) and not f.startswith('.'):
+                    p = os.path.join(root, f)
+                    try:
+                        imgs.append((os.path.getmtime(p), p, f))
+                    except OSError:
+                        pass
+imgs.sort(key=lambda x: x[0], reverse=True)
+print(n)
+for _, p, f in imgs[:12]:
+    print(f"{p}\t{f}")
+]]
+            local p = Zenith.spawn("python3", { "-c", scan_py, wp_dir_display }, 3000)
+            if p and type(p.andThen) == "function" then
+                p:andThen(function(res: any): any
+                    Store.set("ephemeral:wallpaper.settings_counting", false)
+                    local raw = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
+                    local parsed_thumbs: { { path: string, name: string } } = {}
+                    local count_val = 0
+                    local first = true
+                    for line in string.gmatch(raw, "[^\r\n]+") do
+                        if first then
+                            count_val = tonumber(line) or 0
+                            first = false
+                        else
+                            local img_p, img_n = string.match(line, "^([^\t]+)\t(.+)$")
+                            if img_p and img_n then
+                                table.insert(parsed_thumbs, { path = img_p, name = img_n })
+                            end
+                        end
+                    end
+                    Store.set("ephemeral:wallpaper.settings_count", count_val)
+                    Store.set("ephemeral:wallpaper.settings_thumbs", parsed_thumbs)
+                    return nil
+                end)
+                if type(p.catch) == "function" then
+                    p:catch(function(_err: any): any
+                        Store.set("ephemeral:wallpaper.settings_counting", false)
+                        return nil
+                    end)
+                end
             else
                 Store.set("ephemeral:wallpaper.settings_counting", false)
             end
@@ -129,56 +182,137 @@ print(n)
     end
 
     local library_summary = if type(real_count) == "number"
-        then string.format("%d arquivos encontrados em %s — a prévia abaixo mostra apenas 6 amostras ilustrativas.", real_count, wp_dir_display)
-        else string.format("Diretório: %s — a prévia abaixo mostra 6 amostras; clique em Abrir Galeria para ver todos os arquivos.", wp_dir_display)
+        then string.format("%d papéis de parede em %s", real_count, wp_dir_display)
+        else wp_dir_display
 
-    return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria de wallpapers, troca dinâmica, geração de paleta Matugen e integração com o sistema.", {
-        C.section("Galeria de Wallpapers", "Abre a grade completa com miniaturas, busca, favoritos e controles de tema.", {
-            Zenith.Box({
-                id = "wallpaper_library_status",
-                direction = "row",
-                align_items = "center",
-                gap = Theme.space.sm,
-                width = "100%",
-                padding = { horizontal = 10, vertical = 8 },
-                background = Theme.surface_container_low,
-                border_width = 1,
-                border_color = Theme.hairline,
-                border_radius = Theme.radius.md,
-                children = {
-                    Zenith.Text({ text = "󰉋", font_size = Theme.font.title, color = Theme.primary }),
-                    Zenith.Text({
-                        text = library_summary,
-                        font_size = Theme.font.caption,
-                        color = Theme.text_muted,
-                        flex_grow = 1,
-                        wrap = true,
-                    } :: any),
-                },
-            }),
-            C.overlay_preview("preview_wallpaper_overlay", "Wallpaper"),
-            C.grid({
-                Zenith.Box({
+    local thumb_w = math.max(80, math.floor((C.content_width() - 24) / 4) - 10)
+    local thumb_cards: { any } = {}
+    if type(thumbs) == "table" then
+        for i, item in ipairs(thumbs) do
+            if type(item) == "table" and type(item.path) == "string" then
+                local img_path = item.path
+                local img_name = tostring(item.name or ("Wallpaper " .. tostring(i)))
+                table.insert(thumb_cards, Zenith.Box({
+                    id = "wp_thumb_" .. tostring(i),
+                    direction = "column",
+                    gap = 4,
                     flex_grow = 1,
                     flex_basis = 0,
                     min_width = 0,
+                    padding = 4,
+                    background = Theme.surface_container_low,
+                    border_width = 1,
+                    border_color = Theme.hairline,
+                    border_radius = Theme.radius.md,
+                    hover_border_color = Theme.primary,
+                    cursor = "pointer",
+                    tooltip = "Aplicar: " .. img_name,
+                    on_click = function()
+                        run_script_cmd({ "--set", img_path })
+                    end,
                     children = {
-                        C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria de Wallpapers", function()
-                            Zenith.action("popup:toggle:Wallpaper")
-                        end, true),
+                        Zenith.Image({
+                            src = img_path,
+                            width = thumb_w,
+                            height = 72,
+                            border_radius = Theme.radius.sm,
+                        }),
+                        Zenith.Text({
+                            text = img_name,
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                            truncate = true,
+                        }),
                     },
-                }),
+                }))
+            end
+        end
+    end
+
+    local gallery_children: { any } = {
+        Zenith.Box({
+            id = "wallpaper_library_status",
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            gap = Theme.space.sm,
+            width = "100%",
+            padding = { horizontal = 10, vertical = 6 },
+            background = Theme.surface_container_low,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.md,
+            children = {
                 Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = Theme.space.sm,
                     flex_grow = 1,
-                    flex_basis = 0,
                     min_width = 0,
                     children = {
-                        C.button("btn_open_wallpaper_folder", "󰉋", "Abrir Pasta no Gerenciador", open_folder),
+                        Zenith.Text({ text = "󰉋", font_size = Theme.font.body, color = Theme.primary }),
+                        Zenith.Text({
+                            text = library_summary,
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                            truncate = true,
+                            flex_grow = 1,
+                        } :: any),
                     },
                 }),
-            }, 2),
+                C.icon_button("btn_refresh_wallpaper_thumbs", "󰑐", "Atualizar miniaturas", function()
+                    Store.set("ephemeral:wallpaper.settings_thumbs", nil)
+                    Store.set("ephemeral:wallpaper.settings_count", nil)
+                end),
+            },
         }),
-        C.section("Ações Rápidas", "Comandos rápidos para controle do papel de parede e sincronização.", {
+    }
+    if #thumb_cards > 0 then
+        table.insert(gallery_children, Zenith.Box({
+            id = "preview_wallpaper_overlay",
+            direction = "column",
+            width = "100%",
+            overflow = "hidden",
+            children = { C.grid(thumb_cards, 4) },
+        }))
+    else
+        table.insert(gallery_children, Zenith.Box({
+            id = "preview_wallpaper_overlay",
+            direction = "row",
+            width = "100%",
+            children = {
+                Zenith.Text({
+                    text = "Nenhuma imagem encontrada no diretório configurado.",
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                }),
+            },
+        }))
+    end
+    table.insert(gallery_children, C.grid({
+        Zenith.Box({
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            children = {
+                C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria Completa", function()
+                    Zenith.action("popup:toggle:Wallpaper")
+                end, true),
+            },
+        }),
+        Zenith.Box({
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            children = {
+                C.button("btn_open_wallpaper_folder", "󰉋", "Abrir Pasta", open_folder),
+            },
+        }),
+    }, 2))
+
+    return C.page("settings_page_wallpaper", "Papel de Parede", "Escolha uma imagem ou ajuste backend e paleta Matugen.", {
+        C.section("Wallpapers", "Clique em uma imagem para aplicar imediatamente.", gallery_children),
+        C.section("Ações Rápidas", "Troca aleatória e sincronização de paleta.", {
             C.grid({
                 Zenith.Box({
                     flex_grow = 1,

@@ -1,0 +1,24 @@
+# Instalação manual (fora do Home Manager): `just install` compila, instala em ~/.local/bin e
+# habilita esta unit + zenith-cliphist.service. Com Home Manager use programs.zenith-shell.
+[Unit]
+Description=Zenith Desktop Shell (Engine Base v3)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/zenith daemon %h/.config/zenith/bar.luau
+ExecReload=%h/.local/bin/zenith reload
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+MemoryMax=256M
+MemoryHigh=192M
+CPUWeight=200
+Environment=ZENITH_CONFIG_DIR=%h/.config/zenith
+Environment=MALLOC_ARENA_MAX=2
+
+[Install]
+WantedBy=graphical-session.target
+Alias=zenith.service

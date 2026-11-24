@@ -88,6 +88,16 @@ local function poll_trash_count()
         return
     end
     pcall(function()
+        local native_tc = (Zenith.Services :: any).TrashCount
+        if type(native_tc) == "function" then
+            native_tc():andThen(function(count: any)
+                if type(count) == "number" then
+                    Store.set("ephemeral:dock.trash_count", count)
+                end
+                return nil
+            end)
+            return
+        end
         if type(Zenith.spawn) == "function" then
             local p = Zenith.spawn("gio", { "list", "trash:///" }, 3000)
             if p and type(p.andThen) == "function" then
@@ -113,6 +123,16 @@ local function poll_recent_files()
         return
     end
     pcall(function()
+        local native_rf = (Zenith.Services :: any).RecentFiles
+        if type(native_rf) == "function" then
+            native_rf("", 8):andThen(function(files: any)
+                if type(files) == "table" then
+                    Store.set("ephemeral:dock.recent_files", files)
+                end
+                return nil
+            end)
+            return
+        end
         if type(Zenith.spawn) == "function" then
             local script = [[
 import os, sys, urllib.parse, xml.etree.ElementTree as ET

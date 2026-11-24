@@ -300,6 +300,19 @@ local function refresh_hyprland_binds()
         return
     end
     Store.set(BINDS_TS_KEY, now)
+    local native_binds = (Zenith.Services :: any).HyprKeybinds
+    if type(native_binds) == "function" then
+        native_binds():andThen(function(raw_json: any): any
+            if type(raw_json) == "string" and raw_json ~= "" then
+                local parsed = parse_hyprctl_binds(raw_json)
+                if #parsed > 0 then
+                    Store.set(BINDS_KEY, parsed)
+                end
+            end
+            return nil
+        end)
+        return
+    end
     local p = Zenith.spawn("hyprctl", { "-j", "binds" }, 3000)
     p:andThen(function(res: any): any
         local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
