@@ -11,8 +11,8 @@ use super::custom_shader::CustomShaderPipeline;
 use super::image_cache::ImageCache;
 use super::primitives::{SdfInstance, SdfRectShader};
 
-/// (texto, família, peso, layout moldado, último acesso) por (hash do texto, tamanho).
-type ShapedTextEntry = (String, String, u16, CachedTextLayout, u64);
+/// (texto, família, peso, letter_spacing_bits, line_height_bits, layout moldado, último acesso) por (hash, tamanho).
+type ShapedTextEntry = (String, String, u16, Option<u32>, Option<u32>, CachedTextLayout, u64);
 /// Retângulo (x, y, largura, altura) ou cor RGBA em f32.
 type Rect4 = (f32, f32, f32, f32);
 
@@ -120,8 +120,21 @@ fn shadow_quad_rect(
 }
 
 #[inline]
-fn gradient_fill(g: &zenith_layout::GradientStyle) -> (Rect4, (Rect4, f32)) {
-    (color_to_norm(g.from), (color_to_norm(g.to), g.angle))
+fn apply_gradient_style(
+    inst: SdfInstance,
+    grad: Option<&zenith_layout::GradientStyle>,
+) -> SdfInstance {
+    match grad {
+        Some(g) => match g.kind {
+            zenith_layout::GradientKind::Linear => {
+                inst.with_gradient(Some((color_to_norm(g.to), g.angle)))
+            }
+            zenith_layout::GradientKind::Radial => {
+                inst.with_radial_gradient(color_to_norm(g.to), g.cx, g.cy, g.radius)
+            }
+        },
+        None => inst,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -312,7 +325,7 @@ impl GlesRenderer {
         font_weight_opt: Option<u16>,
         font_system: &mut FontSystem,
     ) -> CachedTextLayout {
-        self.get_or_shape_text_wrapped(text, font_size, font_family_opt, font_weight_opt, None, font_system)
+        self.get_or_shape_text_styled(text, font_size, font_family_opt, font_weight_opt, None, None, None, font_system)
     }
 
     /// Como `get_or_shape_text`, quebrando linhas em `wrap_width` px físicos quando informado
@@ -325,6 +338,22 @@ impl GlesRenderer {
         wrap_width: Option<f32>,
         font_system: &mut FontSystem,
     ) -> CachedTextLayout {
+        self.get_or_shape_text_styled(text, font_size, font_family_opt, font_weight_opt, wrap_width, None, None, font_system)
+    }
+
+    /// Como `get_or_shape_text_wrapped`, aplicando `letter_spacing` (em) e `line_height`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_or_shape_text_styled(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
+        wrap_width: Option<f32>,
+        letter_spacing: Option<f32>,
+        line_height_opt: Option<f32>,
+        font_system: &mut FontSystem,
+    ) -> CachedTextLayout {
         use std::hash::{Hash, Hasher};
         self.text_shaping_access_counter = self.text_shaping_access_counter.wrapping_add(1);
         let current_access = self.text_shaping_access_counter;
@@ -332,16 +361,26 @@ impl GlesRenderer {
         let default_family = current_font_family();
         let font_family = font_family_opt.unwrap_or(default_family);
         let font_weight = font_weight_opt.unwrap_or(400);
+        let ls_bits = letter_spacing.map(f32::to_bits);
+        let lh_bits = line_height_opt.map(f32::to_bits);
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut hasher);
         font_family.hash(&mut hasher);
         font_weight.hash(&mut hasher);
         wrap_width.map(|w| w.round() as i32).hash(&mut hasher);
+        ls_bits.hash(&mut hasher);
+        lh_bits.hash(&mut hasher);
         let key = (hasher.finish(), font_size.to_bits());
 
-        if let Some((cached_text, cached_family, cached_weight, layout, last_used)) = self.text_shaping_cache.get_mut(&key) {
-            if cached_text == text && cached_family == font_family && *cached_weight == font_weight && wrap_width.is_none() {
+        if let Some((cached_text, cached_family, cached_weight, cached_ls, cached_lh, layout, last_used)) = self.text_shaping_cache.get_mut(&key) {
+            if cached_text == text
+                && cached_family == font_family
+                && *cached_weight == font_weight
+                && *cached_ls == ls_bits
+                && *cached_lh == lh_bits
+                && wrap_width.is_none()
+            {
                 *last_used = current_access;
                 return layout.clone();
             }
@@ -349,7 +388,7 @@ impl GlesRenderer {
 
         if self.text_shaping_cache.len() >= 1024 {
             let mut entries: Vec<((u64, u32), u64)> = self.text_shaping_cache.iter()
-                .map(|(k, (_, _, _, _, lu))| (*k, *lu))
+                .map(|(k, (_, _, _, _, _, _, lu))| (*k, *lu))
                 .collect();
             entries.sort_unstable_by_key(|(_, lu)| *lu);
             for (k, _) in entries.into_iter().take(256) {
@@ -357,27 +396,29 @@ impl GlesRenderer {
             }
         }
 
-        let line_height = font_size * 1.3;
+        let line_height = zenith_layout::resolve_line_height(font_size, line_height_opt);
         let metrics = Metrics::new(font_size, line_height);
         self.text_buffer.set_metrics(metrics);
         self.text_buffer.set_size(wrap_width, None);
         let is_complex = text.chars().any(|c| (c as u32) > 0x0600);
         let shaping = if is_complex { Shaping::Advanced } else { Shaping::Basic };
-        self.text_buffer.set_text(
-            text,
-            &cosmic_text::Attrs::new()
-                .family(cosmic_text::Family::Name(font_family))
-                .weight(cosmic_text::Weight(font_weight)),
-            shaping,
-            None,
-        );
+        let mut attrs = cosmic_text::Attrs::new()
+            .family(cosmic_text::Family::Name(font_family))
+            .weight(cosmic_text::Weight(font_weight));
+        if let Some(ls) = letter_spacing {
+            attrs = attrs.letter_spacing(ls);
+        }
+        self.text_buffer.set_text(text, &attrs, shaping, None);
         self.text_buffer.shape_until_scroll(font_system, false);
 
         let layout = CachedTextLayout {
             line_height,
             glyphs: positioned_glyphs(&self.text_buffer).into(),
         };
-        self.text_shaping_cache.insert(key, (text.to_string(), font_family.to_string(), font_weight, layout.clone(), current_access));
+        self.text_shaping_cache.insert(
+            key,
+            (text.to_string(), font_family.to_string(), font_weight, ls_bits, lh_bits, layout.clone(), current_access),
+        );
         layout
     }
 
@@ -522,8 +563,18 @@ impl GlesRenderer {
                         }
                     }
 
-                    if let Some((tex, _, _)) = self.image_cache.get_or_load(src, target_w, target_h) {
-                        self.image_cache.draw(tex, res, (box_x, box_y, box_w, box_h), alpha_factor, b.border_radius * scale_factor);
+                    if let Some((tex, tex_w, tex_h)) = self.image_cache.get_or_load_with_fit(src, target_w, target_h, b.image_fit) {
+                        self.image_cache.draw(
+                            tex,
+                            res,
+                            (box_x, box_y, box_w, box_h),
+                            (tex_w, tex_h),
+                            b.image_fit,
+                            alpha_factor,
+                            b.border_radius * scale_factor,
+                            b.corner_radii.map(|c| c.map(|r| r * scale_factor)),
+                            clip_rect,
+                        );
                     }
 
                     if has_scissor {
@@ -724,7 +775,17 @@ impl GlesRenderer {
 
                 if let Some((text, color, font_size)) = text_to_draw {
                     let wrap_w = b.wrap.then_some(b.width * scale_factor);
-                    let layout = self.get_or_shape_text_wrapped(&text, font_size, b.font_family.as_deref(), b.font_weight, wrap_w, font_system);
+                    let scaled_lh = b.line_height.map(|lh| if lh > 4.0 { lh * scale_factor } else { lh });
+                    let layout = self.get_or_shape_text_styled(
+                        &text,
+                        font_size,
+                        b.font_family.as_deref(),
+                        b.font_weight,
+                        wrap_w,
+                        b.letter_spacing,
+                        scaled_lh,
+                        font_system,
+                    );
                     let line_height = layout.line_height;
 
                     // Mola do popup: uma transformação em torno da raiz (texto acompanha as molduras)
@@ -999,21 +1060,20 @@ pub fn collect_sdf_instances(
         }
         let quad_rect = shadow_quad_rect((box_x, box_y, box_w, box_h), shadow_spec, 2.0 * scale_factor);
 
-        // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
+        // Cores efetivas: interpola hover/pressed
         let bg_color = b.effective_background();
         let border_color = b.effective_border();
         // Slider e Switch: o gradiente pertence à trilha ativa/pílula, não ao container externo
-        let box_gradient = b
-            .gradient
-            .as_ref()
-            .filter(|_| b.slider.is_none() && b.switch.is_none() && !(b.hovered && b.hover_background.is_some()));
-        let (bg, box_grad_arg) = match box_gradient {
-            Some(g) => {
-                let (from, to) = gradient_fill(g);
-                (from, Some(to))
-            }
-            None => (color_to_norm(bg_color), None),
+        let box_gradient = if b.slider.is_none() && b.switch.is_none() {
+            b.effective_gradient()
+        } else {
+            None
         };
+        let bg = match box_gradient {
+            Some(ref g) => color_to_norm(g.from),
+            None => color_to_norm(bg_color),
+        };
+        let inner_hl = b.inner_highlight.filter(|c| c.a > 0).map(color_to_norm);
 
         let (border, border_width) = if inspect_mode {
             ((0.0f32, 0.95f32, 1.0f32, 0.65f32), (1.0f32 * scale_factor).max(border_width_orig))
@@ -1023,26 +1083,26 @@ pub fn collect_sdf_instances(
 
         let has_visible_geometry = bg_color.a > 0
             || box_gradient.is_some()
+            || inner_hl.is_some()
             || (border.3 > 0.0 && border_width > 0.0)
             || shadow_spec.is_some()
             || inspect_mode;
 
         if has_visible_geometry {
-            out.push(
-                SdfInstance::new(
-                    quad_rect,
-                    (box_x, box_y, box_w, box_h),
-                    border_radius,
-                    bg,
-                    border,
-                    border_width,
-                    shadow_spec,
-                    alpha_factor,
-                    clip_rect,
-                )
-                .with_corners(b.corner_radii.map(|c| c.map(|r| r * scale_factor)))
-                .with_gradient(box_grad_arg),
-            );
+            let inst = SdfInstance::new(
+                quad_rect,
+                (box_x, box_y, box_w, box_h),
+                border_radius,
+                bg,
+                border,
+                border_width,
+                shadow_spec,
+                alpha_factor,
+                clip_rect,
+            )
+            .with_corners(b.corner_radii.map(|c| c.map(|r| r * scale_factor)))
+            .with_inner_highlight(inner_hl);
+            out.push(apply_gradient_style(inst, box_gradient.as_ref()));
         }
 
         // Focus outline for active TextInput
@@ -1115,28 +1175,23 @@ pub fn collect_sdf_instances(
             // Active filled track (gradiente mapeado na trilha inteira, igual ao SHM)
             let active_w = box_w * norm;
             if active_w > 1.0 {
-                let (active_bg, active_grad) = match b.gradient {
-                    Some(ref g) => {
-                        let (from, to) = gradient_fill(g);
-                        (from, Some(to))
-                    }
-                    None => (active_track_col, None),
+                let active_bg = match b.gradient {
+                    Some(ref g) => color_to_norm(g.from),
+                    None => active_track_col,
                 };
-                out.push(
-                    SdfInstance::new(
-                        (box_x, track_y, active_w, track_h),
-                        (box_x, track_y, active_w, track_h),
-                        track_h * 0.5,
-                        active_bg,
-                        (0.0, 0.0, 0.0, 0.0),
-                        0.0,
-                        None,
-                        alpha_factor,
-                        clip_rect,
-                    )
-                    .with_gradient(active_grad)
-                    .with_gradient_box(active_grad.map(|_| (box_x, track_y, box_w, track_h))),
-                );
+                let inst = SdfInstance::new(
+                    (box_x, track_y, active_w, track_h),
+                    (box_x, track_y, active_w, track_h),
+                    track_h * 0.5,
+                    active_bg,
+                    (0.0, 0.0, 0.0, 0.0),
+                    0.0,
+                    None,
+                    alpha_factor,
+                    clip_rect,
+                )
+                .with_gradient_box(b.gradient.map(|_| (box_x, track_y, box_w, track_h)));
+                out.push(apply_gradient_style(inst, b.gradient.as_ref()));
             }
 
             // Thumb com sombra suave, borda sutil de 1px e ponto central de destaque
@@ -1182,16 +1237,14 @@ pub fn collect_sdf_instances(
         // Render Zenith.Switch
         if let Some(ref sw) = b.switch {
             let pill_radius = box_h * 0.5;
-            let (pill_bg, pill_grad) = if sw.checked {
-                match b.gradient {
-                    Some(ref g) => {
-                        let (from, to) = gradient_fill(g);
-                        (from, Some(to))
-                    }
-                    None => (color_to_norm(sw.active_color), None),
+            let pill_grad = if sw.checked { b.gradient.as_ref() } else { None };
+            let pill_bg = if sw.checked {
+                match pill_grad {
+                    Some(g) => color_to_norm(g.from),
+                    None => color_to_norm(sw.active_color),
                 }
             } else {
-                (color_to_norm(sw.inactive_color), None)
+                color_to_norm(sw.inactive_color)
             };
             let (pill_border_col, pill_border_w) = if box_w > 1.0 * scale_factor && box_h > 1.0 * scale_factor {
                 let c = if sw.checked {
@@ -1206,20 +1259,18 @@ pub fn collect_sdf_instances(
             let thumb_color = color_to_norm(sw.thumb_color);
 
             // Pill body
-            out.push(
-                SdfInstance::new(
-                    (box_x, box_y, box_w, box_h),
-                    (box_x, box_y, box_w, box_h),
-                    pill_radius,
-                    pill_bg,
-                    pill_border_col,
-                    pill_border_w,
-                    None,
-                    alpha_factor,
-                    clip_rect,
-                )
-                .with_gradient(pill_grad),
+            let pill_inst = SdfInstance::new(
+                (box_x, box_y, box_w, box_h),
+                (box_x, box_y, box_w, box_h),
+                pill_radius,
+                pill_bg,
+                pill_border_col,
+                pill_border_w,
+                None,
+                alpha_factor,
+                clip_rect,
             );
+            out.push(apply_gradient_style(pill_inst, pill_grad));
 
             // Sliding thumb com sombra suave (checked à direita, desmarcado à esquerda)
             let thumb_d = (box_h - 4.0 * scale_factor).max(4.0 * scale_factor);

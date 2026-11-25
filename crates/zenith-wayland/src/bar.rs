@@ -111,6 +111,7 @@ impl WaylandApp {
         self.bars.push(BarInstance {
             tree_id,
             layout_anims: std::collections::HashMap::new(),
+            hover_anims: zenith_layout::HoverAnimState::new(),
             output: output.cloned(),
             output_name: output_name.to_string(),
             surface: layer_surface,

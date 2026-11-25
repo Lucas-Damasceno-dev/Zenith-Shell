@@ -216,6 +216,7 @@ for _, p, f in imgs[:12]:
                             width = thumb_w,
                             height = 72,
                             border_radius = Theme.radius.sm,
+                            object_fit = "cover",
                         }),
                         Zenith.Text({
                             text = img_name,

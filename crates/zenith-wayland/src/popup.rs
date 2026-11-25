@@ -260,6 +260,7 @@ impl WaylandApp {
             focus_box: None,
             transitions: std::collections::HashMap::new(),
             layout_anims: std::collections::HashMap::new(),
+            hover_anims: zenith_layout::HoverAnimState::new(),
             transitions_primed: false,
             drag: None,
         });

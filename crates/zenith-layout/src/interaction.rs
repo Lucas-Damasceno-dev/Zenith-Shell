@@ -3,6 +3,51 @@ use taffy::style::ExpandedDimension;
 
 use crate::types::*;
 
+/// Duração da transição suave de hover (100 ms ease-out cúbico).
+pub const HOVER_TRANSITION_SECS: f32 = 0.10;
+
+#[derive(Debug, Clone, Copy)]
+struct HoverAnimEntry {
+    from: f32,
+    to: f32,
+    start: std::time::Instant,
+}
+
+/// Estado persistente das transições de hover entre frames.
+#[derive(Debug, Default, Clone)]
+pub struct HoverAnimState {
+    entries: std::collections::HashMap<u64, HoverAnimEntry>,
+}
+
+impl HoverAnimState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Retorna `true` enquanto existir alguma transição de hover dentro de `HOVER_TRANSITION_SECS`.
+    pub fn is_animating(&self, now: std::time::Instant) -> bool {
+        self.entries.values().any(|e| {
+            now.saturating_duration_since(e.start).as_secs_f32() < HOVER_TRANSITION_SECS
+        })
+    }
+}
+
+#[inline]
+fn hover_box_key(index: usize, b: &ComputedBox) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    index.hash(&mut h);
+    (b.x.round() as i32).hash(&mut h);
+    (b.y.round() as i32).hash(&mut h);
+    (b.width.round() as i32).hash(&mut h);
+    (b.height.round() as i32).hash(&mut h);
+    h.finish()
+}
+
 /// Índice da caixa mais ao topo sob `pointer` que declara estilo de hover (fora do clip não conta)
 pub fn hover_target(boxes: &[ComputedBox], pointer: Option<(f32, f32)>) -> Option<usize> {
     let (px, py) = pointer?;
@@ -19,6 +64,111 @@ pub fn apply_hover(boxes: &mut [ComputedBox], pointer: Option<(f32, f32)>) -> Op
     let target = hover_target(boxes, pointer);
     for (i, b) in boxes.iter_mut().enumerate() {
         b.hovered = Some(i) == target;
+        b.hover_progress = if b.hovered { 1.0 } else { 0.0 };
+    }
+    target
+}
+
+/// Atualiza `hovered` e interpola `hover_progress` (ease-out cúbico em `HOVER_TRANSITION_SECS`, 0→1 ao
+/// entrar e 1→0 ao sair). Retorna `true` enquanto alguma caixa ainda estiver animando e `false`
+/// assim que assentar.
+pub fn apply_hover_animated(
+    boxes: &mut [ComputedBox],
+    pointer: Option<(f32, f32)>,
+    state: &mut HoverAnimState,
+    now: std::time::Instant,
+) -> bool {
+    let target = hover_target(boxes, pointer);
+    if target.is_none() && state.entries.is_empty() {
+        for b in boxes.iter_mut() {
+            b.hovered = false;
+            b.hover_progress = 0.0;
+        }
+        return false;
+    }
+
+    let mut animating = false;
+    let mut seen: Vec<u64> = Vec::new();
+
+    for (i, b) in boxes.iter_mut().enumerate() {
+        if !b.has_hover_style() {
+            b.hovered = false;
+            b.hover_progress = 0.0;
+            continue;
+        }
+        let is_hovered = Some(i) == target;
+        b.hovered = is_hovered;
+        let key = hover_box_key(i, b);
+        let desired = if is_hovered { 1.0 } else { 0.0 };
+
+        match state.entries.get_mut(&key) {
+            None => {
+                if is_hovered {
+                    state.entries.insert(
+                        key,
+                        HoverAnimEntry {
+                            from: 0.0,
+                            to: 1.0,
+                            start: now,
+                        },
+                    );
+                    // Inicia em 0.0001 (não 0.0) no frame 0 para evitar que o fallback de
+                    // retrocompatibilidade `hover_progress == 0.0 && hovered => 1.0` dê flash.
+                    b.hover_progress = 0.0001;
+                    animating = true;
+                    seen.push(key);
+                } else {
+                    b.hover_progress = 0.0;
+                }
+            }
+            Some(entry) => {
+                let elapsed = now.saturating_duration_since(entry.start).as_secs_f32();
+                let raw_p = (elapsed / HOVER_TRANSITION_SECS).clamp(0.0, 1.0);
+                let eased = 1.0 - (1.0 - raw_p).powi(3);
+                let cur_progress = (entry.from + (entry.to - entry.from) * eased).clamp(0.0, 1.0);
+
+                if (entry.to - desired).abs() > 0.001 {
+                    entry.from = cur_progress;
+                    entry.to = desired;
+                    entry.start = now;
+                    b.hover_progress = cur_progress;
+                    animating = true;
+                    seen.push(key);
+                } else if raw_p < 1.0 {
+                    b.hover_progress = cur_progress;
+                    animating = true;
+                    seen.push(key);
+                } else {
+                    b.hover_progress = entry.to;
+                    if entry.to > 0.0 {
+                        seen.push(key);
+                    }
+                }
+            }
+        }
+    }
+
+    state.entries.retain(|k, _| seen.contains(k));
+    animating
+}
+
+/// Índice da caixa clicável mais ao topo sob `pointer` (respeitando `clip_rect`).
+pub fn press_target(boxes: &[ComputedBox], pointer: Option<(f32, f32)>) -> Option<usize> {
+    let (px, py) = pointer?;
+    boxes.iter().enumerate().rev().find_map(|(i, b)| {
+        let clickable = b.on_click.is_some() || b.slider.is_some() || b.switch.is_some();
+        let inside = px >= b.x && px <= b.x + b.width && py >= b.y && py <= b.y + b.height;
+        let clipped = b.clip_rect.is_some_and(|[cx, cy, cw, ch]| px < cx || px > cx + cw || py < cy || py > cy + ch);
+        (clickable && inside && !clipped).then_some(i)
+    })
+}
+
+/// Marca como `pressed` apenas a caixa clicável mais ao topo sob `pointer` quando `is_pressed == true`
+/// (respeitando `clip_rect`) e desmarca as demais. Retorna o índice marcado.
+pub fn apply_pressed(boxes: &mut [ComputedBox], pointer: Option<(f32, f32)>, is_pressed: bool) -> Option<usize> {
+    let target = if is_pressed { press_target(boxes, pointer) } else { None };
+    for (i, b) in boxes.iter_mut().enumerate() {
+        b.pressed = Some(i) == target;
     }
     target
 }
@@ -231,6 +381,11 @@ pub fn scale_boxes(boxes: &mut [ComputedBox], s: f32) {
         }
         if let Some((_, _, ref mut fs)) = b.text {
             *fs *= s;
+        }
+        if let Some(ref mut lh) = b.line_height {
+            if *lh > 4.0 {
+                *lh *= s;
+            }
         }
         if let Some(ref mut inp) = b.text_input {
             inp.font_size *= s;

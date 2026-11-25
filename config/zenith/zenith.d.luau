@@ -137,10 +137,14 @@ type BoxProps = {
     -- Fundo/borda enquanto o cursor está sobre a caixa (o engine troca sem reavaliar Luau)
     hover_background: string?,
     hover_border_color: string?,
+    -- Fundo enquanto o botão do mouse está pressionado
+    pressed_background: string?,
+    -- Risco especular de 1 px na borda superior interna (efeito vidro físico)
+    inner_highlight: string?,
     shadow: ShadowSpec?,
-    -- Gradiente linear de fundo ({ from, to, angle° — 0 = esquerda→direita, 90 = cima→baixo }); declare
-    -- também `background` (fallback do renderer GLES)
-    gradient: { from: string, to: string, angle: number? }?,
+    -- Gradiente linear ({ from, to, angle° }) ou radial ({ kind = "radial", from, to, cx, cy, radius });
+    -- declare também `background` (fallback do renderer GLES)
+    gradient: { from: string, to: string, angle: number?, kind: ("linear" | "radial")?, cx: number?, cy: number?, radius: number? }?,
     shader: string?,
     uniforms: { [string]: number }?,
     opacity: number?,
@@ -178,6 +182,7 @@ type TextProps = {
     font_weight: ("thin" | "extralight" | "light" | "normal" | "regular" | "medium" | "semibold" | "bold" | "extrabold" | "black")?,
     font_family: string?,
     line_height: number?,
+    letter_spacing: number?,
     opacity: number?,
     max_width: number?,
     truncate: boolean?,
@@ -194,6 +199,7 @@ type ImageProps = {
     height: number,
     opacity: number?,
     border_radius: number?,
+    object_fit: ("fill" | "cover" | "contain")?,
 }
 
 type ShaderProps = {

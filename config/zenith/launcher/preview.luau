@@ -68,6 +68,7 @@ local function section_header(title: string): any
                 text = title,
                 font_size = Theme.font.caption,
                 font_weight = "bold",
+                letter_spacing = 0.06,
                 color = Theme.text_muted,
             }),
         },
@@ -304,6 +305,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     font_size = 24,
                     font_weight = "bold",
                     font_family = Theme.mono,
+                    letter_spacing = -0.02,
                     color = Theme.primary,
                 }),
                 Zenith.Text({
@@ -683,6 +685,7 @@ function Preview.build_panel(ctx: PreviewContext): any
         height = "100%",
         background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88),
         gradient = Theme.gradient("glass"),
+        inner_highlight = Theme.specular,
         border_width = 1,
         border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.xl,
@@ -719,6 +722,8 @@ function Preview.build_panel(ctx: PreviewContext): any
                                     src = data.icon,
                                     width = 28,
                                     height = 28,
+                                    border_radius = Theme.radius.sm,
+                                    object_fit = "cover",
                                 })
                             else
                                 Zenith.Text({
@@ -745,8 +750,10 @@ function Preview.build_panel(ctx: PreviewContext): any
                                 children = {
                                     Zenith.Text({
                                         text = header_title,
+                                        font_family = "Inter Display",
                                         font_size = Theme.font.title,
                                         font_weight = "bold",
+                                        letter_spacing = -0.015,
                                         color = Theme.text,
                                         truncate = true,
                                         flex_grow = 1,

@@ -19,6 +19,7 @@ layout(location = 9) in vec4 i_corner_radii;
 layout(location = 10) in vec4 i_bg_color_to;
 layout(location = 11) in vec4 i_gradient_geom;
 layout(location = 12) in vec4 i_gradient_box;
+layout(location = 13) in vec4 i_inner_highlight;
 
 uniform vec2 u_resolution;
 
@@ -31,6 +32,7 @@ out vec4 v_bg_color;
 out vec4 v_bg_color_to;
 out float v_has_gradient;
 out float v_grad_angle;
+out vec2 v_grad_radial;
 out vec2 v_grad_local_pos;
 out vec2 v_grad_half_size;
 out vec4 v_border_color;
@@ -40,6 +42,7 @@ out vec2 v_shadow_offset;
 out float v_shadow_blur;
 out float v_alpha_factor;
 out vec4 v_corner_radii;
+out vec4 v_inner_highlight;
 
 void main() {
     vec2 screen_pos = i_rect.xy + (a_unit_pos * 0.5 + 0.5) * i_rect.zw;
@@ -59,6 +62,7 @@ void main() {
     v_bg_color_to = i_bg_color_to;
     v_has_gradient = i_gradient_geom.x;
     v_grad_angle = i_gradient_geom.y;
+    v_grad_radial = i_gradient_geom.zw;
     vec4 grad_box = (i_gradient_box.z > 0.0 && i_gradient_box.w > 0.0) ? i_gradient_box : i_box;
     vec2 grad_center = grad_box.xy + grad_box.zw * 0.5;
     v_grad_local_pos = screen_pos - grad_center;
@@ -68,6 +72,7 @@ void main() {
     v_shadow_offset = i_shadow_geom.xy;
     v_shadow_blur = i_shadow_geom.z;
     v_corner_radii = i_corner_radii;
+    v_inner_highlight = i_inner_highlight;
 }
 "#;
 
@@ -83,6 +88,7 @@ in vec4 v_bg_color;
 in vec4 v_bg_color_to;
 in float v_has_gradient;
 in float v_grad_angle;
+in vec2 v_grad_radial;
 in vec2 v_grad_local_pos;
 in vec2 v_grad_half_size;
 in vec4 v_border_color;
@@ -92,6 +98,7 @@ in vec2 v_shadow_offset;
 in float v_shadow_blur;
 in float v_alpha_factor;
 in vec4 v_corner_radii;
+in vec4 v_inner_highlight;
 
 out vec4 frag_color;
 
@@ -118,7 +125,13 @@ void main() {
     float d = sd_round_box(v_local_pos, v_box_half_size, r);
 
     vec4 bg = v_bg_color;
-    if (v_has_gradient > 0.5) {
+    if (v_has_gradient > 1.5) {
+        vec2 grad_size = 2.0 * v_grad_half_size;
+        vec2 center_local = (vec2(v_grad_angle, v_grad_radial.x) - vec2(0.5)) * grad_size;
+        float radius_px = max(v_grad_radial.y * max(grad_size.x, grad_size.y), 1.0);
+        float t = clamp(length(v_grad_local_pos - center_local) / radius_px, 0.0, 1.0);
+        bg = mix(v_bg_color, v_bg_color_to, t);
+    } else if (v_has_gradient > 0.5) {
         vec2 g_dir = vec2(cos(v_grad_angle), sin(v_grad_angle));
         float span = 2.0 * dot(v_grad_half_size, abs(g_dir));
         float t = (span > 0.0001)
@@ -131,11 +144,10 @@ void main() {
     float fill_a = clamp(0.5 - d, 0.0, 1.0) * bg.a;
     vec4 col = vec4(bg.rgb * fill_a, fill_a);
 
-    // Stroke border with analytical physical micro-bevel & Fresnel lighting
-    if (v_border_width > 0.0 && v_border_color.a > 0.0 && d <= 1.0 && d >= -v_border_width - 1.5) {
-        float b_dist = abs(d + v_border_width * 0.5) - v_border_width * 0.5;
-        float border_a = clamp(0.5 - b_dist, 0.0, 1.0) * v_border_color.a;
-
+    vec2 normal = vec2(0.0, -1.0);
+    bool need_normal = (v_border_width > 0.0 && v_border_color.a > 0.0 && d <= 1.0 && d >= -v_border_width - 1.5)
+        || (v_inner_highlight.a > 0.001 && d <= 0.5 && d >= -v_border_width - 2.0);
+    if (need_normal) {
         // Analytical 2D gradient / surface normal: n = normalize(grad(sd_round_box))
         vec2 q = abs(v_local_pos) - (v_box_half_size - vec2(r));
         vec2 grad;
@@ -145,7 +157,23 @@ void main() {
             grad = (q.x > q.y) ? vec2(sign(v_local_pos.x), 0.0) : vec2(0.0, sign(v_local_pos.y));
         }
         float grad_len = length(grad);
-        vec2 normal = (grad_len > 0.001) ? (grad / grad_len) : vec2(0.0, -1.0);
+        normal = (grad_len > 0.001) ? (grad / grad_len) : vec2(0.0, -1.0);
+    }
+
+    // Top inner specular highlight (1px inside border along upper edge)
+    if (v_inner_highlight.a > 0.001 && d <= 0.5 && d >= -v_border_width - 2.0 && normal.y < -0.25) {
+        float hl_dist = abs(d + v_border_width + 0.5) - 0.5;
+        float hl_band = clamp(0.5 - hl_dist, 0.0, 1.0) * clamp(0.5 - d, 0.0, 1.0);
+        float top_hl = smoothstep(0.25, 0.85, -normal.y);
+        float hl_a = hl_band * top_hl * v_inner_highlight.a;
+        vec4 hl = vec4(v_inner_highlight.rgb * hl_a, hl_a);
+        col = hl + col * (1.0 - hl.a);
+    }
+
+    // Stroke border with analytical physical micro-bevel & Fresnel lighting
+    if (v_border_width > 0.0 && v_border_color.a > 0.0 && d <= 1.0 && d >= -v_border_width - 1.5) {
+        float b_dist = abs(d + v_border_width * 0.5) - v_border_width * 0.5;
+        float border_a = clamp(0.5 - b_dist, 0.0, 1.0) * v_border_color.a;
 
         // Directional key light from top: L = (0.0, -1.0)
         // Upper edge (normal.y < 0) catches physical highlight; lower edge receives ambient occlusion
@@ -207,10 +235,12 @@ pub struct SdfInstance {
     pub corner_radii: [f32; 4],
     /// Cor final do gradiente linear (usada quando `gradient_geom[0] > 0.5`)
     pub bg_color_to: [f32; 4],
-    /// `[has_gradient (0.0 | 1.0), angle_rad, 0.0, 0.0]`
+    /// `[mode (0.0=none, 1.0=linear, 2.0=radial), angle_rad_or_cx, cy, radius]`
     pub gradient_geom: [f32; 4],
     /// Caixa de referência `(x, y, w, h)` para mapear o gradiente; `[0.0; 4]` usa `box_geom`
     pub gradient_box: [f32; 4],
+    /// Risco specular interno superior (RGBA normalizado; `a == 0` desativa)
+    pub inner_highlight: [f32; 4],
 }
 
 pub type BoxShadow = ((f32, f32, f32, f32), (f32, f32), f32);
@@ -264,6 +294,7 @@ impl SdfInstance {
             bg_color_to: [0.0; 4],
             gradient_geom: [0.0; 4],
             gradient_box: [0.0; 4],
+            inner_highlight: [0.0; 4],
         }
     }
 
@@ -288,6 +319,28 @@ impl SdfInstance {
                 self.gradient_geom = [0.0; 4];
             }
         }
+        self
+    }
+
+    /// Gradiente radial: centro normalizado `(cx, cy)` e `radius` relativo à maior dimensão.
+    pub fn with_radial_gradient(
+        mut self,
+        to_color: (f32, f32, f32, f32),
+        cx: f32,
+        cy: f32,
+        radius: f32,
+    ) -> Self {
+        self.bg_color_to = [to_color.0, to_color.1, to_color.2, to_color.3];
+        self.gradient_geom = [2.0, cx, cy, radius];
+        self
+    }
+
+    /// Brilho specular interno superior de 1 px (vidro físico).
+    pub fn with_inner_highlight(mut self, color: Option<(f32, f32, f32, f32)>) -> Self {
+        self.inner_highlight = match color {
+            Some((r, g, b, a)) => [r, g, b, a],
+            None => [0.0; 4],
+        };
         self
     }
 
@@ -360,6 +413,7 @@ impl SdfRectShader {
             (10, 36),
             (11, 40),
             (12, 44),
+            (13, 48),
         ] {
             gl.enable_vertex_attrib_array(loc);
             gl.vertex_attrib_pointer_f32(loc, 4, glow::FLOAT, false, stride, offset_floats * 4);

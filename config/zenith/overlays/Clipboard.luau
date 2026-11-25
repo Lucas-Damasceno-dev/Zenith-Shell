@@ -323,6 +323,7 @@ local function ClipboardOverlay()
                                     width = 36,
                                     height = 36,
                                     border_radius = Theme.radius.sm,
+                                    object_fit = "cover",
                                 }),
                             },
                         }),

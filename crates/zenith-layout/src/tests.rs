@@ -719,3 +719,235 @@
         }
     }
 
+    #[test]
+    fn test_image_fit_parse_and_gradient_kind() {
+        assert_eq!(ImageFit::parse("fill"), Some(ImageFit::Fill));
+        assert_eq!(ImageFit::parse("COVER"), Some(ImageFit::Cover));
+        assert_eq!(ImageFit::parse(" contain "), Some(ImageFit::Contain));
+        assert_eq!(ImageFit::parse("none"), None);
+
+        assert_eq!(GradientKind::parse("linear"), Some(GradientKind::Linear));
+        assert_eq!(GradientKind::parse("RADIAL"), Some(GradientKind::Radial));
+        assert_eq!(GradientKind::parse("conic"), None);
+
+        let g = GradientStyle::radial(Color::rgb(10, 20, 30), Color::rgb(40, 50, 60), 0.25, 0.75, 0.9);
+        assert_eq!(g.kind, GradientKind::Radial);
+        assert_eq!((g.cx, g.cy, g.radius), (0.25, 0.75, 0.9));
+    }
+
+    #[test]
+    fn test_resolve_line_height_and_scale_boxes() {
+        assert!((resolve_line_height(20.0, None) - 26.0).abs() < 1e-5);
+        assert!((resolve_line_height(20.0, Some(1.5)) - 30.0).abs() < 1e-5);
+        assert!((resolve_line_height(20.0, Some(4.0)) - 80.0).abs() < 1e-5);
+        assert!((resolve_line_height(20.0, Some(28.0)) - 28.0).abs() < 1e-5);
+        assert!((resolve_line_height(20.0, Some(0.0)) - 26.0).abs() < 1e-5);
+
+        let mut boxes = vec![
+            ComputedBox {
+                text: Some(("mult".into(), Color::rgb(255, 255, 255), 14.0)),
+                line_height: Some(1.5),
+                letter_spacing: Some(0.05),
+                ..Default::default()
+            },
+            ComputedBox {
+                text: Some(("abs".into(), Color::rgb(255, 255, 255), 14.0)),
+                line_height: Some(24.0),
+                letter_spacing: Some(-0.02),
+                ..Default::default()
+            },
+        ];
+        scale_boxes(&mut boxes, 2.0);
+        assert_eq!(boxes[0].line_height, Some(1.5), "multiplicador <= 4.0 não escala");
+        assert_eq!(boxes[0].letter_spacing, Some(0.05), "letter_spacing em em não escala");
+        assert_eq!(boxes[1].line_height, Some(48.0), "px absoluto > 4.0 escala por s");
+        assert_eq!(boxes[1].letter_spacing, Some(-0.02));
+    }
+
+    #[test]
+    fn test_letter_spacing_increases_measured_width_and_propagates() {
+        let mut fs = cosmic_text::FontSystem::new();
+        let mk_node = |ls: Option<f32>, lh: Option<f32>| UiNode::Box {
+            style: NodeStyle {
+                width: Some(length(300.0)),
+                height: Some(length(80.0)),
+                inner_highlight: Some(Color::rgba(255, 255, 255, 60)),
+                pressed_background: Some(Color::rgb(10, 20, 30)),
+                ..Default::default()
+            },
+            children: vec![
+                UiNode::Text {
+                    text: "Zenith Typography".into(),
+                    font_size: 16.0,
+                    color: Color::rgb(255, 255, 255),
+                    font_family: None,
+                    font_weight: None,
+                    style: NodeStyle {
+                        letter_spacing: ls,
+                        line_height: lh,
+                        ..Default::default()
+                    },
+                },
+                UiNode::Image {
+                    src: "icon.png".into(),
+                    style: NodeStyle {
+                        width: Some(length(40.0)),
+                        height: Some(length(40.0)),
+                        image_fit: ImageFit::Cover,
+                        ..Default::default()
+                    },
+                },
+            ],
+            on_click: Some("btn".into()),
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        };
+
+        let mut eng = LayoutEngine::new();
+        let mut out_normal = Vec::new();
+        eng.compute_into(&mk_node(None, None), 300.0, 80.0, &mut out_normal, Some(&mut fs));
+
+        let mut out_wide = Vec::new();
+        eng.compute_into(&mk_node(Some(0.25), Some(1.6)), 300.0, 80.0, &mut out_wide, Some(&mut fs));
+
+        assert!(out_wide[1].width > out_normal[1].width + 10.0, "letter_spacing=0.25em deve alargar texto: {} vs {}", out_wide[1].width, out_normal[1].width);
+        assert_eq!(out_wide[0].inner_highlight, Some(Color::rgba(255, 255, 255, 60)));
+        assert_eq!(out_wide[0].pressed_background, Some(Color::rgb(10, 20, 30)));
+        assert_eq!(out_wide[1].letter_spacing, Some(0.25));
+        assert_eq!(out_wide[1].line_height, Some(1.6));
+        assert_eq!(out_wide[2].image_fit, ImageFit::Cover);
+    }
+
+    #[test]
+    fn test_hover_animated_ease_out_and_reversal() {
+        use std::time::{Duration, Instant};
+
+        let mut state = HoverAnimState::new();
+        let mut boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 40.0,
+            background_color: Color::rgb(0, 0, 0),
+            hover_background: Some(Color::rgb(200, 100, 50)),
+            border_color: Color::rgb(20, 20, 20),
+            hover_border_color: Some(Color::rgb(120, 220, 220)),
+            ..Default::default()
+        }];
+        let t0 = Instant::now();
+
+        // Idle -> false, progress 0
+        assert!(!apply_hover_animated(&mut boxes, None, &mut state, t0));
+        assert_eq!(boxes[0].hover_progress, 0.0);
+
+        // Pointer enters at t0 -> animating = true, hovered = true, sem flash para t=1.0 no frame 0
+        assert!(apply_hover_animated(&mut boxes, Some((20.0, 20.0)), &mut state, t0));
+        assert!(boxes[0].hovered);
+        assert!(boxes[0].hover_progress > 0.0 && boxes[0].hover_progress <= 0.01);
+        assert!(boxes[0].effective_background().r < 5, "frame 0 não pode piscar para cor cheia de hover");
+        assert!(state.is_animating(t0));
+
+        // At 50ms (50% of 100ms): ease-out cubic = 1 - 0.5^3 = 0.875
+        assert!(apply_hover_animated(&mut boxes, Some((20.0, 20.0)), &mut state, t0 + Duration::from_millis(50)));
+        assert!((boxes[0].hover_progress - 0.875).abs() < 1e-4, "progress={}", boxes[0].hover_progress);
+        let mid_bg = boxes[0].effective_background();
+        assert!(mid_bg.r > 150 && mid_bg.r < 200, "mid_bg={:?}", mid_bg);
+        let mid_border = boxes[0].effective_border_color();
+        assert!(mid_border.r > 90 && mid_border.r < 120, "mid_border={:?}", mid_border);
+
+        // At 100ms: settled -> returns false, progress == 1.0
+        assert!(!apply_hover_animated(&mut boxes, Some((20.0, 20.0)), &mut state, t0 + Duration::from_millis(100)));
+        assert_eq!(boxes[0].hover_progress, 1.0);
+        assert_eq!(boxes[0].effective_background(), Color::rgb(200, 100, 50));
+
+        // Pointer leaves at t0 + 150ms -> fades 1 -> 0
+        let t_leave = t0 + Duration::from_millis(150);
+        assert!(apply_hover_animated(&mut boxes, None, &mut state, t_leave));
+        assert!(!boxes[0].hovered);
+        assert_eq!(boxes[0].hover_progress, 1.0);
+
+        // 50ms after leaving: 1 - 0.875 = 0.125
+        assert!(apply_hover_animated(&mut boxes, None, &mut state, t_leave + Duration::from_millis(50)));
+        assert!((boxes[0].hover_progress - 0.125).abs() < 1e-4, "leave progress={}", boxes[0].hover_progress);
+
+        // 100ms after leaving: settled at 0.0 -> returns false
+        assert!(!apply_hover_animated(&mut boxes, None, &mut state, t_leave + Duration::from_millis(100)));
+        assert_eq!(boxes[0].hover_progress, 0.0);
+        assert_eq!(boxes[0].effective_background(), Color::rgb(0, 0, 0));
+    }
+
+    #[test]
+    fn test_apply_pressed_and_effective_background() {
+        let mut boxes = vec![
+            // Non-clickable background container
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 100.0,
+                background_color: Color::rgb(40, 40, 50),
+                ..Default::default()
+            },
+            // Clickable button without explicit pressed_background
+            ComputedBox {
+                x: 10.0,
+                y: 10.0,
+                width: 80.0,
+                height: 30.0,
+                background_color: Color::rgb(200, 200, 200),
+                on_click: Some("btn1".into()),
+                ..Default::default()
+            },
+            // Clickable button with explicit pressed_background, clipped outside y>50
+            ComputedBox {
+                x: 10.0,
+                y: 60.0,
+                width: 80.0,
+                height: 30.0,
+                background_color: Color::rgb(100, 100, 100),
+                pressed_background: Some(Color::rgb(12, 34, 56)),
+                clip_rect: Some([0.0, 0.0, 200.0, 50.0]),
+                on_click: Some("btn2".into()),
+                ..Default::default()
+            },
+            // Transparent clickable button
+            ComputedBox {
+                x: 100.0,
+                y: 10.0,
+                width: 80.0,
+                height: 30.0,
+                background_color: Color::transparent(),
+                on_click: Some("btn3".into()),
+                ..Default::default()
+            },
+        ];
+
+        // Pressing over non-clickable area hits nothing
+        assert_eq!(apply_pressed(&mut boxes, Some((190.0, 90.0)), true), None);
+        assert!(!boxes[0].pressed);
+
+        // Pressing over clipped btn2 hits nothing
+        assert_eq!(apply_pressed(&mut boxes, Some((20.0, 70.0)), true), None);
+
+        // Pressing over btn1 marks index 1 and darkens light background
+        assert_eq!(apply_pressed(&mut boxes, Some((20.0, 20.0)), true), Some(1));
+        assert!(boxes[1].pressed);
+        let pressed_c = boxes[1].effective_background();
+        assert!(pressed_c.r < 200 && pressed_c.a == 255, "light bg should darken: {:?}", pressed_c);
+
+        // Pressing over transparent btn3 yields subtle veil
+        assert_eq!(apply_pressed(&mut boxes, Some((120.0, 20.0)), true), Some(3));
+        assert_eq!(boxes[3].effective_background(), Color::rgba(255, 255, 255, 28));
+
+        // Explicit pressed_background takes priority
+        boxes[2].pressed = true;
+        assert_eq!(boxes[2].effective_background(), Color::rgb(12, 34, 56));
+
+        // Releasing clears pressed
+        assert_eq!(apply_pressed(&mut boxes, Some((20.0, 20.0)), false), None);
+        assert!(boxes.iter().all(|b| !b.pressed));
+    }
+

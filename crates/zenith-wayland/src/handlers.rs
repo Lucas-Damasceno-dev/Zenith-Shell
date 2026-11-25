@@ -218,6 +218,9 @@ impl CompositorHandler for WaylandApp {
                     zenith_layout::set_scroll_offset_in_tree(&mut popup.root_ui, new_scroll);
                     should_draw = true;
                 }
+                if popup.hover_anims.is_animating(now) {
+                    should_draw = true;
+                }
                 if should_draw {
                     let needs_reload = self.needs_redraw_popup && !popup.closing;
                     self.needs_redraw_popup = false;
@@ -250,6 +253,9 @@ impl CompositorHandler for WaylandApp {
                         return;
                     }
                 }
+                if osd.hover_anims.is_animating(now) {
+                    should_draw = true;
+                }
                 if should_draw {
                     let needs_reload = self.needs_redraw_osd && !osd.closing;
                     self.needs_redraw_osd = false;
@@ -267,7 +273,8 @@ impl CompositorHandler for WaylandApp {
         if let Some(ref mut dock) = self.dock {
             if dock.surface.wl_surface() == surface {
                 dock.frame_callback_pending = false;
-                if self.needs_redraw_dock {
+                let hover_anim = dock.hover_anims.is_animating(std::time::Instant::now());
+                if self.needs_redraw_dock || hover_anim {
                     self.needs_redraw_dock = false;
                     let _ = self.update_dock_visibility();
                     let _ = self.draw_dock();
@@ -277,10 +284,11 @@ impl CompositorHandler for WaylandApp {
         }
 
         // Active bar VSync sync
+        let now_bar = std::time::Instant::now();
         for bar in &mut self.bars {
             if bar.surface.wl_surface() == surface {
                 bar.frame_callback_pending = false;
-                if self.needs_redraw_bars {
+                if self.needs_redraw_bars || bar.hover_anims.is_animating(now_bar) {
                     self.needs_redraw_bars = false;
                     let _ = self.update_bar_visibility();
                     let _ = self.draw();

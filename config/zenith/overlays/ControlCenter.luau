@@ -206,6 +206,7 @@ local function ControlCenterOverlay()
                 font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
+                letter_spacing = -0.02,
                 color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.text,
             }),
             Overlay.icon_button("cc_mixer_btn", "󰓃", "popup:toggle:Audio", "Mixer de áudio"),
@@ -249,6 +250,7 @@ local function ControlCenterOverlay()
                 font_family = Theme.mono,
                 font_size = Theme.font.body,
                 font_weight = "bold",
+                letter_spacing = -0.02,
                 color = Theme.text,
             }),
         },
@@ -256,6 +258,67 @@ local function ControlCenterOverlay()
 
     -- Cartão MPRIS compacto estilo Quickshell (apenas com reprodução real fora da prévia)
     local is_playing = media_snap.playing == true or media_snap.status == "Playing"
+    local art_url = media_snap.art_url
+    local ambient_accent = Theme.primary
+    if not is_preview and has_media then
+        local cached_accent = Store.get("ephemeral:media.dynamic_accent", nil)
+        if type(cached_accent) == "string" and cached_accent ~= "" then
+            ambient_accent = cached_accent
+        end
+        if type(art_url) == "string" and art_url ~= "" then
+            local cached_art = Store.get("ephemeral:media.cached_art_url", nil)
+            if cached_art ~= art_url then
+                Store.set("ephemeral:media.cached_art_url", art_url)
+                local native_dom = (Zenith.Services :: any).DominantColor
+                if type(native_dom) == "function" and not string.find(art_url, "^https?://") then
+                    native_dom(art_url):andThen(function(hex: any): any
+                        if type(hex) == "string" and hex ~= "" then
+                            Store.set("ephemeral:media.dynamic_accent", hex)
+                        end
+                        return nil
+                    end)
+                end
+            end
+        end
+    end
+
+    local cc_art_widget: any = if type(art_url) == "string" and art_url ~= "" then
+        Zenith.Box({
+            width = 32,
+            height = 32,
+            overflow = "hidden",
+            border_width = 1,
+            border_color = Theme.alpha(ambient_accent, if Theme.is_dark then 0.32 else 0.24),
+            border_radius = Theme.radius.md,
+            children = {
+                Zenith.Image({
+                    id = "cc_media_art",
+                    src = art_url,
+                    width = 32,
+                    height = 32,
+                    border_radius = Theme.radius.md,
+                    object_fit = "cover",
+                }),
+            },
+        })
+    else
+        Zenith.Box({
+            width = 28,
+            height = 28,
+            align_items = "center",
+            justify_content = "center",
+            border_radius = Theme.radius.md,
+            background = Theme.primary_container,
+            gradient = Theme.gradient("sheen"),
+            children = {
+                Zenith.Text({
+                    text = "󰎆",
+                    font_size = Theme.font.headline,
+                    color = ambient_accent,
+                }),
+            },
+        })
+
     local media_card = if has_media then Zenith.Box({
         id = "cc_media_card",
         direction = "row",
@@ -266,11 +329,12 @@ local function ControlCenterOverlay()
         height = MEDIA_H,
         padding = { horizontal = 12, vertical = 6 },
         background = Theme.surface_variant,
-        gradient = if is_playing then Theme.gradient("soft") else Theme.gradient("control"),
+        gradient = Theme.radial_gradient(ambient_accent, if is_playing then (if Theme.is_dark then 0.28 else 0.18) else (if Theme.is_dark then 0.16 else 0.10), 0.15, 0.2, 0.95),
+        inner_highlight = Theme.specular,
         hover_background = Theme.surface_container_high,
         hover_border_color = Theme.alpha(Theme.outline, 0.42),
         border_width = 1,
-        border_color = Theme.hairline,
+        border_color = if is_playing then Theme.alpha(ambient_accent, if Theme.is_dark then 0.35 else 0.26) else Theme.hairline,
         border_radius = Theme.radius.md,
         cursor = "pointer",
         on_click = "popup:toggle:Media",
@@ -283,22 +347,7 @@ local function ControlCenterOverlay()
                 flex_grow = 1,
                 min_width = 0,
                 children = {
-                    Zenith.Box({
-                        width = 28,
-                        height = 28,
-                        align_items = "center",
-                        justify_content = "center",
-                        border_radius = Theme.radius.md,
-                        background = Theme.primary_container,
-                        gradient = Theme.gradient("sheen"),
-                        children = {
-                            Zenith.Text({
-                                text = "󰎆",
-                                font_size = Theme.font.headline,
-                                color = Theme.primary,
-                            }),
-                        },
-                    }),
+                    cc_art_widget,
                     Zenith.Box({
                         direction = "column",
                         gap = 2,

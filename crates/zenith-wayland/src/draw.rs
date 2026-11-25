@@ -428,8 +428,10 @@ impl WaylandApp {
                 );
             }
             let pointer = (hover_surface.as_ref() == Some(bar.surface.wl_surface())).then_some(hover_pos);
-            zenith_layout::apply_hover(&mut bar.scratch_boxes, pointer);
-            let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, std::time::Instant::now());
+            let now = std::time::Instant::now();
+            let hover_animating = zenith_layout::apply_hover_animated(&mut bar.scratch_boxes, pointer, &mut bar.hover_anims, now);
+            zenith_layout::apply_pressed(&mut bar.scratch_boxes, pointer, self.pointer_pressed);
+            let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, now) || hover_animating;
             bars_animating |= layout_animating;
             let damage = if layout_animating {
                 Some((0, 0, width as i32, height as i32))
@@ -575,8 +577,9 @@ impl WaylandApp {
 
             let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
                 .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-            zenith_layout::apply_hover(&mut popup.scratch_boxes, pointer);
-            transition_animating |= zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
+            let hover_animating = zenith_layout::apply_hover_animated(&mut popup.scratch_boxes, pointer, &mut popup.hover_anims, now);
+            zenith_layout::apply_pressed(&mut popup.scratch_boxes, pointer, self.pointer_pressed);
+            transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
             let is_animating = is_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))
@@ -695,8 +698,9 @@ impl WaylandApp {
 
             let pointer = (self.pointer_surface.as_ref() == Some(osd.surface.wl_surface()))
                 .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-            zenith_layout::apply_hover(&mut osd.scratch_boxes, pointer);
-            transition_animating |= zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
+            let hover_animating = zenith_layout::apply_hover_animated(&mut osd.scratch_boxes, pointer, &mut osd.hover_anims, now);
+            zenith_layout::apply_pressed(&mut osd.scratch_boxes, pointer, self.pointer_pressed);
+            transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
             let is_animating = is_spring_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))

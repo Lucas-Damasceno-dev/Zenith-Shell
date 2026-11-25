@@ -46,6 +46,7 @@ local BUILTIN: { [string]: Palette } = {
         error = "#f38ba8",
         warning = "#f9e2af",
         success = "#a6e3a1",
+        specular_base = "#ffffff",
     },
     light = {
         background = "#eff1f5",
@@ -64,6 +65,7 @@ local BUILTIN: { [string]: Palette } = {
         error = "#d20f39",
         warning = "#8c5600",
         success = "#1e6e18",
+        specular_base = "#ffffff",
     },
 }
 
@@ -281,6 +283,8 @@ function Theme.refresh()
     -- Contorno sutil de controles e cartões (botões, toggles, seções). No claro mais forte: a fronteira
     -- continua legível (o fundo do controle também o separa do fundo da janela)
     Theme.hairline = alpha(Theme.outline, if dark then 0.18 else 0.35)
+    -- Risco especular de 1 px no topo de superfícies de vidro/cartões (luz física)
+    Theme.specular = alpha(BUILTIN.light.specular_base, if dark then 0.14 else 0.72)
     -- Anel de foco do teclado e cor primária para engine (dock/overlays): direto no Storage, sem notificar ouvintes
     local storage = (Zenith :: any).Storage
     if storage and type(storage.set) == "function" then
@@ -323,11 +327,29 @@ function Theme.contrast(a: string, b: string): number
 end
 
 -- Gradientes da linguagem visual ("aurora"): `Zenith.Box{ background = fallback, gradient = Theme.gradient(k) }`
---   accent  destaque → irmã (preenchimentos fortes: pílula ativa, medidores)
---   soft    véu translúcido do destaque → irmã (seleção, botões ativos)
---   sheen   brilho suave para blocos de ícone/títulos
---   glass   vidro iluminado de cima (moldura de overlays)
-function Theme.gradient(kind: string): { from: string, to: string, angle: number }
+--   accent         destaque → irmã (preenchimentos fortes: pílula ativa, medidores)
+--   soft           véu translúcido do destaque → irmã (seleção, botões ativos)
+--   sheen          brilho suave para blocos de ícone/títulos
+--   glass          vidro iluminado de cima (moldura de overlays)
+--   radial_ambient brilho radial ambiente centrado no destaque
+function Theme.radial_gradient(
+    color: string,
+    peak_alpha: number?,
+    cx: number?,
+    cy: number?,
+    radius: number?
+): { kind: "radial", from: string, to: string, cx: number, cy: number, radius: number }
+    return {
+        kind = "radial" :: "radial",
+        from = alpha(color, peak_alpha or (if Theme.is_dark then 0.24 else 0.16)),
+        to = alpha(color, 0),
+        cx = cx or 0.25,
+        cy = cy or 0.0,
+        radius = radius or 0.9,
+    }
+end
+
+function Theme.gradient(kind: string): { from: string, to: string, angle: number?, kind: ("linear" | "radial")?, cx: number?, cy: number?, radius: number? }
     local dark = Theme.is_dark
     if kind == "accent" then
         return { from = Theme.primary, to = Theme.accent_companion, angle = 135 }
@@ -338,6 +360,8 @@ function Theme.gradient(kind: string): { from: string, to: string, angle: number
         return { from = Theme.surface_container_high, to = Theme.surface_variant, angle = 90 }
     elseif kind == "sheen" then
         return { from = alpha(Theme.primary, if dark then 0.30 else 0.20), to = alpha(Theme.accent_companion, 0.08), angle = 135 }
+    elseif kind == "radial_ambient" then
+        return Theme.radial_gradient(Theme.primary)
     else -- glass
         return {
             from = alpha(Theme.surface_container_high, if dark then 0.72 else 0.86),

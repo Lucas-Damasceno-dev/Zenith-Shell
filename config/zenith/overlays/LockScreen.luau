@@ -64,6 +64,7 @@ local function password_field()
         -- Pílula de vidro: luz de cima, aro do destaque (erro/autenticando mudam o aro)
         background = Theme.surface_variant,
         gradient = { from = Theme.alpha(Theme.surface_container_high, 0.85), to = Theme.alpha(Theme.surface_container_low, 0.70), angle = 90 },
+        inner_highlight = Theme.specular,
         border_width = 1,
         border_color = if failed then Theme.error elseif authenticating then Theme.hairline else Theme.alpha(Theme.primary, 0.6),
         shadow = if failed then nil else Theme.glow(nil, 0.22),
@@ -99,7 +100,7 @@ local function LockScreen()
         }),
         -- Relógio Grande e Data
         -- Tipografia de pôster: Inter Display enorme e fina (o bold pesava)
-        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 6, font_weight = "extralight", font_family = "Inter Display", color = Theme.text }),
+        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 6, font_weight = "extralight", font_family = "Inter Display", letter_spacing = -0.03, color = Theme.text }),
     }
     if Store.get("overlays.lock.show_date", true) ~= false then
         table.insert(children, Zenith.Text({ id = "lock_date", text = service("Date"), font_size = Theme.font.headline, color = Theme.text_muted }))

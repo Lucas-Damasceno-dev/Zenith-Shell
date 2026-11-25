@@ -112,13 +112,98 @@ pub struct ComputedSwitch {
     pub on_toggle: Option<Arc<str>>,
 }
 
-/// Gradiente linear de fundo: `from` → `to` no ângulo em graus (0 = esquerda→direita,
-/// 90 = cima→baixo). SHM desenha o gradiente real; GLES (experimental) usa `background`.
+/// Image scaling/cropping mode inside its bounding box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImageFit {
+    #[default]
+    Fill,
+    Cover,
+    Contain,
+}
+
+impl ImageFit {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "fill" => Some(Self::Fill),
+            "cover" => Some(Self::Cover),
+            "contain" => Some(Self::Contain),
+            _ => None,
+        }
+    }
+}
+
+/// Resolve line height in pixels from `font_size` and optional `line_height`
+/// (<= 4.0 treated as multiplier, > 4.0 treated as absolute pixels; None defaults to `font_size * 1.3`).
+#[inline]
+pub fn resolve_line_height(font_size: f32, line_height: Option<f32>) -> f32 {
+    match line_height {
+        Some(lh) if lh > 0.0 => {
+            if lh <= 4.0 {
+                font_size * lh
+            } else {
+                lh
+            }
+        }
+        _ => font_size * 1.3,
+    }
+}
+
+/// Gradient geometry kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GradientKind {
+    #[default]
+    Linear,
+    Radial,
+}
+
+impl GradientKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "linear" => Some(Self::Linear),
+            "radial" => Some(Self::Radial),
+            _ => None,
+        }
+    }
+}
+
+/// Gradiente linear ou radial de fundo: `from` → `to`.
+/// Linear usa `angle` em graus (0 = esquerda→direita, 90 = cima→baixo).
+/// Radial usa centro normalizado `(cx, cy)` (default 0.5, 0.5) e `radius` relativo à maior dimensão (default 0.75).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GradientStyle {
     pub from: Color,
     pub to: Color,
     pub angle: f32,
+    pub kind: GradientKind,
+    pub cx: f32,
+    pub cy: f32,
+    pub radius: f32,
+}
+
+impl GradientStyle {
+    pub const fn linear(from: Color, to: Color, angle: f32) -> Self {
+        Self {
+            from,
+            to,
+            angle,
+            kind: GradientKind::Linear,
+            cx: 0.5,
+            cy: 0.5,
+            radius: 0.75,
+        }
+    }
+
+    pub const fn radial(from: Color, to: Color, cx: f32, cy: f32, radius: f32) -> Self {
+        Self {
+            from,
+            to,
+            angle: 90.0,
+            kind: GradientKind::Radial,
+            cx,
+            cy,
+            radius,
+        }
+    }
 }
 
 /// Shadow parameters for vector drop shadows.
@@ -165,6 +250,11 @@ pub struct NodeStyle {
     pub max_width: Option<Dimension>,
     pub hover_background: Option<Color>,
     pub hover_border_color: Option<Color>,
+    pub pressed_background: Option<Color>,
+    pub inner_highlight: Option<Color>,
+    pub image_fit: ImageFit,
+    pub letter_spacing: Option<f32>,
+    pub line_height: Option<f32>,
     /// `border_radius = { top_left, top_right, bottom_right, bottom_left }` (ou top/bottom/left/right)
     pub corner_radii: Option<[f32; 4]>,
     /// Text: pode encolher até 0 no flex (e no máximo 100% do pai); o excedente vira "…" medido com a fonte
@@ -250,6 +340,11 @@ impl Default for NodeStyle {
             max_width: None,
             hover_background: None,
             hover_border_color: None,
+            pressed_background: None,
+            inner_highlight: None,
+            image_fit: ImageFit::Fill,
+            letter_spacing: None,
+            line_height: None,
             corner_radii: None,
             truncate: false,
             shadow: None,
@@ -387,7 +482,14 @@ pub struct ComputedBox {
     /// `apply_hover` logo após o layout, com a posição do ponteiro na superfície
     pub hover_background: Option<Color>,
     pub hover_border_color: Option<Color>,
+    pub pressed_background: Option<Color>,
+    pub inner_highlight: Option<Color>,
+    pub image_fit: ImageFit,
+    pub letter_spacing: Option<f32>,
+    pub line_height: Option<f32>,
     pub hovered: bool,
+    pub hover_progress: f32,
+    pub pressed: bool,
     /// Raio por canto (tl, tr, br, bl); None = `border_radius` uniforme
     pub corner_radii: Option<[f32; 4]>,
     pub font_family: Option<Arc<str>>,
@@ -445,21 +547,108 @@ impl ComputedTextInput {
     }
 }
 
+#[inline]
+fn lerp_color(a: Color, b: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    if t <= 0.0 {
+        return a;
+    }
+    if t >= 1.0 {
+        return b;
+    }
+    let mix = |x: u8, y: u8| -> u8 {
+        (x as f32 + (y as f32 - x as f32) * t).round().clamp(0.0, 255.0) as u8
+    };
+    Color::rgba(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a))
+}
+
+#[inline]
+fn tint_pressed(base: Color) -> Color {
+    if base.a == 0 {
+        return Color::rgba(255, 255, 255, 28);
+    }
+    let lum = 0.2126 * base.r as f32 + 0.7152 * base.g as f32 + 0.0722 * base.b as f32;
+    let target = if lum > 64.0 {
+        Color::rgba(0, 0, 0, base.a)
+    } else {
+        Color::rgba(255, 255, 255, base.a)
+    };
+    lerp_color(base, target, 0.12)
+}
+
 impl ComputedBox {
-    /// Fundo efetivo (troca pelo de hover quando a caixa está sob o cursor)
-    pub fn effective_background(&self) -> Color {
-        match (self.hovered, self.hover_background) {
-            (true, Some(c)) => c,
-            _ => self.background_color,
+    #[inline]
+    fn hover_t(&self) -> f32 {
+        if self.hover_progress > 0.0 {
+            self.hover_progress.clamp(0.0, 1.0)
+        } else if self.hovered {
+            1.0
+        } else {
+            0.0
         }
     }
 
-    /// Borda efetiva (troca pela de hover quando a caixa está sob o cursor)
+    #[inline]
+    fn is_interactive(&self) -> bool {
+        self.on_click.is_some() || self.slider.is_some() || self.switch.is_some()
+    }
+
+    /// Fundo efetivo (interpola para `hover_background` e aplica estado `pressed`)
+    pub fn effective_background(&self) -> Color {
+        let t = self.hover_t();
+        let base = match self.hover_background {
+            Some(hc) if t > 0.0 => lerp_color(self.background_color, hc, t),
+            _ => self.background_color,
+        };
+        if self.pressed {
+            if let Some(pc) = self.pressed_background {
+                return pc;
+            }
+            if self.is_interactive() {
+                return tint_pressed(base);
+            }
+        }
+        base
+    }
+
+    /// Borda efetiva (interpola para `hover_border_color`)
     pub fn effective_border(&self) -> Color {
-        match (self.hovered, self.hover_border_color) {
-            (true, Some(c)) => c,
+        let t = self.hover_t();
+        match self.hover_border_color {
+            Some(hc) if t > 0.0 => lerp_color(self.border_color, hc, t),
             _ => self.border_color,
         }
+    }
+
+    /// Alias para `effective_border`.
+    #[inline]
+    pub fn effective_border_color(&self) -> Color {
+        self.effective_border()
+    }
+
+    /// Gradiente efetivo da caixa, levando em conta `hover_progress`/`hover_background` e `pressed`.
+    pub fn effective_gradient(&self) -> Option<GradientStyle> {
+        let mut g = self.gradient?;
+        if let Some(hc) = self.hover_background {
+            let t = self.hover_t();
+            if t >= 0.999 || (self.hovered && self.hover_progress == 0.0) {
+                return None;
+            }
+            if t > 0.0 {
+                g.from = lerp_color(g.from, hc, t);
+                g.to = lerp_color(g.to, hc, t);
+            }
+        }
+        if self.pressed {
+            if self.pressed_background.is_some() {
+                return None;
+            }
+            if self.is_interactive() {
+                g.from = tint_pressed(g.from);
+                g.to = tint_pressed(g.to);
+            }
+        }
+        Some(g)
     }
 
     pub(crate) fn has_hover_style(&self) -> bool {
@@ -498,7 +687,14 @@ impl Default for ComputedBox {
             tooltip_active: false,
             hover_background: None,
             hover_border_color: None,
+            pressed_background: None,
+            inner_highlight: None,
+            image_fit: ImageFit::Fill,
+            letter_spacing: None,
+            line_height: None,
             hovered: false,
+            hover_progress: 0.0,
+            pressed: false,
             corner_radii: None,
             font_family: None,
             font_weight: None,

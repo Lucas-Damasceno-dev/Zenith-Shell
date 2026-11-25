@@ -157,6 +157,7 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
         },
         background = if widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent",
         gradient = if widget_bg then Theme.gradient("control") else nil,
+        inner_highlight = if widget_bg then Theme.specular else nil,
         hover_background = if widget_bg then Theme.surface_container_high else Theme.hover,
         border_width = if widget_bg then 1 else 0,
         border_color = if widget_bg then Theme.hairline else "transparent",

@@ -357,6 +357,7 @@ impl PointerHandler for WaylandApp {
                 }
                 PointerEventKind::Release { .. } => {
                     self.pointer_pressed = false;
+                    self.update_pressed();
                     let drag = self.popup.as_mut().and_then(|p| p.drag.take());
                     if let Some(drag) = drag {
                         let (px, py) = self.pointer_pos;
@@ -466,6 +467,7 @@ impl PointerHandler for WaylandApp {
                 }
                 PointerEventKind::Press { button, .. } if button == BTN_LEFT || button == BTN_RIGHT || button == BTN_MIDDLE => {
                     self.pointer_pressed = true;
+                    self.update_pressed();
                     let is_right = button == BTN_RIGHT;
                     let is_middle = button == BTN_MIDDLE;
                     let (px, py) = self.pointer_pos;

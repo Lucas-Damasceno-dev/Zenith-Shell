@@ -323,7 +323,8 @@ local function MediaOverlay()
     local player_cmd = ""
     local has_progress = false
     local has_spectrum = false
-    local info_h = ART_SIZE
+    local info_pad_v = 8
+    local info_h = ART_SIZE + info_pad_v * 2 + 2
 
     if available then
         local length = tonumber(snap.length) or 0
@@ -370,14 +371,16 @@ local function MediaOverlay()
             }))
         end
 
-        -- Card com Capa do Álbum e Metadados
+        -- Card com Capa do Álbum e Metadados (cor ambiente dinâmica da capa)
+        local ambient_color = dynamic_accent
         local art_widget: any = nil
         if type(art_url) == "string" and art_url ~= "" then
             art_widget = Zenith.Box({
                 width = ART_SIZE,
                 height = ART_SIZE,
+                overflow = "hidden",
                 border_width = 1,
-                border_color = Theme.hairline,
+                border_color = Theme.alpha(ambient_color, if Theme.is_dark then 0.35 else 0.25),
                 border_radius = Theme.radius.md,
                 children = {
                     Zenith.Image({
@@ -386,6 +389,7 @@ local function MediaOverlay()
                         width = ART_SIZE,
                         height = ART_SIZE,
                         border_radius = Theme.radius.md,
+                        object_fit = "cover",
                     }),
                 },
             })
@@ -399,10 +403,10 @@ local function MediaOverlay()
                 background = Theme.primary_container,
                 gradient = Theme.gradient("sheen"),
                 border_width = 1,
-                border_color = Theme.alpha(Theme.primary, 0.35),
+                border_color = Theme.alpha(ambient_color, 0.35),
                 border_radius = Theme.radius.md,
                 children = {
-                    Zenith.Text({ text = "󰝚", font_size = Theme.font.display, color = Theme.primary }),
+                    Zenith.Text({ text = "󰝚", font_size = Theme.font.display, color = ambient_color }),
                 },
             })
         end
@@ -413,6 +417,14 @@ local function MediaOverlay()
             align_items = "center",
             gap = 12,
             width = "100%",
+            height = info_h,
+            padding = { horizontal = 10, vertical = info_pad_v },
+            background = Theme.surface_variant,
+            gradient = Theme.radial_gradient(ambient_color, if Theme.is_dark then 0.28 else 0.18, 0.15, 0.2, 0.95),
+            inner_highlight = Theme.specular,
+            border_width = 1,
+            border_color = Theme.alpha(ambient_color, if Theme.is_dark then 0.28 else 0.22),
+            border_radius = Theme.radius.lg,
             children = {
                 art_widget,
                 Zenith.Box({
@@ -421,8 +433,8 @@ local function MediaOverlay()
                     flex_grow = 1,
                     min_width = 0,
                     children = {
-                        Zenith.Text({ id = "media_overlay_title", text = snap.title, font_size = Theme.font.headline, font_weight = "bold", color = Theme.text, truncate = true }),
-                        Zenith.Text({ text = tostring(snap.artist or ""), font_size = Theme.font.body, color = Theme.primary, truncate = true }),
+                        Zenith.Text({ id = "media_overlay_title", text = snap.title, font_family = "Inter Display", font_size = Theme.font.headline, font_weight = "bold", letter_spacing = -0.015, color = Theme.text, truncate = true }),
+                        Zenith.Text({ text = tostring(snap.artist or ""), font_size = Theme.font.body, color = ambient_color, truncate = true }),
                         if album_line ~= "" then Zenith.Text({ text = album_line, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }) else nil,
                     },
                 }),

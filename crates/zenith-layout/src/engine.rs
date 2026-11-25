@@ -151,22 +151,25 @@ impl LayoutEngine {
                     taffy_style.flex_shrink = 1.0;
                 } else if style.width.is_none() {
                     let mut font_system = font_system;
-                    let mut actual_width = Self::measure_text_substring_width(
+                    let actual_width = Self::measure_text_substring_width_with_spacing(
                         buffer,
                         font_system.as_deref_mut(),
                         text,
                         *font_size,
                         font_family.as_deref(),
                         *font_weight,
+                        style.letter_spacing,
                     );
+                    let mut actual_width = actual_width;
                     if let Some(ref template) = style.width_template {
-                        let reserved = Self::measure_text_substring_width(
+                        let reserved = Self::measure_text_substring_width_with_spacing(
                             buffer,
                             font_system,
                             template,
                             *font_size,
                             font_family.as_deref(),
                             *font_weight,
+                            style.letter_spacing,
                         );
                         actual_width = actual_width.max(reserved);
                     }
@@ -181,7 +184,11 @@ impl LayoutEngine {
                     }
                 }
                 if style.height.is_none() {
-                    taffy_style.size.height = length(if style.wrap { *font_size * 1.3 } else { *font_size * 1.2 });
+                    let h = match style.line_height {
+                        Some(lh) if lh > 0.0 => resolve_line_height(*font_size, Some(lh)),
+                        _ => if style.wrap { *font_size * 1.3 } else { *font_size * 1.2 },
+                    };
+                    taffy_style.size.height = length(h);
                 }
                 taffy_style
             }
@@ -390,13 +397,22 @@ impl LayoutEngine {
         font_size: f32,
         font_family: Option<&str>,
         font_weight: Option<u16>,
+        letter_spacing: Option<f32>,
     ) -> String {
         let bounds: Vec<usize> = text.char_indices().map(|(b, _)| b).chain(std::iter::once(text.len())).collect();
         let candidate = |k: usize| format!("{}…", text[..bounds[k]].trim_end());
         let (mut lo, mut hi) = (0usize, bounds.len() - 1);
         while lo < hi {
             let mid = (lo + hi).div_ceil(2);
-            let w = Self::measure_text_substring_width(buffer, font_system.as_deref_mut(), &candidate(mid), font_size, font_family, font_weight);
+            let w = Self::measure_text_substring_width_with_spacing(
+                buffer,
+                font_system.as_deref_mut(),
+                &candidate(mid),
+                font_size,
+                font_family,
+                font_weight,
+                letter_spacing,
+            );
             if w <= avail {
                 lo = mid;
             } else {
@@ -406,13 +422,34 @@ impl LayoutEngine {
         candidate(lo)
     }
 
+    #[cfg(test)]
     pub(crate) fn measure_text_substring_width(
+        buffer: &mut cosmic_text::Buffer,
+        font_system: Option<&mut cosmic_text::FontSystem>,
+        text: &str,
+        font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
+    ) -> f32 {
+        Self::measure_text_substring_width_with_spacing(
+            buffer,
+            font_system,
+            text,
+            font_size,
+            font_family_opt,
+            font_weight_opt,
+            None,
+        )
+    }
+
+    pub(crate) fn measure_text_substring_width_with_spacing(
         buffer: &mut cosmic_text::Buffer,
         mut font_system: Option<&mut cosmic_text::FontSystem>,
         text: &str,
         font_size: f32,
         font_family_opt: Option<&str>,
         font_weight_opt: Option<u16>,
+        letter_spacing: Option<f32>,
     ) -> f32 {
         if text.is_empty() {
             return 0.0;
@@ -428,11 +465,17 @@ impl LayoutEngine {
             // Memo da largura: o layout roda a cada frame de animação (cápsula `animate`) e cada medição
             // refazia o shaping — inclusive o fallback de fonte que falha ("Noto Sans Symbols2"): ~750
             // buscas/s e ~20% de CPU ociosa com `auto_width_center`. Texto igual = mesma largura.
-            let key = (text.to_owned(), font_size.to_bits(), font_family.to_owned(), font_weight);
+            let key = (
+                text.to_owned(),
+                font_size.to_bits(),
+                font_family.to_owned(),
+                font_weight,
+                letter_spacing.map(f32::to_bits),
+            );
             if let Some(w) = TEXT_WIDTH_MEMO.with(|m| m.borrow().get(&key).copied()) {
                 return w;
             }
-            let w = Self::shape_width(buffer, fs, text, font_size, font_family, font_weight);
+            let w = Self::shape_width(buffer, fs, text, font_size, font_family, font_weight, letter_spacing);
             if let Some(w) = w {
                 TEXT_WIDTH_MEMO.with(|m| {
                     let mut m = m.borrow_mut();
@@ -444,7 +487,7 @@ impl LayoutEngine {
                 return w;
             }
         }
-        let char_w = font_size * 0.62;
+        let char_w = font_size * (0.62 + letter_spacing.unwrap_or(0.0)).max(0.1);
         text.chars().count() as f32 * char_w
     }
 
@@ -456,19 +499,19 @@ impl LayoutEngine {
         font_size: f32,
         font_family: &str,
         font_weight: u16,
+        letter_spacing: Option<f32>,
     ) -> Option<f32> {
         {
             buffer.set_metrics(cosmic_text::Metrics::new(font_size, font_size * 1.3));
             let is_complex = text.chars().any(|c| (c as u32) > 0x0600);
             let shaping = if is_complex { cosmic_text::Shaping::Advanced } else { cosmic_text::Shaping::Basic };
-            buffer.set_text(
-                text,
-                &cosmic_text::Attrs::new()
-                    .family(cosmic_text::Family::Name(font_family))
-                    .weight(cosmic_text::Weight(font_weight)),
-                shaping,
-                None,
-            );
+            let mut attrs = cosmic_text::Attrs::new()
+                .family(cosmic_text::Family::Name(font_family))
+                .weight(cosmic_text::Weight(font_weight));
+            if let Some(ls) = letter_spacing {
+                attrs = attrs.letter_spacing(ls);
+            }
+            buffer.set_text(text, &attrs, shaping, None);
             buffer.shape_until_scroll(fs, false);
             // Largura intrínseca = linha mais larga (antes só a 1ª linha era medida).
             buffer
@@ -556,7 +599,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: style.hover_background,
                     hover_border_color: style.hover_border_color,
+                    pressed_background: style.pressed_background,
+                    inner_highlight: style.inner_highlight,
+                    image_fit: style.image_fit,
+                    letter_spacing: style.letter_spacing,
+                    line_height: style.line_height,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: style.corner_radii,
                     font_family: None,
                     font_weight: None,
@@ -630,12 +680,12 @@ impl LayoutEngine {
             UiNode::Text { style, text, color, font_size, font_family, font_weight } => {
                 // Texto que não coube: prefixo + "…" na largura real que o layout deu
                 let shown: Arc<str> = if style.truncate {
-                    let natural = Self::measure_text_substring_width(
-                        buffer, font_system.as_deref_mut(), text, *font_size, font_family.as_deref(), *font_weight,
+                    let natural = Self::measure_text_substring_width_with_spacing(
+                        buffer, font_system.as_deref_mut(), text, *font_size, font_family.as_deref(), *font_weight, style.letter_spacing,
                     );
                     // Tolerância de 1 px: arredondamento das bordas pelo Taffy
                     if layout.size.width + 1.0 < natural {
-                        Self::ellipsize(buffer, font_system.as_deref_mut(), text, layout.size.width, *font_size, font_family.as_deref(), *font_weight).into()
+                        Self::ellipsize(buffer, font_system.as_deref_mut(), text, layout.size.width, *font_size, font_family.as_deref(), *font_weight, style.letter_spacing).into()
                     } else {
                         text.clone()
                     }
@@ -671,7 +721,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: font_family.clone(),
                     font_weight: *font_weight,
@@ -702,35 +759,38 @@ impl LayoutEngine {
                 on_change,
                 on_submit,
             } => {
-                let line_h = font_size * 1.3;
+                let line_h = resolve_line_height(*font_size, style.line_height);
                 let cursor_sub = text.get(..*cursor_pos).unwrap_or(text.as_str());
-                let cursor_offset_x = Self::measure_text_substring_width(
+                let cursor_offset_x = Self::measure_text_substring_width_with_spacing(
                     buffer,
                     font_system.as_deref_mut(),
                     cursor_sub,
                     *font_size,
                     None,
                     None,
+                    style.letter_spacing,
                 );
 
                 let selection_rect = selection_range.as_ref().map(|&(s, e)| {
                     let s_sub = text.get(..s).unwrap_or("");
                     let e_sub = text.get(..e).unwrap_or(text.as_str());
-                    let sel_x = Self::measure_text_substring_width(
+                    let sel_x = Self::measure_text_substring_width_with_spacing(
                         buffer,
                         font_system.as_deref_mut(),
                         s_sub,
                         *font_size,
                         None,
                         None,
+                        style.letter_spacing,
                     );
-                    let end_x = Self::measure_text_substring_width(
+                    let end_x = Self::measure_text_substring_width_with_spacing(
                         buffer,
                         font_system,
                         e_sub,
                         *font_size,
                         None,
                         None,
+                        style.letter_spacing,
                     );
                     let sel_w = (end_x - sel_x).max(2.0);
                     let sel_y = ((layout.size.height - line_h) * 0.5).max(0.0);
@@ -782,7 +842,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
@@ -827,7 +894,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
@@ -875,7 +949,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
@@ -943,7 +1024,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
@@ -1003,7 +1091,14 @@ impl LayoutEngine {
                     tooltip_active: false,
                     hover_background: None,
                     hover_border_color: None,
+                    pressed_background: None,
+                    inner_highlight: None,
+                    image_fit: ImageFit::Fill,
+                    letter_spacing: None,
+                    line_height: None,
                     hovered: false,
+                    hover_progress: 0.0,
+                    pressed: false,
                     corner_radii: None,
                     font_family: None,
                     font_weight: None,
@@ -1029,6 +1124,11 @@ impl LayoutEngine {
             b.drag_id = node_style.drag_id.clone();
             b.on_drop = node_style.on_drop.clone();
             b.wrap = node_style.wrap && matches!(node, UiNode::Text { .. });
+            b.inner_highlight = node_style.inner_highlight;
+            b.image_fit = node_style.image_fit;
+            b.letter_spacing = node_style.letter_spacing;
+            b.line_height = node_style.line_height;
+            b.pressed_background = node_style.pressed_background;
         }
     }
 
@@ -1046,7 +1146,17 @@ impl LayoutEngine {
             UiNode::Text { style, text, font_size, font_family, font_weight, .. } if style.wrap && style.height.is_none() => {
                 if let Ok(l) = taffy.layout(cache.node_id) {
                     let w = l.size.width;
-                    let h = Self::measure_wrapped_height(buffer, font_system.as_deref_mut(), text, w, *font_size, font_family.as_deref(), *font_weight);
+                    let h = Self::measure_wrapped_height_with_options(
+                        buffer,
+                        font_system.as_deref_mut(),
+                        text,
+                        w,
+                        *font_size,
+                        font_family.as_deref(),
+                        *font_weight,
+                        style.letter_spacing,
+                        style.line_height,
+                    );
                     if (l.size.height - h).abs() > 0.5 {
                         cache.style.size.height = length(h);
                         let _ = taffy.set_style(cache.node_id, cache.style.clone());
@@ -1074,13 +1184,40 @@ impl LayoutEngine {
         font_family_opt: Option<&str>,
         font_weight_opt: Option<u16>,
     ) -> f32 {
-        let line_h = font_size * 1.3;
+        Self::measure_wrapped_height_with_options(
+            buffer,
+            font_system,
+            text,
+            width,
+            font_size,
+            font_family_opt,
+            font_weight_opt,
+            None,
+            None,
+        )
+    }
+
+    /// Altura de `text` quebrado em `width` px com `letter_spacing` e `line_height` opcionais.
+    #[allow(clippy::too_many_arguments)]
+    pub fn measure_wrapped_height_with_options(
+        buffer: &mut cosmic_text::Buffer,
+        font_system: Option<&mut cosmic_text::FontSystem>,
+        text: &str,
+        width: f32,
+        font_size: f32,
+        font_family_opt: Option<&str>,
+        font_weight_opt: Option<u16>,
+        letter_spacing: Option<f32>,
+        line_height_opt: Option<f32>,
+    ) -> f32 {
+        let line_h = resolve_line_height(font_size, line_height_opt);
         if text.is_empty() || width <= 1.0 {
             return line_h;
         }
         let Some(fs) = font_system else {
             // Sem fontes (testes): estimativa por caracteres
-            let per_line = (width / (font_size * 0.62)).floor().max(1.0);
+            let char_w = font_size * (0.62 + letter_spacing.unwrap_or(0.0)).max(0.1);
+            let per_line = (width / char_w).floor().max(1.0);
             return (text.chars().count() as f32 / per_line).ceil().max(1.0) * line_h;
         };
         static ZENITH_FONT_ONCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -1088,14 +1225,13 @@ impl LayoutEngine {
         buffer.set_metrics(cosmic_text::Metrics::new(font_size, line_h));
         buffer.set_size(Some(width), None);
         let shaping = if text.chars().any(|c| (c as u32) > 0x0600) { cosmic_text::Shaping::Advanced } else { cosmic_text::Shaping::Basic };
-        buffer.set_text(
-            text,
-            &cosmic_text::Attrs::new()
-                .family(cosmic_text::Family::Name(font_family_opt.unwrap_or(default_font.as_str())))
-                .weight(cosmic_text::Weight(font_weight_opt.unwrap_or(400))),
-            shaping,
-            None,
-        );
+        let mut attrs = cosmic_text::Attrs::new()
+            .family(cosmic_text::Family::Name(font_family_opt.unwrap_or(default_font.as_str())))
+            .weight(cosmic_text::Weight(font_weight_opt.unwrap_or(400)));
+        if let Some(ls) = letter_spacing {
+            attrs = attrs.letter_spacing(ls);
+        }
+        buffer.set_text(text, &attrs, shaping, None);
         buffer.shape_until_scroll(fs, false);
         let lines = buffer.layout_runs().count().max(1);
         // O buffer é compartilhado com as medições de linha única: volta a largura ilimitada
@@ -1104,7 +1240,7 @@ impl LayoutEngine {
     }
 }
 
-type TextWidthKey = (String, u32, String, u16);
+type TextWidthKey = (String, u32, String, u16, Option<u32>);
 const TEXT_WIDTH_MEMO_MAX: usize = 2048;
 thread_local! {
     /// (texto, tamanho em bits, família, peso) → largura medida. Por thread (o layout roda na do event loop).

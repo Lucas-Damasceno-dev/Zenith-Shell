@@ -114,6 +114,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
                         text = label,
                         font_size = Theme.font.caption,
                         font_weight = "bold",
+                        letter_spacing = 0.06,
                         color = Theme.text_muted,
                         truncate = true,
                     }),
@@ -314,6 +315,7 @@ local function WeatherOverlay(): any
                 padding = { horizontal = 12, vertical = 8 },
                 background = Theme.surface_variant,
                 gradient = Theme.gradient("sheen"),
+                inner_highlight = Theme.specular,
                 border_width = 1,
                 border_color = Theme.hairline,
                 border_radius = Theme.radius.lg,
@@ -369,6 +371,7 @@ local function WeatherOverlay(): any
                                 font_family = Theme.mono,
                                 font_size = Theme.font.display + Theme.font.title,
                                 font_weight = "bold",
+                                letter_spacing = -0.02,
                                 color = Theme.text,
                             }),
                             Zenith.Box({
@@ -480,6 +483,7 @@ local function WeatherOverlay(): any
                             text = "PREVISÃO HORÁRIA",
                             font_size = Theme.font.caption,
                             font_weight = "bold",
+                            letter_spacing = 0.06,
                             color = Theme.text_muted,
                         }),
                         Zenith.Box({
@@ -586,6 +590,7 @@ local function WeatherOverlay(): any
                             text = if is_prev then "PREVISÃO 7 DIAS" else string.format("PREVISÃO %d DIAS", #active_daily),
                             font_size = Theme.font.caption,
                             font_weight = "bold",
+                            letter_spacing = 0.06,
                             color = Theme.text_muted,
                         }),
                         Zenith.Box({
@@ -812,6 +817,7 @@ local function WeatherOverlay(): any
                     text = "DIAGNÓSTICO E PROVEDORES",
                     font_size = Theme.font.caption,
                     font_weight = "bold",
+                    letter_spacing = 0.06,
                     color = Theme.text_muted,
                 }),
                 Zenith.Text({

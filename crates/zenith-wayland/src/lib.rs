@@ -334,6 +334,8 @@ pub struct PopupWindow {
     pub transitions: std::collections::HashMap<u32, (u64, std::time::Instant)>,
     /// Caixas com `animate = true` em curso (zenith_layout::apply_layout_animations)
     pub layout_anims: std::collections::HashMap<u64, zenith_layout::LayoutAnim>,
+    /// Transições suaves de hover (100 ms ease-out via zenith_layout::apply_hover_animated)
+    pub hover_anims: zenith_layout::HoverAnimState,
     /// Primeiro layout já registrou as chaves (abrir o overlay não anima a página de novo)
     pub transitions_primed: bool,
     /// Arraste em curso (botão pressionado sobre caixa com `drag_id`)
@@ -382,6 +384,8 @@ pub struct BarInstance {
     pub tree_id: String,
     /// Caixas com `animate = true` em curso (zenith_layout::apply_layout_animations)
     pub layout_anims: std::collections::HashMap<u64, zenith_layout::LayoutAnim>,
+    /// Transições suaves de hover (100 ms ease-out via zenith_layout::apply_hover_animated)
+    pub hover_anims: zenith_layout::HoverAnimState,
 }
 
 impl Drop for BarInstance {
@@ -532,11 +536,19 @@ impl WaylandApp {
             cursor_shape_mgr = Some(mgr);
         }
 
-        // GPU é opt-in (ZENITH_RENDERER=gpu): o caminho GLES ainda não desenha texto (2026-11-10);
-        // padrão = SHM tiny-skia, que é o pipeline validado no desktop.
-        let use_gpu = std::env::var("ZENITH_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("gpu"));
+        // Pipeline padrão ("auto"): tenta EGL + OpenGL ES 3.0 em sessões Wayland com GPU real e cai
+        // automaticamente para SHM tiny-skia em headless/pixman ou se EGL/GLES falhar.
+        // ZENITH_RENDERER=shm força SHM; ZENITH_RENDERER=gpu força tentativa EGL/GLES.
+        let renderer_env = std::env::var("ZENITH_RENDERER").ok();
+        let wlr_backends = std::env::var("WLR_BACKENDS").ok();
+        let wlr_renderer = std::env::var("WLR_RENDERER").ok();
+        let use_gpu = Self::resolve_use_gpu(
+            renderer_env.as_deref(),
+            wlr_backends.as_deref(),
+            wlr_renderer.as_deref(),
+        );
         let (egl_context, gles_renderer) = if !use_gpu {
-            info!("Renderer SHM tiny-skia (ZENITH_RENDERER=gpu ativa o pipeline EGL/GLES experimental)");
+            info!("Renderer SHM tiny-skia ativo (ZENITH_RENDERER=gpu força EGL/GLES)");
             (None, None)
         } else { unsafe {
             let display_ptr = conn.backend().display_ptr() as *mut std::ffi::c_void;
@@ -805,6 +817,82 @@ impl WaylandApp {
             }
         }
         if dock_changed {
+            if let Some(ref mut dock) = self.dock {
+                if dock.frame_callback_pending {
+                    self.needs_redraw_dock = true;
+                } else {
+                    dock.frame_callback_pending = true;
+                    let _ = self.draw_dock();
+                }
+            }
+        }
+    }
+
+    /// Decide se o pipeline EGL/GLES 3.0 deve ser inicializado.
+    /// - `ZENITH_RENDERER=shm` → sempre SHM
+    /// - `ZENITH_RENDERER=gpu` → tenta GPU (com fallback automático para SHM se EGL falhar)
+    /// - ausente / `auto` → GPU em sessões Wayland reais; SHM em compositores headless/pixman
+    pub fn resolve_use_gpu(
+        zenith_renderer: Option<&str>,
+        wlr_backends: Option<&str>,
+        wlr_renderer: Option<&str>,
+    ) -> bool {
+        if let Some(val) = zenith_renderer.map(str::trim).filter(|s| !s.is_empty()) {
+            if val.eq_ignore_ascii_case("shm") || val.eq_ignore_ascii_case("cpu") {
+                return false;
+            }
+            if val.eq_ignore_ascii_case("gpu") || val.eq_ignore_ascii_case("gles") {
+                return true;
+            }
+        }
+        let is_headless = wlr_backends
+            .is_some_and(|v| v.split(',').any(|p| p.trim().eq_ignore_ascii_case("headless")));
+        let is_pixman = wlr_renderer.is_some_and(|v| v.trim().eq_ignore_ascii_case("pixman"));
+        !(is_headless || is_pixman)
+    }
+
+    /// Atualiza o feedback visual de estado `pressed` na superfície sob o ponteiro ao pressionar/soltar.
+    pub fn update_pressed(&mut self) {
+        let pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let surf = self.pointer_surface.clone();
+        let is_pressed = self.pointer_pressed;
+        let changed = |boxes: &[zenith_layout::ComputedBox], s: &wayland_client::protocol::wl_surface::WlSurface| {
+            let pointer = (surf.as_ref() == Some(s)).then_some(pos);
+            let want = if is_pressed { zenith_layout::press_target(boxes, pointer) } else { None };
+            want != boxes.iter().position(|b| b.pressed)
+        };
+
+        if self.bars.iter().any(|b| b.configured && changed(&b.computed_boxes, b.surface.wl_surface())) {
+            if self.bars.iter().any(|b| b.frame_callback_pending) {
+                self.needs_redraw_bars = true;
+            } else {
+                for bar in &mut self.bars {
+                    bar.frame_callback_pending = bar.configured;
+                }
+                let _ = self.draw();
+            }
+        }
+        if self.popup.as_ref().is_some_and(|p| p.configured && !p.closing && changed(&p.computed_boxes, p.surface.wl_surface())) {
+            if let Some(ref mut popup) = self.popup {
+                if popup.frame_callback_pending {
+                    self.needs_redraw_popup = true;
+                } else {
+                    popup.frame_callback_pending = true;
+                    let _ = self.draw_popup();
+                }
+            }
+        }
+        if self.osd.as_ref().is_some_and(|o| o.configured && !o.closing && changed(&o.computed_boxes, o.surface.wl_surface())) {
+            if let Some(ref mut osd) = self.osd {
+                if osd.frame_callback_pending {
+                    self.needs_redraw_osd = true;
+                } else {
+                    osd.frame_callback_pending = true;
+                    let _ = self.draw_osd();
+                }
+            }
+        }
+        if self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface())) {
             if let Some(ref mut dock) = self.dock {
                 if dock.frame_callback_pending {
                     self.needs_redraw_dock = true;

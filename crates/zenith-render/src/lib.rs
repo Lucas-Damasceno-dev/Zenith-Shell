@@ -111,6 +111,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let switch_box = ComputedBox {
@@ -162,6 +163,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let res = ShmFallbackRenderer::render_boxes(
@@ -194,22 +196,29 @@ mod tests {
             1.0,
             None,
         );
-        assert_eq!(std::mem::size_of::<SdfInstance>(), 48 * std::mem::size_of::<f32>());
+        assert_eq!(std::mem::size_of::<SdfInstance>(), 52 * std::mem::size_of::<f32>());
         assert_eq!(std::mem::size_of::<SdfInstance>() % std::mem::align_of::<f32>(), 0);
         assert_eq!(base.gradient_geom, [0.0; 4]);
         assert_eq!(base.bg_color_to, [0.0; 4]);
         assert_eq!(base.gradient_box, [0.0; 4]);
+        assert_eq!(base.inner_highlight, [0.0; 4]);
 
         let with_grad = base
             .with_corners(Some([4.0, 6.0, 8.0, 10.0]))
             .with_gradient(Some(((0.9, 0.3, 0.6, 0.85), 135.0)))
-            .with_gradient_box(Some((10.0, 20.0, 200.0, 6.0)));
+            .with_gradient_box(Some((10.0, 20.0, 200.0, 6.0)))
+            .with_inner_highlight(Some((1.0, 1.0, 1.0, 0.3)));
         assert_eq!(with_grad.bg_color, [0.2, 0.4, 0.8, 1.0]);
         assert_eq!(with_grad.bg_color_to, [0.9, 0.3, 0.6, 0.85]);
         assert_eq!(with_grad.corner_radii, [4.0, 6.0, 8.0, 10.0]);
         assert_eq!(with_grad.gradient_geom[0], 1.0);
         assert!((with_grad.gradient_geom[1] - 135.0f32.to_radians()).abs() < 1e-6);
         assert_eq!(with_grad.gradient_box, [10.0, 20.0, 200.0, 6.0]);
+        assert_eq!(with_grad.inner_highlight, [1.0, 1.0, 1.0, 0.3]);
+
+        let with_radial = base.with_radial_gradient((0.1, 0.2, 0.3, 1.0), 0.25, 0.75, 0.9);
+        assert_eq!(with_radial.gradient_geom, [2.0, 0.25, 0.75, 0.9]);
+        assert_eq!(with_radial.bg_color_to, [0.1, 0.2, 0.3, 1.0]);
 
         let cleared = with_grad.with_gradient(None);
         assert_eq!(cleared.gradient_geom, [0.0; 4]);
@@ -272,11 +281,7 @@ mod tests {
     fn test_gles_collect_sdf_instances_gradient_slider_and_switch() {
         use zenith_layout::{Color, ComputedBox, ComputedSlider, ComputedSwitch, GradientStyle};
 
-        let grad = GradientStyle {
-            from: Color::rgb(200, 100, 250),
-            to: Color::rgb(250, 120, 180),
-            angle: 135.0,
-        };
+        let grad = GradientStyle::linear(Color::rgb(200, 100, 250), Color::rgb(250, 120, 180), 135.0);
 
         // 1. Caixa normal transparente apenas com gradiente -> visível e com gradiente
         let grad_box = ComputedBox {
@@ -373,6 +378,51 @@ mod tests {
         assert_eq!(instances.len(), 2);
         assert_eq!(instances[0].gradient_geom[0], 0.0);
         assert_eq!(instances[1].box_geom[0], 12.0);
+
+        // 4. Radial gradient + inner_highlight + pressed + interpolated hover
+        let radial_box = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 40.0,
+            background_color: Color::rgb(20, 20, 20),
+            gradient: Some(GradientStyle::radial(Color::rgb(255, 0, 0), Color::rgb(0, 0, 255), 0.3, 0.7, 0.8)),
+            inner_highlight: Some(Color::rgba(255, 255, 255, 80)),
+            ..Default::default()
+        };
+        gles::collect_sdf_instances(&mut instances, &[radial_box], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0].gradient_geom, [2.0, 0.3, 0.7, 0.8]);
+        assert!((instances[0].inner_highlight[3] - 80.0 / 255.0).abs() < 1e-5);
+
+        // Box with ONLY inner_highlight still emits SDF instance
+        let hl_only = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 40.0,
+            inner_highlight: Some(Color::rgba(255, 255, 255, 50)),
+            ..Default::default()
+        };
+        gles::collect_sdf_instances(&mut instances, &[hl_only], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 1);
+
+        // Pressed box uses pressed_background in SDF instance
+        let pressed_box = ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 40.0,
+            background_color: Color::rgb(100, 100, 100),
+            pressed_background: Some(Color::rgb(10, 20, 30)),
+            pressed: true,
+            on_click: Some("btn".into()),
+            ..Default::default()
+        };
+        gles::collect_sdf_instances(&mut instances, &[pressed_box], 400, 300, 1.0, None, 1.0, false);
+        assert_eq!(instances.len(), 1);
+        assert!((instances[0].bg_color[0] - 10.0 / 255.0).abs() < 1e-5);
+        assert!((instances[0].bg_color[2] - 30.0 / 255.0).abs() < 1e-5);
     }
 }
 
@@ -403,9 +453,10 @@ mod spring_rect_tests {
     }
 }
 
-/// Shader de gradiente linear do tiny-skia para uma caixa: o eixo passa pelo centro no `angle`
-/// (graus; 0 = esquerda→direita, 90 = cima→baixo) e cobre a caixa inteira. `alpha` multiplica as
-/// paradas (mola de abertura/opacidade herdada). `None` se a caixa for degenerada.
+/// Shader de gradiente linear ou radial do tiny-skia para uma caixa.
+/// Linear: eixo pelo centro no `angle` (graus; 0 = esquerda→direita, 90 = cima→baixo).
+/// Radial: centro `(x + cx * w, y + cy * h)` e raio `max(radius * max(w, h), 1.0)`.
+/// `alpha` multiplica as paradas. `None` se a caixa for degenerada.
 pub fn gradient_shader(
     g: &zenith_layout::GradientStyle,
     x: f32,
@@ -417,19 +468,37 @@ pub fn gradient_shader(
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let (dx, dy) = gradient_axis(g.angle, w, h);
-    let (cx, cy) = (x + w * 0.5, y + h * 0.5);
     let stop = |c: zenith_layout::Color, pos: f32| {
         let a = (c.a as f32 * alpha.clamp(0.0, 1.0)) as u8;
         tiny_skia::GradientStop::new(pos, tiny_skia::Color::from_rgba8(c.r, c.g, c.b, a))
     };
-    tiny_skia::LinearGradient::new(
-        tiny_skia::Point::from_xy(cx - dx, cy - dy),
-        tiny_skia::Point::from_xy(cx + dx, cy + dy),
-        vec![stop(g.from, 0.0), stop(g.to, 1.0)],
-        tiny_skia::SpreadMode::Pad,
-        tiny_skia::Transform::identity(),
-    )
+    let stops = vec![stop(g.from, 0.0), stop(g.to, 1.0)];
+    match g.kind {
+        zenith_layout::GradientKind::Linear => {
+            let (dx, dy) = gradient_axis(g.angle, w, h);
+            let (cx, cy) = (x + w * 0.5, y + h * 0.5);
+            tiny_skia::LinearGradient::new(
+                tiny_skia::Point::from_xy(cx - dx, cy - dy),
+                tiny_skia::Point::from_xy(cx + dx, cy + dy),
+                stops,
+                tiny_skia::SpreadMode::Pad,
+                tiny_skia::Transform::identity(),
+            )
+        }
+        zenith_layout::GradientKind::Radial => {
+            let center = tiny_skia::Point::from_xy(x + g.cx * w, y + g.cy * h);
+            let r = (g.radius * w.max(h)).max(1.0);
+            tiny_skia::RadialGradient::new(
+                center,
+                0.0,
+                center,
+                r,
+                stops,
+                tiny_skia::SpreadMode::Pad,
+                tiny_skia::Transform::identity(),
+            )
+        }
+    }
 }
 
 /// Meio-eixo do gradiente (do centro até a borda) no ângulo dado, projetado para cobrir a caixa.

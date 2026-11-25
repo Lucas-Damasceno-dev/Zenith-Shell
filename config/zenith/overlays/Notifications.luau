@@ -18,7 +18,7 @@ local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local SEARCH_H = 34 -- altura do campo de busca Overlay.search
 local FILTER_H = 28 -- altura dos chips de filtro
 local BTN_ROW_H = 32 -- altura da linha de botões de controle (Overlay.button) = Theme.control.height
-local ITEM_H = 62 -- altura de cada item de notificação (Overlay.item)
+local ITEM_H = 74 -- altura estimada de cada item de notificação com corpo rolável (Overlay.item)
 local GROUP_HEADER_H = 26 -- altura do cabeçalho de grupo por app
 local EMPTY_H = 46 -- altura de Overlay.empty
 
@@ -281,10 +281,9 @@ local function NotificationsOverlay()
             }
             local text = string.gsub(tostring(n.body or ""), "%s+", " ")
             if text ~= "" then
-                table.insert(lines, Zenith.Text({ text = text, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }))
+                table.insert(lines, Zenith.Text({ text = text, font_size = Theme.font.caption, line_height = 1.35, wrap = true, color = Theme.text_muted }))
             end
             table.insert(rows, Overlay.item("notification_item_" .. tostring(row_idx), lines, {
-                height = 62,
                 highlight = if urgent then Theme.error else nil,
                 on_click = if is_preview or not id then nil else "notification:invoke:" .. tostring(id),
             }))

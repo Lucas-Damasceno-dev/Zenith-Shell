@@ -32,6 +32,8 @@ export type WindowOpts = {
     gap: number?,
     focus: string?, -- id do TextInput focado ao abrir
     overlay_name: string?, -- nome do overlay para alinhamento automático
+    border_radius: number?,
+    gradient: any?,
 }
 
 -- Distância da borda da tela: altura + margens da barra (mesma conta do engine) + respiro
@@ -164,11 +166,18 @@ function Overlay.window(opts: WindowOpts, children: { any })
         background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80),
         -- Vidro iluminado de cima (o blur vem do Hyprland); borda = aro de luz do destaque, bem sutil
         gradient = Theme.gradient("glass"),
+        inner_highlight = Theme.specular,
         border_width = 1,
         border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.popup,
         children = children,
     })
+    if opts.border_radius ~= nil then
+        card.border_radius = opts.border_radius
+    end
+    if opts.gradient ~= nil then
+        card.gradient = opts.gradient
+    end
     if preview_depth > 0 then
         return card
     end
@@ -232,7 +241,7 @@ end
 
 function Overlay.title(icon: string, text: string, subtitle: string?, show_close: boolean?)
     local lines: { any } = {
-        Zenith.Text({ text = text, font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
+        Zenith.Text({ text = text, font_family = "Inter Display", font_size = Theme.font.title, font_weight = "bold", letter_spacing = -0.015, color = Theme.text }),
     }
     if subtitle then
         table.insert(lines, Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
@@ -264,7 +273,9 @@ function Overlay.label(text: string)
     text = (string.gsub(string.upper(text), "\195[\128-\191]", function(c: string): string
         return UPPER_PT[c] or c
     end))
-    return Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted })
+    local node = Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted })
+    node.letter_spacing = 0.06
+    return node
 end
 
 -- Item de lista em cartão (notificações, clipboard); `highlight` pinta a borda (urgência)
@@ -444,10 +455,12 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         background = bg,
         -- Ativo: véu aurora (destaque → irmã) em vez de cor chapada
         gradient = if armed then nil elseif o.accent then Theme.gradient("soft") elseif o.danger then nil else Theme.gradient("control"),
+        inner_highlight = if armed or o.danger then nil else Theme.alpha(Theme.text, if Theme.is_dark then 0.06 else 0.35),
         border_width = 1,
         border_color = border,
         border_radius = Theme.control.radius,
         hover_background = if armed or o.accent then nil elseif o.danger then Theme.alpha(Theme.error, 0.12) else Theme.surface_container_high,
+        pressed_background = if armed then nil elseif o.danger then Theme.alpha(Theme.error, 0.20) elseif o.accent then Theme.alpha(Theme.primary, if Theme.is_dark then 0.28 else 0.24) else Theme.alpha(Theme.text, if Theme.is_dark then 0.14 else 0.12),
         hover_border_color = if armed then nil elseif o.accent then Theme.primary elseif o.danger then Theme.error else Theme.alpha(Theme.outline, 0.4),
         cursor = "pointer",
         on_click = on_click,

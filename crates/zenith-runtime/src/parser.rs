@@ -904,9 +904,19 @@ impl LuauRuntime {
             }
         }
 
-        // Estados de hover (aplicados pelo engine sob o cursor, sem re-render do Luau)
+        // Estados de hover e pressed (aplicados pelo engine sob o cursor, sem re-render do Luau)
         style.hover_background = tbl.get::<LuaValue>("hover_background").ok().and_then(|v| Self::parse_color_value(&v));
         style.hover_border_color = tbl.get::<LuaValue>("hover_border_color").ok().and_then(|v| Self::parse_color_value(&v));
+        style.pressed_background = tbl.get::<LuaValue>("pressed_background").ok().and_then(|v| Self::parse_color_value(&v));
+        style.inner_highlight = tbl.get::<LuaValue>("inner_highlight").ok().and_then(|v| Self::parse_color_value(&v));
+
+        if let Some(fit_str) = opt::<String>(tbl, "object_fit").or_else(|| opt::<String>(tbl, "fit")) {
+            if let Some(fit) = zenith_layout::ImageFit::parse(&fit_str) {
+                style.image_fit = fit;
+            }
+        }
+        style.letter_spacing = opt::<f32>(tbl, "letter_spacing");
+        style.line_height = opt::<f32>(tbl, "line_height");
 
         if let Ok(border_val) = tbl.get::<LuaValue>("border_color") {
             if let Some(c) = Self::parse_color_value(&border_val) {
@@ -918,13 +928,27 @@ impl LuauRuntime {
             style.border_width = bw;
         }
 
-        // gradient = { from = cor, to = cor, angle = graus (padrão 90: de cima para baixo) }
+        // gradient = { from = cor, to = cor, angle = graus (padrão 90), kind = "linear"|"radial", cx?, cy?, radius? }
         if let Some(g) = opt::<LuaTable>(tbl, "gradient") {
             let from = g.get::<LuaValue>("from").ok().and_then(|v| Self::parse_color_value(&v));
             let to = g.get::<LuaValue>("to").ok().and_then(|v| Self::parse_color_value(&v));
             if let (Some(from), Some(to)) = (from, to) {
                 let angle = opt::<f32>(&g, "angle").unwrap_or(90.0);
-                style.gradient = Some(zenith_layout::GradientStyle { from, to, angle });
+                let kind = opt::<String>(&g, "kind")
+                    .and_then(|k| zenith_layout::GradientKind::parse(&k))
+                    .unwrap_or(zenith_layout::GradientKind::Linear);
+                let cx = opt::<f32>(&g, "cx").unwrap_or(0.5);
+                let cy = opt::<f32>(&g, "cy").unwrap_or(0.5);
+                let radius = opt::<f32>(&g, "radius").unwrap_or(0.75);
+                style.gradient = Some(zenith_layout::GradientStyle {
+                    from,
+                    to,
+                    angle,
+                    kind,
+                    cx,
+                    cy,
+                    radius,
+                });
             }
         }
         if let Some(shadow_tbl) = opt::<LuaTable>(tbl, "shadow") {
@@ -1927,6 +1951,74 @@ mod tests {
         assert_eq!(meta_margin_tbl.margin_right, 10);
         assert_eq!(meta_margin_tbl.margin_bottom, 15);
         assert_eq!(meta_margin_tbl.margin_left, 20);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_parse_visual_primitives_and_radial_gradient() -> LuaResult<()> {
+        let lua = Lua::new();
+
+        // Radial gradient + inner_highlight + pressed_background
+        let box_tbl: LuaTable = lua.load(r##"
+            return {
+                __type = "Box",
+                inner_highlight = "#ffffff28",
+                pressed_background = "#112233cc",
+                gradient = {
+                    from = "#ff0000",
+                    to = "#0000ff",
+                    kind = "radial",
+                    cx = 0.25,
+                    cy = 0.75,
+                    radius = 0.9,
+                },
+            }
+        "##).eval()?;
+        let style = LuauRuntime::parse_style(&box_tbl)?;
+        assert_eq!(style.inner_highlight, Some(Color::rgba(255, 255, 255, 0x28)));
+        assert_eq!(style.pressed_background, Some(Color::rgba(0x11, 0x22, 0x33, 0xcc)));
+        let g = style.gradient.expect("radial gradient");
+        assert_eq!(g.kind, zenith_layout::GradientKind::Radial);
+        assert_eq!((g.cx, g.cy, g.radius), (0.25, 0.75, 0.9));
+
+        // Radial gradient defaults for cx, cy, radius
+        let radial_def_tbl: LuaTable = lua.load(r##"
+            return {
+                gradient = { from = "#111111", to = "#222222", kind = "radial" }
+            }
+        "##).eval()?;
+        let gd = LuauRuntime::parse_style(&radial_def_tbl)?.gradient.unwrap();
+        assert_eq!(gd.kind, zenith_layout::GradientKind::Radial);
+        assert_eq!((gd.cx, gd.cy, gd.radius), (0.5, 0.5, 0.75));
+
+        // Image object_fit and fit alias
+        let img_cover: LuaTable = lua.load(r##"
+            return { __type = "Image", src = "cover.png", object_fit = "cover" }
+        "##).eval()?;
+        match LuauRuntime::parse_ui_node(&lua, &img_cover)? {
+            UiNode::Image { style, .. } => assert_eq!(style.image_fit, zenith_layout::ImageFit::Cover),
+            _ => panic!("Expected UiNode::Image"),
+        }
+        let img_contain: LuaTable = lua.load(r##"
+            return { __type = "Image", src = "icon.png", fit = "contain" }
+        "##).eval()?;
+        match LuauRuntime::parse_ui_node(&lua, &img_contain)? {
+            UiNode::Image { style, .. } => assert_eq!(style.image_fit, zenith_layout::ImageFit::Contain),
+            _ => panic!("Expected UiNode::Image"),
+        }
+
+        // Typography precision: letter_spacing & line_height
+        let text_tbl: LuaTable = lua.load(r##"
+            return { __type = "Text", text = "HEADING", letter_spacing = 0.08, line_height = 1.45 }
+        "##).eval()?;
+        match LuauRuntime::parse_ui_node(&lua, &text_tbl)? {
+            UiNode::Text { style, .. } => {
+                assert_eq!(style.letter_spacing, Some(0.08));
+                assert_eq!(style.line_height, Some(1.45));
+            }
+            _ => panic!("Expected UiNode::Text"),
+        }
 
         Ok(())
     }

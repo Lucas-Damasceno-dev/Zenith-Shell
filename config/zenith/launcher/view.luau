@@ -272,6 +272,8 @@ function View.build_app_item(
                                     src = app.icon,
                                     width = icon_img_size,
                                     height = icon_img_size,
+                                    border_radius = Theme.radius.xs,
+                                    object_fit = "cover",
                                 })
                             else
                                 Zenith.Text({

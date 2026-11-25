@@ -5,10 +5,12 @@ use zenith_layout::ComputedBox;
 
 /// (retângulo em bits f32, largura, altura, máscara) do último clip usado
 type CachedClipMask = ([u32; 4], u32, u32, tiny_skia::Mask);
+type ShmImageCacheKey = (String, u32, u32, u8);
+type ShmImageCache = std::collections::HashMap<ShmImageCacheKey, Option<tiny_skia::Pixmap>>;
 
 thread_local! {
     static SHM_TEXT_BUFFER: std::cell::RefCell<Buffer> = std::cell::RefCell::new(Buffer::new_empty(Metrics::new(14.0, 18.0)));
-    static SHM_IMAGE_CACHE: std::cell::RefCell<std::collections::HashMap<(String, u32, u32), Option<tiny_skia::Pixmap>>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    static SHM_IMAGE_CACHE: std::cell::RefCell<ShmImageCache> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 pub struct ShmFallbackRenderer;
@@ -83,18 +85,20 @@ impl ShmFallbackRenderer {
 
     /// Measures single-line prefix pixel width via `cosmic-text`, falling back to character-width
     /// estimation only when no system font glyphs are available.
+    #[allow(clippy::too_many_arguments)]
     fn measure_prefix_width(
         buffer: &mut Buffer,
         font_system: &mut FontSystem,
         prefix: &str,
         font_size: f32,
+        line_height: f32,
         font_family: &str,
         font_weight: u16,
+        letter_spacing: Option<f32>,
     ) -> f32 {
         if prefix.is_empty() {
             return 0.0;
         }
-        let line_height = font_size * 1.3;
         buffer.set_metrics(Metrics::new(font_size, line_height));
         buffer.set_size(None, None);
         let shaping = if !prefix.is_ascii() {
@@ -102,20 +106,20 @@ impl ShmFallbackRenderer {
         } else {
             Shaping::Basic
         };
-        buffer.set_text(
-            prefix,
-            &cosmic_text::Attrs::new()
-                .family(cosmic_text::Family::Name(font_family))
-                .weight(cosmic_text::Weight(font_weight)),
-            shaping,
-            None,
-        );
+        let mut attrs = cosmic_text::Attrs::new()
+            .family(cosmic_text::Family::Name(font_family))
+            .weight(cosmic_text::Weight(font_weight));
+        if let Some(ls) = letter_spacing {
+            attrs = attrs.letter_spacing(ls);
+        }
+        buffer.set_text(prefix, &attrs, shaping, None);
         buffer.shape_until_scroll(font_system, false);
         let shaped_w = buffer.layout_runs().next().map(|r| r.line_w).unwrap_or(0.0);
         if shaped_w > 0.0 {
             shaped_w
         } else {
-            prefix.chars().count() as f32 * (font_size * 0.60)
+            let char_w = font_size * (0.60 + letter_spacing.unwrap_or(0.0)).max(0.1);
+            prefix.chars().count() as f32 * char_w
         }
     }
 
@@ -310,16 +314,20 @@ impl ShmFallbackRenderer {
                     }
                 };
 
-                // Cores efetivas: troca pelas de hover quando a caixa está sob o cursor
+                // Cores efetivas: interpola hover/pressed
                 let bg_color = b.effective_background();
                 let border_color = b.effective_border();
 
-                // Fill background: gradiente linear (quando declarado e sem hover ativo) ou cor sólida
+                // Fill background: gradiente efetivo (quando declarado) ou cor sólida
                 // Slider e Switch: o gradiente é da trilha ativa/pílula (abaixo), não do fundo da caixa
-                let gradient_shader = b
-                    .gradient
-                    .filter(|_| b.slider.is_none() && b.switch.is_none() && !(b.hovered && b.hover_background.is_some()))
-                    .and_then(|g| crate::gradient_shader(&g, box_x, box_y, box_w, box_h, alpha_factor));
+                let box_gradient = if b.slider.is_none() && b.switch.is_none() {
+                    b.effective_gradient()
+                } else {
+                    None
+                };
+                let gradient_shader = box_gradient
+                    .as_ref()
+                    .and_then(|g| crate::gradient_shader(g, box_x, box_y, box_w, box_h, alpha_factor));
                 if let Some(shader) = gradient_shader {
                     let fill_paint = tiny_skia::Paint { anti_alias: true, shader, ..Default::default() };
                     pixmap.fill_path(&path, &fill_paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), clip_mask.as_ref());
@@ -381,37 +389,160 @@ impl ShmFallbackRenderer {
                     pixmap.stroke_path(target_path, &stroke_paint, &stroke, tiny_skia::Transform::identity(), clip_mask.as_ref());
                 }
 
+                // Vidro físico: risco interno specular de 1 px na borda superior
+                if let Some(hl) = b.inner_highlight {
+                    if hl.a > 0 {
+                        let stroke_w = (1.0 * scale_factor).max(1.0);
+                        let inset = border_width + stroke_w * 0.5;
+                        if box_w > inset * 2.0 + 0.5 && box_h > inset * 2.0 + 0.5 {
+                            let ix = box_x + inset;
+                            let iy = box_y + inset;
+                            let iw = box_w - inset * 2.0;
+                            let ih = box_h - inset * 2.0;
+                            let (rtl, rtr) = match b.corner_radii {
+                                Some([tl, tr, _, _]) => (tl * scale_factor, tr * scale_factor),
+                                None => (border_radius, border_radius),
+                            };
+                            let max_r = (box_w * 0.5).min(box_h * 0.5).max(0.0);
+                            let rtl = rtl.clamp(0.0, max_r);
+                            let rtr = rtr.clamp(0.0, max_r);
+                            let max_in_r = (iw * 0.5).min(ih * 0.5).max(0.0);
+                            let rtl_in = (rtl - inset).clamp(0.0, max_in_r);
+                            let rtr_in = (rtr - inset).clamp(0.0, max_in_r);
+
+                            #[allow(clippy::excessive_precision)]
+                            const KAPPA: f32 = 0.55228475;
+                            let inv = 1.0 - KAPPA;
+                            let mut pb = tiny_skia::PathBuilder::new();
+                            pb.move_to(ix, iy + rtl_in);
+                            if rtl_in > 0.0 {
+                                pb.cubic_to(
+                                    ix,
+                                    iy + rtl_in * inv,
+                                    ix + rtl_in * inv,
+                                    iy,
+                                    ix + rtl_in,
+                                    iy,
+                                );
+                            }
+                            pb.line_to(ix + iw - rtr_in, iy);
+                            if rtr_in > 0.0 {
+                                pb.cubic_to(
+                                    ix + iw - rtr_in * inv,
+                                    iy,
+                                    ix + iw,
+                                    iy + rtr_in * inv,
+                                    ix + iw,
+                                    iy + rtr_in,
+                                );
+                            }
+                            if let Some(hl_path) = pb.finish() {
+                                let hl_alpha = (hl.a as f32 * alpha_factor).clamp(0.0, 255.0) as u8;
+                                if hl_alpha > 0 {
+                                    let fade_h = rtl.max(rtr).max(3.0 * scale_factor).min(box_h * 0.5).max(1.0);
+                                    let mut hl_paint = tiny_skia::Paint {
+                                        anti_alias: true,
+                                        ..Default::default()
+                                    };
+                                    if let Some(shader) = tiny_skia::LinearGradient::new(
+                                        tiny_skia::Point::from_xy(ix, iy),
+                                        tiny_skia::Point::from_xy(ix, iy + fade_h),
+                                        vec![
+                                            tiny_skia::GradientStop::new(0.0, tiny_skia::Color::from_rgba8(hl.r, hl.g, hl.b, hl_alpha)),
+                                            tiny_skia::GradientStop::new(1.0, tiny_skia::Color::from_rgba8(hl.r, hl.g, hl.b, 0)),
+                                        ],
+                                        tiny_skia::SpreadMode::Pad,
+                                        tiny_skia::Transform::identity(),
+                                    ) {
+                                        hl_paint.shader = shader;
+                                    } else {
+                                        hl_paint.set_color_rgba8(hl.r, hl.g, hl.b, hl_alpha);
+                                    }
+                                    let hl_stroke = tiny_skia::Stroke {
+                                        width: stroke_w,
+                                        ..Default::default()
+                                    };
+                                    pixmap.stroke_path(
+                                        &hl_path,
+                                        &hl_paint,
+                                        &hl_stroke,
+                                        tiny_skia::Transform::identity(),
+                                        clip_mask.as_ref(),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Images
                 if let Some(ref src) = b.image {
                     // Decodifica no tamanho FINAL da caixa (sem a mola): durante a abertura o tamanho
                     // escalado muda a cada frame e re-rasterizava todo ícone SVG por frame (abertura em
-                    // câmera lenta). A transformação abaixo estica para `box_w × box_h`.
+                    // câmera lenta). A transformação abaixo estica/ajusta para `box_w × box_h`.
                     let target_w = (bw.round() as u32).max(1);
                     let target_h = (bh.round() as u32).max(1);
+                    let fit = b.image_fit;
+                    let has_rounding = b.corner_radii.is_some_and(|r| r.iter().any(|&v| v > 0.0)) || border_radius > 0.0;
+                    let needs_box_mask = has_rounding || fit == zenith_layout::ImageFit::Cover;
+                    let combined_mask = if needs_box_mask {
+                        tiny_skia::Mask::new(width, height).map(|mut mask| {
+                            mask.fill_path(&path, tiny_skia::FillRule::Winding, true, tiny_skia::Transform::identity());
+                            if let Some(ref cm) = clip_mask {
+                                for (m, &c) in mask.data_mut().iter_mut().zip(cm.data().iter()) {
+                                    *m = ((*m as u16 * c as u16 + 127) / 255) as u8;
+                                }
+                            }
+                            mask
+                        })
+                    } else {
+                        None
+                    };
+                    let active_mask = combined_mask.as_ref().or(clip_mask.as_ref());
+
                     SHM_IMAGE_CACHE.with(|cache_cell| {
                         let mut cache = cache_cell.borrow_mut();
                         if cache.len() >= 128 {
                             cache.clear();
                         }
-                        let key = (src.to_string(), target_w, target_h);
+                        let key = (src.to_string(), target_w, target_h, fit as u8);
                         let cached_opt = cache.entry(key).or_insert_with(|| {
-                            if let Ok(decoded) = zenith_services::ImageService::load_image(src, Some(target_w), Some(target_h)) {
-                                if let Some(size) = tiny_skia::IntSize::from_wh(decoded.width, decoded.height) {
-                                    return tiny_skia::Pixmap::from_vec(decoded.rgba, size);
-                                }
-                            }
-                            None
+                            crate::image_cache::load_decoded_image(src, target_w, target_h, fit).and_then(|decoded| {
+                                tiny_skia::IntSize::from_wh(decoded.width, decoded.height)
+                                    .and_then(|size| tiny_skia::Pixmap::from_vec(decoded.rgba, size))
+                            })
                         });
                         if let Some(ref src_pixmap) = cached_opt {
-                            let scale_img_x = box_w / src_pixmap.width() as f32;
-                            let scale_img_y = box_h / src_pixmap.height() as f32;
-                            let transform = tiny_skia::Transform::from_translate(box_x, box_y).pre_scale(scale_img_x, scale_img_y);
+                            let img_w = src_pixmap.width() as f32;
+                            let img_h = src_pixmap.height() as f32;
+                            let (tx, ty, sx, sy) = match fit {
+                                zenith_layout::ImageFit::Fill => (box_x, box_y, box_w / img_w, box_h / img_h),
+                                zenith_layout::ImageFit::Cover => {
+                                    let s = (box_w / img_w).max(box_h / img_h);
+                                    (
+                                        box_x + (box_w - img_w * s) * 0.5,
+                                        box_y + (box_h - img_h * s) * 0.5,
+                                        s,
+                                        s,
+                                    )
+                                }
+                                zenith_layout::ImageFit::Contain => {
+                                    let s = (box_w / img_w).min(box_h / img_h);
+                                    (
+                                        box_x + (box_w - img_w * s) * 0.5,
+                                        box_y + (box_h - img_h * s) * 0.5,
+                                        s,
+                                        s,
+                                    )
+                                }
+                            };
+                            let transform = tiny_skia::Transform::from_translate(tx, ty).pre_scale(sx, sy);
                             let paint = tiny_skia::PixmapPaint {
                                 opacity: alpha_factor,
                                 blend_mode: tiny_skia::BlendMode::SourceOver,
                                 quality: tiny_skia::FilterQuality::Bilinear,
                             };
-                            pixmap.draw_pixmap(0, 0, src_pixmap.as_ref(), &paint, transform, None);
+                            pixmap.draw_pixmap(0, 0, src_pixmap.as_ref(), &paint, transform, active_mask);
                         }
                     });
                 }
@@ -712,7 +843,8 @@ impl ShmFallbackRenderer {
                 };
 
                 if let Some((text, color, font_size)) = text_to_draw {
-                    let line_height = font_size * 1.3;
+                    let scaled_lh = b.line_height.map(|lh| if lh > 4.0 { lh * scale_factor } else { lh });
+                    let line_height = zenith_layout::resolve_line_height(font_size, scaled_lh);
                     let metrics = Metrics::new(font_size, line_height);
                     buffer.set_metrics(metrics);
                     // Texto com quebra usa a largura da caixa; o resto, linha única
@@ -735,14 +867,13 @@ impl ShmFallbackRenderer {
                     }).or(Some([box_x, box_y, box_w, box_h]));
 
                     if !text.is_empty() {
-                        buffer.set_text(
-                            &text,
-                            &cosmic_text::Attrs::new()
-                                .family(cosmic_text::Family::Name(font_family))
-                                .weight(cosmic_text::Weight(font_weight)),
-                            shaping,
-                            None,
-                        );
+                        let mut attrs = cosmic_text::Attrs::new()
+                            .family(cosmic_text::Family::Name(font_family))
+                            .weight(cosmic_text::Weight(font_weight));
+                        if let Some(ls) = b.letter_spacing {
+                            attrs = attrs.letter_spacing(ls);
+                        }
+                        buffer.set_text(&text, &attrs, shaping, None);
                         buffer.shape_until_scroll(font_system, false);
 
                         let cosmic_color = cosmic_text::Color::rgba(
@@ -794,8 +925,10 @@ impl ShmFallbackRenderer {
                                 font_system,
                                 prefix,
                                 font_size,
+                                line_height,
                                 font_family,
                                 font_weight,
+                                b.letter_spacing,
                             ) * scale_x;
                             let cur_w = (2.0 * scale_factor).round().max(2.0) as i32;
                             let cur_h = (line_height.round() as i32).max(2);
@@ -1915,11 +2048,11 @@ mod tests {
                 width: 60.0,
                 height: 24.0,
                 background_color: Color::transparent(),
-                gradient: Some(GradientStyle {
-                    from: Color::rgb(255, 0, 0),
-                    to: Color::rgb(0, 0, 255),
-                    angle: 0.0,
-                }),
+                gradient: Some(GradientStyle::linear(
+                    Color::rgb(255, 0, 0),
+                    Color::rgb(0, 0, 255),
+                    0.0,
+                )),
                 switch: Some(ComputedSwitch {
                     id: Some("grad_switch".to_string()),
                     checked: true,
@@ -2001,6 +2134,225 @@ mod tests {
             blue_val,
             mid_blue
         );
+    }
+
+    fn encode_test_png(w: u32, h: u32, r: u8, g: u8, b: u8, a: u8) -> Vec<u8> {
+        fn crc32(data: &[u8]) -> u32 {
+            let mut crc = 0xFFFF_FFFFu32;
+            for &byte in data {
+                crc ^= byte as u32;
+                for _ in 0..8 {
+                    let mask = (crc & 1).wrapping_neg();
+                    crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+                }
+            }
+            !crc
+        }
+        fn push_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            out.extend_from_slice(tag);
+            out.extend_from_slice(data);
+            let mut crc_in = Vec::with_capacity(4 + data.len());
+            crc_in.extend_from_slice(tag);
+            crc_in.extend_from_slice(data);
+            out.extend_from_slice(&crc32(&crc_in).to_be_bytes());
+        }
+
+        let mut raw = Vec::with_capacity(((w * 4 + 1) * h) as usize);
+        let mut row = Vec::with_capacity((w * 4 + 1) as usize);
+        row.push(0); // filter None
+        for _ in 0..w {
+            row.extend_from_slice(&[r, g, b, a]);
+        }
+        for _ in 0..h {
+            raw.extend_from_slice(&row);
+        }
+        assert!(raw.len() <= u16::MAX as usize);
+        let len = raw.len() as u16;
+        let mut zlib = Vec::with_capacity(raw.len() + 11);
+        zlib.extend_from_slice(&[0x78, 0x01, 0x01]);
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.extend_from_slice(&raw);
+        let (mut s1, mut s2) = (1u32, 0u32);
+        for &byte in &raw {
+            s1 = (s1 + byte as u32) % 65521;
+            s2 = (s2 + s1) % 65521;
+        }
+        zlib.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        push_chunk(&mut png, b"IHDR", &ihdr);
+        push_chunk(&mut png, b"IDAT", &zlib);
+        push_chunk(&mut png, b"IEND", &[]);
+        png
+    }
+
+    #[test]
+    fn test_shm_image_rounded_clip_and_object_fit() {
+        let png_path = std::env::temp_dir().join(format!("zenith_shm_fit_{}.png", std::process::id()));
+        std::fs::write(&png_path, encode_test_png(80, 40, 255, 60, 40, 255)).unwrap();
+        let src: std::sync::Arc<str> = png_path.to_string_lossy().as_ref().into();
+
+        let (width, height) = (100u32, 100u32);
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // 1. Rounded corner + clip_rect
+        let mut canvas = vec![0u8; (width * height * 4) as usize];
+        let boxes = vec![
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 60.0,
+                height: 60.0,
+                border_radius: 20.0,
+                clip_rect: Some([0.0, 0.0, 45.0, 60.0]),
+                image: Some(src.clone()),
+                image_fit: zenith_layout::ImageFit::Cover,
+                opacity: 1.0,
+                ..Default::default()
+            },
+        ];
+        ShmFallbackRenderer::render(&mut canvas, &boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        // Corner (0, 0) outside border_radius=20 must stay transparent
+        assert_eq!(canvas[3], 0, "pixel at rounded corner (0,0) must stay transparent");
+        // Center (25, 30) inside box & clip must be painted red
+        let center = ((30 * width + 25) * 4) as usize;
+        assert!(canvas[center] > 200 && canvas[center + 3] == 255, "center should be opaque red");
+        // Pixel (50, 30) inside box [0..60] but outside clip_rect [0..45] must remain transparent
+        let clipped = ((30 * width + 50) * 4) as usize;
+        assert_eq!(canvas[clipped + 3], 0, "pixel outside clip_rect must stay transparent");
+
+        // 2. Contain: 80x40 (2:1) image inside 40x40 square at (20, 20) -> occupies y=[30..50], leaves top/bottom transparent
+        let mut canvas_contain = vec![0u8; (width * height * 4) as usize];
+        let contain_boxes = vec![
+            ComputedBox {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+                ..Default::default()
+            },
+            ComputedBox {
+                x: 20.0,
+                y: 20.0,
+                width: 40.0,
+                height: 40.0,
+                image: Some(src),
+                image_fit: zenith_layout::ImageFit::Contain,
+                opacity: 1.0,
+                ..Default::default()
+            },
+        ];
+        ShmFallbackRenderer::render(&mut canvas_contain, &contain_boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        // Top letterbox bar at (40, 22) must stay transparent
+        let top_bar = ((22 * width + 40) * 4) as usize;
+        assert_eq!(canvas_contain[top_bar + 3], 0, "Contain top letterbox must stay transparent");
+        // Centered image band at (40, 40) must be opaque red
+        let mid_band = ((40 * width + 40) * 4) as usize;
+        assert!(canvas_contain[mid_band] > 200 && canvas_contain[mid_band + 3] == 255);
+
+        let _ = std::fs::remove_file(&png_path);
+    }
+
+    #[test]
+    fn test_shm_inner_highlight_and_radial_gradient() {
+        let (width, height) = (100u32, 80u32);
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        // 1. inner_highlight paints top inner edge brighter than interior
+        let mut canvas_hl = vec![0u8; (width * height * 4) as usize];
+        let hl_boxes = vec![ComputedBox {
+            x: 10.0,
+            y: 10.0,
+            width: 80.0,
+            height: 40.0,
+            background_color: Color::rgb(20, 20, 30),
+            border_radius: 10.0,
+            inner_highlight: Some(Color::rgba(255, 255, 255, 160)),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+        ShmFallbackRenderer::render(&mut canvas_hl, &hl_boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        let top_px = ((10 * width + 50) * 4) as usize;
+        let body_px = ((30 * width + 50) * 4) as usize;
+        assert!(
+            canvas_hl[top_px] > canvas_hl[body_px] + 50,
+            "top inner_highlight pixel ({}) must be brighter than body ({})",
+            canvas_hl[top_px],
+            canvas_hl[body_px]
+        );
+
+        // 2. Radial gradient paints `from` at center and `to` near outer edge
+        let mut canvas_rad = vec![0u8; (width * height * 4) as usize];
+        let rad_boxes = vec![ComputedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 80.0,
+            gradient: Some(zenith_layout::GradientStyle::radial(
+                Color::rgb(255, 0, 0),
+                Color::rgb(0, 0, 255),
+                0.5,
+                0.5,
+                0.5,
+            )),
+            opacity: 1.0,
+            ..Default::default()
+        }];
+        ShmFallbackRenderer::render(&mut canvas_rad, &rad_boxes, width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        let center_px = ((40 * width + 50) * 4) as usize;
+        let edge_px = ((40 * width + 98) * 4) as usize;
+        assert!(canvas_rad[center_px] > 230 && canvas_rad[center_px + 2] < 30, "center should be `from` red");
+        assert!(canvas_rad[edge_px + 2] > 220 && canvas_rad[edge_px] < 35, "outer edge should be `to` blue");
+    }
+
+    #[test]
+    fn test_shm_text_letter_spacing_widens_rendered_glyphs() {
+        let (width, height) = (260u32, 48u32);
+        let (mut font_system, mut swash_cache) = make_test_context();
+
+        let mk = |ls: Option<f32>| {
+            vec![ComputedBox {
+                x: 8.0,
+                y: 8.0,
+                width: 240.0,
+                height: 32.0,
+                text: Some(("ABCD".into(), Color::rgb(255, 255, 255), 16.0)),
+                letter_spacing: ls,
+                line_height: Some(1.4),
+                opacity: 1.0,
+                ..Default::default()
+            }]
+        };
+
+        let mut c_normal = vec![0u8; (width * height * 4) as usize];
+        let mut c_wide = vec![0u8; (width * height * 4) as usize];
+        ShmFallbackRenderer::render(&mut c_normal, &mk(None), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+        ShmFallbackRenderer::render(&mut c_wide, &mk(Some(0.6)), width, height, 1.0, &mut font_system, &mut swash_cache, None, 1.0).unwrap();
+
+        let max_x = |canvas: &[u8]| -> Option<u32> {
+            (0..width).rev().find(|&x| (0..height).any(|y| canvas[((y * width + x) * 4 + 3) as usize] > 16))
+        };
+        if let (Some(x_norm), Some(x_wide)) = (max_x(&c_normal), max_x(&c_wide)) {
+            assert!(x_wide > x_norm + 10, "letter_spacing=0.6em must extend rendered width: {x_norm} -> {x_wide}");
+        }
     }
 }
 

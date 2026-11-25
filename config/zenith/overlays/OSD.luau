@@ -31,7 +31,10 @@ local function row(id: string, icon: string, percent: number, color: string?, la
                 width = 30,
                 height = 30,
                 flex_shrink = 0,
-                background = Theme.alpha(c, 0.15),
+                background = Theme.alpha(c, if Theme.is_dark then 0.16 else 0.12),
+                border_width = 1,
+                border_color = Theme.alpha(c, if Theme.is_dark then 0.34 else 0.28),
+                inner_highlight = Theme.specular,
                 border_radius = Theme.radius.full,
                 children = {
                     Zenith.Text({ text = icon, font_size = Theme.font.title, color = c }),
@@ -44,7 +47,7 @@ local function row(id: string, icon: string, percent: number, color: string?, la
                 min_width = 0,
                 children = {
                     if subtitle ~= nil and subtitle ~= "" then
-                        Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true })
+                        Zenith.Text({ text = subtitle, font_size = Theme.font.caption, font_weight = "semibold", letter_spacing = 0.04, color = Theme.text_muted, truncate = true })
                     else
                         Zenith.Box({ width = 0, height = 0 }),
                     Overlay.meter(percent, nil, c), -- fluido: o trilho chega até o valor
@@ -55,6 +58,7 @@ local function row(id: string, icon: string, percent: number, color: string?, la
                 font_size = Theme.font.body,
                 font_weight = "semibold",
                 font_family = Theme.mono,
+                letter_spacing = -0.02,
                 width_template = "100%",
                 color = c,
             }),
@@ -83,8 +87,9 @@ local function OSD()
     local win_height = PAD_Y + #rows * ROW_H + (#rows - 1) * GAP
     local win = Overlay.window({
         side = if side == "left" or side == "right" then side else nil,
-        width = 300,
+        width = 272,
         height = win_height,
+        border_radius = if #rows == 1 then Theme.radius.full else Theme.radius.xl,
         keyboard = "none",
         auto_close_ms = timeout,
     }, rows)

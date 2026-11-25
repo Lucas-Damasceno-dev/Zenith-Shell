@@ -505,6 +505,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let old = vec![b1.clone()];
@@ -557,6 +558,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let mut b2 = b1.clone();
@@ -617,6 +619,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let rect_outside = DamageRect::new(200, 200, 50, 50);
@@ -730,6 +733,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let mut b2 = b1.clone();
@@ -784,6 +788,7 @@ mod tests {
             focused: false,
             transition: None,
             anim: None,
+            ..Default::default()
         };
 
         let mut b2 = b1.clone();

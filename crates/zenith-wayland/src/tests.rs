@@ -783,3 +783,22 @@ use super::*;
         assert!(!WaylandApp::should_dismiss_popup_on_action("Settings", "cmd:foot"));
         assert!(!WaylandApp::should_dismiss_popup_on_action("LockScreen", "cmd:foot"));
     }
+
+    #[test]
+    fn test_resolve_use_gpu_default_and_overrides() {
+        // Sessão desktop real sem env: GPU GLES 3.0 é o padrão ("auto")
+        assert!(WaylandApp::resolve_use_gpu(None, None, None));
+        assert!(WaylandApp::resolve_use_gpu(Some("auto"), None, None));
+        assert!(WaylandApp::resolve_use_gpu(Some(""), None, None));
+
+        // Compositores headless/pixman (smoke, measure-rss, CI): cai em SHM
+        assert!(!WaylandApp::resolve_use_gpu(None, Some("headless"), None));
+        assert!(!WaylandApp::resolve_use_gpu(None, Some("drm,headless"), None));
+        assert!(!WaylandApp::resolve_use_gpu(None, None, Some("pixman")));
+
+        // Overrides explícitos prevalecem
+        assert!(!WaylandApp::resolve_use_gpu(Some("shm"), None, None));
+        assert!(!WaylandApp::resolve_use_gpu(Some("CPU"), None, None));
+        assert!(WaylandApp::resolve_use_gpu(Some("gpu"), Some("headless"), Some("pixman")));
+        assert!(WaylandApp::resolve_use_gpu(Some("GLES"), Some("headless"), None));
+    }

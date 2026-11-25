@@ -591,7 +591,7 @@ local function WallpaperOverlay()
                         direction = "column",
                         gap = 1,
                         children = {
-                            Zenith.Text({ text = "Galeria de Wallpapers", font_size = Theme.font.headline, font_weight = "bold", color = Theme.text }),
+                            Zenith.Text({ text = "Galeria de Wallpapers", font_family = "Inter Display", font_size = Theme.font.headline, font_weight = "bold", letter_spacing = -0.015, color = Theme.text }),
                             Zenith.Text({ text = header_sub, font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text_muted }),
                         },
                     }),
@@ -634,6 +634,7 @@ local function WallpaperOverlay()
         padding = { horizontal = 12, vertical = 8 },
         background = Theme.surface_variant,
         gradient = Theme.gradient("soft"),
+        inner_highlight = Theme.specular,
         border_width = 1,
         border_color = Theme.alpha(Theme.primary, 0.35),
         border_radius = Theme.radius.md,
@@ -661,6 +662,7 @@ local function WallpaperOverlay()
                                     width = 100,
                                     height = 56,
                                     border_radius = Theme.radius.sm,
+                                    object_fit = "cover",
                                 })
                             else
                                 Zenith.Box({
@@ -1153,6 +1155,7 @@ local function WallpaperOverlay()
                                 width = card_width,
                                 height = 100,
                                 border_radius = Theme.radius.sm,
+                                object_fit = "cover",
                             }),
                         },
                     }),

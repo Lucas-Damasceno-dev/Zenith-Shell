@@ -145,6 +145,7 @@ local function DynamicIslandOverlay()
 
     local body: { any } = {}
     local win_height = 0
+    local island_gradient: any = nil
 
     if is_alert_state then
         -- Estado OSD / Gravação / Bateria / Notificação / Alerta
@@ -249,6 +250,7 @@ local function DynamicIslandOverlay()
                             text = summary,
                             font_size = Theme.font.body,
                             font_weight = "bold",
+                            letter_spacing = -0.01,
                             color = Theme.text,
                             truncate = true,
                         }),
@@ -283,8 +285,24 @@ local function DynamicIslandOverlay()
             },
         }))
     elseif is_media_state then
-        -- Estado de Mídia MPRIS
+        -- Estado de Mídia MPRIS com cor ambiente dinâmica da capa
+        if not is_prev and type(snap.art_url) == "string" and snap.art_url ~= "" then
+            local cached_art = Store.get("ephemeral:media.cached_art_url", nil)
+            if cached_art ~= snap.art_url then
+                Store.set("ephemeral:media.cached_art_url", snap.art_url)
+                local native_dom = (Zenith.Services :: any).DominantColor
+                if type(native_dom) == "function" and not string.find(snap.art_url, "^https?://") then
+                    native_dom(snap.art_url):andThen(function(hex: any): any
+                        if type(hex) == "string" and hex ~= "" then
+                            Store.set("ephemeral:media.dynamic_accent", hex)
+                        end
+                        return nil
+                    end)
+                end
+            end
+        end
         local dynamic_accent = if not is_prev then (Store.get("ephemeral:media.dynamic_accent", nil) or Theme.primary) else Theme.primary
+        island_gradient = Theme.radial_gradient(dynamic_accent, if is_playing then (if Theme.is_dark then 0.28 else 0.18) else (if Theme.is_dark then 0.16 else 0.10), 0.15, 0.15, 0.95)
         local title_text = tostring(snap.title or "Faixa Desconhecida")
         local artist_text = tostring(snap.artist or "Artista Desconhecido")
         local play_icon = if is_playing then "󰏤" else "󰐊"
@@ -305,6 +323,7 @@ local function DynamicIslandOverlay()
                 width = 32,
                 height = 32,
                 border_radius = Theme.radius.sm,
+                object_fit = "cover",
             })
         else
             art_badge = icon_badge("󰝚", dynamic_accent, dynamic_accent)
@@ -350,6 +369,7 @@ local function DynamicIslandOverlay()
                             text = title_text,
                             font_size = Theme.font.body,
                             font_weight = "bold",
+                            letter_spacing = -0.01,
                             color = Theme.text,
                             truncate = true,
                         }),
@@ -480,6 +500,7 @@ local function DynamicIslandOverlay()
                             font_size = Theme.font.body,
                             font_weight = "semibold",
                             font_family = Theme.mono,
+                            letter_spacing = -0.02,
                             color = Theme.text,
                         }),
                     },
@@ -494,6 +515,7 @@ local function DynamicIslandOverlay()
         height = win_height,
         side = nil,
         overlay_name = "DynamicIsland",
+        gradient = island_gradient,
     }, body)
 end
 

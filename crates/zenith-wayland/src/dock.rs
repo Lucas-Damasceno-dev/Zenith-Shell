@@ -378,6 +378,7 @@ impl WaylandApp {
             focus_box: None,
             transitions: std::collections::HashMap::new(),
             layout_anims: std::collections::HashMap::new(),
+            hover_anims: zenith_layout::HoverAnimState::new(),
             transitions_primed: false,
             drag: None,
         });
@@ -492,7 +493,8 @@ impl WaylandApp {
 
         let pointer = (self.pointer_surface.as_ref() == Some(dock.surface.wl_surface()))
             .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-        zenith_layout::apply_hover(&mut dock.scratch_boxes, pointer);
+        let hover_animating = zenith_layout::apply_hover_animated(&mut dock.scratch_boxes, pointer, &mut dock.hover_anims, now);
+        zenith_layout::apply_pressed(&mut dock.scratch_boxes, pointer, self.pointer_pressed);
         if edge.is_vertical() {
             dock_row_space(&mut dock.scratch_boxes, edge, width as f32, true);
         }
@@ -503,7 +505,7 @@ impl WaylandApp {
             pointer_x,
             dt,
             true,
-        );
+        ) || hover_animating;
         if edge.is_vertical() {
             dock_row_space(&mut dock.scratch_boxes, edge, width as f32, false);
         }
