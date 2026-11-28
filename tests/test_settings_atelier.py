@@ -42,7 +42,7 @@ class TestSettingsAtelier(unittest.TestCase):
         self.assertIsNotNone(m)
         body = m.group(1)
         self.assertIn("height = 36", body)
-        self.assertIn('Zenith.action("popup:toggle:" .. name)', body)
+        self.assertIn('"popup:toggle:" .. name', body)
         self.assertNotIn("Overlay.preview", body)
 
 

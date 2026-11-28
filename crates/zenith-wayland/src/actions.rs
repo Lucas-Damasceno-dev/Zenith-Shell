@@ -45,6 +45,15 @@ impl WaylandApp {
             && !action.starts_with("dispatch:closewindow:")
     }
 
+    /// Evita recarregar/redesenhar um popup recém-criado por `Zenith.action` antes do `configure`.
+    pub(crate) fn should_reload_popup_after_action(
+        prev_popup_id: Option<&str>,
+        popup_id: &str,
+        configured: bool,
+    ) -> bool {
+        configured && prev_popup_id.is_some_and(|prev| prev.eq_ignore_ascii_case(popup_id))
+    }
+
     /// Execute an action string (e.g. popup:toggle:audio, dispatch:workspace:1, cmd:...)
     pub fn execute_action(&mut self, action: &str) {
         info!("Executing click action: {}", action);
@@ -112,6 +121,7 @@ impl WaylandApp {
                 let _ = self.inhibit_idle(reason);
             }
         } else {
+            let prev_popup_id = self.popup.as_ref().map(|p| p.id.clone());
             // Dismiss popup on outside actions, keeping Luau internal callbacks and in-place controls open
             if self
                 .popup
@@ -135,9 +145,11 @@ impl WaylandApp {
             let _ = self.update_bar_visibility();
             let _ = self.update_dock_visibility();
             if let Some(ref p) = self.popup {
-                let id = p.id.clone();
-                let _ = self.reload_popup(&id);
-                let _ = self.draw_popup();
+                if Self::should_reload_popup_after_action(prev_popup_id.as_deref(), &p.id, p.configured) {
+                    let id = p.id.clone();
+                    let _ = self.reload_popup(&id);
+                    let _ = self.draw_popup();
+                }
             }
             if self.dock.is_some() {
                 let _ = self.reload_dock();

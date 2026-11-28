@@ -507,8 +507,8 @@ pub struct ComputedBox {
     pub focused: bool,
     /// Subárvore com transição: (ordem do container, hash da chave, tipo)
     pub transition: Option<(u32, u64, TransitionKind)>,
-    /// Animação de layout: (hash do id, índice final exclusivo da subárvore em `boxes`)
-    pub anim: Option<(u64, u32)>,
+    /// Animação de layout: (hash do id, índice final exclusivo da subárvore em `boxes`, scroll_y acumulado dos ancestrais)
+    pub anim: Option<(u64, u32, f32)>,
 }
 
 /// Texto exibido de um campo de senha: um • por caractere

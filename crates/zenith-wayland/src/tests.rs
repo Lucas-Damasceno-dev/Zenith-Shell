@@ -802,3 +802,29 @@ use super::*;
         assert!(WaylandApp::resolve_use_gpu(Some("gpu"), Some("headless"), Some("pixman")));
         assert!(WaylandApp::resolve_use_gpu(Some("GLES"), Some("headless"), None));
     }
+
+    #[test]
+    fn test_workspace_switcher_is_modal_center_and_action_guards() {
+        assert!(WaylandApp::is_modal_center_id("workspaceswitcher"));
+        assert!(WaylandApp::is_modal_center_id("WorkspaceSwitcher"));
+        assert!(WaylandApp::is_modal_center_id("Launcher"));
+        assert!(WaylandApp::is_modal_center_id("Settings"));
+        assert!(!WaylandApp::is_modal_center_id("Audio"));
+        assert!(!WaylandApp::is_modal_center_id("Calendar"));
+
+        // Settings não fecha ao disparar ações externas ou internas; popups normais fecham só em externas
+        assert!(!WaylandApp::should_dismiss_popup_on_action("Settings", "popup:toggle:WorkspaceSwitcher"));
+        assert!(!WaylandApp::should_dismiss_popup_on_action("Settings", "click_1"));
+        assert!(!WaylandApp::should_dismiss_popup_on_action("WorkspaceSwitcher", "click_1"));
+        assert!(!WaylandApp::should_dismiss_popup_on_action("WorkspaceSwitcher", "expose:filter:all"));
+        assert!(WaylandApp::should_dismiss_popup_on_action("WorkspaceSwitcher", "focus:0x123"));
+        assert!(WaylandApp::should_dismiss_popup_on_action("WorkspaceSwitcher", "dispatch:workspace:2"));
+
+        // Popup recém-aberto por Zenith.action (ainda não configurado ou trocado) não é recarregado no mesmo execute_action
+        assert!(!WaylandApp::should_reload_popup_after_action(Some("Settings"), "WorkspaceSwitcher", false));
+        assert!(!WaylandApp::should_reload_popup_after_action(Some("Settings"), "WorkspaceSwitcher", true));
+        assert!(!WaylandApp::should_reload_popup_after_action(None, "DockMenu", false));
+        assert!(!WaylandApp::should_reload_popup_after_action(Some("Settings"), "Settings", false));
+        assert!(WaylandApp::should_reload_popup_after_action(Some("Settings"), "Settings", true));
+        assert!(WaylandApp::should_reload_popup_after_action(Some("settings"), "Settings", true));
+    }

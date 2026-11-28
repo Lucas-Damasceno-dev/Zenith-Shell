@@ -107,6 +107,7 @@ function C.preview(id: string, widget_id: string)
         width = "100%",
         max_width = content_width(),
         height = 76,
+        overflow = "hidden",
         gap = 6,
         padding = { horizontal = 14, vertical = 8 },
         background = Theme.surface_container_low,
@@ -1323,9 +1324,7 @@ function C.overlay_preview(id: string, name: string)
                     }),
                 },
             }),
-            C.button(id .. "_open_live", "󰏌", "Abrir " .. name, function()
-                Zenith.action("popup:toggle:" .. name)
-            end),
+            C.button(id .. "_open_live", "󰏌", "Abrir " .. name, "popup:toggle:" .. name),
         },
     })
 end

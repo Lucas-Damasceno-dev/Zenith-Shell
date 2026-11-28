@@ -218,7 +218,12 @@ impl CompositorHandler for WaylandApp {
                     zenith_layout::set_scroll_offset_in_tree(&mut popup.root_ui, new_scroll);
                     should_draw = true;
                 }
-                if popup.hover_anims.is_animating(now) {
+                if popup.hover_anims.is_animating(now)
+                    || popup
+                        .layout_anims
+                        .values()
+                        .any(|a| now.saturating_duration_since(a.start).as_secs_f32() < zenith_layout::TRANSITION_SECS)
+                {
                     should_draw = true;
                 }
                 if should_draw {

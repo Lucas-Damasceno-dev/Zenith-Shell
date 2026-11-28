@@ -112,7 +112,6 @@ local function Workspaces(props: any?)
         local target = ws.id
         table.insert(children, Zenith.Box({
             id = "workspace_btn_" .. tostring(ws.id),
-            animate = true,
             direction = "row",
             align_items = "center",
             justify_content = "center",

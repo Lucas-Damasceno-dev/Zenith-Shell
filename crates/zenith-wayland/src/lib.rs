@@ -310,6 +310,8 @@ return Zenith.Box({
 pub struct PopupWindow {
     pub id: String,
     pub script: String,
+    pub egl_surface: Option<crate::egl::EglSurface>,
+    pub scale_tracker: Option<crate::fractional_scale::SurfaceScaleTracker>,
     pub surface: LayerSurface,
     pub width: u32,
     pub height: u32,
@@ -318,8 +320,6 @@ pub struct PopupWindow {
     pub computed_boxes: Vec<zenith_layout::ComputedBox>,
     pub scratch_boxes: Vec<zenith_layout::ComputedBox>,
     pub canvas_cache: Vec<u8>,
-    pub egl_surface: Option<crate::egl::EglSurface>,
-    pub scale_tracker: Option<crate::fractional_scale::SurfaceScaleTracker>,
     pub spring: Option<zenith_core::SpringAnimation>,
     pub closing: bool,
     pub damage_ring: crate::render::damage::DamageRing<4>,

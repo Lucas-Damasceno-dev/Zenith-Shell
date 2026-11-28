@@ -249,10 +249,10 @@ pub fn apply_layout_animations(
     let mut seen: Vec<u64> = Vec::new();
     let mut animating = false;
     for i in (0..boxes.len()).rev() {
-        let Some((key, end)) = boxes[i].anim else { continue };
+        let Some((key, end, scroll_y)) = boxes[i].anim else { continue };
         seen.push(key);
         let b = &boxes[i];
-        let target = [b.x, b.y, b.width, b.height];
+        let target = [b.x, b.y + scroll_y, b.width, b.height];
         let entry = state.entry(key).or_insert(LayoutAnim { from: target, to: target, start: settled });
         let changed = entry.to.iter().zip(target.iter()).any(|(a, b)| (a - b).abs() > 0.5);
         if changed {
@@ -275,13 +275,20 @@ pub fn apply_layout_animations(
         let p = spring_progress(elapsed);
         animating = true;
         let shown = lerp(entry.from, entry.to, p);
-        let (dx, dy) = (shown[0] - target[0], shown[1] - target[1]);
+        let shown_y = shown[1] - scroll_y;
+        let (dx, dy) = (shown[0] - b.x, shown_y - b.y);
         let b = &mut boxes[i];
-        (b.x, b.y, b.width, b.height) = (shown[0], shown[1], shown[2], shown[3]);
+        (b.x, b.y, b.width, b.height) = (shown[0], shown_y, shown[2], shown[3]);
         let end = (end as usize).min(boxes.len());
-        for c in boxes.iter_mut().take(end).skip(i + 1) {
-            c.x += dx;
-            c.y += dy;
+        let mut j = i + 1;
+        while j < end {
+            if let Some((_, child_end, _)) = boxes[j].anim {
+                j = (child_end as usize).max(j + 1).min(end);
+                continue;
+            }
+            boxes[j].x += dx;
+            boxes[j].y += dy;
+            j += 1;
         }
     }
     state.retain(|k, _| seen.contains(k));

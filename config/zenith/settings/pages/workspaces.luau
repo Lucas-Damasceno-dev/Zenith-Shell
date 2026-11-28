@@ -48,12 +48,8 @@ local function WorkspacesPage()
         }),
         C.section("Ações rápidas", "Alternador visual de áreas de trabalho e restauração.", {
             C.grid({
-                C.button("btn_ws_open_switcher", "󰖲", "Alternador de Workspaces", function()
-                    Zenith.action("popup:toggle:WorkspaceSwitcher")
-                end),
-                C.button("btn_ws_open_expose", "󱂬", "Alternar Exposé", function()
-                    Zenith.action("popup:toggle:Expose")
-                end),
+                C.button("btn_ws_open_switcher", "󰖲", "Alternador de Workspaces", "popup:toggle:WorkspaceSwitcher"),
+                C.button("btn_ws_open_expose", "󱂬", "Alternar Exposé", "popup:toggle:Expose"),
                 C.button("btn_ws_reset", "󰦨", "Redefinir Opções", function()
                     Store.reset("bar.workspaces")
                 end),

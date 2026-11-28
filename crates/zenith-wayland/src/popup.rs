@@ -173,10 +173,7 @@ impl WaylandApp {
         }
 
         // Posiciona popups de barra imediatamente abaixo (ou acima) do widget clicado
-        let is_modal_center = matches!(
-            id.to_lowercase().as_str(),
-            "launcher" | "settings" | "wallpaper" | "cheatsheet" | "displayidentifier" | "windowlayout" | "desktopcanvas" | "lock" | "lockscreen" | "screenframe" | "frame"
-        );
+        let is_modal_center = Self::is_modal_center_id(id);
         if !is_fullscreen && !is_modal_center {
             if let Some((wx, _wy, ww, _wh)) = anchor_box {
                 let sw = self.screen_width.max(1366) as i32;
@@ -328,11 +325,33 @@ impl WaylandApp {
         Ok(())
     }
 
+    pub(crate) fn is_modal_center_id(id: &str) -> bool {
+        matches!(
+            id.to_ascii_lowercase().as_str(),
+            "launcher"
+                | "settings"
+                | "wallpaper"
+                | "cheatsheet"
+                | "displayidentifier"
+                | "windowlayout"
+                | "desktopcanvas"
+                | "workspaceswitcher"
+                | "lock"
+                | "lockscreen"
+                | "screenframe"
+                | "frame"
+        )
+    }
+
     /// Immediately destroys the active popup window without animation.
     pub fn destroy_popup_immediately(&mut self) {
         self.remember_launcher_query();
         self.popup_deadline = None;
-        if let Some(popup) = self.popup.take() {
+        if let Some(mut popup) = self.popup.take() {
+            if let Some(ref egl_ctx) = self.egl_context {
+                let _ = egl_ctx.make_not_current();
+            }
+            drop(popup.egl_surface.take());
             self.runtime.unmount_tree(&format!("popup_{}", popup.id));
             if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
                 let _ = zenith_services::HyprlandService::dispatch("submap", "reset");

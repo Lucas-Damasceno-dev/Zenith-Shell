@@ -368,6 +368,9 @@ pub fn scale_boxes(boxes: &mut [ComputedBox], s: f32) {
         b.border_radius *= s;
         b.scroll_offset_y *= s;
         b.scroll_max *= s;
+        if let Some((_, _, ref mut scroll_y)) = b.anim {
+            *scroll_y *= s;
+        }
         if let Some(ref mut r) = b.corner_radii {
             r.iter_mut().for_each(|v| *v *= s);
         }

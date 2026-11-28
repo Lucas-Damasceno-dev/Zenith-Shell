@@ -120,6 +120,7 @@ impl LayoutEngine {
             &root_cache,
             0.0,
             0.0,
+            0.0,
             None,
             computed,
             Inherit::default(),
@@ -530,6 +531,7 @@ impl LayoutEngine {
         cache: &LayoutNodeCache,
         parent_x: f32,
         parent_y: f32,
+        ancestor_scroll_y: f32,
         active_clip: Option<[f32; 4]>,
         out: &mut Vec<ComputedBox>,
         inherit: Inherit,
@@ -670,6 +672,7 @@ impl LayoutEngine {
                         child_cache,
                         abs_x,
                         abs_y - scroll_y,
+                        ancestor_scroll_y + scroll_y,
                         my_clip,
                         out,
                         own,
@@ -1118,7 +1121,7 @@ impl LayoutEngine {
         // Propriedades comuns a todo tipo de nó (a caixa do próprio nó é a primeira empurrada)
         let subtree_end = out.len() as u32;
         if let Some(b) = out.get_mut(own_index) {
-            b.anim = node_style.animate.as_deref().map(|id| (hash_str(id), subtree_end));
+            b.anim = node_style.animate.as_deref().map(|id| (hash_str(id), subtree_end, ancestor_scroll_y));
             b.opacity = own.opacity;
             b.transition = own.transition;
             b.drag_id = node_style.drag_id.clone();

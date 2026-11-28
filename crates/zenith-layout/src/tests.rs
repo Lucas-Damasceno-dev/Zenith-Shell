@@ -4,7 +4,7 @@
     fn test_layout_animation_snaps_small_jitter() {
         // Cápsula da barra variando 2 px por tick (texto dinâmico): encaixa, sem reiniciar a mola
         use std::time::{Duration, Instant};
-        let mk = |x: f32, w: f32| ComputedBox { x, y: 0.0, width: w, height: 36.0, anim: Some((9, 1)), ..Default::default() };
+        let mk = |x: f32, w: f32| ComputedBox { x, y: 0.0, width: w, height: 36.0, anim: Some((9, 1, 0.0)), ..Default::default() };
         let mut state = std::collections::HashMap::new();
         let t0 = Instant::now();
         assert!(!apply_layout_animations(&mut [mk(223.0, 920.0)], &mut state, t0));
@@ -41,28 +41,154 @@
     #[test]
     fn test_layout_animation_springs_box_and_carries_subtree() {
         use std::time::{Duration, Instant};
-        let mk = |x: f32, w: f32, anim: Option<(u64, u32)>| ComputedBox { x, y: 0.0, width: w, height: 20.0, anim, ..Default::default() };
+        let mk = |x: f32, w: f32, anim: Option<(u64, u32, f32)>| ComputedBox { x, y: 0.0, width: w, height: 20.0, anim, ..Default::default() };
         let mut state = std::collections::HashMap::new();
         let t0 = Instant::now();
         // 1º layout: só registra (nada anima ao abrir)
-        let mut boxes = vec![mk(100.0, 200.0, Some((7, 2))), mk(110.0, 50.0, None)];
+        let mut boxes = vec![mk(100.0, 200.0, Some((7, 2, 0.0))), mk(110.0, 50.0, None)];
         assert!(!apply_layout_animations(&mut boxes, &mut state, t0));
         assert_eq!(boxes[0].x, 100.0);
         // Alvo muda: no instante da troca a caixa ainda está no lugar antigo e o filho acompanha
-        let mut boxes = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        let mut boxes = vec![mk(50.0, 300.0, Some((7, 2, 0.0))), mk(60.0, 50.0, None)];
         assert!(apply_layout_animations(&mut boxes, &mut state, t0 + Duration::from_millis(1)));
         assert!((boxes[0].x - 100.0).abs() < 1.0 && (boxes[0].width - 200.0).abs() < 2.0, "{:?}", (boxes[0].x, boxes[0].width));
         assert!((boxes[1].x - (60.0 + boxes[0].x - 50.0)).abs() < 0.01, "filho desloca junto");
         // Meio do caminho e depois assentado no alvo
-        let mut mid = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        let mut mid = vec![mk(50.0, 300.0, Some((7, 2, 0.0))), mk(60.0, 50.0, None)];
         apply_layout_animations(&mut mid, &mut state, t0 + Duration::from_millis(60));
         assert!(mid[0].x < 100.0 && mid[0].x > 50.0, "x={}", mid[0].x);
-        let mut end = vec![mk(50.0, 300.0, Some((7, 2))), mk(60.0, 50.0, None)];
+        let mut end = vec![mk(50.0, 300.0, Some((7, 2, 0.0))), mk(60.0, 50.0, None)];
         assert!(!apply_layout_animations(&mut end, &mut state, t0 + Duration::from_secs(1)));
         assert_eq!((end[0].x, end[0].width, end[1].x), (50.0, 300.0, 60.0));
         // Caixa que sumiu do layout sai do estado
         apply_layout_animations(&mut [mk(0.0, 1.0, None)], &mut state, t0 + Duration::from_secs(2));
         assert!(state.is_empty());
+    }
+
+    #[test]
+    fn test_layout_animation_scroll_does_not_trigger_spring_and_stays_synced() {
+        use std::time::{Duration, Instant};
+
+        // 1. Caso direto: b.y reduzido pelo mesmo valor que ancestor_scroll_y aumentou → sem mola
+        let mk_scrolled = |x: f32, y: f32, scroll_y: f32| ComputedBox {
+            x,
+            y,
+            width: 24.0,
+            height: 8.0,
+            anim: Some((42, 1, scroll_y)),
+            ..Default::default()
+        };
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        let mut frame0 = vec![mk_scrolled(10.0, 200.0, 0.0)];
+        assert!(!apply_layout_animations(&mut frame0, &mut state, t0));
+        assert_eq!(frame0[0].y, 200.0);
+
+        // Rolagem de 120 px: b.y cai para 80 e ancestor_scroll_y vai para 120
+        let mut frame1 = vec![mk_scrolled(10.0, 80.0, 120.0)];
+        assert!(
+            !apply_layout_animations(&mut frame1, &mut state, t0 + Duration::from_millis(16)),
+            "rolagem não pode disparar mola de layout"
+        );
+        assert_eq!(frame1[0].y, 80.0, "b.y deve acompanhar exatamente o alvo rolado");
+
+        // 2. Caso combinado via LayoutEngine: elemento anima em X enquanto o container rola em Y
+        let mut engine = LayoutEngine::new();
+        let make_tree = |scroll_offset_y: f32, dot_x_width: f32| UiNode::Box {
+            style: NodeStyle {
+                width: Some(length(200.0)),
+                height: Some(length(100.0)),
+                overflow: Overflow::Scroll,
+                scroll_offset_y,
+                flex_direction: FlexDirection::Column,
+                ..Default::default()
+            },
+            children: vec![UiNode::Box {
+                style: NodeStyle {
+                    width: Some(length(dot_x_width)),
+                    height: Some(length(20.0)),
+                    margin: [50.0, 0.0, 0.0, 0.0],
+                    flex_shrink: 0.0,
+                    animate: Some("dot".into()),
+                    ..Default::default()
+                },
+                children: vec![],
+                on_click: None,
+                on_right_click: None,
+                on_middle_click: None,
+                on_scroll_up: None,
+                on_scroll_down: None,
+                tooltip: None,
+            }, UiNode::Box {
+                style: NodeStyle { width: Some(length(10.0)), height: Some(length(300.0)), flex_shrink: 0.0, ..Default::default() },
+                children: vec![],
+                on_click: None,
+                on_right_click: None,
+                on_middle_click: None,
+                on_scroll_up: None,
+                on_scroll_down: None,
+                tooltip: None,
+            }],
+            on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        };
+
+        let mut eng_state = std::collections::HashMap::new();
+        let mut b0 = engine.compute(&make_tree(0.0, 10.0), 200.0, 100.0);
+        assert!(!apply_layout_animations(&mut b0, &mut eng_state, t0));
+        assert_eq!(b0[1].y, 50.0);
+
+        // Muda largura (dispara mola em width) E rola 30 px ao mesmo tempo
+        let mut b1 = engine.compute(&make_tree(30.0, 40.0), 200.0, 100.0);
+        assert!(apply_layout_animations(&mut b1, &mut eng_state, t0 + Duration::from_millis(1)));
+        assert!((b1[1].y - 20.0).abs() < 1e-4, "y acompanha scroll (50 - 30 = 20) sem atraso: {}", b1[1].y);
+
+        // No meio da animação em X, rola mais 30 px: y vai direto para -10 sem atrasar a mola
+        let mut b2 = engine.compute(&make_tree(60.0, 40.0), 200.0, 100.0);
+        assert!(apply_layout_animations(&mut b2, &mut eng_state, t0 + Duration::from_millis(45)));
+        assert!((b2[1].y - -10.0).abs() < 1e-4, "y acompanha novo scroll (50 - 60 = -10) em 100% de sincronia: {}", b2[1].y);
+        assert!(b2[1].width > 10.0 && b2[1].width < 40.0, "largura ainda anima normalmente: {}", b2[1].width);
+
+        // Verifica que scale_boxes escala ancestor_scroll_y junto com b.y
+        let mut scaled = engine.compute(&make_tree(40.0, 40.0), 200.0, 100.0);
+        scale_boxes(&mut scaled, 2.0);
+        let (_, _, scaled_scroll) = scaled[1].anim.expect("dot anim");
+        assert!((scaled_scroll - 80.0).abs() < 1e-4, "scroll_y deve escalar por s=2.0: {}", scaled_scroll);
+    }
+
+    #[test]
+    fn test_layout_animation_nested_animate_no_double_displacement() {
+        use std::time::{Duration, Instant};
+
+        let mk_tree = |shift: f32| vec![
+            // 0: pai com animate (subárvore 0..4)
+            ComputedBox { x: 100.0 - shift, y: 10.0, width: 80.0, height: 30.0, anim: Some((1, 4, 0.0)), ..Default::default() },
+            // 1: filho com animate próprio (subárvore 1..3)
+            ComputedBox { x: 110.0 - shift, y: 14.0, width: 20.0, height: 10.0, anim: Some((2, 3, 0.0)), ..Default::default() },
+            // 2: neto sem animate (acompanha só o filho)
+            ComputedBox { x: 115.0 - shift, y: 16.0, width: 6.0, height: 6.0, anim: None, ..Default::default() },
+            // 3: irmão do filho sem animate (acompanha só o pai)
+            ComputedBox { x: 160.0 - shift, y: 14.0, width: 10.0, height: 10.0, anim: None, ..Default::default() },
+        ];
+
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        let mut init = mk_tree(0.0);
+        assert!(!apply_layout_animations(&mut init, &mut state, t0));
+
+        // Tudo desloca 50 px para a esquerda
+        let mut moved = mk_tree(50.0);
+        assert!(apply_layout_animations(&mut moved, &mut state, t0 + Duration::from_millis(1)));
+
+        // No início da mola (~1 ms), pai e filho ainda estão perto de 100 e 110 (NÃO 110 + 50 = 160!)
+        assert!((moved[0].x - 100.0).abs() < 1.0, "pai={}", moved[0].x);
+        assert!((moved[1].x - 110.0).abs() < 1.0, "filho não pode somar 2x o deslocamento do pai: {}", moved[1].x);
+        assert!((moved[2].x - (moved[1].x + 5.0)).abs() < 0.01, "neto acompanha somente o filho: neto={} filho={}", moved[2].x, moved[1].x);
+        assert!((moved[3].x - (moved[0].x + 60.0)).abs() < 0.01, "irmão sem animate acompanha o pai: irmao={} pai={}", moved[3].x, moved[0].x);
     }
 
     #[test]

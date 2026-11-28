@@ -362,6 +362,7 @@ impl HyprlandService {
                     for item in &mut w.workspaces {
                         item.active = item.id == id;
                     }
+                    ensure_active_workspace(&mut w.workspaces, id);
                 }
             } else if dispatcher == "focuswindow" {
                 let addr = arg.strip_prefix("address:").unwrap_or(arg);
@@ -679,7 +680,7 @@ impl HyprlandService {
                     }
                 }
 
-                ensure_minimum_workspaces(&mut workspaces, active_workspace, 4);
+                ensure_active_workspace(&mut workspaces, active_workspace);
 
                 // Query initial active window
                 if let Ok(resp) = send_socket_command(&cmd_sock, "j/activewindow") {
@@ -783,7 +784,7 @@ impl HyprlandService {
 
                 if workspaces.is_empty() {
                     info!("Running Compositor/HyprlandService in fallback mode.");
-                    ensure_minimum_workspaces(&mut workspaces, 1, 4);
+                    ensure_active_workspace(&mut workspaces, 1);
                 }
 
                 Arc::new(RwLock::new(HyprlandState {
@@ -945,7 +946,7 @@ fn resync_hyprland_state(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
         }
     }
     workspaces.sort_by_key(|w| w.id);
-    ensure_minimum_workspaces(&mut workspaces, active_workspace, 4);
+    ensure_active_workspace(&mut workspaces, active_workspace);
 
     if let Ok(resp) = send_socket_command(cmd_sock, "j/activewindow") {
         if let Ok(val) = serde_json::from_str::<Value>(&resp) {
@@ -1082,7 +1083,7 @@ fn handle_event_line(line: &str, cmd_sock: &Path, state: &Arc<RwLock<HyprlandSta
                     for item in &mut w.workspaces {
                         item.active = item.id == ws_id || item.name == ws_str;
                     }
-                    ensure_minimum_workspaces(&mut w.workspaces, ws_id, 4);
+                    ensure_active_workspace(&mut w.workspaces, ws_id);
                     let focused_mon = w.monitors.iter().find(|m| m.focused).map(|m| m.name.clone());
                     let ws_mon = w.workspaces.iter().find(|i| i.id == ws_id).map(|i| i.monitor.clone()).filter(|m| !m.is_empty());
                     if let Some(mon) = ws_mon.or(focused_mon) {
@@ -1422,7 +1423,7 @@ fn resync_workspaces(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
                 });
             }
 
-            ensure_minimum_workspaces(&mut list, active_id, 4);
+            ensure_active_workspace(&mut list, active_id);
 
             let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
             w.workspaces = list;
@@ -1430,17 +1431,17 @@ fn resync_workspaces(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
     }
 }
 
-/// Ensure at least `min_count` workspace items are available for UI representation.
-fn ensure_minimum_workspaces(workspaces: &mut Vec<WorkspaceItem>, active_id: i32, min_count: i32) {
-    let max_id = workspaces
-        .iter()
-        .map(|w| w.id)
-        .max()
-        .unwrap_or(0)
-        .max(active_id)
-        .max(min_count);
+/// Ensure the active workspace (or workspace 1 when empty) is present without inventing extra phantom IDs.
+fn ensure_active_workspace(workspaces: &mut Vec<WorkspaceItem>, active_id: i32) {
+    let target_id = if active_id > 0 {
+        Some(active_id)
+    } else if workspaces.is_empty() {
+        Some(1)
+    } else {
+        None
+    };
 
-    for id in 1..=max_id {
+    if let Some(id) = target_id {
         if !workspaces.iter().any(|w| w.id == id) {
             workspaces.push(WorkspaceItem {
                 id,
@@ -1478,11 +1479,71 @@ mod tests {
             return;
         }
         let snap = HyprlandService::workspaces_snapshot();
-        assert!(snap.workspaces.len() >= 4);
+        assert!(!snap.workspaces.is_empty());
         assert_eq!(snap.active, 1);
 
         let win = HyprlandService::active_window_snapshot();
         assert!(!win.class.is_empty());
+    }
+
+    #[test]
+    fn test_workspaces_no_phantom_padding_in_dynamic_mode() {
+        // 1. Apenas workspaces 1 e 2 reportados (active = 1): não fabrica fantasmas 3 e 4
+        let mut ws = vec![
+            WorkspaceItem { id: 2, name: "2".into(), monitor: "DP-1".into(), active: false, urgent: false, windows: 1 },
+            WorkspaceItem { id: 1, name: "1".into(), monitor: "DP-1".into(), active: true, urgent: false, windows: 2 },
+        ];
+        ensure_active_workspace(&mut ws, 1);
+        let ids: Vec<i32> = ws.iter().map(|w| w.id).collect();
+        assert_eq!(ids, vec![1, 2], "não pode fabricar workspaces fantasmas 3 e 4");
+
+        // 2. Lista vazia com active_id <= 0 garante apenas workspace 1
+        let mut empty = Vec::new();
+        ensure_active_workspace(&mut empty, 0);
+        assert_eq!(empty.iter().map(|w| w.id).collect::<Vec<_>>(), vec![1]);
+
+        // 3. resync_workspaces via socket UNIX mockado com apenas workspaces 1 e 2 e active = 1
+        let dir = std::env::temp_dir().join(format!("zenith-ws-nophantom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock_path = dir.join(".socket.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock_path).unwrap();
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut req = String::new();
+                let _ = stream.read_to_string(&mut req);
+                let payload = r#"[{"id":1,"name":"1","monitor":"DP-1","windows":2,"urgent":false},{"id":2,"name":"2","monitor":"DP-1","windows":1,"urgent":false}]"#;
+                let _ = stream.write_all(payload.as_bytes());
+            }
+        });
+
+        let state = Arc::new(RwLock::new(HyprlandState {
+            is_hyprland: true,
+            active_workspace: 1,
+            workspaces: Vec::new(),
+            active_window: ActiveWindowSnapshot::default(),
+            clients: Vec::new(),
+            monitors: Vec::new(),
+            gaps_out: 0,
+            active_layout: String::new(),
+            socket_dir: Some(dir.clone()),
+            visible_by_monitor: std::collections::HashMap::new(),
+        }));
+        resync_workspaces(&sock_path, &state);
+        let _ = server.join();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let snap = {
+            let r = state.read().unwrap();
+            WorkspacesSnapshot {
+                active: r.active_workspace,
+                workspaces: r.workspaces.clone(),
+                visible_by_monitor: r.visible_by_monitor.clone(),
+            }
+        };
+        assert_eq!(snap.active, 1);
+        assert_eq!(snap.workspaces.len(), 2, "snapshot deve conter exatamente 2 workspaces: {:?}", snap.workspaces);
+        assert_eq!(snap.workspaces.iter().map(|w| w.id).collect::<Vec<_>>(), vec![1, 2]);
     }
 
     #[test]

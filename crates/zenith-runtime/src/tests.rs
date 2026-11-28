@@ -1318,6 +1318,37 @@ fn test_all_concave_bar_presets_eval() {
             UiNode::Box { on_scroll_up, .. } => assert!(on_scroll_up.is_none()),
             _ => panic!("esperado Box"),
         }
+
+        // Em modo pills/dots: apenas workspace_dot_* tem animate = true (nunca workspace_btn_*)
+        let anim_check: String = runtime.lua.load(format!(r#"{}{}
+            Store.set("bar.workspaces.enabled", true)
+            Store.set("bar.workspaces.style", "pills")
+            Store.set("bar.workspaces.count_mode", "dynamic")
+            local w = Zenith.import("bar/workspaces")({{}})
+            local btn = find_id(w, "workspace_btn_1")
+            local dot = find_id(w, "workspace_dot_1")
+            return tostring(btn ~= nil and btn.animate == nil) .. "," .. tostring(dot ~= nil and dot.animate == true)
+        "#, WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(anim_check, "true,true");
+
+        // Settings/Workspaces: C.preview com overflow="hidden", ações diretas popup:toggle:*, e core/actions com WorkspaceSwitcher
+        let settings_ws: String = runtime.lua.load(format!(r#"{}{}
+            local page = Zenith.import("settings/pages/workspaces")()
+            local preview = find_id(page, "workspaces_showcase_banner")
+            local open_live = find_id(page, "preview_workspace_switcher_open_live")
+            local open_sw = find_id(page, "btn_ws_open_switcher")
+            local open_ex = find_id(page, "btn_ws_open_expose")
+            local Actions = Zenith.import("core/actions")
+            local has_sw = Actions.get("popup:toggle:WorkspaceSwitcher") ~= nil
+            return table.concat({{
+                tostring(preview ~= nil and preview.overflow == "hidden"),
+                tostring(open_live and open_live.on_click),
+                tostring(open_sw and open_sw.on_click),
+                tostring(open_ex and open_ex.on_click),
+                tostring(has_sw),
+            }}, "|")
+        "#, WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
+        assert_eq!(settings_ws, "true|popup:toggle:WorkspaceSwitcher|popup:toggle:WorkspaceSwitcher|popup:toggle:Expose|true");
     }
 
     #[test]

@@ -36,6 +36,7 @@ Actions.list = {
     { value = "popup:toggle:SystemMonitor", label = "Monitor do Sistema", icon = "󰍛" },
     { value = "popup:toggle:USB", label = "Dispositivos USB", icon = "󱊞" },
     { value = "popup:toggle:Expose", label = "Exposé (Janelas)", icon = "󱂬" },
+    { value = "popup:toggle:WorkspaceSwitcher", label = "Alternador de Workspaces", icon = "󰖲" },
     { value = "popup:toggle:Scratchpad", label = "Scratchpad", icon = "󰖯" },
     { value = "popup:toggle:DesktopCanvas", label = "Área de Trabalho", icon = "󰹑" },
     { value = "popup:toggle:ScreenDraw", label = "Anotações / Desenho", icon = "󰏤" },
