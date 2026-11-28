@@ -509,6 +509,7 @@ impl WaylandApp {
         if edge.is_vertical() {
             dock_row_space(&mut dock.scratch_boxes, edge, width as f32, false);
         }
+        Self::apply_active_tooltip(self.tooltip_hover, TooltipSurface::Dock, &mut dock.scratch_boxes);
         let damage = if is_mag_animating {
             Some((0, 0, width as i32, height as i32))
         } else {
@@ -580,7 +581,9 @@ impl WaylandApp {
 
     /// Destroys the persistent dock layer surface.
     pub fn destroy_dock(&mut self) {
-        if let Some(_dock) = self.dock.take() {
+        if let Some(mut dock) = self.dock.take() {
+            self.release_egl_surface(&mut dock.egl_surface);
+            drop(dock);
             self.runtime.unmount_tree("dock");
             info!("Destroyed persistent dock layer surface");
         }

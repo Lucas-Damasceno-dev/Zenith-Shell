@@ -222,19 +222,29 @@ pub fn apply_dock_magnification_with_tracker(
     false
 }
 
-/// Estado de uma caixa com `animate = true`: retângulo de partida, alvo e início da mola
+/// Estado de uma caixa com `animate = true`: retângulo e cor de partida, alvo e início da mola
 #[derive(Debug, Clone, Copy)]
 pub struct LayoutAnim {
     pub from: [f32; 4],
     pub to: [f32; 4],
+    pub from_bg: Option<Color>,
+    pub to_bg: Option<Color>,
     pub start: std::time::Instant,
 }
 
-/// Anima caixas com `animate = true` entre layouts: quando o alvo (x, y, w, h) muda, parte do
-/// retângulo exibido agora e segue `spring_progress`; a subárvore acompanha o deslocamento.
+#[inline]
+fn lerp_opt_color(from: Option<Color>, to: Option<Color>, t: f32) -> Option<Color> {
+    match (from, to) {
+        (Some(a), Some(b)) => Some(lerp_color(a, b, t)),
+        (_, to) => to,
+    }
+}
+
+/// Anima caixas com `animate = true` entre layouts: quando o alvo (x, y, w, h) ou a cor de fundo
+/// mudam, parte do estado exibido agora e segue `spring_progress`; a subárvore acompanha o deslocamento.
 /// Em ordem reversa, para que uma caixa animada dentro de outra componha os dois deslocamentos.
 /// Retorna true enquanto alguma mola não assentou (o chamador pede outro frame).
-/// Mudança de layout de até `SNAP_PX` em x/y/largura/altura não anima (encaixa direto).
+/// Mudança puramente geométrica de até `SNAP_PX` em x/y/largura/altura não anima (encaixa direto).
 pub const SNAP_PX: f32 = 2.0;
 
 pub fn apply_layout_animations(
@@ -253,18 +263,34 @@ pub fn apply_layout_animations(
         seen.push(key);
         let b = &boxes[i];
         let target = [b.x, b.y + scroll_y, b.width, b.height];
-        let entry = state.entry(key).or_insert(LayoutAnim { from: target, to: target, start: settled });
+        let target_bg = Some(b.background_color);
+        let entry = state.entry(key).or_insert(LayoutAnim {
+            from: target,
+            to: target,
+            from_bg: target_bg,
+            to_bg: target_bg,
+            start: settled,
+        });
         let changed = entry.to.iter().zip(target.iter()).any(|(a, b)| (a - b).abs() > 0.5);
-        if changed {
-            let jitter = entry.to.iter().zip(target.iter()).all(|(a, b)| (a - b).abs() <= SNAP_PX);
+        let bg_changed = entry.to_bg != target_bg;
+        if changed || bg_changed {
+            let jitter = !bg_changed && entry.to.iter().zip(target.iter()).all(|(a, b)| (a - b).abs() <= SNAP_PX);
             if jitter {
                 // Ajuste de poucos px (texto dinâmico, arredondamento): encaixa sem mola. Antes cada
                 // variação reiniciava 250 ms de animação e a barra redesenhava sem parar (~20% de CPU).
-                *entry = LayoutAnim { from: target, to: target, start: settled };
+                *entry = LayoutAnim {
+                    from: target,
+                    to: target,
+                    from_bg: target_bg,
+                    to_bg: target_bg,
+                    start: settled,
+                };
             } else {
                 let p = spring_progress(now.duration_since(entry.start).as_secs_f32());
                 entry.from = lerp(entry.from, entry.to, p);
+                entry.from_bg = lerp_opt_color(entry.from_bg, entry.to_bg, p);
                 entry.to = target;
+                entry.to_bg = target_bg;
                 entry.start = now;
             }
         }
@@ -277,8 +303,12 @@ pub fn apply_layout_animations(
         let shown = lerp(entry.from, entry.to, p);
         let shown_y = shown[1] - scroll_y;
         let (dx, dy) = (shown[0] - b.x, shown_y - b.y);
+        let shown_bg = lerp_opt_color(entry.from_bg, entry.to_bg, p);
         let b = &mut boxes[i];
         (b.x, b.y, b.width, b.height) = (shown[0], shown_y, shown[2], shown[3]);
+        if let Some(bg) = shown_bg {
+            b.background_color = bg;
+        }
         let end = (end as usize).min(boxes.len());
         let mut j = i + 1;
         while j < end {

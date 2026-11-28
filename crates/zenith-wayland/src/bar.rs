@@ -179,7 +179,16 @@ impl WaylandApp {
         } else {
             outputs
         };
-        self.bars.retain(|b| b.output.as_ref().is_some_and(|o| wanted.iter().any(|(w, _)| w == o)));
+        let mut i = 0;
+        while i < self.bars.len() {
+            let keep = self.bars[i].output.as_ref().is_some_and(|o| wanted.iter().any(|(w, _)| w == o));
+            if !keep {
+                let mut bar = self.bars.remove(i);
+                self.release_egl_surface(&mut bar.egl_surface);
+            } else {
+                i += 1;
+            }
+        }
         for (output, name) in wanted {
             if !self.bars.iter().any(|b| b.output.as_ref() == Some(&output)) {
                 if let Err(e) = self.create_bar_for_output(Some(&output), &name) {
@@ -203,7 +212,10 @@ impl WaylandApp {
         if sig != self.bar_surface_sig {
             info!("Configuração de superfície da barra mudou ({} → {}); recriando barras", self.bar_surface_sig, sig);
             self.bar_surface_sig = sig;
-            self.bars.clear();
+            let old_bars = std::mem::take(&mut self.bars);
+            for mut bar in old_bars {
+                self.release_egl_surface(&mut bar.egl_surface);
+            }
             self.reconcile_bars(None);
         }
     }

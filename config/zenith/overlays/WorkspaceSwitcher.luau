@@ -32,6 +32,7 @@ export type ClientData = {
 }
 
 -- Constantes de layout para proporções responsivas
+local MAX_PER_ROW = 6
 local PAD_Y = 28
 local GAP = 12
 local HEADER_H = 32
@@ -122,17 +123,67 @@ local SAMPLE_CLIENTS: { ClientData } = {
     { address = "0x7", title = "Thunar File Manager", class = "thunar", workspace = 5, focused = false, x = 200, y = 150, width = 1200, height = 800 },
 }
 
+-- Resolução unificada de workspaces (compartilhada entre render e Keys.on):
+-- filtra especiais (id <= 0), ordena por id e garante fallback em produção ou prévia.
+local function resolve_workspaces(is_preview: boolean): ({ WorkspaceData }, number)
+    local ws_snap = Common.service("Workspaces") or {}
+    local active_ws_id = tonumber(ws_snap.active) or 1
+    local raw_workspaces: { any } = if type(ws_snap.workspaces) == "table" and #ws_snap.workspaces > 0
+        then ws_snap.workspaces
+        else (if is_preview then SAMPLE_WORKSPACES else {})
+
+    local workspaces: { WorkspaceData } = {}
+    for _, w in ipairs(raw_workspaces) do
+        local wid = tonumber(w.id)
+        if wid and wid > 0 then
+            table.insert(workspaces, {
+                id = wid,
+                name = tostring(w.name or wid),
+                active = (wid == active_ws_id) or (w.active == true),
+                urgent = w.urgent == true,
+                windows = tonumber(w.windows) or 0,
+            })
+        end
+    end
+
+    table.sort(workspaces, function(a: WorkspaceData, b: WorkspaceData): boolean
+        return a.id < b.id
+    end)
+
+    if #workspaces == 0 then
+        if is_preview then
+            workspaces = table.clone(SAMPLE_WORKSPACES)
+        else
+            workspaces = {
+                { id = active_ws_id, name = tostring(active_ws_id), active = true, urgent = false, windows = 0 },
+            }
+        end
+    end
+
+    return workspaces, active_ws_id
+end
+
+local function resolve_selected_idx(workspaces: { WorkspaceData }, active_ws_id: number): number
+    local sel_raw = Store.get(SELECTED_KEY, nil)
+    if sel_raw == nil then
+        for i, ws in ipairs(workspaces) do
+            if ws.id == active_ws_id then
+                return i
+            end
+        end
+        return 1
+    end
+    return math.max(1, math.min(#workspaces, tonumber(sel_raw) or 1))
+end
+
 -- Navegação de teclado por overlay (Keys.on)
 Keys.on("workspaceswitcher", function(key: string, _mods: any): any
-    local ws_snap = Common.service("Workspaces") or {}
-    local raw_ws = if type(ws_snap.workspaces) == "table" and #ws_snap.workspaces > 0
-        then ws_snap.workspaces
-        else {}
-    if #raw_ws == 0 then
+    local workspaces, active_ws_id = resolve_workspaces(false)
+    if #workspaces == 0 then
         return if key == "Escape" or key == "Esc" then "close" else nil
     end
-    local count = math.max(1, #raw_ws)
-    local cur_idx = tonumber(Store.get(SELECTED_KEY, 1)) or 1
+    local count = math.max(1, #workspaces)
+    local cur_idx = resolve_selected_idx(workspaces, active_ws_id)
 
     if key == "Escape" or key == "Esc" then
         return "close"
@@ -146,7 +197,7 @@ Keys.on("workspaceswitcher", function(key: string, _mods: any): any
         return true
     elseif string.match(key, "^[1-9]$") then
         local target_num = tonumber(key) or 1
-        for i, ws in ipairs(raw_ws) do
+        for i, ws in ipairs(workspaces) do
             if ws.id == target_num then
                 Store.set(SELECTED_KEY, i)
                 break
@@ -154,13 +205,13 @@ Keys.on("workspaceswitcher", function(key: string, _mods: any): any
         end
         return true
     elseif key == "Return" or key == "Enter" then
-        local target_ws = raw_ws[cur_idx]
+        local target_ws = workspaces[cur_idx]
         if target_ws then
             Zenith.dispatch("workspace", target_ws.id)
         end
         return "close"
     elseif key == "Delete" or key == "c" or key == "C" then
-        local target_ws = raw_ws[cur_idx]
+        local target_ws = workspaces[cur_idx]
         if target_ws then
             local raw_clients = Common.service("Clients")
             if type(raw_clients) == "table" then
@@ -175,7 +226,7 @@ Keys.on("workspaceswitcher", function(key: string, _mods: any): any
         end
         return true
     elseif key == "m" or key == "M" then
-        local target_ws = raw_ws[cur_idx]
+        local target_ws = workspaces[cur_idx]
         if target_ws then
             Zenith.dispatch("movetoworkspace", tostring(target_ws.id))
         end
@@ -212,33 +263,10 @@ end
 local function WorkspaceSwitcherOverlay(): any
     local is_preview = Overlay.is_preview()
 
-    local ws_snap = Common.service("Workspaces") or {}
-    local active_ws_id = tonumber(ws_snap.active) or 1
-    local raw_workspaces: { any } = if type(ws_snap.workspaces) == "table" and #ws_snap.workspaces > 0
-        then ws_snap.workspaces
-        else (if is_preview then SAMPLE_WORKSPACES else {})
-
+    local workspaces, active_ws_id = resolve_workspaces(is_preview)
     local raw_clients: { any } = if type(Common.service("Clients")) == "table"
         then Common.service("Clients")
         else (if is_preview then SAMPLE_CLIENTS else {})
-
-    -- Se não houver workspaces reportados em produção, garante ao menos o ativo
-    if #raw_workspaces == 0 then
-        raw_workspaces = {
-            { id = active_ws_id, name = tostring(active_ws_id), active = true, urgent = false, windows = #raw_clients }
-        }
-    end
-
-    local workspaces: { WorkspaceData } = {}
-    for _, w in ipairs(raw_workspaces) do
-        table.insert(workspaces, {
-            id = tonumber(w.id) or 1,
-            name = tostring(w.name or w.id or "1"),
-            active = (tonumber(w.id) == active_ws_id) or (w.active == true),
-            urgent = w.urgent == true,
-            windows = tonumber(w.windows) or 0,
-        })
-    end
 
     -- Agrupa clientes por workspace
     local clients_by_ws: { [number]: { ClientData } } = {}
@@ -263,18 +291,7 @@ local function WorkspaceSwitcherOverlay(): any
     end
 
     -- Resolução do índice selecionado
-    local sel_raw = Store.get(SELECTED_KEY, nil)
-    local selected_idx = 1
-    if sel_raw == nil then
-        for i, ws in ipairs(workspaces) do
-            if ws.id == active_ws_id then
-                selected_idx = i
-                break
-            end
-        end
-    else
-        selected_idx = math.max(1, math.min(#workspaces, tonumber(sel_raw) or 1))
-    end
+    local selected_idx = resolve_selected_idx(workspaces, active_ws_id)
 
     local active_accent = get_category_color(workspaces[selected_idx].id)
 
@@ -639,6 +656,13 @@ local function WorkspaceSwitcherOverlay(): any
         table.insert(cards, card_box)
     end
 
+    local cols = math.min(#workspaces, MAX_PER_ROW)
+    local rows = math.max(1, math.ceil(#workspaces / MAX_PER_ROW))
+    local cards_h = rows * CARD_H + math.max(0, rows - 1) * GAP
+    local raw_height = PAD_Y + HEADER_H + GAP + cards_h + GAP + HINTS_H
+    local win_width = math.max(640, math.min(1060, cols * CARD_W + math.max(0, cols - 1) * GAP + 48))
+    local win_height = math.min(640, raw_height)
+
     local cards_container = Zenith.Box({
         direction = "row",
         align_items = "center",
@@ -647,6 +671,16 @@ local function WorkspaceSwitcherOverlay(): any
         width = "100%",
         children = cards,
     })
+    if #workspaces > MAX_PER_ROW then
+        cards_container.flex_wrap = "wrap"
+    end
+    if raw_height > 640 then
+        cards_container.overflow = "scroll"
+        cards_container.scroll_id = "workspaceswitcher_cards"
+        cards_container.flex_grow = 1
+        cards_container.flex_basis = 0
+        cards_container.min_height = 0
+    end
 
     -- ── 3. Bottom Keyboard Hints Bar (atalhos de navegação) ──
     local hints_bar = Zenith.Box({
@@ -703,9 +737,6 @@ local function WorkspaceSwitcherOverlay(): any
             }),
         },
     })
-
-    local win_width = math.max(640, math.min(1060, #workspaces * (CARD_W + GAP) + 48))
-    local win_height = PAD_Y + HEADER_H + GAP + CARD_H + GAP + HINTS_H
 
     return Overlay.window({
         side = "center",

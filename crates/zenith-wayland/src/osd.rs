@@ -174,9 +174,12 @@ impl WaylandApp {
     /// Immediately destroys the active OSD/Toast surface without touching `self.popup`.
     pub fn destroy_osd_immediately(&mut self) {
         self.osd_deadline = None;
-        if let Some(osd) = self.osd.take() {
+        if let Some(mut osd) = self.osd.take() {
+            self.release_egl_surface(&mut osd.egl_surface);
+            let closed_id = osd.id.clone();
+            drop(osd);
             self.runtime.unmount_tree("osd");
-            info!("Destroyed OSD immediately: {}", osd.id);
+            info!("Destroyed OSD immediately: {}", closed_id);
         }
     }
 

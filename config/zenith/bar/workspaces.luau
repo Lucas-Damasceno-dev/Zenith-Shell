@@ -9,7 +9,49 @@ local Common = Zenith.import("bar/common")
 
 export type WorkspaceItem = { id: number, name: string, windows: number, urgent: boolean, visible: boolean }
 
-local STYLES = { dots = true, pills = true, numbers = true }
+local STYLES: { [string]: boolean } = {
+    dots = true,
+    pills = true,
+    numbers = true,
+    roman = true,
+    icons = true,
+}
+
+local ROMAN_NUMERALS: { [number]: string } = {
+    [1] = "I",
+    [2] = "II",
+    [3] = "III",
+    [4] = "IV",
+    [5] = "V",
+    [6] = "VI",
+    [7] = "VII",
+    [8] = "VIII",
+    [9] = "IX",
+    [10] = "X",
+}
+
+local DEFAULT_WS_ICONS: { [number]: string } = {
+    [1] = "󰞷",
+    [2] = "󰈹",
+    [3] = "󰨞",
+    [4] = "󰉋",
+    [5] = "󰍡",
+    [6] = "󰝚",
+    [7] = "󰇮",
+    [8] = "󰓓",
+    [9] = "󰒓",
+    [10] = "󰖲",
+}
+
+local function resolve_ws_icon(id: number, custom_icons: any): string
+    if type(custom_icons) == "table" then
+        local custom = custom_icons[tostring(id)] or custom_icons[id]
+        if type(custom) == "string" and custom ~= "" then
+            return custom
+        end
+    end
+    return DEFAULT_WS_ICONS[id] or "󰖲"
+end
 
 -- Lista exibida: modo "fixed" mostra 1..N (ocupados ou não); "dynamic" mostra só os existentes.
 -- `monitor` (barra por monitor): só os workspaces desta saída; no fixo, ids de outra saída somem.
@@ -61,6 +103,10 @@ local function Workspaces(props: any?)
     local fixed_count = math.max(1, math.min(10, tonumber(Store.get("bar.workspaces.fixed_count", 5)) or 5))
     local show_occupied = Store.get("bar.workspaces.show_occupied", true) ~= false
     local scroll_switch = Store.get("bar.workspaces.scroll_switch", true) ~= false
+    local hide_empty = Store.get("bar.workspaces.hide_empty", false) == true
+    local show_window_count = Store.get("bar.workspaces.show_window_count", false) == true
+    local scroll_empty = Store.get("bar.workspaces.scroll_empty", false) == true
+    local custom_icons = Store.get("bar.workspaces.icons", nil)
 
     local snap = Common.service("Workspaces") or {}
     local active = tonumber(snap.active) or 1
@@ -69,8 +115,19 @@ local function Workspaces(props: any?)
     local per_monitor = Store.get("bar.workspaces.per_monitor", true) ~= false
     local monitor = if per_monitor and type(output) == "string" and output ~= "" and output ~= "default" then output else nil
     local items = resolve_items(mode, fixed_count, if type(snap.workspaces) == "table" then snap.workspaces else {}, monitor, active)
+    if mode == "dynamic" and hide_empty then
+        local filtered: { WorkspaceItem } = {}
+        for _, ws in ipairs(items) do
+            local is_active = if monitor then ws.visible else ws.id == active
+            if ws.windows > 0 or is_active then
+                table.insert(filtered, ws)
+            end
+        end
+        items = filtered
+    end
 
     local dot = Common.px(if compact then 6 else 8)
+    local is_text_style = (style == "numbers" or style == "roman" or style == "icons")
     local children: { any } = {}
     for _, ws in ipairs(items) do
         -- Destaque = visível nesta saída (com uma saída só, é o mesmo que o focado)
@@ -92,6 +149,19 @@ local function Workspaces(props: any?)
                 font_weight = if is_active then "bold" else "medium",
                 color = if is_active or ws.urgent then color elseif occupied then Theme.text else Theme.text_muted,
             })
+        elseif style == "roman" then
+            indicator = Zenith.Text({
+                text = ROMAN_NUMERALS[ws.id] or tostring(ws.id),
+                font_size = Common.text_size(compact),
+                font_weight = if is_active then "bold" else "medium",
+                color = if is_active or ws.urgent then color elseif occupied then Theme.text else Theme.text_muted,
+            })
+        elseif style == "icons" then
+            indicator = Zenith.Text({
+                text = resolve_ws_icon(ws.id, custom_icons),
+                font_size = Common.icon_size(compact),
+                color = if is_active or ws.urgent then color elseif occupied then Theme.text else Theme.text_muted,
+            })
         else
             local width = if style == "pills" and is_active then dot * 2.5 else dot
             -- animate: a pílula ativa estica com mola e as vizinhas deslizam (engine, sem reavaliar Luau)
@@ -109,13 +179,24 @@ local function Workspaces(props: any?)
             })
         end
 
+        local btn_children: { any } = { indicator }
+        if show_window_count and ws.windows > 0 then
+            table.insert(btn_children, Zenith.Text({
+                text = tostring(ws.windows),
+                font_size = Theme.font.caption,
+                font_family = Theme.mono,
+                color = if is_active then Theme.primary else Theme.text_muted,
+            }))
+        end
+
         local target = ws.id
         table.insert(children, Zenith.Box({
             id = "workspace_btn_" .. tostring(ws.id),
             direction = "row",
             align_items = "center",
             justify_content = "center",
-            padding = { horizontal = if style == "numbers" then 4 else 2, vertical = 2 },
+            gap = 3,
+            padding = { horizontal = if is_text_style then 4 else 2, vertical = 2 },
             border_radius = Theme.radius.sm,
             hover_background = Theme.hover,
             cursor = "pointer",
@@ -123,16 +204,20 @@ local function Workspaces(props: any?)
             on_click = function()
                 Zenith.dispatch("workspace", target)
             end,
-            children = { indicator },
+            children = btn_children,
         }))
     end
 
+    local scroll_prev = if mode == "fixed" or scroll_empty then "r-1" else "e-1"
+    local scroll_next = if mode == "fixed" or scroll_empty then "r+1" else "e+1"
+
     return Common.frame("zenith_workspaces_widget", props, {
-        gap = if style == "numbers" then 2 else 4,
+        gap = if style == "numbers" or style == "roman" then 2 else 4,
         children = children,
         on_right_click = "popup:toggle:Expose",
-        on_scroll_up = if scroll_switch then function() Zenith.dispatch("workspace", "e-1") end else nil,
-        on_scroll_down = if scroll_switch then function() Zenith.dispatch("workspace", "e+1") end else nil,
+        on_middle_click = "popup:toggle:WorkspaceSwitcher",
+        on_scroll_up = if scroll_switch then function() Zenith.dispatch("workspace", scroll_prev) end else nil,
+        on_scroll_down = if scroll_switch then function() Zenith.dispatch("workspace", scroll_next) end else nil,
     })
 end
 

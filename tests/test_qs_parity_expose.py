@@ -161,6 +161,13 @@ class TestQSParityExposeAndWorkspaceSwitcher(unittest.TestCase):
         self.assertIn("SAMPLE_WORKSPACES", self.switcher_src)
         self.assertIn("SAMPLE_CLIENTS", self.switcher_src)
 
+    def test_workspace_switcher_responsive_wrap_and_positive_filter(self):
+        """WorkspaceSwitcher.luau deve filtrar id > 0, ordenar e usar flex_wrap = 'wrap' para > 6 workspaces."""
+        self.assertIn('flex_wrap = "wrap"', self.switcher_src)
+        self.assertIn("MAX_PER_ROW = 6", self.switcher_src)
+        self.assertRegex(self.switcher_src, r"\bwid\s+and\s+wid\s*>\s*0\b")
+        self.assertIn("resolve_workspaces", self.switcher_src)
+
 
 if __name__ == "__main__":
     unittest.main()

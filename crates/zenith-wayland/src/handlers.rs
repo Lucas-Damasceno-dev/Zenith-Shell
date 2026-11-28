@@ -209,7 +209,10 @@ impl CompositorHandler for WaylandApp {
                     anim.step(dt);
                     should_draw = true;
                     if popup.closing && (anim.is_settled() || anim.current <= 0.04) {
-                        self.popup = None;
+                        if let Some(mut p) = self.popup.take() {
+                            self.release_egl_surface(&mut p.egl_surface);
+                            self.runtime.unmount_tree(&format!("popup_{}", p.id));
+                        }
                         return;
                     }
                 }
@@ -226,15 +229,20 @@ impl CompositorHandler for WaylandApp {
                 {
                     should_draw = true;
                 }
-                if should_draw {
-                    let needs_reload = self.needs_redraw_popup && !popup.closing;
-                    self.needs_redraw_popup = false;
-                    if needs_reload {
+                match Self::plan_popup_frame_callback(
+                    should_draw,
+                    popup.closing,
+                    &mut self.needs_redraw_popup,
+                    &mut self.popup_needs_reload,
+                ) {
+                    crate::draw::PopupDrawAction::ReloadAndDraw => {
                         let id = popup.id.clone();
                         let _ = self.reload_popup(&id);
-                    } else {
+                    }
+                    crate::draw::PopupDrawAction::DrawOnly => {
                         let _ = self.draw_popup();
                     }
+                    crate::draw::PopupDrawAction::None => {}
                 }
                 return;
             }
@@ -253,8 +261,10 @@ impl CompositorHandler for WaylandApp {
                     anim.step(dt);
                     should_draw = true;
                     if osd.closing && (anim.is_settled() || anim.current <= 0.04) {
-                        self.osd = None;
-                        self.runtime.unmount_tree("osd");
+                        if let Some(mut o) = self.osd.take() {
+                            self.release_egl_surface(&mut o.egl_surface);
+                            self.runtime.unmount_tree("osd");
+                        }
                         return;
                     }
                 }
@@ -421,7 +431,15 @@ impl OutputHandler for WaylandApp {
         if let Some(name) = destroyed_name {
             self.monitor_manager.unregister_output(&name);
         }
-        self.bars.retain(|b| b.output.as_ref() != Some(&output));
+        let mut i = 0;
+        while i < self.bars.len() {
+            if self.bars[i].output.as_ref() == Some(&output) {
+                let mut bar = self.bars.remove(i);
+                self.release_egl_surface(&mut bar.egl_surface);
+            } else {
+                i += 1;
+            }
+        }
         // Modo "primary": se o monitor primário saiu, a barra migra para o novo primário.
         self.reconcile_bars(Some(&output));
     }
@@ -436,10 +454,12 @@ impl ShmHandler for WaylandApp {
 impl LayerShellHandler for WaylandApp {
     fn closed(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, layer: &LayerSurface) {
         if let Some(pos) = self.bars.iter().position(|b| b.surface.wl_surface() == layer.wl_surface()) {
-            let output_name = self.bars[pos].output_name.clone();
-            let output = self.bars[pos].output.clone();
+            let mut bar = self.bars.remove(pos);
+            self.release_egl_surface(&mut bar.egl_surface);
+            let output_name = bar.output_name.clone();
+            let output = bar.output.clone();
             info!("Layer surface closed by compositor on output '{}'", output_name);
-            self.bars.remove(pos);
+            drop(bar);
             info!("Bar removed. Active bars remaining: {}", self.bars.len());
 
             // If the output is still connected in output_state, recreate resiliently
@@ -453,29 +473,33 @@ impl LayerShellHandler for WaylandApp {
             return;
         }
 
-        if let Some(ref popup) = self.popup {
-            if popup.surface.wl_surface() == layer.wl_surface() {
+        if self.popup.as_ref().is_some_and(|p| p.surface.wl_surface() == layer.wl_surface()) {
+            if let Some(mut popup) = self.popup.take() {
                 info!("Layer surface closed by compositor: popup '{}'", popup.id);
+                self.release_egl_surface(&mut popup.egl_surface);
                 let closed_id = popup.id.clone();
-                self.popup = None;
+                drop(popup);
                 self.runtime.unmount_tree(&format!("popup_{}", closed_id));
-                return;
             }
+            return;
         }
 
-        if let Some(ref osd) = self.osd {
-            if osd.surface.wl_surface() == layer.wl_surface() {
+        if self.osd.as_ref().is_some_and(|o| o.surface.wl_surface() == layer.wl_surface()) {
+            if let Some(mut osd) = self.osd.take() {
                 info!("Layer surface closed by compositor: OSD '{}'", osd.id);
-                self.osd = None;
+                self.release_egl_surface(&mut osd.egl_surface);
+                drop(osd);
                 self.runtime.unmount_tree("osd");
-                return;
             }
+            return;
         }
 
-        if let Some(ref dock) = self.dock {
-            if dock.surface.wl_surface() == layer.wl_surface() {
+        if self.dock.as_ref().is_some_and(|d| d.surface.wl_surface() == layer.wl_surface()) {
+            if let Some(mut dock) = self.dock.take() {
                 info!("Layer surface closed by compositor: dock");
-                self.dock = None;
+                self.release_egl_surface(&mut dock.egl_surface);
+                drop(dock);
+                self.runtime.unmount_tree("dock");
             }
         }
     }

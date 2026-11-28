@@ -86,7 +86,7 @@ function C.page(id: string, title: string, subtitle: string, children: { any })
 end
 
 -- Banner de amostra: renderiza o próprio componente da barra (zero duplicação de lógica visual)
-function C.preview(id: string, widget_id: string)
+function C.preview(id: string, widget_id: string, subtitle: string?)
     local def = Widgets.get(widget_id)
     local node: any = nil
     if def then
@@ -99,6 +99,9 @@ function C.preview(id: string, widget_id: string)
         end
     end
     local enabled = Store.get("bar." .. widget_id .. ".enabled", true) ~= false
+    local title_text = if type(subtitle) == "string" and subtitle ~= ""
+        then "Amostra ao vivo • " .. subtitle
+        else "Amostra ao vivo"
     return Zenith.Box({
         id = id,
         direction = "column",
@@ -115,7 +118,7 @@ function C.preview(id: string, widget_id: string)
         border_color = Theme.hairline,
         border_radius = Theme.radius.lg,
         children = {
-            Zenith.Text({ text = "Amostra ao vivo", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+            Zenith.Text({ id = id .. "_title", text = title_text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             if enabled and node then node else Zenith.Text({
                 text = "Widget desativado ou indisponível neste sistema",
                 font_size = Theme.font.label,

@@ -103,6 +103,7 @@ pub fn reopen_search_query(overlay: &str, clear_on_close: Option<bool>, last: &s
 
 pub struct SessionLockSurface {
     pub output: wl_output::WlOutput,
+    pub egl_surface: Option<crate::egl::EglSurface>,
     pub lock_surface: ExtSessionLockSurfaceV1,
     pub wl_surface: wl_surface::WlSurface,
     pub width: u32,
@@ -111,10 +112,15 @@ pub struct SessionLockSurface {
     pub computed_boxes: Vec<zenith_layout::ComputedBox>,
     pub scratch_boxes: Vec<zenith_layout::ComputedBox>,
     pub canvas_cache: Vec<u8>,
-    pub egl_surface: Option<crate::egl::EglSurface>,
     pub damage_ring: crate::render::damage::DamageRing<4>,
     pub frame_callback_pending: bool,
     pub layout_engine: LayoutEngine,
+}
+
+impl Drop for SessionLockSurface {
+    fn drop(&mut self) {
+        self.egl_surface = None;
+    }
 }
 
 /// Borda da tela onde o dock fica (`dock.position`): a espessura é o eixo perpendicular à borda.
@@ -364,6 +370,8 @@ impl Drop for PopupWindow {
 pub struct BarInstance {
     pub output: Option<wl_output::WlOutput>,
     pub output_name: String,
+    pub egl_surface: Option<crate::egl::EglSurface>,
+    pub scale_tracker: Option<crate::fractional_scale::SurfaceScaleTracker>,
     pub surface: LayerSurface,
     pub width: u32,
     pub height: u32,
@@ -374,8 +382,6 @@ pub struct BarInstance {
     pub computed_boxes: Vec<zenith_layout::ComputedBox>,
     pub scratch_boxes: Vec<zenith_layout::ComputedBox>,
     pub canvas_cache: Vec<u8>,
-    pub egl_surface: Option<crate::egl::EglSurface>,
-    pub scale_tracker: Option<crate::fractional_scale::SurfaceScaleTracker>,
     pub damage_ring: crate::render::damage::DamageRing<4>,
     pub frame_callback_pending: bool,
     pub layout_engine: LayoutEngine,
@@ -479,6 +485,7 @@ pub struct WaylandApp {
     pub session_lock: SessionLockState,
     pub needs_redraw_bars: bool,
     pub needs_redraw_popup: bool,
+    pub popup_needs_reload: bool,
     pub needs_redraw_osd: bool,
     pub needs_redraw_dock: bool,
     pub dock_magnification: zenith_core::MagnificationModel,
@@ -653,6 +660,7 @@ impl WaylandApp {
             session_lock,
             needs_redraw_bars: false,
             needs_redraw_popup: false,
+            popup_needs_reload: false,
             needs_redraw_osd: false,
             needs_redraw_dock: false,
             dock_magnification: zenith_core::MagnificationModel::new(zenith_core::MagnificationConfig::default()),
@@ -771,6 +779,16 @@ impl WaylandApp {
         self.idle_manager.should_pause_animations() || self.monitor_manager.should_pause_rendering()
     }
 
+    /// Desvincula o contexto EGL (se a superfície existir) e a libera antes de dropar a `WlSurface`.
+    pub(crate) fn release_egl_surface(&self, egl_surface: &mut Option<crate::egl::EglSurface>) {
+        if egl_surface.is_some() {
+            if let Some(ref egl_ctx) = self.egl_context {
+                let _ = egl_ctx.make_not_current();
+            }
+            drop(egl_surface.take());
+        }
+    }
+
     /// Requests an optimized redraw of the active bar, popup and dock surfaces via VSync frame callbacks.
     /// Redesenha só as superfícies cuja caixa sob o cursor (com estilo de hover) mudou. Relayout do
     /// root_ui já avaliado (sem reavaliar Luau); o hover em si é aplicado nos caminhos de draw.
@@ -787,44 +805,16 @@ impl WaylandApp {
         let dock_changed = self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface()));
 
         if bars_changed {
-            if self.bars.iter().any(|b| b.frame_callback_pending) {
-                self.needs_redraw_bars = true;
-            } else {
-                for bar in &mut self.bars {
-                    bar.frame_callback_pending = bar.configured;
-                }
-                let _ = self.draw();
-            }
+            self.request_redraw_bars_only();
         }
         if popup_changed {
-            if let Some(ref mut popup) = self.popup {
-                if popup.frame_callback_pending {
-                    self.needs_redraw_popup = true;
-                } else {
-                    popup.frame_callback_pending = true;
-                    let _ = self.draw_popup();
-                }
-            }
+            let _ = self.request_redraw_popup_only();
         }
         if osd_changed {
-            if let Some(ref mut osd) = self.osd {
-                if osd.frame_callback_pending {
-                    self.needs_redraw_osd = true;
-                } else {
-                    osd.frame_callback_pending = true;
-                    let _ = self.draw_osd();
-                }
-            }
+            self.request_redraw_osd_only();
         }
         if dock_changed {
-            if let Some(ref mut dock) = self.dock {
-                if dock.frame_callback_pending {
-                    self.needs_redraw_dock = true;
-                } else {
-                    dock.frame_callback_pending = true;
-                    let _ = self.draw_dock();
-                }
-            }
+            self.request_redraw_dock_only();
         }
     }
 
@@ -863,44 +853,16 @@ impl WaylandApp {
         };
 
         if self.bars.iter().any(|b| b.configured && changed(&b.computed_boxes, b.surface.wl_surface())) {
-            if self.bars.iter().any(|b| b.frame_callback_pending) {
-                self.needs_redraw_bars = true;
-            } else {
-                for bar in &mut self.bars {
-                    bar.frame_callback_pending = bar.configured;
-                }
-                let _ = self.draw();
-            }
+            self.request_redraw_bars_only();
         }
         if self.popup.as_ref().is_some_and(|p| p.configured && !p.closing && changed(&p.computed_boxes, p.surface.wl_surface())) {
-            if let Some(ref mut popup) = self.popup {
-                if popup.frame_callback_pending {
-                    self.needs_redraw_popup = true;
-                } else {
-                    popup.frame_callback_pending = true;
-                    let _ = self.draw_popup();
-                }
-            }
+            let _ = self.request_redraw_popup_only();
         }
         if self.osd.as_ref().is_some_and(|o| o.configured && !o.closing && changed(&o.computed_boxes, o.surface.wl_surface())) {
-            if let Some(ref mut osd) = self.osd {
-                if osd.frame_callback_pending {
-                    self.needs_redraw_osd = true;
-                } else {
-                    osd.frame_callback_pending = true;
-                    let _ = self.draw_osd();
-                }
-            }
+            self.request_redraw_osd_only();
         }
         if self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface())) {
-            if let Some(ref mut dock) = self.dock {
-                if dock.frame_callback_pending {
-                    self.needs_redraw_dock = true;
-                } else {
-                    dock.frame_callback_pending = true;
-                    let _ = self.draw_dock();
-                }
-            }
+            self.request_redraw_dock_only();
         }
     }
 
@@ -917,57 +879,33 @@ impl WaylandApp {
 
     /// Checks if a pending tooltip hover has exceeded 400ms and activates the tooltip box.
     pub fn check_tooltip_timer(&mut self) -> bool {
-        let mut activated = false;
+        let mut activated_surface = None;
         if let Some(((surface, box_idx), start)) = self.tooltip_hover {
             if start.elapsed() >= std::time::Duration::from_millis(400) {
-                match surface {
-                    TooltipSurface::Popup => {
-                        if let Some(ref mut popup) = self.popup {
-                            if let Some(b) = popup.computed_boxes.get_mut(box_idx) {
-                                if b.tooltip.is_some() && !b.tooltip_active {
-                                    b.tooltip_active = true;
-                                    activated = true;
-                                }
-                            }
-                        }
-                    }
-                    TooltipSurface::Osd => {
-                        if let Some(ref mut osd) = self.osd {
-                            if let Some(b) = osd.computed_boxes.get_mut(box_idx) {
-                                if b.tooltip.is_some() && !b.tooltip_active {
-                                    b.tooltip_active = true;
-                                    activated = true;
-                                }
-                            }
-                        }
-                    }
-                    TooltipSurface::Dock => {
-                        if let Some(ref mut dock) = self.dock {
-                            if let Some(b) = dock.computed_boxes.get_mut(box_idx) {
-                                if b.tooltip.is_some() && !b.tooltip_active {
-                                    b.tooltip_active = true;
-                                    activated = true;
-                                }
-                            }
-                        }
-                    }
-                    TooltipSurface::Bar(bar_idx) => {
-                        if let Some(bar) = self.bars.get_mut(bar_idx) {
-                            if let Some(b) = bar.computed_boxes.get_mut(box_idx) {
-                                if b.tooltip.is_some() && !b.tooltip_active {
-                                    b.tooltip_active = true;
-                                    activated = true;
-                                }
-                            }
-                        }
-                    }
+                let needs_draw = match surface {
+                    TooltipSurface::Popup => self.popup.as_ref().and_then(|p| p.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
+                    TooltipSurface::Osd => self.osd.as_ref().and_then(|o| o.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
+                    TooltipSurface::Dock => self.dock.as_ref().and_then(|d| d.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
+                    TooltipSurface::Bar(bar_idx) => self.bars.get(bar_idx).and_then(|bar| bar.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
+                };
+                if needs_draw {
+                    activated_surface = Some(surface);
                 }
             }
         }
-        if activated {
-            let _ = self.request_redraw();
+        if let Some(surface) = activated_surface {
+            match surface {
+                TooltipSurface::Popup => {
+                    let _ = self.request_redraw_popup_only();
+                }
+                TooltipSurface::Osd => self.request_redraw_osd_only(),
+                TooltipSurface::Dock => self.request_redraw_dock_only(),
+                TooltipSurface::Bar(_) => self.request_redraw_bars_only(),
+            }
+            true
+        } else {
+            false
         }
-        activated
     }
 
     /// Incrementally re-evaluates the bar Luau UI tree using warm `__zenith_modules` and `script_cache`,

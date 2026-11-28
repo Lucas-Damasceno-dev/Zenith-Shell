@@ -348,15 +348,14 @@ impl WaylandApp {
         self.remember_launcher_query();
         self.popup_deadline = None;
         if let Some(mut popup) = self.popup.take() {
-            if let Some(ref egl_ctx) = self.egl_context {
-                let _ = egl_ctx.make_not_current();
-            }
-            drop(popup.egl_surface.take());
-            self.runtime.unmount_tree(&format!("popup_{}", popup.id));
-            if popup.id.eq_ignore_ascii_case("lock") || popup.id.eq_ignore_ascii_case("lockscreen") {
+            self.release_egl_surface(&mut popup.egl_surface);
+            let closed_id = popup.id.clone();
+            drop(popup);
+            self.runtime.unmount_tree(&format!("popup_{}", closed_id));
+            if closed_id.eq_ignore_ascii_case("lock") || closed_id.eq_ignore_ascii_case("lockscreen") {
                 let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
             }
-            info!("Destroyed popup immediately: {}", popup.id);
+            info!("Destroyed popup immediately: {}", closed_id);
         }
     }
 

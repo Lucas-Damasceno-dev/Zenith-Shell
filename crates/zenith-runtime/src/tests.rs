@@ -1352,6 +1352,237 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_widget_workspaces_polish_and_switcher() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+
+        // 1. Estilos roman e icons (+ override bar.workspaces.icons e fallback >10)
+        let roman = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "roman")
+               Zenith.Services.Workspaces = function() return { active = 2, workspaces = {
+                   { id = 1, name = "1", windows = 2, urgent = false },
+                   { id = 2, name = "2", windows = 1, urgent = false },
+                   { id = 4, name = "4", windows = 0, urgent = false },
+                   { id = 11, name = "11", windows = 1, urgent = false },
+                   { id = -98, name = "special:scratch", windows = 1, urgent = false },
+               } } end"#,
+            "bar/workspaces",
+        );
+        assert_eq!(texts_of(&roman), vec!["I", "II", "IV", "11"]);
+
+        let icons_default = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "icons")"#,
+            "bar/workspaces",
+        );
+        let default_icon_texts = texts_of(&icons_default);
+        assert_eq!(default_icon_texts.len(), 3);
+        assert!(default_icon_texts.iter().all(|t| !t.is_empty()), "icons padrão não podem ser vazios");
+
+        let icons_custom = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "icons")
+               Store.set("bar.workspaces.icons", { ["1"] = "TERM", ["2"] = "WEB" })"#,
+            "bar/workspaces",
+        );
+        let custom_texts = texts_of(&icons_custom);
+        assert_eq!(custom_texts[0], "TERM");
+        assert_eq!(custom_texts[1], "WEB");
+
+        // 2. hide_empty no modo dynamic: oculta vazios inativos, mantém ativo mesmo com 0 janelas
+        let hide_empty = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "numbers")
+               Store.set("bar.workspaces.hide_empty", true)"#,
+            "bar/workspaces",
+        );
+        assert_eq!(texts_of(&hide_empty), vec!["1", "2"]);
+
+        let hide_empty_active = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "numbers")
+               Store.set("bar.workspaces.hide_empty", true)
+               Zenith.Services.Workspaces = function() return { active = 4, workspaces = {
+                   { id = 1, name = "1", windows = 2, urgent = false },
+                   { id = 4, name = "4", windows = 0, urgent = false },
+               } } end"#,
+            "bar/workspaces",
+        );
+        assert_eq!(texts_of(&hide_empty_active), vec!["1", "4"]);
+
+        // 3. show_window_count = true renderiza contagem apenas em workspaces ocupados
+        let with_counts = eval_widget(
+            &runtime,
+            r#"Store.set("bar.workspaces.enabled", true)
+               Store.set("bar.workspaces.count_mode", "dynamic")
+               Store.set("bar.workspaces.style", "roman")
+               Store.set("bar.workspaces.hide_empty", false)
+               Store.set("bar.workspaces.show_window_count", true)"#,
+            "bar/workspaces",
+        );
+        assert_eq!(texts_of(&with_counts), vec!["I", "2", "II", "1", "IV"]);
+
+        // 4. Clique do meio padrão e scroll inteligente (fixed/scroll_empty -> r-1/r+1; dynamic -> e-1/e+1)
+        match &with_counts {
+            UiNode::Box { on_middle_click, .. } => {
+                assert_eq!(on_middle_click.as_deref(), Some("popup:toggle:WorkspaceSwitcher"));
+            }
+            _ => panic!("esperado Box"),
+        }
+        let scroll_targets: String = runtime
+            .lua
+            .load(format!(
+                r#"{}
+                local dispatches = {{}}
+                Zenith.dispatch = function(cmd, arg) table.insert(dispatches, cmd .. ":" .. tostring(arg)) end
+                Store.set("bar.workspaces.enabled", true)
+                Store.set("bar.workspaces.scroll_switch", true)
+                Store.set("bar.workspaces.count_mode", "dynamic")
+                Store.set("bar.workspaces.scroll_empty", false)
+                local w_dyn = Zenith.import("bar/workspaces")({{}})
+                w_dyn.on_scroll_up()
+                w_dyn.on_scroll_down()
+                Store.set("bar.workspaces.scroll_empty", true)
+                local w_dyn_empty = Zenith.import("bar/workspaces")({{}})
+                w_dyn_empty.on_scroll_up()
+                w_dyn_empty.on_scroll_down()
+                Store.set("bar.workspaces.count_mode", "fixed")
+                Store.set("bar.workspaces.scroll_empty", false)
+                local w_fix = Zenith.import("bar/workspaces")({{}})
+                w_fix.on_scroll_up()
+                w_fix.on_scroll_down()
+                return table.concat(dispatches, "|")
+            "#,
+                WIDGET_MOCKS
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(
+            scroll_targets,
+            "workspace:e-1|workspace:e+1|workspace:r-1|workspace:r+1|workspace:r-1|workspace:r+1"
+        );
+
+        // 5. C.preview(id, widget_id, subtitle?) e página settings/pages/workspaces
+        let settings_check: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                local C = Zenith.import("settings/components")
+                local p_custom = C.preview("p_sub", "workspaces", "Custom")
+                local p_plain = C.preview("p_plain", "workspaces")
+                Store.set("bar.workspaces.count_mode", "dynamic")
+                local dyn_page = Zenith.import("settings/pages/workspaces")()
+                local dyn_title = find_id(dyn_page, "workspaces_showcase_banner_title")
+                local has_hide = find_id(dyn_page, "toggle_ws_hide_empty") ~= nil
+                local has_count = find_id(dyn_page, "toggle_ws_show_window_count") ~= nil
+                local has_scroll = find_id(dyn_page, "toggle_ws_scroll_empty") ~= nil
+                local has_roman = find_id(dyn_page, "chip_ws_style_roman") ~= nil
+                local has_icons = find_id(dyn_page, "chip_ws_style_icons") ~= nil
+                Store.set("bar.workspaces.count_mode", "fixed")
+                Store.set("bar.workspaces.fixed_count", 7)
+                local fix_page = Zenith.import("settings/pages/workspaces")()
+                local fix_title = find_id(fix_page, "workspaces_showcase_banner_title")
+                return table.concat({{
+                    p_custom.children[1].text,
+                    p_plain.children[1].text,
+                    dyn_title.text,
+                    fix_title.text,
+                    tostring(has_hide),
+                    tostring(has_count),
+                    tostring(has_scroll),
+                    tostring(has_roman),
+                    tostring(has_icons),
+                }}, "|")
+            "#,
+                WIDGET_MOCKS, TREE_PROBE
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(
+            settings_check,
+            "Amostra ao vivo • Custom|Amostra ao vivo|Amostra ao vivo • Dinâmico • 3 ativos|Amostra ao vivo • Fixo • 7 vagas|true|true|true|true|true"
+        );
+
+        // 6. WorkspaceSwitcher: filtra id < 0, ordena por id e aumenta altura com > 6 workspaces
+        let switcher_src = std::fs::read_to_string(format!(
+            "{}/../../config/zenith/overlays/WorkspaceSwitcher.luau",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let sw_small = runtime
+            .eval_ui(&format!(
+                r#"{}
+                Zenith.Services.Workspaces = function() return {{ active = 2, workspaces = {{
+                    {{ id = 4, name = "4", windows = 0, urgent = false }},
+                    {{ id = -98, name = "special:magic", windows = 1, urgent = false }},
+                    {{ id = 1, name = "1", windows = 2, urgent = false }},
+                    {{ id = 2, name = "2", windows = 1, urgent = false }},
+                }} }} end
+                {}"#,
+                WIDGET_MOCKS, switcher_src
+            ))
+            .unwrap();
+        let small_h = sw_small.window_meta().unwrap().height.unwrap();
+
+        let sw_order: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Zenith.Services.Workspaces = function() return {{ active = 2, workspaces = {{
+                    {{ id = 4, name = "4", windows = 0, urgent = false }},
+                    {{ id = -98, name = "special:magic", windows = 1, urgent = false }},
+                    {{ id = 1, name = "1", windows = 2, urgent = false }},
+                    {{ id = 2, name = "2", windows = 1, urgent = false }},
+                }} }} end
+                local win = (function() {} end)()
+                local card_ids = {{}}
+                for _, id in ipairs(ids(win)) do
+                    if string.sub(id, 1, 15) == "workspace_card_" then
+                        table.insert(card_ids, id)
+                    end
+                end
+                return table.concat(card_ids, ",")
+            "#,
+                WIDGET_MOCKS, TREE_PROBE, switcher_src
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(sw_order, "workspace_card_1,workspace_card_2,workspace_card_4");
+
+        let sw_many = runtime
+            .eval_ui(&format!(
+                r#"{}
+                Zenith.Services.Workspaces = function() return {{ active = 1, workspaces = {{
+                    {{ id = 1, name = "1", windows = 1 }}, {{ id = 2, name = "2", windows = 1 }},
+                    {{ id = 3, name = "3", windows = 1 }}, {{ id = 4, name = "4", windows = 1 }},
+                    {{ id = 5, name = "5", windows = 1 }}, {{ id = 6, name = "6", windows = 1 }},
+                    {{ id = 7, name = "7", windows = 1 }}, {{ id = 8, name = "8", windows = 1 }},
+                }} }} end
+                {}"#,
+                WIDGET_MOCKS, switcher_src
+            ))
+            .unwrap();
+        let many_meta = sw_many.window_meta().unwrap();
+        assert!(many_meta.width.unwrap() <= 1060, "largura não deve exceder 1060px");
+        assert!(
+            many_meta.height.unwrap() > small_h,
+            "altura com > 6 workspaces ({}) deve ser maior que <= 6 ({})",
+            many_meta.height.unwrap(),
+            small_h
+        );
+    }
+
+    #[test]
     fn test_dock_groups_running_apps_and_toggles_pins() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Dock.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();

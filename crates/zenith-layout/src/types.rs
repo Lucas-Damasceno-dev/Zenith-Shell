@@ -548,7 +548,7 @@ impl ComputedTextInput {
 }
 
 #[inline]
-fn lerp_color(a: Color, b: Color, t: f32) -> Color {
+pub(crate) fn lerp_color(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
     if t <= 0.0 {
         return a;

@@ -433,3 +433,47 @@ pub fn apply_focus(boxes: &mut [ComputedBox], index: Option<usize>, ring: Color)
     }
 }
 
+/// Sincroniza `active`, `text`, `cursor_pos` e `selection_range` dos nós `UiNode::TextInput`
+/// da árvore sem reavaliar o script Luau (preserva foco/seleção ao redesenhar via `draw_popup`).
+pub fn sync_text_inputs_in_tree(
+    root: &mut UiNode,
+    focused_id: Option<&str>,
+    get_editor: &impl Fn(&str) -> (String, usize, Option<(usize, usize)>),
+) {
+    match root {
+        UiNode::Box { children, .. } | UiNode::Window { children, .. } => {
+            for child in children {
+                sync_text_inputs_in_tree(child, focused_id, get_editor);
+            }
+        }
+        UiNode::TextInput {
+            id,
+            text,
+            active,
+            cursor_pos,
+            selection_range,
+            secret,
+            ..
+        } => {
+            let input_id = id.as_deref().unwrap_or("text_input");
+            let is_focused = focused_id == Some(input_id);
+            *active = is_focused;
+            if is_focused {
+                let (real, cur, sel) = get_editor(input_id);
+                if *secret {
+                    *text = secret_mask(&real);
+                    *cursor_pos = secret_to_display(&real, cur);
+                    *selection_range = sel.map(|(a, b)| (secret_to_display(&real, a), secret_to_display(&real, b)));
+                } else {
+                    *text = real;
+                    *cursor_pos = cur;
+                    *selection_range = sel;
+                }
+            } else {
+                *selection_range = None;
+            }
+        }
+        _ => {}
+    }
+}
+

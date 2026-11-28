@@ -197,46 +197,61 @@ impl PointerHandler for WaylandApp {
                         }
                     };
 
-                    let mut redraw_for_tooltip = false;
-                    if let Some(ref mut popup) = self.popup {
-                        for (idx, b) in popup.computed_boxes.iter_mut().enumerate() {
+                    let mut tooltip_popup = false;
+                    let mut tooltip_osd = false;
+                    let mut tooltip_dock = false;
+                    let mut tooltip_bars = false;
+                    if let Some(ref popup) = self.popup {
+                        for (idx, b) in popup.computed_boxes.iter().enumerate() {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Popup, idx));
                             if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
+                                tooltip_popup = true;
+                                break;
                             }
                         }
                     }
-                    if let Some(ref mut osd) = self.osd {
-                        for (idx, b) in osd.computed_boxes.iter_mut().enumerate() {
+                    if let Some(ref osd) = self.osd {
+                        for (idx, b) in osd.computed_boxes.iter().enumerate() {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Osd, idx));
                             if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
+                                tooltip_osd = true;
+                                break;
                             }
                         }
                     }
-                    if let Some(ref mut dock) = self.dock {
-                        for (idx, b) in dock.computed_boxes.iter_mut().enumerate() {
+                    if let Some(ref dock) = self.dock {
+                        for (idx, b) in dock.computed_boxes.iter().enumerate() {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Dock, idx));
                             if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
+                                tooltip_dock = true;
+                                break;
                             }
                         }
                     }
-                    for (bar_idx, bar) in self.bars.iter_mut().enumerate() {
-                        for (idx, b) in bar.computed_boxes.iter_mut().enumerate() {
+                    for (bar_idx, bar) in self.bars.iter().enumerate() {
+                        for (idx, b) in bar.computed_boxes.iter().enumerate() {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Bar(bar_idx), idx));
                             if b.tooltip_active != should_be {
-                                b.tooltip_active = should_be;
-                                redraw_for_tooltip = true;
+                                tooltip_bars = true;
+                                break;
                             }
+                        }
+                        if tooltip_bars {
+                            break;
                         }
                     }
 
-                    if redraw_for_tooltip {
-                        let _ = self.request_redraw();
+                    if tooltip_popup {
+                        let _ = self.request_redraw_popup_only();
+                    }
+                    if tooltip_osd {
+                        self.request_redraw_osd_only();
+                    }
+                    if tooltip_dock {
+                        self.request_redraw_dock_only();
+                    }
+                    if tooltip_bars {
+                        self.request_redraw_bars_only();
                     }
 
                     // Arraste: passa de 5 px → ativo (cursor de agarrar, origem esmaecida)
@@ -265,26 +280,34 @@ impl PointerHandler for WaylandApp {
                     // Drag selection in active focused TextInput
                     if self.pointer_pressed {
                         if let Some(ref input_id) = self.runtime.get_focused_input() {
-                            let mut moved_input = false;
-                            if let Some(ref mut popup) = self.popup {
-                                for b in &mut popup.computed_boxes {
-                                    if let Some(ref mut inp) = b.text_input {
-                                        if inp.id.as_deref() == Some(input_id) && inp.active {
-                                            let (px, _) = self.pointer_pos;
-                                            let rel_x = (px - b.x as f64).max(0.0) as f32;
-                                            let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &inp.text, inp.font_size, rel_x);
-                                            let real = self.runtime.get_input_text(input_id);
-                                            self.runtime.editor_drag(input_id, inp.display_to_real(&real, char_idx));
-                                            let (cur, sel) = self.runtime.get_editor_state(input_id);
-                                            inp.sync_editor(&real, cur, sel);
-                                            moved_input = true;
+                            let mut target_info = None;
+                            if let Some(ref popup) = self.popup {
+                                for b in &popup.computed_boxes {
+                                    if let Some(ref inp) = b.text_input {
+                                        if inp.id.as_deref().unwrap_or("text_input") == input_id {
+                                            target_info = Some((b.x, inp.text.clone(), inp.font_size, inp.secret));
                                             break;
                                         }
                                     }
                                 }
                             }
-                            if moved_input {
-                                let _ = self.request_redraw();
+                            if let Some((bx, text, font_size, secret)) = target_info {
+                                let (px, _) = self.pointer_pos;
+                                let rel_x = (px - bx as f64).max(0.0) as f32;
+                                let char_idx = measure_text_cursor_idx(&mut self.cursor_measure_buffer, &mut self.font_system, &text, font_size, rel_x);
+                                let real = self.runtime.get_input_text(input_id);
+                                let real_idx = if secret { zenith_layout::secret_to_real(&real, char_idx) } else { char_idx };
+                                self.runtime.editor_drag(input_id, real_idx);
+                                let (cur, sel) = self.runtime.get_editor_state(input_id);
+                                if let Some(ref mut popup) = self.popup {
+                                    zenith_layout::sync_text_inputs_in_tree(&mut popup.root_ui, Some(input_id), &|_| {
+                                        (real.clone(), cur, sel)
+                                    });
+                                    if popup.spring.as_ref().is_some_and(|s| !s.is_settled()) {
+                                        popup.computed_boxes.clear();
+                                    }
+                                }
+                                let _ = self.request_redraw_popup_only();
                             }
                         }
 
@@ -408,41 +431,21 @@ impl PointerHandler for WaylandApp {
                         self.update_hover();
                     }
                     self.tooltip_hover = None;
-                    let mut cleared_tooltip = false;
-                    if let Some(ref mut popup) = self.popup {
-                        for b in &mut popup.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
+                    let cleared_popup = self.popup.as_ref().is_some_and(|p| p.computed_boxes.iter().any(|b| b.tooltip_active));
+                    let cleared_osd = self.osd.as_ref().is_some_and(|o| o.computed_boxes.iter().any(|b| b.tooltip_active));
+                    let cleared_dock = self.dock.as_ref().is_some_and(|d| d.computed_boxes.iter().any(|b| b.tooltip_active));
+                    let cleared_bars = self.bars.iter().any(|bar| bar.computed_boxes.iter().any(|b| b.tooltip_active));
+                    if cleared_popup {
+                        let _ = self.request_redraw_popup_only();
                     }
-                    if let Some(ref mut osd) = self.osd {
-                        for b in &mut osd.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
+                    if cleared_osd {
+                        self.request_redraw_osd_only();
                     }
-                    if let Some(ref mut dock) = self.dock {
-                        for b in &mut dock.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
+                    if cleared_dock {
+                        self.request_redraw_dock_only();
                     }
-                    for bar in &mut self.bars {
-                        for b in &mut bar.computed_boxes {
-                            if b.tooltip_active {
-                                b.tooltip_active = false;
-                                cleared_tooltip = true;
-                            }
-                        }
-                    }
-                    if cleared_tooltip {
-                        let _ = self.request_redraw();
+                    if cleared_bars {
+                        self.request_redraw_bars_only();
                     }
                     let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
                     if is_dock {
@@ -670,19 +673,16 @@ impl PointerHandler for WaylandApp {
 
                         if let Some((input_id, cursor_pos, selection_range)) = focused_new_input {
                             self.runtime.set_focused_input(Some(input_id.clone()));
+                            let real = self.runtime.get_input_text(&input_id);
                             if let Some(ref mut p) = self.popup {
-                                for pb in p.computed_boxes.iter_mut() {
-                                    if let Some(ref mut inp) = pb.text_input {
-                                        let is_target = inp.id.as_deref().unwrap_or("text_input") == input_id;
-                                        inp.active = is_target;
-                                        if is_target {
-                                            let real = self.runtime.get_input_text(&input_id);
-                                            inp.sync_editor(&real, cursor_pos, selection_range);
-                                        }
-                                    }
+                                zenith_layout::sync_text_inputs_in_tree(&mut p.root_ui, Some(&input_id), &|_| {
+                                    (real.clone(), cursor_pos, selection_range)
+                                });
+                                if p.spring.as_ref().is_some_and(|s| !s.is_settled()) {
+                                    p.computed_boxes.clear();
                                 }
                             }
-                            let _ = self.request_redraw();
+                            let _ = self.request_redraw_popup_only();
                             return;
                         }
 

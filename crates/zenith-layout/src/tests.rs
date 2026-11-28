@@ -192,6 +192,118 @@
     }
 
     #[test]
+    fn test_layout_animation_interpolates_background_color_and_settles() {
+        use std::time::{Duration, Instant};
+
+        let mk = |bg: Color| ComputedBox {
+            x: 20.0,
+            y: 4.0,
+            width: 32.0,
+            height: 24.0,
+            background_color: bg,
+            anim: Some((77, 1, 0.0)),
+            ..Default::default()
+        };
+
+        let from_c = Color::rgba(20, 40, 60, 0);
+        let to_c = Color::rgba(220, 140, 250, 255);
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+
+        // 1º frame registra sem animar
+        let mut frame0 = vec![mk(from_c)];
+        assert!(!apply_layout_animations(&mut frame0, &mut state, t0));
+        assert_eq!(frame0[0].background_color, from_c);
+
+        // Troca apenas a cor (geometria idêntica): inicia mola e produz cor intermediária no meio
+        let t_change = t0 + Duration::from_millis(10);
+        let mut frame1 = vec![mk(to_c)];
+        assert!(apply_layout_animations(&mut frame1, &mut state, t_change));
+        assert_eq!(frame1[0].background_color, from_c, "no instante t=0 da mola mantém cor inicial");
+
+        let mut mid = vec![mk(to_c)];
+        assert!(apply_layout_animations(&mut mid, &mut state, t_change + Duration::from_millis(70)));
+        assert!(mid[0].background_color.r > from_c.r && mid[0].background_color.r < to_c.r, "mid={:?}", mid[0].background_color);
+        assert!(mid[0].background_color.g > from_c.g && mid[0].background_color.g < to_c.g, "mid={:?}", mid[0].background_color);
+        assert!(mid[0].background_color.b > from_c.b && mid[0].background_color.b < to_c.b, "mid={:?}", mid[0].background_color);
+        assert!(mid[0].background_color.a > from_c.a && mid[0].background_color.a < to_c.a, "mid={:?}", mid[0].background_color);
+
+        // Ao finalizar (elapsed >= TRANSITION_SECS), assenta na cor alvo e retorna false
+        let mut end = vec![mk(to_c)];
+        assert!(!apply_layout_animations(&mut end, &mut state, t_change + Duration::from_secs(1)));
+        assert_eq!(end[0].background_color, to_c);
+    }
+
+    #[test]
+    fn test_sync_text_inputs_in_tree_updates_focus_and_selection_with_secret_mask() {
+        let mut root = UiNode::Box {
+            style: NodeStyle::default(),
+            children: vec![
+                UiNode::TextInput {
+                    id: Some("plain".to_string()),
+                    text: "".to_string(),
+                    placeholder: String::new(),
+                    font_size: 14.0,
+                    color: Color::rgb(255, 255, 255),
+                    placeholder_color: Color::rgb(120, 120, 120),
+                    active: false,
+                    cursor_pos: 0,
+                    selection_range: None,
+                    accent_color: None,
+                    secret: false,
+                    style: NodeStyle::default(),
+                    on_change: None,
+                    on_submit: None,
+                },
+                UiNode::TextInput {
+                    id: Some("pass".to_string()),
+                    text: "".to_string(),
+                    placeholder: String::new(),
+                    font_size: 14.0,
+                    color: Color::rgb(255, 255, 255),
+                    placeholder_color: Color::rgb(120, 120, 120),
+                    active: true,
+                    cursor_pos: 0,
+                    selection_range: Some((0, 1)),
+                    accent_color: None,
+                    secret: true,
+                    style: NodeStyle::default(),
+                    on_change: None,
+                    on_submit: None,
+                },
+            ],
+            on_click: None,
+            on_right_click: None,
+            on_middle_click: None,
+            on_scroll_up: None,
+            on_scroll_down: None,
+            tooltip: None,
+        };
+
+        sync_text_inputs_in_tree(&mut root, Some("pass"), &|id| match id {
+            "pass" => ("ab".to_string(), 2, Some((0, 2))),
+            _ => ("hello".to_string(), 5, None),
+        });
+
+        if let UiNode::Box { children, .. } = &root {
+            if let UiNode::TextInput { active, selection_range, .. } = &children[0] {
+                assert!(!active);
+                assert_eq!(*selection_range, None);
+            } else {
+                panic!("expected TextInput");
+            }
+            if let UiNode::TextInput { active, text, cursor_pos, selection_range, .. } = &children[1] {
+                assert!(*active);
+                assert_eq!(text, "••");
+                assert_eq!(*cursor_pos, 6);
+                assert_eq!(*selection_range, Some((0, 6)));
+            } else {
+                panic!("expected TextInput");
+            }
+        }
+    }
+
+    #[test]
     fn test_secret_mask_maps_byte_indices_both_ways() {
         let real = "sẽnha"; // multibyte: índices de byte do real ≠ do mascarado
         assert_eq!(secret_mask(real), "•••••");

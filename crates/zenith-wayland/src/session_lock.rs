@@ -58,7 +58,10 @@ impl WaylandApp {
             info!("Unlocking and destroying ext-session-lock-v1 session");
             lock.unlock_and_destroy();
             self.session_lock.locked = false;
-            self.session_lock.surfaces.clear();
+            let old_surfaces = std::mem::take(&mut self.session_lock.surfaces);
+            for mut surf in old_surfaces {
+                self.release_egl_surface(&mut surf.egl_surface);
+            }
         }
         let _ = zenith_services::HyprlandService::dispatch("submap", "reset");
         self.close_popup();

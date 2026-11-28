@@ -2,7 +2,157 @@
 
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PopupDrawAction {
+    None,
+    DrawOnly,
+    ReloadAndDraw,
+}
+
 impl WaylandApp {
+    /// Decide a próxima ação de desenho/reload para o popup levando em conta `frame_callback_pending`
+    /// e preservando `popup_needs_reload` quando um redesenho puramente visual ocorre no meio de um frame.
+    pub(crate) fn plan_popup_redraw(
+        configured: bool,
+        closing: bool,
+        frame_callback_pending: &mut bool,
+        needs_redraw_popup: &mut bool,
+        popup_needs_reload: &mut bool,
+        want_reload: bool,
+    ) -> PopupDrawAction {
+        if !configured {
+            return PopupDrawAction::None;
+        }
+        if *frame_callback_pending {
+            *needs_redraw_popup = true;
+            if want_reload {
+                *popup_needs_reload = true;
+            }
+            return PopupDrawAction::None;
+        }
+        *frame_callback_pending = true;
+        let should_reload = (want_reload || *popup_needs_reload) && !closing;
+        *needs_redraw_popup = false;
+        *popup_needs_reload = false;
+        if should_reload {
+            PopupDrawAction::ReloadAndDraw
+        } else {
+            PopupDrawAction::DrawOnly
+        }
+    }
+
+    /// Decide no callback `frame()` se o popup precisa recarregar Luau ou apenas redesenhar.
+    pub(crate) fn plan_popup_frame_callback(
+        should_draw: bool,
+        closing: bool,
+        needs_redraw_popup: &mut bool,
+        popup_needs_reload: &mut bool,
+    ) -> PopupDrawAction {
+        if !should_draw {
+            return PopupDrawAction::None;
+        }
+        let should_reload = *popup_needs_reload && !closing;
+        *needs_redraw_popup = false;
+        *popup_needs_reload = false;
+        if should_reload {
+            PopupDrawAction::ReloadAndDraw
+        } else {
+            PopupDrawAction::DrawOnly
+        }
+    }
+
+    pub(crate) fn apply_active_tooltip(
+        tooltip_hover: Option<((TooltipSurface, usize), std::time::Instant)>,
+        surface: TooltipSurface,
+        boxes: &mut [zenith_layout::ComputedBox],
+    ) {
+        if let Some(((surf, idx), start)) = tooltip_hover {
+            if surf == surface && start.elapsed() >= std::time::Duration::from_millis(400) {
+                if let Some(b) = boxes.get_mut(idx) {
+                    if b.tooltip.is_some() {
+                        b.tooltip_active = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Solicita apenas redesenho visual do popup aberto (`draw_popup`), sem reavaliar Luau (`reload_popup`).
+    pub fn request_redraw_popup_only(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.should_pause_animations() {
+            return Ok(());
+        }
+        let action = match self.popup.as_mut() {
+            Some(popup) => Self::plan_popup_redraw(
+                popup.configured,
+                popup.closing,
+                &mut popup.frame_callback_pending,
+                &mut self.needs_redraw_popup,
+                &mut self.popup_needs_reload,
+                false,
+            ),
+            None => PopupDrawAction::None,
+        };
+        match action {
+            PopupDrawAction::ReloadAndDraw => {
+                if let Some(id) = self.popup.as_ref().map(|p| p.id.clone()) {
+                    let _ = self.reload_popup(&id);
+                }
+            }
+            PopupDrawAction::DrawOnly => {
+                let _ = self.draw_popup();
+            }
+            PopupDrawAction::None => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn request_redraw_osd_only(&mut self) {
+        if self.should_pause_animations() {
+            return;
+        }
+        if let Some(ref mut osd) = self.osd {
+            if osd.configured {
+                if !osd.frame_callback_pending {
+                    osd.frame_callback_pending = true;
+                    let _ = self.draw_osd();
+                } else {
+                    self.needs_redraw_osd = true;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn request_redraw_dock_only(&mut self) {
+        if self.should_pause_animations() {
+            return;
+        }
+        if let Some(ref mut dock) = self.dock {
+            if dock.configured {
+                if !dock.frame_callback_pending {
+                    dock.frame_callback_pending = true;
+                    let _ = self.draw_dock();
+                } else {
+                    self.needs_redraw_dock = true;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn request_redraw_bars_only(&mut self) {
+        if self.should_pause_animations() {
+            return;
+        }
+        if self.bars.iter().any(|b| b.frame_callback_pending) {
+            self.needs_redraw_bars = true;
+        } else if self.bars.iter().any(|b| b.configured) {
+            for bar in &mut self.bars {
+                bar.frame_callback_pending = bar.configured;
+            }
+            let _ = self.draw();
+        }
+    }
+
     pub fn request_redraw(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if self.should_pause_animations() {
             return Ok(());
@@ -44,21 +194,27 @@ impl WaylandApp {
             }
         }
 
-        if let Some(ref mut popup) = self.popup {
-            if popup.configured {
-                if !popup.frame_callback_pending {
-                    popup.frame_callback_pending = true;
-                    self.needs_redraw_popup = false;
-                    if !popup.closing {
-                        let id = popup.id.clone();
-                        let _ = self.reload_popup(&id);
-                    } else {
-                        let _ = self.draw_popup();
-                    }
-                } else {
-                    self.needs_redraw_popup = true;
+        let popup_action = match self.popup.as_mut() {
+            Some(popup) => Self::plan_popup_redraw(
+                popup.configured,
+                popup.closing,
+                &mut popup.frame_callback_pending,
+                &mut self.needs_redraw_popup,
+                &mut self.popup_needs_reload,
+                true,
+            ),
+            None => PopupDrawAction::None,
+        };
+        match popup_action {
+            PopupDrawAction::ReloadAndDraw => {
+                if let Some(id) = self.popup.as_ref().map(|p| p.id.clone()) {
+                    let _ = self.reload_popup(&id);
                 }
             }
+            PopupDrawAction::DrawOnly => {
+                let _ = self.draw_popup();
+            }
+            PopupDrawAction::None => {}
         }
 
         if let Some(ref mut osd) = self.osd {
@@ -117,6 +273,7 @@ impl WaylandApp {
         }
         self.needs_redraw_bars = false;
         self.needs_redraw_popup = false;
+        self.popup_needs_reload = false;
         self.needs_redraw_osd = false;
         self.needs_redraw_dock = false;
         Ok(())
@@ -331,7 +488,8 @@ impl WaylandApp {
         let hover_surface = self.pointer_surface.clone();
         let hover_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
         let mut bars_animating = false;
-        for bar in &mut self.bars {
+        let tooltip_hover = self.tooltip_hover;
+        for (bar_idx, bar) in self.bars.iter_mut().enumerate() {
             if !bar.configured {
                 bar.frame_callback_pending = false;
                 continue;
@@ -432,6 +590,7 @@ impl WaylandApp {
             let hover_animating = zenith_layout::apply_hover_animated(&mut bar.scratch_boxes, pointer, &mut bar.hover_anims, now);
             zenith_layout::apply_pressed(&mut bar.scratch_boxes, pointer, self.pointer_pressed);
             let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, now) || hover_animating;
+            Self::apply_active_tooltip(tooltip_hover, TooltipSurface::Bar(bar_idx), &mut bar.scratch_boxes);
             bars_animating |= layout_animating;
             let damage = if layout_animating {
                 Some((0, 0, width as i32, height as i32))
@@ -516,9 +675,12 @@ impl WaylandApp {
         let is_animating = is_spring_animating || is_scroll_animating;
 
         if popup.closing && (spring_val <= 0.04 || !is_animating) {
-            let closed_id = popup.id.clone();
-            self.popup = None;
-            self.runtime.unmount_tree(&format!("popup_{}", closed_id));
+            if let Some(mut p) = self.popup.take() {
+                self.release_egl_surface(&mut p.egl_surface);
+                let closed_id = p.id.clone();
+                drop(p);
+                self.runtime.unmount_tree(&format!("popup_{}", closed_id));
+            }
             return Ok(());
         }
 
@@ -580,6 +742,7 @@ impl WaylandApp {
             let hover_animating = zenith_layout::apply_hover_animated(&mut popup.scratch_boxes, pointer, &mut popup.hover_anims, now);
             zenith_layout::apply_pressed(&mut popup.scratch_boxes, pointer, self.pointer_pressed);
             transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
+            Self::apply_active_tooltip(self.tooltip_hover, TooltipSurface::Popup, &mut popup.scratch_boxes);
             let is_animating = is_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))
@@ -657,8 +820,11 @@ impl WaylandApp {
         };
 
         if osd.closing && (spring_val <= 0.04 || !is_spring_animating) {
-            self.osd = None;
-            self.runtime.unmount_tree("osd");
+            if let Some(mut o) = self.osd.take() {
+                self.release_egl_surface(&mut o.egl_surface);
+                drop(o);
+                self.runtime.unmount_tree("osd");
+            }
             return Ok(());
         }
 
@@ -701,6 +867,7 @@ impl WaylandApp {
             let hover_animating = zenith_layout::apply_hover_animated(&mut osd.scratch_boxes, pointer, &mut osd.hover_anims, now);
             zenith_layout::apply_pressed(&mut osd.scratch_boxes, pointer, self.pointer_pressed);
             transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
+            Self::apply_active_tooltip(self.tooltip_hover, TooltipSurface::Osd, &mut osd.scratch_boxes);
             let is_animating = is_spring_animating || transition_animating;
             let d = if is_animating {
                 Some((0, 0, width as i32, height as i32))

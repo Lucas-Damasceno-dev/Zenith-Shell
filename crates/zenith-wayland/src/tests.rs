@@ -828,3 +828,53 @@ use super::*;
         assert!(WaylandApp::should_reload_popup_after_action(Some("Settings"), "Settings", true));
         assert!(WaylandApp::should_reload_popup_after_action(Some("settings"), "Settings", true));
     }
+
+    #[test]
+    fn test_popup_redraw_vs_reload_separation() {
+        use crate::draw::PopupDrawAction;
+
+        // 1. Visual-only redraw (`request_redraw_popup_only`) when no frame is pending draws without reload
+        let (mut pending, mut needs_redraw, mut needs_reload) = (false, false, false);
+        let act = WaylandApp::plan_popup_redraw(true, false, &mut pending, &mut needs_redraw, &mut needs_reload, false);
+        assert_eq!(act, PopupDrawAction::DrawOnly);
+        assert!(pending);
+        assert!(!needs_redraw);
+        assert!(!needs_reload);
+
+        // 2. Visual-only redraw while frame callback is pending marks needs_redraw_popup WITHOUT popup_needs_reload
+        let act = WaylandApp::plan_popup_redraw(true, false, &mut pending, &mut needs_redraw, &mut needs_reload, false);
+        assert_eq!(act, PopupDrawAction::None);
+        assert!(needs_redraw);
+        assert!(!needs_reload);
+
+        // Frame callback resolves -> DrawOnly (no Luau reload!)
+        let frame_act = WaylandApp::plan_popup_frame_callback(needs_redraw, false, &mut needs_redraw, &mut needs_reload);
+        assert_eq!(frame_act, PopupDrawAction::DrawOnly);
+        assert!(!needs_redraw);
+        assert!(!needs_reload);
+
+        // 3. Full redraw (`request_redraw`) while frame callback is pending sets BOTH flags,
+        //    and a subsequent visual-only request must NOT clear popup_needs_reload
+        let act = WaylandApp::plan_popup_redraw(true, false, &mut pending, &mut needs_redraw, &mut needs_reload, true);
+        assert_eq!(act, PopupDrawAction::None);
+        assert!(needs_redraw);
+        assert!(needs_reload);
+
+        let act2 = WaylandApp::plan_popup_redraw(true, false, &mut pending, &mut needs_redraw, &mut needs_reload, false);
+        assert_eq!(act2, PopupDrawAction::None);
+        assert!(needs_redraw);
+        assert!(needs_reload, "visual-only redraw must preserve pending Luau reload");
+
+        // Frame callback resolves -> ReloadAndDraw
+        let frame_act = WaylandApp::plan_popup_frame_callback(needs_redraw, false, &mut needs_redraw, &mut needs_reload);
+        assert_eq!(frame_act, PopupDrawAction::ReloadAndDraw);
+        assert!(!needs_redraw);
+        assert!(!needs_reload);
+
+        // 4. Closing popup never triggers Luau reload even if popup_needs_reload was set
+        pending = false;
+        needs_reload = true;
+        let act_closing = WaylandApp::plan_popup_redraw(true, true, &mut pending, &mut needs_redraw, &mut needs_reload, true);
+        assert_eq!(act_closing, PopupDrawAction::DrawOnly);
+        assert!(!needs_reload);
+    }
