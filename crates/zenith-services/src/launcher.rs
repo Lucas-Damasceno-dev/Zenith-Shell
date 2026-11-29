@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 use tracing::{debug, info};
 
 /// Metadata representation of a desktop action inside a desktop application.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
 pub struct DesktopAction {
     pub id: String,
     pub name: String,
@@ -19,7 +19,7 @@ pub struct DesktopAction {
 }
 
 /// Metadata representation of an indexed desktop application.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq, Default)]
 pub struct AppEntry {
     pub id: String,
     pub name: String,
@@ -30,6 +30,36 @@ pub struct AppEntry {
     pub keywords: Vec<String>,
     #[serde(default)]
     pub actions: Vec<DesktopAction>,
+    #[serde(skip)]
+    pub name_lower: String,
+    #[serde(skip)]
+    pub comment_lower: String,
+    #[serde(skip)]
+    pub exec_lower: String,
+    #[serde(skip)]
+    pub categories_lower: Vec<String>,
+    #[serde(skip)]
+    pub keywords_lower: Vec<String>,
+    #[serde(skip)]
+    pub acronym: Vec<char>,
+}
+
+impl AppEntry {
+    /// Precomputes lowercase strings and acronym for high-performance matching and sorting.
+    pub fn precompute(&mut self) {
+        self.name_lower = self.name.to_lowercase();
+        self.comment_lower = self.comment.to_lowercase();
+        self.exec_lower = self.exec.to_lowercase();
+        self.categories_lower = self.categories.iter().map(|c| c.to_lowercase()).collect();
+        self.keywords_lower = self.keywords.iter().map(|k| k.to_lowercase()).collect();
+        self.acronym = LauncherService::extract_acronym(&self.name);
+    }
+
+    /// Builder helper to precompute lowercase strings and acronym.
+    pub fn with_precomputed(mut self) -> Self {
+        self.precompute();
+        self
+    }
 }
 
 /// In-memory cache for fast launcher queries.
@@ -70,6 +100,10 @@ impl LauncherService {
         let apps_guard = cache.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let q = query.trim().to_lowercase();
 
+        if limit == 0 {
+            return Vec::new();
+        }
+
         if q.is_empty() {
             return apps_guard.iter().take(limit).cloned().collect();
         }
@@ -87,11 +121,30 @@ impl LauncherService {
             .collect();
 
         // Sort descending by score, then ascending by name
-        scored.sort_by(|(s1, a1), (s2, a2)| {
-            s2.cmp(s1).then_with(|| a1.name.to_lowercase().cmp(&a2.name.to_lowercase()))
-        });
+        let cmp = |(s1, a1): &(i32, &AppEntry), (s2, a2): &(i32, &AppEntry)| {
+            s2.cmp(s1).then_with(|| {
+                let n1: std::borrow::Cow<str> = if a1.name_lower.is_empty() && !a1.name.is_empty() {
+                    std::borrow::Cow::Owned(a1.name.to_lowercase())
+                } else {
+                    std::borrow::Cow::Borrowed(&a1.name_lower)
+                };
+                let n2: std::borrow::Cow<str> = if a2.name_lower.is_empty() && !a2.name.is_empty() {
+                    std::borrow::Cow::Owned(a2.name.to_lowercase())
+                } else {
+                    std::borrow::Cow::Borrowed(&a2.name_lower)
+                };
+                n1.cmp(&n2)
+            })
+        };
 
-        scored.into_iter().take(limit).map(|(_, app)| app.clone()).collect()
+        if scored.len() > limit {
+            scored.select_nth_unstable_by(limit, cmp);
+            scored[..limit].sort_by(cmp);
+            scored.into_iter().take(limit).map(|(_, app)| app.clone()).collect()
+        } else {
+            scored.sort_by(cmp);
+            scored.into_iter().map(|(_, app)| app.clone()).collect()
+        }
     }
 
     /// Launch application command asynchronously in a detached process (zero intermediate shell forks).
@@ -141,11 +194,23 @@ impl LauncherService {
     }
 
     fn calculate_score(app: &AppEntry, q: &str) -> i32 {
-        let name_lower = app.name.to_lowercase();
-        let comment_lower = app.comment.to_lowercase();
-        let exec_lower = app.exec.to_lowercase();
+        let name_lower: std::borrow::Cow<str> = if app.name_lower.is_empty() && !app.name.is_empty() {
+            std::borrow::Cow::Owned(app.name.to_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(&app.name_lower)
+        };
+        let comment_lower: std::borrow::Cow<str> = if app.comment_lower.is_empty() && !app.comment.is_empty() {
+            std::borrow::Cow::Owned(app.comment.to_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(&app.comment_lower)
+        };
+        let exec_lower: std::borrow::Cow<str> = if app.exec_lower.is_empty() && !app.exec.is_empty() {
+            std::borrow::Cow::Owned(app.exec.to_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(&app.exec_lower)
+        };
 
-        if name_lower == *q {
+        if *name_lower == *q {
             return 1000;
         }
 
@@ -159,24 +224,44 @@ impl LauncherService {
 
         let q_chars: Vec<char> = q.chars().collect();
         if q_chars.len() >= 2 {
-            let acronym = Self::extract_acronym(&app.name);
-            if acronym == q_chars {
+            let fallback_acronym;
+            let acronym: &[char] = if !app.acronym.is_empty() {
+                &app.acronym
+            } else {
+                fallback_acronym = Self::extract_acronym(&app.name);
+                &fallback_acronym
+            };
+            if acronym == q_chars.as_slice() {
                 return 280;
             } else if acronym.starts_with(&q_chars) {
                 return 260;
             }
         }
 
-        for kw in &app.keywords {
-            let kw_lower = kw.to_lowercase();
-            if kw_lower == *q {
-                return 250;
+        if !app.keywords_lower.is_empty() {
+            for kw_lower in &app.keywords_lower {
+                if kw_lower == q {
+                    return 250;
+                }
+                if kw_lower.starts_with(q) {
+                    return 200;
+                }
+                if kw_lower.contains(q) {
+                    return 150;
+                }
             }
-            if kw_lower.starts_with(q) {
-                return 200;
-            }
-            if kw_lower.contains(q) {
-                return 150;
+        } else {
+            for kw in &app.keywords {
+                let kw_lower = kw.to_lowercase();
+                if kw_lower == *q {
+                    return 250;
+                }
+                if kw_lower.starts_with(q) {
+                    return 200;
+                }
+                if kw_lower.contains(q) {
+                    return 150;
+                }
             }
         }
 
@@ -190,7 +275,7 @@ impl LauncherService {
 
         // Typo tolerance via restricted Damerau-Levenshtein distance
         if q_chars.len() >= 4 {
-            if let Some(score) = Self::typo_match_score(&app.name, &q_chars) {
+            if let Some(score) = Self::typo_match_score(&app.name, &name_lower, &q_chars) {
                 return score;
             }
         }
@@ -212,7 +297,7 @@ impl LauncherService {
                 && curr.is_uppercase())
     }
 
-    fn extract_acronym(name: &str) -> Vec<char> {
+    pub(crate) fn extract_acronym(name: &str) -> Vec<char> {
         let chars: Vec<char> = name.chars().collect();
         let mut initials = Vec::new();
         let mut prev_char: Option<char> = None;
@@ -294,7 +379,7 @@ impl LauncherService {
         d[m][n]
     }
 
-    fn typo_match_score(name: &str, q_chars: &[char]) -> Option<i32> {
+    fn typo_match_score(name: &str, name_lower: &str, q_chars: &[char]) -> Option<i32> {
         let q_len = q_chars.len();
         if q_len < 4 {
             return None;
@@ -304,7 +389,6 @@ impl LauncherService {
         let mut min_dist = usize::MAX;
 
         let words = Self::split_words(name);
-        let name_lower = name.to_lowercase();
         let mut candidates: Vec<Vec<char>> = words
             .into_iter()
             .map(|w| w.chars().collect())
@@ -344,8 +428,8 @@ impl LauncherService {
         if pattern.is_empty() {
             return 0;
         }
-        let text_lower: Vec<char> = text.to_lowercase().chars().collect();
-        let pat_lower: Vec<char> = pattern.to_lowercase().chars().collect();
+        let text_lower: Vec<char> = text.chars().collect();
+        let pat_lower: Vec<char> = pattern.chars().collect();
 
         let mut score = 0;
         let mut t_idx = 0;
@@ -465,7 +549,19 @@ impl LauncherService {
             }
         }
 
-        entries.sort_by_key(|a| a.name.to_lowercase());
+        entries.sort_by(|a, b| {
+            let n1: std::borrow::Cow<str> = if a.name_lower.is_empty() && !a.name.is_empty() {
+                std::borrow::Cow::Owned(a.name.to_lowercase())
+            } else {
+                std::borrow::Cow::Borrowed(&a.name_lower)
+            };
+            let n2: std::borrow::Cow<str> = if b.name_lower.is_empty() && !b.name.is_empty() {
+                std::borrow::Cow::Owned(b.name.to_lowercase())
+            } else {
+                std::borrow::Cow::Borrowed(&b.name_lower)
+            };
+            n1.cmp(&n2)
+        });
         entries
     }
 
@@ -642,6 +738,13 @@ impl LauncherService {
             }
         }
 
+        let name_lower = name.to_lowercase();
+        let comment_lower = comment.to_lowercase();
+        let exec_lower = clean_exec_str.to_lowercase();
+        let categories_lower = categories.iter().map(|c| c.to_lowercase()).collect();
+        let keywords_lower = keywords.iter().map(|k| k.to_lowercase()).collect();
+        let acronym = Self::extract_acronym(&name);
+
         Some(AppEntry {
             id: id.to_string(),
             name,
@@ -651,6 +754,12 @@ impl LauncherService {
             categories,
             keywords,
             actions,
+            name_lower,
+            comment_lower,
+            exec_lower,
+            categories_lower,
+            keywords_lower,
+            acronym,
         })
     }
 }
@@ -720,6 +829,7 @@ NoDisplay=true
             categories: vec!["Development".into()],
             keywords: vec!["editor".into(), "ide".into()],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let app2 = AppEntry {
@@ -731,6 +841,7 @@ NoDisplay=true
             categories: vec!["Network".into()],
             keywords: vec!["web".into()],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let score_code = LauncherService::calculate_score(&app1, "code");
@@ -754,6 +865,7 @@ NoDisplay=true
             categories: vec!["Network".into()],
             keywords: vec![],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let magic_cards = AppEntry {
@@ -765,6 +877,7 @@ NoDisplay=true
             categories: vec!["Game".into()],
             keywords: vec![],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let vsc = AppEntry {
@@ -776,6 +889,7 @@ NoDisplay=true
             categories: vec!["Development".into()],
             keywords: vec![],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let libreoffice = AppEntry {
@@ -787,6 +901,7 @@ NoDisplay=true
             categories: vec!["Office".into()],
             keywords: vec![],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         // "gc" -> Google Chrome > 0 and > Magic Cards
@@ -826,6 +941,7 @@ NoDisplay=true
             categories: vec!["Network".into()],
             keywords: vec!["web".into()],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         let abd_app = AppEntry {
@@ -837,6 +953,7 @@ NoDisplay=true
             categories: vec![],
             keywords: vec![],
             actions: Vec::new(),
+            ..Default::default()
         };
 
         // "firfox", "fierfox" (transposition), "frefox" find Firefox
@@ -976,5 +1093,35 @@ Actions=pre-action;
         assert_eq!(entry.actions[0].name, "Pre Action");
         assert_eq!(entry.actions[0].exec, "app --pre");
         assert_eq!(entry.actions[0].icon, "app-icon");
+    }
+
+    #[test]
+    fn test_precomputed_equivalence_and_partial_sort() {
+        let app = AppEntry {
+            id: "vsc".into(),
+            name: "Visual Studio Code".into(),
+            comment: "Code editor".into(),
+            exec: "code".into(),
+            icon: "code".into(),
+            categories: vec!["Development".into()],
+            keywords: vec!["editor".into(), "ide".into()],
+            actions: Vec::new(),
+            ..Default::default()
+        };
+
+        let app_pre = app.clone().with_precomputed();
+        assert_eq!(app_pre.name_lower, "visual studio code");
+        assert_eq!(app_pre.comment_lower, "code editor");
+        assert_eq!(app_pre.exec_lower, "code");
+        assert_eq!(app_pre.categories_lower, vec!["development"]);
+        assert_eq!(app_pre.keywords_lower, vec!["editor", "ide"]);
+        assert_eq!(app_pre.acronym, vec!['v', 's', 'c']);
+
+        // Scores must match identically
+        for q in &["code", "visual", "vsc", "vs", "editor", "ide", "edtor"] {
+            let s_raw = LauncherService::calculate_score(&app, q);
+            let s_pre = LauncherService::calculate_score(&app_pre, q);
+            assert_eq!(s_raw, s_pre, "Score mismatch for query '{}'", q);
+        }
     }
 }

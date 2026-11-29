@@ -4,6 +4,9 @@
 
 local Apps = {}
 
+-- Cache persistente entre reavaliações de overlays/Launcher.luau (módulo fica em __zenith_modules)
+Apps._runtime_cache = {} :: { [string]: any }
+
 export type Category = { id: string, label: string, icon: string, pattern: string? }
 
 -- Mesma ordem da CategoryBar da Quickshell (Todos, Internet, Dev, Jogos, Media, Gráficos, Office, Utilit., Sistema)
@@ -20,6 +23,30 @@ local CATEGORIES: { Category } = {
 }
 
 Apps.CATEGORIES = CATEGORIES
+
+local CATEGORY_TOKENS: { [string]: { string } } = {}
+for _, c in ipairs(CATEGORIES) do
+    if c.pattern then
+        local tokens = {}
+        for token in string.gmatch(c.pattern, "[^|]+") do
+            table.insert(tokens, token)
+        end
+        CATEGORY_TOKENS[c.pattern] = tokens
+    end
+end
+
+local function get_category_tokens(pattern: string): { string }
+    local cached = CATEGORY_TOKENS[pattern]
+    if cached then
+        return cached
+    end
+    local tokens = {}
+    for token in string.gmatch(pattern, "[^|]+") do
+        table.insert(tokens, token)
+    end
+    CATEGORY_TOKENS[pattern] = tokens
+    return tokens
+end
 
 function Apps.get_category_icon(categories: { string }?, name: string?, exec: string?): string
     local str = string.lower((name or "") .. " " .. (exec or ""))
@@ -78,8 +105,23 @@ end
 
 -- Chave da contagem de uso (o engine incrementa ui.launcher.counts.<chave> a cada launch:<exec>;
 -- mesma regra de launch_count_key no Rust)
+local COUNT_KEY_CACHE_MAX = 512
+local count_key_cache: { [string]: string } = {}
+local count_key_count = 0
+
 function Apps.count_key(exec: string): string
-    return (string.gsub(string.sub(exec, 1, 64), "[^%w_%-]", "_"))
+    local cached = count_key_cache[exec]
+    if cached then
+        return cached
+    end
+    local key = (string.gsub(string.sub(exec, 1, 64), "[^%w_%-]", "_"))
+    if count_key_count >= COUNT_KEY_CACHE_MAX then
+        table.clear(count_key_cache)
+        count_key_count = 0
+    end
+    count_key_cache[exec] = key
+    count_key_count += 1
+    return key
 end
 
 -- Recência de uso: 1 se < 7 dias, 0.6 se < 30 dias, 0.3 caso contrário (sem last: 0.5; sem os.time: 1)
@@ -114,15 +156,21 @@ function Apps.matches_category(app: any, pattern: string?): boolean
         return true
     end
 
-    local haystack = string.lower((app.name or "") .. " " .. (app.comment or "") .. " " .. (app.exec or ""))
+    local parts: { string } = {
+        string.lower(app.name or ""),
+        string.lower(app.comment or ""),
+        string.lower(app.exec or ""),
+    }
     if app.categories then
         for _, c in ipairs(app.categories) do
-            haystack = haystack .. " " .. string.lower(c)
+            table.insert(parts, string.lower(c))
         end
     end
+    local haystack = table.concat(parts, " ")
 
-    for p in string.gmatch(pattern, "[^|]+") do
-        if string.find(haystack, p) then
+    local tokens = get_category_tokens(pattern)
+    for _, token in ipairs(tokens) do
+        if string.find(haystack, token, 1, true) then
             return true
         end
     end
@@ -150,6 +198,11 @@ function Apps.filter_and_sort_apps(
     end
 
     if #search_term == 0 then
+        local lower_name: { [any]: string } = {}
+        for _, app in ipairs(filtered_apps) do
+            lower_name[app] = string.lower(app.name or "")
+        end
+
         if sort_mode == "frequent" then
             local score: { [any]: number } = {}
             for _, app in ipairs(filtered_apps) do
@@ -165,11 +218,11 @@ function Apps.filter_and_sort_apps(
                 if sa ~= sb then
                     return sa > sb
                 end
-                return string.lower(a.name or "") < string.lower(b.name or "")
+                return (lower_name[a] or "") < (lower_name[b] or "")
             end)
         else
             table.sort(filtered_apps, function(a: any, b: any)
-                return string.lower(a.name or "") < string.lower(b.name or "")
+                return (lower_name[a] or "") < (lower_name[b] or "")
             end)
         end
     elseif score_frequency_boost then

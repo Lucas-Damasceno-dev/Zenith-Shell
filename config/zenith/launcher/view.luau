@@ -221,9 +221,13 @@ function View.build_app_item(
 ): any
     local bg_color = if is_selected then Theme.primary_container else "transparent"
     local border_color = if is_selected then Theme.alpha(Theme.primary, 0.65) else "transparent"
-    local cat_icon = Apps.get_category_icon(app.categories, app.name, app.exec)
-    if cat_icon == "󰀻" then
-        cat_icon = "󰖲"
+    local has_icon = app.icon and #app.icon > 0
+    local cat_icon = ""
+    if not has_icon then
+        cat_icon = Apps.get_category_icon(app.categories, app.name, app.exec)
+        if cat_icon == "󰀻" then
+            cat_icon = "󰖲"
+        end
     end
 
     return Zenith.Box({
@@ -267,7 +271,7 @@ function View.build_app_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            if app.icon and #app.icon > 0 then
+                            if has_icon then
                                 Zenith.Image({
                                     src = app.icon,
                                     width = icon_img_size,

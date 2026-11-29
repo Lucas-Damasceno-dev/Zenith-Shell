@@ -309,23 +309,23 @@ pub(crate) fn register_services_bindings(
         let q = query.unwrap_or_default();
         let lim = limit.unwrap_or(30);
         let apps = zenith_services::LauncherService::search(&q, lim);
-        let tbl = lua.create_table()?;
+        let tbl = lua.create_table_with_capacity(apps.len(), 0)?;
         for (idx, app) in apps.into_iter().enumerate() {
-            let app_tbl = lua.create_table()?;
+            let app_tbl = lua.create_table_with_capacity(0, 7)?;
             app_tbl.set("id", app.id)?;
             app_tbl.set("name", app.name)?;
             app_tbl.set("comment", app.comment)?;
             app_tbl.set("exec", app.exec)?;
             app_tbl.set("icon", app.icon)?;
-            let cat_tbl = lua.create_table()?;
+            let cat_tbl = lua.create_table_with_capacity(app.categories.len(), 0)?;
             for (c_idx, cat) in app.categories.into_iter().enumerate() {
                 cat_tbl.set(c_idx + 1, cat)?;
             }
             app_tbl.set("categories", cat_tbl)?;
 
-            let act_tbl = lua.create_table()?;
+            let act_tbl = lua.create_table_with_capacity(app.actions.len(), 0)?;
             for (a_idx, act) in app.actions.into_iter().enumerate() {
-                let a_entry = lua.create_table()?;
+                let a_entry = lua.create_table_with_capacity(0, 4)?;
                 a_entry.set("id", act.id)?;
                 a_entry.set("name", act.name)?;
                 a_entry.set("exec", act.exec)?;

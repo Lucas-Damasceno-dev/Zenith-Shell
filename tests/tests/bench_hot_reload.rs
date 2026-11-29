@@ -295,3 +295,107 @@ fn bench_real_shell_bar_hot_reload() {
     metrics.print_report("Real Shell bar.luau State Re-render (cached modules, 50 Iterations)");
     assert!(metrics.p95 < p95_threshold, "P95 do re-render real ({:?}) acima do SLA", metrics.p95);
 }
+
+#[test]
+fn bench_launcher_keystroke_latency() {
+    let _lock = BENCH_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let root = use_repo_config();
+    let engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+    let script = std::fs::read_to_string(root.join("overlays/Launcher.luau")).expect("Launcher.luau");
+
+    // Warmup run
+    engine.runtime.set_search_query("");
+    engine.runtime.set_selected_index(1);
+    let warmup_res = engine.runtime.eval_ui_for_tree("popup_Launcher", &script);
+    assert!(warmup_res.is_ok(), "Warmup evaluation failed: {:?}", warmup_res.err());
+
+    // 40 realistic keystrokes and selection navigation steps
+    let steps: [(&str, usize); 40] = [
+        // Keystroke progression typing "firefox"
+        ("", 1),
+        ("f", 1),
+        ("fi", 1),
+        ("fir", 1),
+        ("fire", 1),
+        ("firef", 1),
+        // Selection navigation within "firef" results
+        ("firef", 2),
+        ("firef", 3),
+        ("firef", 4),
+        ("firef", 5),
+        ("firef", 2),
+        ("firef", 1),
+        // Search "ter" (terminal) + navigation
+        ("ter", 1),
+        ("ter", 2),
+        ("ter", 3),
+        ("ter", 4),
+        ("ter", 5),
+        ("ter", 1),
+        // Search "code" + navigation
+        ("code", 1),
+        ("code", 2),
+        ("code", 3),
+        ("code", 4),
+        ("code", 5),
+        // Window filter mode "@w" + navigation
+        ("@w", 1),
+        ("@w", 2),
+        ("@w", 3),
+        ("@w", 4),
+        ("@w", 5),
+        ("@w", 1),
+        // Calculator expression "=2+2" + navigation
+        ("=2+2", 1),
+        ("=2+2", 2),
+        // Reset query and navigate
+        ("", 1),
+        ("", 2),
+        ("", 3),
+        ("", 4),
+        ("", 5),
+        // Subsequent fast search and navigation
+        ("f", 2),
+        ("code", 1),
+        ("@w", 2),
+        ("=2+2", 1),
+    ];
+
+    let mut durations = Vec::with_capacity(steps.len());
+
+    for (query, selected_idx) in steps {
+        engine.runtime.set_search_query(query);
+        engine.runtime.set_selected_index(selected_idx);
+
+        let start = Instant::now();
+        let res = engine.runtime.eval_ui_for_tree("popup_Launcher", &script);
+        let elapsed = start.elapsed();
+        if std::env::var_os("ZENITH_BENCH_VERBOSE").is_some() {
+            eprintln!("  step q={:?} sel={} -> {:?}", query, selected_idx, elapsed);
+        }
+
+        assert!(
+            res.is_ok(),
+            "Launcher eval failed for query '{}', sel {}: {:?}",
+            query,
+            selected_idx,
+            res.err()
+        );
+        durations.push(elapsed);
+    }
+
+    let metrics = LatencyMetrics::compute(durations);
+    metrics.print_report("Launcher Keystroke Latency (40 Iterations)");
+
+    let p95_threshold = if cfg!(debug_assertions) {
+        Duration::from_millis(35)
+    } else {
+        Duration::from_millis(5)
+    };
+    assert!(
+        metrics.p95 < p95_threshold,
+        "Launcher keystroke P95 latency ({:?}) exceeded SLA threshold ({:?})!",
+        metrics.p95,
+        p95_threshold
+    );
+}

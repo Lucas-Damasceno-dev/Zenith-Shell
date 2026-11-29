@@ -182,6 +182,51 @@ class TestLauncherAndDefaults(unittest.TestCase):
         expected_json = json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
         self.assertEqual(raw_json, expected_json, "config.json deviates from canonical 2-space JSON formatting")
 
+    def test_launcher_config_snapshot_caching(self):
+        """Launcher.luau must snapshot Store configuration using Store.version() to avoid repeated FFI reads."""
+        launcher_src = read_file(os.path.join(ZENITH_DIR, "overlays", "Launcher.luau"))
+        self.assertIn("config_cache_version", launcher_src, "Launcher.luau deve manter versão de cache da configuração")
+        self.assertIn("Store.version()", launcher_src, "Launcher.luau deve consultar Store.version()")
+        self.assertIn("get_launcher_config", launcher_src, "Launcher.luau deve centralizar leitura de config em helper memoizado")
+        self.assertIn("config_cache_version == store_ver", launcher_src, "Snapshot deve validar Store.version()")
+
+    def test_launcher_apps_memoization_and_whole_index_cache(self):
+        """Launcher.luau must memoize filtered_apps and cache whole_index without 2000-table allocations on keystrokes."""
+        launcher_src = read_file(os.path.join(ZENITH_DIR, "overlays", "Launcher.luau"))
+        self.assertIn("app_cache_store_ver", launcher_src, "Cache de apps deve validar versão do Store")
+        self.assertIn("app_cache_launcher_fn", launcher_src, "Cache de apps deve validar referência da função Launcher")
+        self.assertIn("app_cache_search_term", launcher_src, "Cache de apps deve validar termo de busca")
+        self.assertIn("cached_filtered_apps", launcher_src, "Cache de apps filtrados deve existir")
+        self.assertIn("whole_index_cache", launcher_src, "Índice completo de 2000 apps deve ser cacheado")
+        self.assertIn("whole_index_store_ver", launcher_src, "Índice completo deve validar store_ver")
+        self.assertIn("whole_index_launcher_fn", launcher_src, "Índice completo deve validar launcher_fn")
+
+    def test_launcher_clients_selective_query_and_precomputation(self):
+        """Launcher.luau must only query Services.Clients when needed, and precompute client fields before app loop."""
+        launcher_src = read_file(os.path.join(ZENITH_DIR, "overlays", "Launcher.luau"))
+        self.assertIn("needs_clients", launcher_src, "Launcher.luau deve ter guarda de modo para consulta de clients")
+        self.assertIn("prepared_clients", launcher_src, "Launcher.luau deve pré-computar class_lower e title_lower dos clients")
+        self.assertIn("class_lower = string.lower", launcher_src, "Deve pré-computar class_lower antes do loop de apps")
+        self.assertIn("title_lower = string.lower", launcher_src, "Deve pré-computar title_lower antes do loop de apps")
+
+    def test_apps_matches_category_plain_and_precompiled(self):
+        """launcher/apps.luau must precompile category tokens and use plain text string.find."""
+        apps_src = read_file(os.path.join(ZENITH_DIR, "launcher", "apps.luau"))
+        self.assertIn("CATEGORY_TOKENS", apps_src, "apps.luau deve pré-compilar tokens de categoria")
+        self.assertIn("string.find(haystack, token, 1, true)", apps_src, "apps.luau deve usar busca literal plain=true")
+
+    def test_apps_count_key_cached(self):
+        """launcher/apps.luau must cache exec -> count_key with maximum cap."""
+        apps_src = read_file(os.path.join(ZENITH_DIR, "launcher", "apps.luau"))
+        self.assertIn("count_key_cache", apps_src, "apps.luau deve manter cache para count_key")
+        self.assertIn("COUNT_KEY_CACHE_MAX", apps_src, "apps.luau deve ter teto máximo de entradas no cache de count_key")
+
+    def test_apps_filter_and_sort_lower_name_precomputed(self):
+        """launcher/apps.luau must precompute lowercase app names outside table.sort."""
+        apps_src = read_file(os.path.join(ZENITH_DIR, "launcher", "apps.luau"))
+        self.assertIn("local lower_name", apps_src, "apps.luau deve pré-computar lower_name fora de table.sort")
+        self.assertIn("lower_name[app] = string.lower(app.name or \"\")", apps_src, "lower_name deve mapear app para string.lower")
+
 
 if __name__ == "__main__":
     unittest.main()

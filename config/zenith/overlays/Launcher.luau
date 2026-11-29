@@ -219,22 +219,55 @@ local function set_search_mode_prefix(prefix: string)
     end
 end
 
-local function Launcher()
-    local is_prev = Overlay.is_preview()
-    local query = if is_prev
-        then ""
-        elseif type((Zenith :: any).get_search_query) == "function"
-        then (Zenith :: any).get_search_query()
-        else Store.get("search_query", "")
-    local selected_idx = if is_prev
-        then 1
-        elseif type((Zenith :: any).get_selected_index) == "function"
-        then (Zenith :: any).get_selected_index()
-        else Store.get("selected_index", 1)
+type LauncherConfig = {
+    max_apps: number,
+    active_cat: string,
+    launcher_w: number,
+    launcher_h: number,
+    item_h: number,
+    view_mode: string,
+    sort_mode: string,
+    show_categories: boolean,
+    enable_cmd_mode: boolean,
+    enable_calc_mode: boolean,
+    tab_behavior: string,
+    score_frequency_boost: boolean,
+    enable_windows_search: boolean,
+    show_preview: boolean,
+    show_mode_bar: boolean,
+    enable_emojis: boolean,
+    enable_snippets: boolean,
+    enable_clipboard: boolean,
+    enable_recent_files: boolean,
+    enable_unicode: boolean,
+    enable_system_entries: boolean,
+    enable_hardware_controls: boolean,
+    show_actions: boolean,
+    enable_web_search: boolean,
+    engine_setting: string,
+    counts_tbl: { [string]: any },
+    lasts_tbl: { [string]: any },
+}
+
+-- Cache persistente em Apps._runtime_cache (sobrevive entre chamadas a eval_ui_for_tree)
+local runtime_cache: { [string]: any } = Apps._runtime_cache
+
+local function get_launcher_config(is_prev: boolean): LauncherConfig
+    local store_ver = Store.version()
+    local cur_store_get = Store.get
+    if not is_prev
+        and runtime_cache.cached_config ~= nil
+        and runtime_cache.config_cache_version == store_ver
+        and runtime_cache.config_cache_is_prev == false
+        and runtime_cache.config_cache_store_get == cur_store_get
+    then
+        return runtime_cache.cached_config
+    end
+
     local max_apps = math.max(1, tonumber(Store.get("launcher.max_results", 30)) or 30)
-    local active_cat = if is_prev then "all" else Store.get("ui.launcher.category", "all")
+    local active_cat = if is_prev then "all" else tostring(Store.get("ui.launcher.category", "all") or "all")
     local launcher_w = Store.get("launcher.width", 640)
-    local _launcher_h = Store.get("launcher.height", 580)
+    local launcher_h = Store.get("launcher.height", 580)
     local item_h = Store.get("launcher.item_height", 52)
     local view_mode = Store.get("launcher.view_mode", "list")
     local sort_mode = Store.get("launcher.sort_mode", "frequent")
@@ -253,6 +286,95 @@ local function Launcher()
     local enable_unicode = Store.get("launcher.enable_unicode", true)
     local enable_system_entries = Store.get("launcher.enable_system_entries", true)
     local enable_hardware_controls = Store.get("launcher.enable_hardware_controls", true)
+    local show_actions = Store.get("launcher.show_actions", true) ~= false
+    local enable_web_search = Store.get("launcher.web_search_fallback", true)
+    local engine_setting = tostring(Store.get("launcher.web_search_engine", "https://duckduckgo.com/?q=") or "")
+    local counts = Store.get("ui.launcher.counts", {})
+    local lasts = Store.get("ui.launcher.last", {})
+    local counts_tbl = if type(counts) == "table" then counts else {}
+    local lasts_tbl = if type(lasts) == "table" then lasts else {}
+
+    local cfg: LauncherConfig = {
+        max_apps = max_apps,
+        active_cat = active_cat,
+        launcher_w = launcher_w,
+        launcher_h = launcher_h,
+        item_h = item_h,
+        view_mode = view_mode,
+        sort_mode = sort_mode,
+        show_categories = show_categories,
+        enable_cmd_mode = enable_cmd_mode,
+        enable_calc_mode = enable_calc_mode,
+        tab_behavior = tab_behavior,
+        score_frequency_boost = score_frequency_boost,
+        enable_windows_search = enable_windows_search,
+        show_preview = show_preview,
+        show_mode_bar = show_mode_bar,
+        enable_emojis = enable_emojis,
+        enable_snippets = enable_snippets,
+        enable_clipboard = enable_clipboard,
+        enable_recent_files = enable_recent_files,
+        enable_unicode = enable_unicode,
+        enable_system_entries = enable_system_entries,
+        enable_hardware_controls = enable_hardware_controls,
+        show_actions = show_actions,
+        enable_web_search = enable_web_search,
+        engine_setting = engine_setting,
+        counts_tbl = counts_tbl,
+        lasts_tbl = lasts_tbl,
+    }
+
+    if not is_prev then
+        runtime_cache.config_cache_version = store_ver
+        runtime_cache.config_cache_is_prev = false
+        runtime_cache.config_cache_store_get = cur_store_get
+        runtime_cache.cached_config = cfg
+    end
+
+    return cfg
+end
+
+local function Launcher()
+    local is_prev = Overlay.is_preview()
+    local query = if is_prev
+        then ""
+        elseif type((Zenith :: any).get_search_query) == "function"
+        then (Zenith :: any).get_search_query()
+        else Store.get("search_query", "")
+    local selected_idx = if is_prev
+        then 1
+        elseif type((Zenith :: any).get_selected_index) == "function"
+        then (Zenith :: any).get_selected_index()
+        else Store.get("selected_index", 1)
+
+    local cfg = get_launcher_config(is_prev)
+    local max_apps = cfg.max_apps
+    local active_cat = cfg.active_cat
+    local launcher_w = cfg.launcher_w
+    local _launcher_h = cfg.launcher_h
+    local item_h = cfg.item_h
+    local view_mode = cfg.view_mode
+    local sort_mode = cfg.sort_mode
+    local show_categories = cfg.show_categories
+    local enable_cmd_mode = cfg.enable_cmd_mode
+    local enable_calc_mode = cfg.enable_calc_mode
+    local tab_behavior = cfg.tab_behavior
+    local score_frequency_boost = cfg.score_frequency_boost
+    local enable_windows_search = cfg.enable_windows_search
+    local show_preview = cfg.show_preview
+    local show_mode_bar = cfg.show_mode_bar
+    local enable_emojis = cfg.enable_emojis
+    local enable_snippets = cfg.enable_snippets
+    local enable_clipboard = cfg.enable_clipboard
+    local enable_recent_files = cfg.enable_recent_files
+    local enable_unicode = cfg.enable_unicode
+    local enable_system_entries = cfg.enable_system_entries
+    local enable_hardware_controls = cfg.enable_hardware_controls
+    local show_actions = cfg.show_actions
+    local enable_web_search = cfg.enable_web_search
+    local engine_setting = cfg.engine_setting
+    local counts_tbl = cfg.counts_tbl
+    local lasts_tbl = cfg.lasts_tbl
 
     -- Detectar modo ativo via Modes.detect_mode
     local detected_mode, mode_payload = Modes.detect_mode(query)
@@ -279,49 +401,92 @@ local function Launcher()
             table.insert(filtered_apps, app)
         end
     elseif detected_mode == "apps" then
-        local apps = {}
         local search_term = if is_cmd_mode then "" else query
-        local pattern = if active_cat == "all" then nil else Apps.category_pattern(active_cat)
-        local whole_index = search_term == "" or pattern ~= nil
-        local ok, res = pcall(function()
-            local get_apps = (Zenith :: any).Services.Launcher
+        local store_ver = Store.version()
+        local get_apps = if not is_at_mode then (Zenith :: any).Services.Launcher else nil
+
+        if runtime_cache.cached_filtered_apps ~= nil
+            and runtime_cache.app_cache_store_ver == store_ver
+            and runtime_cache.app_cache_launcher_fn == get_apps
+            and runtime_cache.app_cache_search_term == search_term
+            and runtime_cache.app_cache_active_cat == active_cat
+            and runtime_cache.app_cache_sort_mode == sort_mode
+            and runtime_cache.app_cache_score_boost == score_frequency_boost
+            and runtime_cache.app_cache_max_apps == max_apps
+            and runtime_cache.app_cache_is_cmd == is_cmd_mode
+            and runtime_cache.app_cache_is_at == is_at_mode
+        then
+            filtered_apps = runtime_cache.cached_filtered_apps
+        else
+            local apps = {}
+            local pattern = if active_cat == "all" then nil else Apps.category_pattern(active_cat)
+            local whole_index = search_term == "" or pattern ~= nil
+
             if not is_at_mode and type(get_apps) == "function" then
-                return get_apps(search_term, if whole_index then 2000 else max_apps)
+                if search_term == "" then
+                    if runtime_cache.whole_index_cache == nil
+                        or runtime_cache.whole_index_store_ver ~= store_ver
+                        or runtime_cache.whole_index_launcher_fn ~= get_apps
+                    then
+                        local ok, res = pcall(function()
+                            return get_apps("", 2000)
+                        end)
+                        if ok and type(res) == "table" then
+                            runtime_cache.whole_index_cache = res
+                            runtime_cache.whole_index_store_ver = store_ver
+                            runtime_cache.whole_index_launcher_fn = get_apps
+                        else
+                            runtime_cache.whole_index_cache = {}
+                        end
+                    end
+                    apps = runtime_cache.whole_index_cache or {}
+                else
+                    local ok, res = pcall(function()
+                        return get_apps(search_term, if whole_index then 2000 else max_apps)
+                    end)
+                    if ok and type(res) == "table" then
+                        apps = res
+                    end
+                end
             end
-            return {}
-        end)
-        if ok and type(res) == "table" then
-            apps = res
-        end
 
-        local counts = Store.get("ui.launcher.counts", {})
-        local lasts = Store.get("ui.launcher.last", {})
-        local counts_tbl = if type(counts) == "table" then counts else {}
-        local lasts_tbl = if type(lasts) == "table" then lasts else {}
-        local now: number? = nil
-        if type(os) == "table" and type(os.time) == "function" then
-            local ok_time, cur_time = pcall(os.time)
-            if ok_time and type(cur_time) == "number" then
-                now = cur_time
+            local now: number? = nil
+            if type(os) == "table" and type(os.time) == "function" then
+                local ok_time, cur_time = pcall(os.time)
+                if ok_time and type(cur_time) == "number" then
+                    now = cur_time
+                end
             end
-        end
 
-        filtered_apps = Apps.filter_and_sort_apps(
-            apps,
-            active_cat,
-            search_term,
-            sort_mode,
-            score_frequency_boost,
-            max_apps,
-            counts_tbl,
-            lasts_tbl,
-            now
-        )
+            filtered_apps = Apps.filter_and_sort_apps(
+                apps,
+                active_cat,
+                search_term,
+                sort_mode,
+                score_frequency_boost,
+                max_apps,
+                counts_tbl,
+                lasts_tbl,
+                now
+            )
+
+            runtime_cache.app_cache_store_ver = store_ver
+            runtime_cache.app_cache_launcher_fn = get_apps
+            runtime_cache.app_cache_search_term = search_term
+            runtime_cache.app_cache_active_cat = active_cat
+            runtime_cache.app_cache_sort_mode = sort_mode
+            runtime_cache.app_cache_score_boost = score_frequency_boost
+            runtime_cache.app_cache_max_apps = max_apps
+            runtime_cache.app_cache_is_cmd = is_cmd_mode
+            runtime_cache.app_cache_is_at = is_at_mode
+            runtime_cache.cached_filtered_apps = filtered_apps
+        end
     end
 
     -- Obter lista de janelas abertas via serviço nativo do Zenith (Hyprland / Clients)
-    local raw_clients = {}
-    if enable_windows_search then
+    local needs_clients = enable_windows_search and (is_at_mode or detected_mode == "apps")
+    local raw_clients: { any } = {}
+    if needs_clients then
         if is_prev then
             raw_clients = Windows.SAMPLE_WINDOWS
         else
@@ -339,13 +504,13 @@ local function Launcher()
     end
 
     local matching_windows = {}
-    if enable_windows_search then
+    if needs_clients then
         if is_at_mode then
             matching_windows = filter_and_sort_windows(raw_clients, at_term)
             while #matching_windows > max_apps do
                 table.remove(matching_windows)
             end
-        elseif is_prev or #query > 0 then
+        elseif (is_prev or #query > 0) and detected_mode == "apps" then
             matching_windows = filter_and_sort_windows(raw_clients, query)
         end
     end
@@ -622,22 +787,38 @@ local function Launcher()
             end
         end
 
-        local show_actions = #query > 0 and Store.get("launcher.show_actions", true) ~= false
+        type PreparedClient = {
+            client: any,
+            class_lower: string,
+            title_lower: string,
+        }
+        local prepared_clients: { PreparedClient } = {}
+        if type(raw_clients) == "table" and not is_prev then
+            for _, c in ipairs(raw_clients) do
+                table.insert(prepared_clients, {
+                    client = c,
+                    class_lower = string.lower(c.class or ""),
+                    title_lower = string.lower(c.title or ""),
+                })
+            end
+        end
+
+        local show_actions_active = #query > 0 and show_actions
         for i, app in ipairs(filtered_apps) do
             actionable_count += 1
             local is_selected = (actionable_count == selected_idx)
 
             -- Busca janelas abertas associadas a este aplicativo para o PreviewPanel e badge
             local app_windows = {}
-            if type(raw_clients) == "table" and not is_prev then
+            if #prepared_clients > 0 then
                 local app_exec_lower = string.lower(app.exec or "")
                 local app_name_lower = string.lower(app.name or "")
-                for _, c in ipairs(raw_clients) do
-                    local c_class = string.lower(c.class or "")
-                    local c_title = string.lower(c.title or "")
+                for _, pc in ipairs(prepared_clients) do
+                    local c_class = pc.class_lower
+                    local c_title = pc.title_lower
                     if (#c_class > 0 and (string.find(app_exec_lower, c_class, 1, true) or string.find(app_name_lower, c_class, 1, true)))
                         or (#c_title > 0 and string.find(c_title, app_name_lower, 1, true)) then
-                        table.insert(app_windows, c)
+                        table.insert(app_windows, pc.client)
                     end
                 end
             end
@@ -650,10 +831,35 @@ local function Launcher()
                     is_preview = is_prev,
                 }
             end
-            table.insert(app_items, View.build_app_item(app, actionable_count, is_selected, is_prev, is_compact, effective_item_h, icon_box_size, icon_img_size, #app_windows))
+            local item_node: any
+            if not is_selected and not is_prev then
+                local row_store_ver = Store.version()
+                local row_cache: { [string]: any } = runtime_cache.unselected_app_rows
+                if row_cache == nil or runtime_cache.unselected_app_rows_ver ~= row_store_ver then
+                    row_cache = {}
+                    runtime_cache.unselected_app_rows = row_cache
+                    runtime_cache.unselected_app_rows_ver = row_store_ver
+                end
+                local app_any: any = app
+                local row_key = tostring(app_any.id or app_any.exec or app_any.name or "")
+                    .. "|" .. tostring(actionable_count)
+                    .. "|" .. tostring(is_compact)
+                    .. "|" .. tostring(effective_item_h)
+                    .. "|" .. tostring(icon_box_size)
+                    .. "|" .. tostring(icon_img_size)
+                    .. "|" .. tostring(#app_windows)
+                item_node = row_cache[row_key]
+                if item_node == nil then
+                    item_node = View.build_app_item(app, actionable_count, false, false, is_compact, effective_item_h, icon_box_size, icon_img_size, #app_windows)
+                    row_cache[row_key] = item_node
+                end
+            else
+                item_node = View.build_app_item(app, actionable_count, is_selected, is_prev, is_compact, effective_item_h, icon_box_size, icon_img_size, #app_windows)
+            end
+            table.insert(app_items, item_node)
             -- Desktop Actions só do 1º resultado (até 4)
             local actions = (app :: any).actions
-            if i == 1 and show_actions and type(actions) == "table" then
+            if i == 1 and show_actions_active and type(actions) == "table" then
                 for a_idx, action in ipairs(actions) do
                     if a_idx > 4 then
                         break
@@ -666,8 +872,6 @@ local function Launcher()
     end
 
     -- Fallback de busca na web (sem resultados ou como último item da lista)
-    local enable_web_search = Store.get("launcher.web_search_fallback", true)
-    local engine_setting = tostring(Store.get("launcher.web_search_engine", "https://duckduckgo.com/?q=") or "")
     if not is_prev and not is_cmd_mode and not is_at_mode and enable_web_search and #query > 0 and engine_setting ~= "none" then
         local engine_url = "https://duckduckgo.com/?q="
         local engine_name = "DuckDuckGo"
@@ -775,7 +979,8 @@ local function Launcher()
 
     -- Pílulas de Categoria (CategoryBar)
     local category_pills = {}
-    for idx, cat in ipairs(CATEGORIES) do
+    if show_categories and detected_mode == "apps" then
+        for idx, cat in ipairs(CATEGORIES) do
         local is_active = (cat.id == active_cat)
         table.insert(category_pills, Zenith.Box({
             id = (if is_prev then "cat_pill_preview_" else "cat_pill_") .. cat.id,
@@ -809,6 +1014,7 @@ local function Launcher()
                 }),
             },
         }))
+        end
     end
 
     -- Main Card (Lado esquerdo do Launcher)
@@ -1078,10 +1284,11 @@ local function LauncherOverlay()
     if Overlay.is_preview() then
         return card
     end
+    local cfg = get_launcher_config(false)
     local anchor, margin = Overlay.placement(nil)
-    local base_w = Store.get("launcher.width", 640)
-    local base_h = Store.get("launcher.height", 580)
-    local show_preview = Store.get("launcher.show_preview", true)
+    local base_w = cfg.launcher_w
+    local base_h = cfg.launcher_h
+    local show_preview = cfg.show_preview
     local win_w = if show_preview then (base_w + 352) else base_w
 
     return Zenith.Window({

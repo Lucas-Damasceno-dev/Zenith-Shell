@@ -92,12 +92,49 @@ pub(crate) fn opt<T: FromLua + FastFrom>(tbl: &LuaTable, key: &str) -> Option<T>
     }
 }
 
+#[derive(Default)]
+struct ParsedNodeExtras {
+    node_type: Option<String>,
+    children: Option<LuaTable>,
+    on_click: Option<LuaValue>,
+    on_right_click: Option<LuaValue>,
+    on_middle_click: Option<LuaValue>,
+    on_scroll_up: Option<LuaValue>,
+    on_scroll_down: Option<LuaValue>,
+    on_drop: Option<LuaValue>,
+    tooltip: Option<String>,
+    text: Option<LuaValue>,
+    font_size: Option<f32>,
+    color: Option<LuaValue>,
+    font_family: Option<String>,
+    font_weight: Option<u16>,
+    src: Option<String>,
+}
+
 impl LuauRuntime {
 
     #[allow(dead_code)]
     fn parse_ui_node(lua: &Lua, tbl: &LuaTable) -> Result<UiNode, LuaError> {
         let mut path = Vec::new();
         Self::parse_ui_node_tracked(lua, tbl, &mut path, None, None, None)
+    }
+
+    fn resolve_callback_value(
+        lua: &Lua,
+        tree_id: Option<&str>,
+        val: Option<LuaValue>,
+        prefix: &str,
+        counter: &std::sync::atomic::AtomicU64,
+    ) -> Option<String> {
+        match val? {
+            LuaValue::Function(func) => {
+                let id = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let key = format!("{}_{}", prefix, id);
+                Self::store_callback(lua, tree_id, &key, func);
+                Some(key)
+            }
+            other => Self::lua_val_to_string(&other),
+        }
     }
 
     pub(crate) fn parse_ui_node_tracked(
@@ -108,48 +145,25 @@ impl LuauRuntime {
         tree_id: Option<&str>,
         editor_ctx: Option<(&Option<String>, &std::collections::HashMap<String, zenith_layout::TextEditorEngine>)>,
     ) -> Result<UiNode, LuaError> {
-        let node_type: String = tbl.get("__type").unwrap_or_else(|_| "Box".to_string());
-        let style = Self::parse_style(tbl)?;
-
-        if let (Some(rg), Some(tid)) = (reactive, tree_id) {
-            for (key, prop) in [
-                ("width", crate::reactive::BoundProperty::Width),
-                ("height", crate::reactive::BoundProperty::Height),
-                ("opacity", crate::reactive::BoundProperty::Opacity),
-                ("scale", crate::reactive::BoundProperty::Scale),
-                ("background", crate::reactive::BoundProperty::Background),
-                ("background_color", crate::reactive::BoundProperty::Background),
-            ] {
-                if let Some(sig_tbl) = opt::<LuaTable>(tbl, key) {
-                    if let Some(sig_id) = opt::<u64>(&sig_tbl, "__signal_id") {
-                        rg.bind_node(
-                            sig_id,
-                            crate::reactive::NodeBinding {
-                                tree_id: tid.to_string(),
-                                node_path: path.to_vec(),
-                                property: prop,
-                            },
-                        );
-                    }
-                }
-            }
-        }
+        let (style, extras) = Self::parse_style_and_extras(tbl, path, reactive, tree_id)?;
+        let node_type = extras.node_type.as_deref().unwrap_or("Box");
 
         if node_type == "Text" {
-            let (text, maybe_sig_id): (String, Option<u64>) = if let Some(sig_tbl) = opt::<LuaTable>(tbl, "text") {
-                let sig_id: Option<u64> = sig_tbl.get("__signal_id").ok();
-                let s = if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
-                    get_fn.call::<String>(Some(sig_tbl.clone())).unwrap_or_default()
-                } else {
-                    opt::<String>(&sig_tbl, "value").unwrap_or_default()
-                };
-                (s, sig_id)
-            } else if let Some(s) = opt::<String>(tbl, "text") {
-                (s, None)
-            } else if let Some(func) = opt::<LuaFunction>(tbl, "text") {
-                (func.call::<String>(()).unwrap_or_default(), None)
-            } else {
-                (tbl.get::<f64>("text").map(|n| n.to_string()).unwrap_or_default(), None)
+            let (text, maybe_sig_id): (String, Option<u64>) = match extras.text {
+                Some(LuaValue::String(s)) => (s.to_str().map(|s| s.to_string()).unwrap_or_default(), None),
+                Some(LuaValue::Table(sig_tbl)) => {
+                    let sig_id: Option<u64> = sig_tbl.get("__signal_id").ok();
+                    let s = if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
+                        get_fn.call::<String>(Some(sig_tbl.clone())).unwrap_or_default()
+                    } else {
+                        opt::<String>(&sig_tbl, "value").unwrap_or_default()
+                    };
+                    (s, sig_id)
+                }
+                Some(LuaValue::Function(func)) => (func.call::<String>(()).unwrap_or_default(), None),
+                Some(LuaValue::Integer(i)) => (i.to_string(), None),
+                Some(LuaValue::Number(n)) => (n.to_string(), None),
+                _ => (String::new(), None),
             };
 
             if let (Some(sig_id), Some(rg), Some(tid)) = (maybe_sig_id, reactive, tree_id) {
@@ -163,47 +177,32 @@ impl LuauRuntime {
                 );
             }
 
-            if let (Some(rg), Some(tid)) = (reactive, tree_id) {
-                if let Some(sig_tbl) = opt::<LuaTable>(tbl, "color") {
-                    if let Some(sig_id) = opt::<u64>(&sig_tbl, "__signal_id") {
-                        rg.bind_node(
-                            sig_id,
-                            crate::reactive::NodeBinding {
-                                tree_id: tid.to_string(),
-                                node_path: path.to_vec(),
-                                property: crate::reactive::BoundProperty::Color,
-                            },
-                        );
-                    }
+            if let (Some(rg), Some(tid), Some(LuaValue::Table(sig_tbl))) = (reactive, tree_id, &extras.color) {
+                if let Some(sig_id) = opt::<u64>(sig_tbl, "__signal_id") {
+                    rg.bind_node(
+                        sig_id,
+                        crate::reactive::NodeBinding {
+                            tree_id: tid.to_string(),
+                            node_path: path.to_vec(),
+                            property: crate::reactive::BoundProperty::Color,
+                        },
+                    );
                 }
             }
 
-            let font_size: f32 = opt(tbl, "font_size").unwrap_or(14.0);
-            let color = tbl.get::<LuaValue>("color").ok().and_then(|v| Self::parse_color_value(&v)).unwrap_or(Color::rgb(255, 255, 255));
-            let font_family = opt::<String>(tbl, "font_family");
-            let font_weight = if let Some(w_str) = opt::<String>(tbl, "font_weight") {
-                match w_str.to_lowercase().as_str() {
-                    "thin" => Some(100),
-                    "extralight" => Some(200),
-                    "light" => Some(300),
-                    "normal" | "regular" => Some(400),
-                    "medium" => Some(500),
-                    "semibold" => Some(600),
-                    "bold" => Some(700),
-                    "extrabold" => Some(800),
-                    "black" => Some(900),
-                    _ => None,
-                }
-            } else {
-                opt::<u16>(tbl, "font_weight")
-            };
+            let font_size: f32 = extras.font_size.unwrap_or(14.0);
+            let color = extras
+                .color
+                .as_ref()
+                .and_then(Self::parse_color_value)
+                .unwrap_or(Color::rgb(255, 255, 255));
 
             Ok(UiNode::Text {
                 text: text.into(),
                 font_size,
                 color,
-                font_family: font_family.map(Into::into),
-                font_weight,
+                font_family: extras.font_family.map(Into::into),
+                font_weight: extras.font_weight,
                 style,
             })
         } else if node_type == "TextInput" {
@@ -303,7 +302,7 @@ impl LuauRuntime {
                 on_submit: on_submit.map(Into::into),
             })
         } else if node_type == "Image" {
-            let src: String = opt(tbl, "src").unwrap_or_default();
+            let src: String = extras.src.unwrap_or_default();
             Ok(UiNode::Image {
                 src: src.into(),
                 style,
@@ -463,7 +462,7 @@ impl LuauRuntime {
         } else if node_type == "Window" {
             let meta = Self::parse_window_meta(tbl);
             let mut children = Vec::new();
-            if let Some(child_tbl) = opt::<LuaTable>(tbl, "children") {
+            if let Some(child_tbl) = extras.children {
                 for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
@@ -478,7 +477,7 @@ impl LuauRuntime {
             })
         } else {
             let mut children = Vec::new();
-            if let Some(child_tbl) = opt::<LuaTable>(tbl, "children") {
+            if let Some(child_tbl) = extras.children {
                 for (i, child) in ordered_child_tables(&child_tbl).into_iter().enumerate() {
                     path.push(i);
                     let child_node = Self::parse_ui_node_tracked(lua, &child, path, reactive, tree_id, editor_ctx)?;
@@ -487,69 +486,22 @@ impl LuauRuntime {
                 }
             }
 
-            let on_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_click") {
-                static CB_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("click_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key)
-            } else {
-                opt::<String>(tbl, "on_click")
-            };
+            static CB_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            static CB_RIGHT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            static CB_MIDDLE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            static CB_SCROLL_UP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            static CB_SCROLL_DOWN_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            static CB_DROP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-            let on_right_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_right_click") {
-                static CB_RIGHT_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_RIGHT_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("right_click_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key)
-            } else {
-                opt::<String>(tbl, "on_right_click")
-            };
-
-            let on_middle_click: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_middle_click") {
-                static CB_MIDDLE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_MIDDLE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("middle_click_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key)
-            } else {
-                opt::<String>(tbl, "on_middle_click")
-            };
-
-            let on_scroll_up: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_scroll_up") {
-                static CB_SCROLL_UP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_SCROLL_UP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("scroll_up_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key)
-            } else {
-                opt::<String>(tbl, "on_scroll_up")
-            };
-
-            let on_scroll_down: Option<String> = if let Some(func) = opt::<LuaFunction>(tbl, "on_scroll_down") {
-                static CB_SCROLL_DOWN_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_SCROLL_DOWN_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("scroll_down_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key)
-            } else {
-                opt::<String>(tbl, "on_scroll_down")
-            };
-
-            let tooltip: Option<String> = opt::<String>(tbl, "tooltip");
+            let on_click = Self::resolve_callback_value(lua, tree_id, extras.on_click, "click", &CB_COUNTER);
+            let on_right_click = Self::resolve_callback_value(lua, tree_id, extras.on_right_click, "right_click", &CB_RIGHT_COUNTER);
+            let on_middle_click = Self::resolve_callback_value(lua, tree_id, extras.on_middle_click, "middle_click", &CB_MIDDLE_COUNTER);
+            let on_scroll_up = Self::resolve_callback_value(lua, tree_id, extras.on_scroll_up, "scroll_up", &CB_SCROLL_UP_COUNTER);
+            let on_scroll_down = Self::resolve_callback_value(lua, tree_id, extras.on_scroll_down, "scroll_down", &CB_SCROLL_DOWN_COUNTER);
 
             // Alvo de soltura: função Luau (recebe o drag_id) ou string de ação
             let mut style = style;
-            style.on_drop = if let Some(func) = opt::<LuaFunction>(tbl, "on_drop") {
-                static CB_DROP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-                let id = CB_DROP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let key = format!("drop_{}", id);
-                Self::store_callback(lua, tree_id, &key, func);
-                Some(key.into())
-            } else {
-                opt::<String>(tbl, "on_drop").map(Into::into)
-            };
+            style.on_drop = Self::resolve_callback_value(lua, tree_id, extras.on_drop, "drop", &CB_DROP_COUNTER).map(Into::into);
 
             Ok(UiNode::Box {
                 style,
@@ -559,7 +511,7 @@ impl LuauRuntime {
                 on_middle_click: on_middle_click.map(Into::into),
                 on_scroll_up: on_scroll_up.map(Into::into),
                 on_scroll_down: on_scroll_down.map(Into::into),
-                tooltip: tooltip.map(Into::into),
+                tooltip: extras.tooltip.map(Into::into),
             })
         }
     }
@@ -693,284 +645,608 @@ impl LuauRuntime {
         }
     }
 
+    #[allow(dead_code)]
     fn parse_style(tbl: &LuaTable) -> Result<NodeStyle, LuaError> {
-        let mut style = NodeStyle {
-            truncate: opt::<bool>(tbl, "truncate").unwrap_or(false),
-            wrap: opt::<bool>(tbl, "wrap").unwrap_or(false),
-            scroll_id: opt::<String>(tbl, "scroll_id").map(Into::into),
-            width_template: opt::<String>(tbl, "width_template").filter(|t| !t.is_empty()).map(Into::into),
-            drag_id: opt::<String>(tbl, "drag_id").map(Into::into),
-            ..Default::default()
+        Ok(Self::parse_style_and_extras(tbl, &[], None, None)?.0)
+    }
+
+    fn lua_val_to_f32(v: &LuaValue) -> Option<f32> {
+        match v {
+            LuaValue::Number(n) => Some(*n as f32),
+            LuaValue::Integer(i) => Some(*i as f32),
+            LuaValue::String(s) => s.to_str().ok().and_then(|s| s.parse::<f32>().ok()),
+            _ => None,
+        }
+    }
+
+    fn lua_val_to_bool(v: &LuaValue) -> Option<bool> {
+        match v {
+            LuaValue::Boolean(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    fn lua_val_to_string(v: &LuaValue) -> Option<String> {
+        match v {
+            LuaValue::String(s) => s.to_str().ok().map(|s| s.to_string()),
+            LuaValue::Integer(i) => Some(i.to_string()),
+            LuaValue::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+
+    fn lua_val_to_key_string(v: &LuaValue) -> String {
+        match v {
+            LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
+            LuaValue::Boolean(b) => b.to_string(),
+            LuaValue::Integer(i) => i.to_string(),
+            LuaValue::Number(n) => n.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn parse_signal_f32(sig_tbl: &LuaTable) -> Option<f32> {
+        if let Some(get_fn) = opt::<LuaFunction>(sig_tbl, "get") {
+            get_fn.call::<f32>(Some(sig_tbl.clone())).ok()
+        } else {
+            opt::<f32>(sig_tbl, "value")
+        }
+    }
+
+    fn parse_style_and_extras(
+        tbl: &LuaTable,
+        path: &[usize],
+        reactive: Option<&crate::reactive::ReactiveGraph>,
+        tree_id: Option<&str>,
+    ) -> Result<(NodeStyle, ParsedNodeExtras), LuaError> {
+        let mut style = NodeStyle::default();
+        let mut extras = ParsedNodeExtras::default();
+
+        let mut animate_flag = false;
+        let mut node_id: Option<String> = None;
+        let mut transition_tbl: Option<LuaTable> = None;
+        let mut transition_str: Option<String> = None;
+        let mut transition_key: Option<String> = None;
+        let mut flex_dir_primary: Option<String> = None;
+        let mut flex_dir_fallback: Option<String> = None;
+        let mut explicit_align_items: Option<Option<AlignItems>> = None;
+        let mut flex_wrap_primary: Option<String> = None;
+        let mut wrap_str_fallback: Option<String> = None;
+        let mut bg_primary: Option<Color> = None;
+        let mut fit_primary: Option<zenith_layout::ImageFit> = None;
+        let mut fit_fallback: Option<zenith_layout::ImageFit> = None;
+        let mut shader_frag: Option<String> = None;
+        let mut uniforms_tbl: Option<LuaTable> = None;
+
+        let bind_signal = |val: &LuaValue, prop: crate::reactive::BoundProperty| {
+            if let (Some(rg), Some(tid), LuaValue::Table(sig_tbl)) = (reactive, tree_id, val) {
+                if let Some(sig_id) = opt::<u64>(sig_tbl, "__signal_id") {
+                    rg.bind_node(
+                        sig_id,
+                        crate::reactive::NodeBinding {
+                            tree_id: tid.to_string(),
+                            node_path: path.to_vec(),
+                            property: prop,
+                        },
+                    );
+                }
+            }
         };
 
-        // animate = true: posição/tamanho com mola entre layouts; a chave é o id da Box
-        if opt::<bool>(tbl, "animate").unwrap_or(false) {
-            style.animate = opt::<String>(tbl, "id").map(Into::into);
+        for pair in tbl.pairs::<LuaValue, LuaValue>() {
+            let (k_val, v) = match pair {
+                Ok(p) => p,
+                Err(_) => continue,
+            };
+            let LuaValue::String(k_lua) = k_val else {
+                continue;
+            };
+            let Ok(k_ref) = k_lua.to_str() else {
+                continue;
+            };
+            let key: &str = &k_ref;
+
+            match key {
+                "__type" => {
+                    extras.node_type = Self::lua_val_to_string(&v);
+                }
+                "children" => {
+                    if let LuaValue::Table(t) = v {
+                        extras.children = Some(t);
+                    }
+                }
+                "on_click" => {
+                    extras.on_click = Some(v);
+                }
+                "on_right_click" => {
+                    extras.on_right_click = Some(v);
+                }
+                "on_middle_click" => {
+                    extras.on_middle_click = Some(v);
+                }
+                "on_scroll_up" => {
+                    extras.on_scroll_up = Some(v);
+                }
+                "on_scroll_down" => {
+                    extras.on_scroll_down = Some(v);
+                }
+                "on_drop" => {
+                    extras.on_drop = Some(v);
+                }
+                "tooltip" => {
+                    extras.tooltip = Self::lua_val_to_string(&v);
+                }
+                "text" => {
+                    extras.text = Some(v);
+                }
+                "font_size" => {
+                    extras.font_size = Self::lua_val_to_f32(&v);
+                }
+                "color" => {
+                    extras.color = Some(v);
+                }
+                "font_family" => {
+                    extras.font_family = Self::lua_val_to_string(&v);
+                }
+                "font_weight" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(w) = s.to_str() {
+                            extras.font_weight = if w.eq_ignore_ascii_case("thin") {
+                                Some(100)
+                            } else if w.eq_ignore_ascii_case("extralight") {
+                                Some(200)
+                            } else if w.eq_ignore_ascii_case("light") {
+                                Some(300)
+                            } else if w.eq_ignore_ascii_case("normal") || w.eq_ignore_ascii_case("regular") {
+                                Some(400)
+                            } else if w.eq_ignore_ascii_case("medium") {
+                                Some(500)
+                            } else if w.eq_ignore_ascii_case("semibold") {
+                                Some(600)
+                            } else if w.eq_ignore_ascii_case("bold") {
+                                Some(700)
+                            } else if w.eq_ignore_ascii_case("extrabold") {
+                                Some(800)
+                            } else if w.eq_ignore_ascii_case("black") {
+                                Some(900)
+                            } else {
+                                None
+                            };
+                        }
+                    }
+                }
+                "src" => {
+                    extras.src = Self::lua_val_to_string(&v);
+                }
+                "truncate" => {
+                    if let Some(b) = Self::lua_val_to_bool(&v) {
+                        style.truncate = b;
+                    }
+                }
+                "wrap" => {
+                    if let Some(b) = Self::lua_val_to_bool(&v) {
+                        style.wrap = b;
+                    } else if let Some(s) = Self::lua_val_to_string(&v) {
+                        wrap_str_fallback = Some(s);
+                    }
+                }
+                "scroll_id" => {
+                    style.scroll_id = Self::lua_val_to_string(&v).map(Into::into);
+                }
+                "width_template" => {
+                    style.width_template = Self::lua_val_to_string(&v).filter(|t| !t.is_empty()).map(Into::into);
+                }
+                "drag_id" => {
+                    style.drag_id = Self::lua_val_to_string(&v).map(Into::into);
+                }
+                "animate" => {
+                    if let Some(b) = Self::lua_val_to_bool(&v) {
+                        animate_flag = b;
+                    }
+                }
+                "id" => {
+                    node_id = Self::lua_val_to_string(&v);
+                }
+                "transition" => match v {
+                    LuaValue::Table(t) => transition_tbl = Some(t),
+                    _ => {
+                        if let Some(s) = Self::lua_val_to_string(&v) {
+                            transition_str = Some(s);
+                        }
+                    }
+                },
+                "transition_key" => {
+                    transition_key = Some(Self::lua_val_to_key_string(&v));
+                }
+                "overflow" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(of) = s.to_str() {
+                            if of.eq_ignore_ascii_case("scroll") {
+                                style.overflow = zenith_layout::Overflow::Scroll;
+                            } else if of.eq_ignore_ascii_case("hidden") {
+                                style.overflow = zenith_layout::Overflow::Hidden;
+                            } else {
+                                style.overflow = zenith_layout::Overflow::Visible;
+                            }
+                        }
+                    }
+                }
+                "scroll_offset_y" => {
+                    if let Some(sy) = Self::lua_val_to_f32(&v) {
+                        style.scroll_offset_y = sy;
+                    }
+                }
+                "width" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Width);
+                    style.width = Self::parse_dimension(&v);
+                }
+                "height" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Height);
+                    style.height = Self::parse_dimension(&v);
+                }
+                "max_width" => {
+                    style.max_width = Self::parse_dimension(&v);
+                }
+                "min_width" => {
+                    style.min_width = Self::parse_dimension(&v);
+                }
+                "min_height" => {
+                    style.min_height = Self::parse_dimension(&v);
+                }
+                "flex_basis" => {
+                    style.flex_basis = Self::parse_dimension(&v);
+                }
+                "opacity" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Opacity);
+                    if let Some(op) = Self::lua_val_to_f32(&v) {
+                        style.opacity = Some(op);
+                    } else if let LuaValue::Table(sig_tbl) = &v {
+                        if let Some(op) = Self::parse_signal_f32(sig_tbl) {
+                            style.opacity = Some(op);
+                        }
+                    }
+                }
+                "scale" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Scale);
+                    if let Some(sc) = Self::lua_val_to_f32(&v) {
+                        style.scale = Some(sc);
+                    } else if let LuaValue::Table(sig_tbl) = &v {
+                        if let Some(sc) = Self::parse_signal_f32(sig_tbl) {
+                            style.scale = Some(sc);
+                        }
+                    }
+                }
+                "flex_direction" => {
+                    flex_dir_primary = Self::lua_val_to_string(&v);
+                }
+                "direction" => {
+                    flex_dir_fallback = Self::lua_val_to_string(&v);
+                }
+                "flex_wrap" => {
+                    flex_wrap_primary = Self::lua_val_to_string(&v);
+                }
+                "justify_content" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(jc) = s.to_str() {
+                            style.justify_content = if jc.eq_ignore_ascii_case("center") {
+                                Some(JustifyContent::CENTER)
+                            } else if jc.eq_ignore_ascii_case("space-between") || jc.eq_ignore_ascii_case("space_between") {
+                                Some(JustifyContent::SPACE_BETWEEN)
+                            } else if jc.eq_ignore_ascii_case("space-around") || jc.eq_ignore_ascii_case("space_around") {
+                                Some(JustifyContent::SPACE_AROUND)
+                            } else if jc.eq_ignore_ascii_case("space-evenly") || jc.eq_ignore_ascii_case("space_evenly") {
+                                Some(JustifyContent::SPACE_EVENLY)
+                            } else if jc.eq_ignore_ascii_case("flex-start")
+                                || jc.eq_ignore_ascii_case("flex_start")
+                                || jc.eq_ignore_ascii_case("start")
+                            {
+                                Some(JustifyContent::FLEX_START)
+                            } else if jc.eq_ignore_ascii_case("flex-end")
+                                || jc.eq_ignore_ascii_case("flex_end")
+                                || jc.eq_ignore_ascii_case("end")
+                            {
+                                Some(JustifyContent::FLEX_END)
+                            } else {
+                                None
+                            };
+                        }
+                    }
+                }
+                "align_items" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(ai) = s.to_str() {
+                            let parsed = if ai.eq_ignore_ascii_case("center") {
+                                Some(AlignItems::CENTER)
+                            } else if ai.eq_ignore_ascii_case("flex-start")
+                                || ai.eq_ignore_ascii_case("flex_start")
+                                || ai.eq_ignore_ascii_case("start")
+                            {
+                                Some(AlignItems::FLEX_START)
+                            } else if ai.eq_ignore_ascii_case("flex-end")
+                                || ai.eq_ignore_ascii_case("flex_end")
+                                || ai.eq_ignore_ascii_case("end")
+                            {
+                                Some(AlignItems::FLEX_END)
+                            } else if ai.eq_ignore_ascii_case("stretch") {
+                                Some(AlignItems::STRETCH)
+                            } else if ai.eq_ignore_ascii_case("baseline") {
+                                Some(AlignItems::BASELINE)
+                            } else {
+                                None
+                            };
+                            explicit_align_items = Some(parsed);
+                        }
+                    }
+                }
+                "flex_grow" => {
+                    if let Some(grow) = Self::lua_val_to_f32(&v) {
+                        style.flex_grow = grow;
+                    }
+                }
+                "flex_shrink" => {
+                    if let Some(shrink) = Self::lua_val_to_f32(&v) {
+                        style.flex_shrink = shrink;
+                    }
+                }
+                "gap" => {
+                    if let Some(gap) = Self::lua_val_to_f32(&v) {
+                        style.gap = gap;
+                    }
+                }
+                "padding" => {
+                    if let Some(pad) = Self::lua_val_to_f32(&v) {
+                        style.padding = [pad, pad, pad, pad];
+                    } else if let LuaValue::Table(pad_tbl) = &v {
+                        let mut h: f32 = 0.0;
+                        let mut v_pad: f32 = 0.0;
+                        let mut top: Option<f32> = None;
+                        let mut right: Option<f32> = None;
+                        let mut bottom: Option<f32> = None;
+                        let mut left: Option<f32> = None;
+                        let mut h_set = false;
+                        let mut v_set = false;
+                        for (pk, pv) in pad_tbl.pairs::<LuaValue, LuaValue>().flatten() {
+                            let LuaValue::String(pks) = pk else { continue };
+                            let Ok(pkr) = pks.to_str() else { continue };
+                            let Some(num) = Self::lua_val_to_f32(&pv) else { continue };
+                            match &*pkr {
+                                "horizontal" => { h = num; h_set = true; }
+                                "x" if !h_set => { h = num; }
+                                "vertical" => { v_pad = num; v_set = true; }
+                                "y" if !v_set => { v_pad = num; }
+                                "top" => top = Some(num),
+                                "right" => right = Some(num),
+                                "bottom" => bottom = Some(num),
+                                "left" => left = Some(num),
+                                _ => {}
+                            }
+                        }
+                        style.padding = [
+                            top.unwrap_or(v_pad),
+                            right.unwrap_or(h),
+                            bottom.unwrap_or(v_pad),
+                            left.unwrap_or(h),
+                        ];
+                    }
+                }
+                "margin" => {
+                    if let Some(m) = Self::lua_val_to_f32(&v) {
+                        style.margin = [m, m, m, m];
+                    } else if let LuaValue::Table(m_tbl) = &v {
+                        let mut h: f32 = 0.0;
+                        let mut v_m: f32 = 0.0;
+                        let mut top: Option<f32> = None;
+                        let mut right: Option<f32> = None;
+                        let mut bottom: Option<f32> = None;
+                        let mut left: Option<f32> = None;
+                        let mut h_set = false;
+                        let mut v_set = false;
+                        for (mk, mv) in m_tbl.pairs::<LuaValue, LuaValue>().flatten() {
+                            let LuaValue::String(mks) = mk else { continue };
+                            let Ok(mkr) = mks.to_str() else { continue };
+                            let Some(num) = Self::lua_val_to_f32(&mv) else { continue };
+                            match &*mkr {
+                                "horizontal" => { h = num; h_set = true; }
+                                "x" if !h_set => { h = num; }
+                                "vertical" => { v_m = num; v_set = true; }
+                                "y" if !v_set => { v_m = num; }
+                                "top" => top = Some(num),
+                                "right" => right = Some(num),
+                                "bottom" => bottom = Some(num),
+                                "left" => left = Some(num),
+                                _ => {}
+                            }
+                        }
+                        style.margin = [
+                            top.unwrap_or(v_m),
+                            right.unwrap_or(h),
+                            bottom.unwrap_or(v_m),
+                            left.unwrap_or(h),
+                        ];
+                    }
+                }
+                "border_radius" => {
+                    if let Some(radius) = Self::lua_val_to_f32(&v) {
+                        style.border_radius = radius;
+                    } else if let LuaValue::Table(rt) = &v {
+                        let side = |k: &str| opt::<f32>(rt, k);
+                        let corner = |k: &str, a: &str, b: &str| side(k).or_else(|| side(a)).or_else(|| side(b)).unwrap_or(0.0);
+                        let radii = [
+                            corner("top_left", "top", "left"),
+                            corner("top_right", "top", "right"),
+                            corner("bottom_right", "bottom", "right"),
+                            corner("bottom_left", "bottom", "left"),
+                        ];
+                        style.border_radius = radii.iter().cloned().fold(0.0, f32::max);
+                        style.corner_radii = Some(radii);
+                    }
+                }
+                "background" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Background);
+                    if let Some(c) = Self::parse_color_value(&v) {
+                        bg_primary = Some(c);
+                    }
+                }
+                "background_color" => {
+                    bind_signal(&v, crate::reactive::BoundProperty::Background);
+                }
+                "hover_background" => {
+                    style.hover_background = Self::parse_color_value(&v);
+                }
+                "hover_border_color" => {
+                    style.hover_border_color = Self::parse_color_value(&v);
+                }
+                "pressed_background" => {
+                    style.pressed_background = Self::parse_color_value(&v);
+                }
+                "inner_highlight" => {
+                    style.inner_highlight = Self::parse_color_value(&v);
+                }
+                "object_fit" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(fit_str) = s.to_str() {
+                            fit_primary = zenith_layout::ImageFit::parse(&fit_str);
+                        }
+                    }
+                }
+                "fit" => {
+                    if let LuaValue::String(s) = &v {
+                        if let Ok(fit_str) = s.to_str() {
+                            fit_fallback = zenith_layout::ImageFit::parse(&fit_str);
+                        }
+                    }
+                }
+                "letter_spacing" => {
+                    style.letter_spacing = Self::lua_val_to_f32(&v);
+                }
+                "line_height" => {
+                    style.line_height = Self::lua_val_to_f32(&v);
+                }
+                "border_color" => {
+                    if let Some(c) = Self::parse_color_value(&v) {
+                        style.border_color = c;
+                    }
+                }
+                "border_width" => {
+                    if let Some(bw) = Self::lua_val_to_f32(&v) {
+                        style.border_width = bw;
+                    }
+                }
+                "gradient" => {
+                    if let LuaValue::Table(g) = &v {
+                        let from = g.get::<LuaValue>("from").ok().and_then(|gv| Self::parse_color_value(&gv));
+                        let to = g.get::<LuaValue>("to").ok().and_then(|gv| Self::parse_color_value(&gv));
+                        if let (Some(from), Some(to)) = (from, to) {
+                            let angle = opt::<f32>(g, "angle").unwrap_or(90.0);
+                            let kind = opt::<String>(g, "kind")
+                                .and_then(|k| zenith_layout::GradientKind::parse(&k))
+                                .unwrap_or(zenith_layout::GradientKind::Linear);
+                            let cx = opt::<f32>(g, "cx").unwrap_or(0.5);
+                            let cy = opt::<f32>(g, "cy").unwrap_or(0.5);
+                            let radius = opt::<f32>(g, "radius").unwrap_or(0.75);
+                            style.gradient = Some(zenith_layout::GradientStyle {
+                                from,
+                                to,
+                                angle,
+                                kind,
+                                cx,
+                                cy,
+                                radius,
+                            });
+                        }
+                    }
+                }
+                "shadow" => {
+                    if let LuaValue::Table(shadow_tbl) = &v {
+                        let color = shadow_tbl
+                            .get::<LuaValue>("color")
+                            .ok()
+                            .and_then(|sv| Self::parse_color_value(&sv))
+                            .unwrap_or(Color::rgba(0, 0, 0, 80));
+                        let blur = opt::<f32>(shadow_tbl, "blur").unwrap_or(8.0);
+                        let offset_x = opt::<f32>(shadow_tbl, "offset_x").unwrap_or(0.0);
+                        let offset_y = opt::<f32>(shadow_tbl, "offset_y").unwrap_or(4.0);
+                        style.shadow = Some(ShadowStyle {
+                            color,
+                            blur,
+                            offset_x,
+                            offset_y,
+                        });
+                    }
+                }
+                "shader" => {
+                    shader_frag = Self::lua_val_to_string(&v);
+                }
+                "uniforms" => {
+                    if let LuaValue::Table(u_tbl) = v {
+                        uniforms_tbl = Some(u_tbl);
+                    }
+                }
+                _ => {}
+            }
         }
 
-        // transition = "fade"|"slide" + transition_key, ou { key = ..., kind = ... }
-        if let Some(t) = opt::<LuaTable>(tbl, "transition") {
-            let kind = opt::<String>(&t, "kind").and_then(|k| zenith_layout::TransitionKind::parse(&k)).unwrap_or(zenith_layout::TransitionKind::Fade);
+        if animate_flag {
+            style.animate = node_id.map(Into::into);
+        }
+
+        if let Some(t) = transition_tbl {
+            let kind = opt::<String>(&t, "kind")
+                .and_then(|k| zenith_layout::TransitionKind::parse(&k))
+                .unwrap_or(zenith_layout::TransitionKind::Fade);
             if let Ok(key) = t.get::<LuaValue>("key") {
-                let key = match key {
-                    LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
-                    LuaValue::Boolean(b) => b.to_string(),
-                    LuaValue::Integer(i) => i.to_string(),
-                    LuaValue::Number(n) => n.to_string(),
-                    _ => String::new(),
-                };
+                let key = Self::lua_val_to_key_string(&key);
                 style.transition = Some((key.into(), kind));
             }
-        } else if let Some(kind) = opt::<String>(tbl, "transition") {
+        } else if let Some(kind) = transition_str {
             if let Some(kind) = zenith_layout::TransitionKind::parse(&kind) {
-                let key = tbl.get::<LuaValue>("transition_key").ok().map(|v| match v {
-                    LuaValue::String(s) => s.to_str().map(|s| s.to_string()).unwrap_or_default(),
-                    LuaValue::Boolean(b) => b.to_string(),
-                    LuaValue::Integer(i) => i.to_string(),
-                    LuaValue::Number(n) => n.to_string(),
-                    _ => String::new(),
-                }).unwrap_or_default();
+                let key = transition_key.unwrap_or_default();
                 style.transition = Some((key.into(), kind));
             }
         }
 
-        if let Some(of) = opt::<String>(tbl, "overflow") {
-            match of.to_lowercase().as_str() {
-                "scroll" => style.overflow = zenith_layout::Overflow::Scroll,
-                "hidden" => style.overflow = zenith_layout::Overflow::Hidden,
-                _ => style.overflow = zenith_layout::Overflow::Visible,
+        if let Some(dir) = flex_dir_primary.or(flex_dir_fallback) {
+            if dir.eq_ignore_ascii_case("column") {
+                style.flex_direction = FlexDirection::Column;
+                style.align_items = Some(AlignItems::STRETCH);
+            } else if dir.eq_ignore_ascii_case("row") {
+                style.flex_direction = FlexDirection::Row;
+            } else if dir.eq_ignore_ascii_case("column-reverse") || dir.eq_ignore_ascii_case("column_reverse") {
+                style.flex_direction = FlexDirection::ColumnReverse;
+                style.align_items = Some(AlignItems::STRETCH);
+            } else if dir.eq_ignore_ascii_case("row-reverse") || dir.eq_ignore_ascii_case("row_reverse") {
+                style.flex_direction = FlexDirection::RowReverse;
             }
         }
 
-        if let Some(sy) = opt::<f32>(tbl, "scroll_offset_y") {
-            style.scroll_offset_y = sy;
+        if let Some(ai) = explicit_align_items {
+            style.align_items = ai;
         }
 
-        if let Ok(w_val) = tbl.get::<LuaValue>("width") {
-            style.width = Self::parse_dimension(&w_val);
-        }
-
-        if let Ok(h_val) = tbl.get::<LuaValue>("height") {
-            style.height = Self::parse_dimension(&h_val);
-        }
-
-        if let Ok(mw_val) = tbl.get::<LuaValue>("max_width") {
-            style.max_width = Self::parse_dimension(&mw_val);
-        }
-
-        if let Ok(mw_val) = tbl.get::<LuaValue>("min_width") {
-            style.min_width = Self::parse_dimension(&mw_val);
-        }
-
-        if let Ok(mh_val) = tbl.get::<LuaValue>("min_height") {
-            style.min_height = Self::parse_dimension(&mh_val);
-        }
-
-        if let Ok(fb_val) = tbl.get::<LuaValue>("flex_basis") {
-            style.flex_basis = Self::parse_dimension(&fb_val);
-        }
-
-        if let Some(op) = opt::<f32>(tbl, "opacity") {
-            style.opacity = Some(op);
-        } else if let Some(sig_tbl) = opt::<LuaTable>(tbl, "opacity") {
-            if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
-                if let Ok(op) = get_fn.call::<f32>(Some(sig_tbl.clone())) {
-                    style.opacity = Some(op);
-                }
-            } else if let Some(op) = opt::<f32>(&sig_tbl, "value") {
-                style.opacity = Some(op);
+        if let Some(wrap_str) = flex_wrap_primary.or(wrap_str_fallback) {
+            if wrap_str.eq_ignore_ascii_case("wrap") {
+                style.flex_wrap = zenith_layout::FlexWrap::Wrap;
+            } else if wrap_str.eq_ignore_ascii_case("wrap-reverse") || wrap_str.eq_ignore_ascii_case("wrap_reverse") {
+                style.flex_wrap = zenith_layout::FlexWrap::WrapReverse;
+            } else if wrap_str.eq_ignore_ascii_case("no-wrap")
+                || wrap_str.eq_ignore_ascii_case("nowrap")
+                || wrap_str.eq_ignore_ascii_case("no_wrap")
+            {
+                style.flex_wrap = zenith_layout::FlexWrap::NoWrap;
             }
         }
 
-        if let Some(sc) = opt::<f32>(tbl, "scale") {
-            style.scale = Some(sc);
-        } else if let Some(sig_tbl) = opt::<LuaTable>(tbl, "scale") {
-            if let Some(get_fn) = opt::<LuaFunction>(&sig_tbl, "get") {
-                if let Ok(sc) = get_fn.call::<f32>(Some(sig_tbl.clone())) {
-                    style.scale = Some(sc);
-                }
-            } else if let Some(sc) = opt::<f32>(&sig_tbl, "value") {
-                style.scale = Some(sc);
-            }
+        if let Some(c) = bg_primary {
+            style.background_color = c;
         }
 
-        if let Some(dir) = opt::<String>(tbl, "flex_direction").or_else(|| opt::<String>(tbl, "direction")) {
-            match dir.to_lowercase().as_str() {
-                "column" => {
-                    style.flex_direction = FlexDirection::Column;
-                    style.align_items = Some(AlignItems::STRETCH);
-                }
-                "row" => {
-                    style.flex_direction = FlexDirection::Row;
-                }
-                "column-reverse" | "column_reverse" => {
-                    style.flex_direction = FlexDirection::ColumnReverse;
-                    style.align_items = Some(AlignItems::STRETCH);
-                }
-                "row-reverse" | "row_reverse" => {
-                    style.flex_direction = FlexDirection::RowReverse;
-                }
-                _ => {}
-            }
+        if let Some(fit) = fit_primary.or(fit_fallback) {
+            style.image_fit = fit;
         }
 
-        if let Some(wrap_str) = opt::<String>(tbl, "flex_wrap").or_else(|| opt::<String>(tbl, "wrap")) {
-            match wrap_str.to_lowercase().as_str() {
-                "wrap" => style.flex_wrap = zenith_layout::FlexWrap::Wrap,
-                "wrap-reverse" | "wrap_reverse" => style.flex_wrap = zenith_layout::FlexWrap::WrapReverse,
-                "no-wrap" | "nowrap" | "no_wrap" => style.flex_wrap = zenith_layout::FlexWrap::NoWrap,
-                _ => {}
-            }
-        }
-
-        if let Some(jc) = opt::<String>(tbl, "justify_content") {
-            style.justify_content = match jc.to_lowercase().as_str() {
-                "center" => Some(JustifyContent::CENTER),
-                "space-between" | "space_between" => Some(JustifyContent::SPACE_BETWEEN),
-                "space-around" | "space_around" => Some(JustifyContent::SPACE_AROUND),
-                "space-evenly" | "space_evenly" => Some(JustifyContent::SPACE_EVENLY),
-                "flex-start" | "flex_start" | "start" => Some(JustifyContent::FLEX_START),
-                "flex-end" | "flex_end" | "end" => Some(JustifyContent::FLEX_END),
-                _ => None,
-            };
-        }
-
-        if let Some(ai) = opt::<String>(tbl, "align_items") {
-            style.align_items = match ai.to_lowercase().as_str() {
-                "center" => Some(AlignItems::CENTER),
-                "flex-start" | "flex_start" | "start" => Some(AlignItems::FLEX_START),
-                "flex-end" | "flex_end" | "end" => Some(AlignItems::FLEX_END),
-                "stretch" => Some(AlignItems::STRETCH),
-                "baseline" => Some(AlignItems::BASELINE),
-                _ => None,
-            };
-        }
-
-        if let Some(grow) = opt::<f32>(tbl, "flex_grow") {
-            style.flex_grow = grow;
-        }
-
-        if let Some(shrink) = opt::<f32>(tbl, "flex_shrink") {
-            style.flex_shrink = shrink;
-        }
-
-        if let Some(gap) = opt::<f32>(tbl, "gap") {
-            style.gap = gap;
-        }
-
-        if let Some(pad) = opt::<f32>(tbl, "padding") {
-            style.padding = [pad, pad, pad, pad];
-        } else if let Some(pad_tbl) = opt::<LuaTable>(tbl, "padding") {
-            let h: f32 = pad_tbl.get("horizontal").or_else(|_| pad_tbl.get("x")).unwrap_or(0.0);
-            let v: f32 = pad_tbl.get("vertical").or_else(|_| pad_tbl.get("y")).unwrap_or(0.0);
-            let top: f32 = opt(&pad_tbl, "top").unwrap_or(v);
-            let right: f32 = opt(&pad_tbl, "right").unwrap_or(h);
-            let bottom: f32 = opt(&pad_tbl, "bottom").unwrap_or(v);
-            let left: f32 = opt(&pad_tbl, "left").unwrap_or(h);
-            style.padding = [top, right, bottom, left];
-        }
-
-        if let Some(m) = opt::<f32>(tbl, "margin") {
-            style.margin = [m, m, m, m];
-        } else if let Some(m_tbl) = opt::<LuaTable>(tbl, "margin") {
-            let h: f32 = m_tbl.get("horizontal").or_else(|_| m_tbl.get("x")).unwrap_or(0.0);
-            let v: f32 = m_tbl.get("vertical").or_else(|_| m_tbl.get("y")).unwrap_or(0.0);
-            let top: f32 = opt(&m_tbl, "top").unwrap_or(v);
-            let right: f32 = opt(&m_tbl, "right").unwrap_or(h);
-            let bottom: f32 = opt(&m_tbl, "bottom").unwrap_or(v);
-            let left: f32 = opt(&m_tbl, "left").unwrap_or(h);
-            style.margin = [top, right, bottom, left];
-        }
-
-        if let Some(radius) = opt::<f32>(tbl, "border_radius") {
-            style.border_radius = radius;
-        } else if let Some(rt) = opt::<LuaTable>(tbl, "border_radius") {
-            // Raio por canto: chaves explícitas vencem os atalhos de lado (top/bottom/left/right)
-            let side = |k: &str| opt::<f32>(&rt, k);
-            let corner = |k: &str, a: &str, b: &str| side(k).or_else(|| side(a)).or_else(|| side(b)).unwrap_or(0.0);
-            let radii = [
-                corner("top_left", "top", "left"),
-                corner("top_right", "top", "right"),
-                corner("bottom_right", "bottom", "right"),
-                corner("bottom_left", "bottom", "left"),
-            ];
-            style.border_radius = radii.iter().cloned().fold(0.0, f32::max);
-            style.corner_radii = Some(radii);
-        }
-
-        if let Ok(bg_val) = tbl.get::<LuaValue>("background").or_else(|_| tbl.get::<LuaValue>("bg")) {
-            if let Some(c) = Self::parse_color_value(&bg_val) {
-                style.background_color = c;
-            }
-        }
-
-        // Estados de hover e pressed (aplicados pelo engine sob o cursor, sem re-render do Luau)
-        style.hover_background = tbl.get::<LuaValue>("hover_background").ok().and_then(|v| Self::parse_color_value(&v));
-        style.hover_border_color = tbl.get::<LuaValue>("hover_border_color").ok().and_then(|v| Self::parse_color_value(&v));
-        style.pressed_background = tbl.get::<LuaValue>("pressed_background").ok().and_then(|v| Self::parse_color_value(&v));
-        style.inner_highlight = tbl.get::<LuaValue>("inner_highlight").ok().and_then(|v| Self::parse_color_value(&v));
-
-        if let Some(fit_str) = opt::<String>(tbl, "object_fit").or_else(|| opt::<String>(tbl, "fit")) {
-            if let Some(fit) = zenith_layout::ImageFit::parse(&fit_str) {
-                style.image_fit = fit;
-            }
-        }
-        style.letter_spacing = opt::<f32>(tbl, "letter_spacing");
-        style.line_height = opt::<f32>(tbl, "line_height");
-
-        if let Ok(border_val) = tbl.get::<LuaValue>("border_color") {
-            if let Some(c) = Self::parse_color_value(&border_val) {
-                style.border_color = c;
-            }
-        }
-
-        if let Some(bw) = opt::<f32>(tbl, "border_width") {
-            style.border_width = bw;
-        }
-
-        // gradient = { from = cor, to = cor, angle = graus (padrão 90), kind = "linear"|"radial", cx?, cy?, radius? }
-        if let Some(g) = opt::<LuaTable>(tbl, "gradient") {
-            let from = g.get::<LuaValue>("from").ok().and_then(|v| Self::parse_color_value(&v));
-            let to = g.get::<LuaValue>("to").ok().and_then(|v| Self::parse_color_value(&v));
-            if let (Some(from), Some(to)) = (from, to) {
-                let angle = opt::<f32>(&g, "angle").unwrap_or(90.0);
-                let kind = opt::<String>(&g, "kind")
-                    .and_then(|k| zenith_layout::GradientKind::parse(&k))
-                    .unwrap_or(zenith_layout::GradientKind::Linear);
-                let cx = opt::<f32>(&g, "cx").unwrap_or(0.5);
-                let cy = opt::<f32>(&g, "cy").unwrap_or(0.5);
-                let radius = opt::<f32>(&g, "radius").unwrap_or(0.75);
-                style.gradient = Some(zenith_layout::GradientStyle {
-                    from,
-                    to,
-                    angle,
-                    kind,
-                    cx,
-                    cy,
-                    radius,
-                });
-            }
-        }
-        if let Some(shadow_tbl) = opt::<LuaTable>(tbl, "shadow") {
-            let color = shadow_tbl
-                .get::<LuaValue>("color")
-                .ok()
-                .and_then(|v| Self::parse_color_value(&v))
-                .unwrap_or(Color::rgba(0, 0, 0, 80));
-            let blur = opt::<f32>(&shadow_tbl, "blur").unwrap_or(8.0);
-            let offset_x = opt::<f32>(&shadow_tbl, "offset_x").unwrap_or(0.0);
-            let offset_y = opt::<f32>(&shadow_tbl, "offset_y").unwrap_or(4.0);
-            style.shadow = Some(ShadowStyle {
-                color,
-                blur,
-                offset_x,
-                offset_y,
-            });
-        }
-
-        if let Some(frag) = opt::<String>(tbl, "shader") {
+        if let Some(frag) = shader_frag {
             let mut uniforms = Vec::new();
-            if let Some(u_tbl) = opt::<LuaTable>(tbl, "uniforms") {
+            if let Some(u_tbl) = uniforms_tbl {
                 for pair in u_tbl.pairs::<String, f32>().flatten() {
                     uniforms.push(pair);
                 }
@@ -981,7 +1257,7 @@ impl LuauRuntime {
             });
         }
 
-        Ok(style)
+        Ok((style, extras))
     }
 
     fn parse_color(tbl: &LuaTable) -> Color {
