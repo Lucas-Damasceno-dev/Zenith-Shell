@@ -151,8 +151,7 @@ Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. N
 8. `notch_hugger` (notch): cápsula central com topo reto colado à tela, base em U. Base flex = min(46% da saída, 680) via `Services.Screen()`, sem `max_width`: em telas estreitas a moldura cresce até envolver os widgets.
 9. `asymmetric` (bar): bloco sólido à esquerda (`asymmetric_left_bg`), direita leve.
 10. `autohide_dock` (capsule): cápsula com `bar.autoHide`.
-
-Experimentais: `caelestia` (flush), `split_notches` (orelhas côncavas), `bezel_concave`, `bezel_rails`.
+11. `caelestia` (flush), `split_notches` (orelhas côncavas), `bezel_concave`, `bezel_rails` (todos promovidos para `status = "stable"`).
 Formas coladas à tela (`notch`/`flush`/`split_notches`/`bezel_*`) usam **raio por canto**
 (`border_radius = { top = 0, bottom = r }`): lado da tela reto, lado de dentro arredondado. Margens externas
 do caminho `bar` são padding de um wrapper (margem no nó raiz é ignorada pelo layout). Cantos côncavos em

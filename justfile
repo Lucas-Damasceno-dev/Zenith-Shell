@@ -122,8 +122,17 @@ qa:
     nix develop --command cargo test --workspace -- --nocapture
 
 # Desktop real: o zenith-shell.service roda ~/.local/bin/zenith -> target/release/zenith.
-# Recompila a engine e reinicia o serviço (a interface Luau já é lida ao vivo de config/zenith/).
+# Deploy rápido (perfil release-dev, LTO thin, codegen-units 16): ~1-2 min
 deploy:
+    {{cargo_bin}} build --profile release-dev -p zenith-cli
+    nix develop --command sh -c 'b=target/release-dev/zenith; readelf -d "$b" | grep -q "$ZENITH_GL_RPATH" || { cp "$b" "$b.tmp" && patchelf --add-rpath "$ZENITH_GL_RPATH" "$b.tmp" && mv -f "$b.tmp" "$b"; }'
+    mkdir -p target/release
+    cp target/release-dev/zenith target/release/zenith.tmp && mv -f target/release/zenith.tmp target/release/zenith
+    systemctl --user restart zenith-shell.service
+    systemctl --user is-active zenith-shell.service
+
+# Deploy release completo (perfil release com LTO fat, codegen-units 1): ~11 min
+deploy-release:
     {{cargo_bin}} build --release -p zenith-cli
     nix develop --command sh -c 'b=target/release/zenith; readelf -d "$b" | grep -q "$ZENITH_GL_RPATH" || { cp "$b" "$b.tmp" && patchelf --add-rpath "$ZENITH_GL_RPATH" "$b.tmp" && mv -f "$b.tmp" "$b"; }'
     systemctl --user restart zenith-shell.service

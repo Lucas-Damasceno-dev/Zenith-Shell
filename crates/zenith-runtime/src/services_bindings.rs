@@ -253,7 +253,7 @@ pub(crate) fn register_services_bindings(
     services_table.set("clients", clients_fn)?;
 
     let focus_window_fn = lua.create_function(|_, address: String| {
-        let _ = zenith_services::HyprlandService::focus_window(&address);
+        let _ = zenith_services::CompositorService::focus_window(&address);
         Ok(())
     })?;
     services_table.set("FocusWindow", focus_window_fn.clone())?;

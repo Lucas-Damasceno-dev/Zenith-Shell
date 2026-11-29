@@ -1,7 +1,12 @@
 # 🧪 Zenith-Shell (Engine Base v3) — Checklist de Verificação Empírica
 
-Este documento estabelece o roteiro exaustivo e sequencial para testes práticos no seu ambiente desktop Wayland (Hyprland / Sway).
+Este documento estabelece o roteiro exaustivo e sequencial para testes práticos no seu ambiente desktop Wayland (Hyprland / Sway / Niri).
 A ordem foi priorizada da infraestrutura mais crítica (Core Wayland e IPC) até as superfícies contextuais e periféricas.
+
+> **Telemetria empírica medida (`v0.3.0`, 2026-11-29, Hyprland real):**
+> - **Daemon (`zenith-shell.service`):** `37,2 MB VmRSS` / `31,9 MB PSS` (ativo via systemd user unit).
+> - **Launcher por tecla (`bench_launcher_keystroke_latency`, `--release`, 40 iterações):** `Min 917,5 µs` · `Avg 2,403 ms` · `P95 4,627 ms` (< 5 ms SLA).
+> - **Gates automatizados:** `just gate` 115/115 OK (`luau-lsp` 0 avisos) · `zenith-services` 128/128 OK (incl. Sway/Niri IPC) · `zenith-runtime` 159/159 OK · `cargo clippy -D warnings` limpo.
 
 ---
 

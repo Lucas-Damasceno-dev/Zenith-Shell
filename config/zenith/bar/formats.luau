@@ -1,6 +1,6 @@
 --!strict
 -- Zenith Desktop Shell — Catálogo de Formatos da Barra (bar_format / layout_mode)
--- 10 formatos normativos + 4 experimentais (status = "construction"), com geometria, styling_scope e shape
+-- 15 formatos estáveis, com geometria, styling_scope e shape
 
 export type BarGeometry = {
     height: number,
@@ -40,7 +40,7 @@ export type BarFormatDefinition = {
     subtitle: string,
     description: string,
     icon: string,
-    status: string?,
+    status: ("stable" | "construction")?,
     geometry: BarGeometry,
     styling_scope: BarStylingScope,
 }
@@ -365,7 +365,7 @@ Formats["autohide_dock"] = {
 Formats["caelestia"] = {
     id = "caelestia",
     shape = "flush",
-    status = "construction",
+    status = "stable",
     name = "Bezel Extension (Caelestia)",
     subtitle = "Moldura unibody",
     description = "Extensão orgânica da borda da tela. Zero margem superior, cantos superiores fundidos ao bezel e base com curva contínua elegante.",
@@ -394,7 +394,7 @@ Formats["caelestia"] = {
 Formats["split_notches"] = {
     id = "split_notches",
     shape = "split_notches",
-    status = "construction",
+    status = "stable",
     name = "Notchs Independentes (Caelestia)",
     subtitle = "Orelhas sem barra",
     description = "Sem barra conectora entre eles! Cada cluster (esquerda, centro, direita) é um notch independente fundido diretamente na moldura da tela, com espaço 100% livre e transparente entre eles.",
@@ -423,7 +423,7 @@ Formats["split_notches"] = {
 Formats["bezel_concave"] = {
     id = "bezel_concave",
     shape = "bezel_concave",
-    status = "construction",
+    status = "stable",
     name = "Bezel Contínua (Cantos Côncavos)",
     subtitle = "Cantos côncavos invertidos",
     description = "Barra contínua no teto onde as quinas inferiores esquerda e direita abrem curvas suaves para fora, encontrando a borda vertical da tela de forma orgânica.",
@@ -452,7 +452,7 @@ Formats["bezel_concave"] = {
 Formats["bezel_rails"] = {
     id = "bezel_rails",
     shape = "bezel_rails",
-    status = "construction",
+    status = "stable",
     name = "Bezel Contínua + Moldura de Tela Completa",
     subtitle = "Moldura com trilhos laterais",
     description = "Barra contínua com cantos côncavos no teto que se estendem em moldura completa ao redor de toda a tela acompanhando as bordas (trilhos laterais, fundo e 4 cantos orgânicos).",

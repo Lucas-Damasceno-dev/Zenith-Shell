@@ -148,7 +148,9 @@ impl CompositorService {
             CompositorKind::Niri => niri_query("\"Windows\"")
                 .and_then(|raw| parse_niri_windows(&raw))
                 .unwrap_or_default(),
-            CompositorKind::Sway => Vec::new(),
+            CompositorKind::Sway => sway_ipc_query(4, "")
+                .and_then(|raw| parse_sway_clients(&raw))
+                .unwrap_or_default(),
             CompositorKind::GenericWayland => Vec::new(),
         }
     }
@@ -166,6 +168,22 @@ impl CompositorService {
                 sway_ipc_query(0, &cmd).map(|_| ()).ok_or_else(|| "sway IPC unavailable".to_string())
             }
             CompositorKind::GenericWayland => Err("generic wayland does not expose workspace IPC".to_string()),
+        }
+    }
+
+    /// Foca a janela indicada pelo endereço/ID no compositor ativo.
+    pub fn focus_window(address: &str) -> Result<(), String> {
+        match Self::detect() {
+            CompositorKind::Hyprland => HyprlandService::focus_window(address),
+            CompositorKind::Niri => {
+                let req = build_niri_focus_window_req(address)?;
+                niri_query(&req).map(|_| ()).ok_or_else(|| "niri IPC unavailable".to_string())
+            }
+            CompositorKind::Sway => {
+                let cmd = build_sway_focus_window_cmd(address)?;
+                sway_ipc_query(0, &cmd).map(|_| ()).ok_or_else(|| "sway IPC unavailable".to_string())
+            }
+            CompositorKind::GenericWayland => Err("generic wayland does not expose window focus IPC".to_string()),
         }
     }
 }
@@ -293,6 +311,15 @@ pub fn parse_niri_outputs(raw: &str) -> Option<Vec<MonitorItem>> {
     Some(out)
 }
 
+/// Constrói a linha de requisição IPC do Niri para focar uma janela por ID.
+pub fn build_niri_focus_window_req(address: &str) -> Result<String, String> {
+    let id = address
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| "invalid niri window id".to_string())?;
+    Ok(format!(r#"{{"Action":{{"FocusWindow":{{"id":{id}}}}}}}"#))
+}
+
 // ── Cliente i3-IPC / Sway ($SWAYSOCK) ────────────────────────────────────────
 
 fn sway_ipc_query(msg_type: u32, payload: &str) -> Option<String> {
@@ -416,6 +443,113 @@ pub fn parse_sway_outputs(raw: &str) -> Option<Vec<MonitorItem>> {
     Some(out)
 }
 
+/// Constrói o comando i3-IPC/Sway para focar um container por con_id.
+pub fn build_sway_focus_window_cmd(address: &str) -> Result<String, String> {
+    let id = address
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| "invalid sway con_id".to_string())?;
+    Ok(format!("[con_id={id}] focus"))
+}
+
+fn collect_sway_clients(
+    node: &Value,
+    current_ws_id: i32,
+    current_ws_name: &str,
+    in_floating: bool,
+    out: &mut Vec<ClientItem>,
+) {
+    let node_type = node.get("type").and_then(Value::as_str).unwrap_or("");
+    let (ws_id, ws_name) = if node_type == "workspace" {
+        let num = if node.get("name").and_then(Value::as_str) == Some("__i3_scratch") {
+            -1
+        } else {
+            node.get("num").and_then(Value::as_i64).unwrap_or(1) as i32
+        };
+        let name = node
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| num.to_string());
+        (num, name)
+    } else {
+        (current_ws_id, current_ws_name.to_string())
+    };
+
+    let is_con = node_type == "con" || node_type == "floating_con";
+    let has_pid = node.get("pid").and_then(Value::as_i64).is_some_and(|p| p > 0);
+    let has_app_id = node.get("app_id").is_some_and(|v| !v.is_null());
+    let has_window = node.get("window").is_some_and(|v| !v.is_null());
+
+    if is_con && (has_pid || has_app_id || has_window) {
+        let address = node
+            .get("id")
+            .and_then(Value::as_i64)
+            .map(|id| id.to_string())
+            .unwrap_or_default();
+        let title = node.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let class = node
+            .get("app_id")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                node.get("window_properties")
+                    .and_then(|p| p.get("class"))
+                    .and_then(Value::as_str)
+            })
+            .unwrap_or("")
+            .to_string();
+        let rect = node.get("rect");
+        let x = rect.and_then(|r| r.get("x")).and_then(Value::as_i64).unwrap_or(0) as i32;
+        let y = rect.and_then(|r| r.get("y")).and_then(Value::as_i64).unwrap_or(0) as i32;
+        let width = rect.and_then(|r| r.get("width")).and_then(Value::as_i64).unwrap_or(0) as i32;
+        let height = rect.and_then(|r| r.get("height")).and_then(Value::as_i64).unwrap_or(0) as i32;
+        let fullscreen = node.get("fullscreen_mode").and_then(Value::as_i64).unwrap_or(0) > 0;
+        let pid = node.get("pid").and_then(Value::as_i64).unwrap_or(0) as i32;
+
+        out.push(ClientItem {
+            address,
+            title,
+            class: class.clone(),
+            initial_class: class,
+            workspace_id: ws_id,
+            workspace_name: ws_name,
+            floating: node_type == "floating_con" || in_floating,
+            fullscreen,
+            hidden: false,
+            monitor: 0,
+            pid,
+            at: (x, y),
+            size: (width, height),
+        });
+        return;
+    }
+
+    if let Some(nodes) = node.get("nodes").and_then(Value::as_array) {
+        for child in nodes {
+            collect_sway_clients(
+                child,
+                ws_id,
+                &ws_name,
+                in_floating || node_type == "floating_con",
+                out,
+            );
+        }
+    }
+    if let Some(floating_nodes) = node.get("floating_nodes").and_then(Value::as_array) {
+        for child in floating_nodes {
+            collect_sway_clients(child, ws_id, &ws_name, true, out);
+        }
+    }
+}
+
+/// Parseia lista de janelas a partir de `GET_TREE` do Sway/i3-IPC.
+pub fn parse_sway_clients(raw: &str) -> Option<Vec<ClientItem>> {
+    let root: Value = serde_json::from_str(raw).ok()?;
+    let mut out = Vec::new();
+    collect_sway_clients(&root, 1, "1", false, &mut out);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,5 +596,265 @@ mod tests {
         assert_eq!(outs.len(), 1);
         assert_eq!(outs[0].width, 1366);
         assert!((outs[0].refresh_rate - 60.02).abs() < 0.05);
+    }
+
+    #[test]
+    fn test_parse_sway_clients_from_tree() {
+        let tree_raw = r#"{
+            "type": "root",
+            "nodes": [
+                {
+                    "type": "output",
+                    "name": "eDP-1",
+                    "nodes": [
+                        {
+                            "type": "workspace",
+                            "num": 1,
+                            "name": "1",
+                            "nodes": [
+                                {
+                                    "type": "con",
+                                    "id": 100,
+                                    "layout": "splith",
+                                    "nodes": [
+                                        {
+                                            "type": "con",
+                                            "id": 101,
+                                            "name": "Terminal",
+                                            "app_id": "foot",
+                                            "pid": 1111,
+                                            "fullscreen_mode": 0,
+                                            "rect": {"x": 10, "y": 20, "width": 800, "height": 600}
+                                        },
+                                        {
+                                            "type": "con",
+                                            "id": 102,
+                                            "name": "GNU Image Manipulation Program",
+                                            "app_id": null,
+                                            "window": 54321,
+                                            "window_properties": {"class": "Gimp"},
+                                            "pid": 2222,
+                                            "fullscreen_mode": 1,
+                                            "rect": {"x": 810, "y": 20, "width": 800, "height": 600}
+                                        }
+                                    ]
+                                }
+                            ],
+                            "floating_nodes": [
+                                {
+                                    "type": "floating_con",
+                                    "id": 103,
+                                    "name": "Calculator",
+                                    "app_id": "gnome-calculator",
+                                    "pid": 3333,
+                                    "fullscreen_mode": 0,
+                                    "rect": {"x": 200, "y": 150, "width": 400, "height": 500}
+                                }
+                            ]
+                        },
+                        {
+                            "type": "workspace",
+                            "num": 2,
+                            "name": "2:web",
+                            "nodes": [
+                                {
+                                    "type": "con",
+                                    "id": 104,
+                                    "name": "Firefox",
+                                    "app_id": "firefox",
+                                    "pid": 4444,
+                                    "fullscreen_mode": 0,
+                                    "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}
+                                }
+                            ],
+                            "floating_nodes": []
+                        },
+                        {
+                            "type": "workspace",
+                            "num": -1,
+                            "name": "__i3_scratch",
+                            "floating_nodes": [
+                                {
+                                    "type": "floating_con",
+                                    "id": 105,
+                                    "name": "Scratchpad Terminal",
+                                    "app_id": "foot-scratch",
+                                    "pid": 5555,
+                                    "fullscreen_mode": 0,
+                                    "rect": {"x": 100, "y": 100, "width": 600, "height": 400}
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        let clients = parse_sway_clients(tree_raw).unwrap();
+        // Container 100 is a structural container without a window, so it is ignored.
+        assert_eq!(clients.len(), 5);
+
+        // 1. Wayland window (foot)
+        let foot = clients.iter().find(|c| c.address == "101").unwrap();
+        assert_eq!(foot.title, "Terminal");
+        assert_eq!(foot.class, "foot");
+        assert_eq!(foot.initial_class, "foot");
+        assert_eq!(foot.workspace_id, 1);
+        assert_eq!(foot.workspace_name, "1");
+        assert!(!foot.floating);
+        assert!(!foot.fullscreen);
+        assert_eq!(foot.pid, 1111);
+        assert_eq!(foot.at, (10, 20));
+        assert_eq!(foot.size, (800, 600));
+
+        // 2. XWayland window (Gimp via window_properties.class) + fullscreen
+        let gimp = clients.iter().find(|c| c.address == "102").unwrap();
+        assert_eq!(gimp.title, "GNU Image Manipulation Program");
+        assert_eq!(gimp.class, "Gimp");
+        assert_eq!(gimp.initial_class, "Gimp");
+        assert_eq!(gimp.workspace_id, 1);
+        assert_eq!(gimp.workspace_name, "1");
+        assert!(!gimp.floating);
+        assert!(gimp.fullscreen);
+        assert_eq!(gimp.pid, 2222);
+        assert_eq!(gimp.at, (810, 20));
+        assert_eq!(gimp.size, (800, 600));
+
+        // 3. Floating window (floating_con)
+        let calc = clients.iter().find(|c| c.address == "103").unwrap();
+        assert_eq!(calc.title, "Calculator");
+        assert_eq!(calc.class, "gnome-calculator");
+        assert_eq!(calc.workspace_id, 1);
+        assert!(calc.floating);
+        assert!(!calc.fullscreen);
+        assert_eq!(calc.pid, 3333);
+        assert_eq!(calc.at, (200, 150));
+        assert_eq!(calc.size, (400, 500));
+
+        // 4. Workspace 2 (Firefox)
+        let ff = clients.iter().find(|c| c.address == "104").unwrap();
+        assert_eq!(ff.title, "Firefox");
+        assert_eq!(ff.class, "firefox");
+        assert_eq!(ff.workspace_id, 2);
+        assert_eq!(ff.workspace_name, "2:web");
+        assert!(!ff.floating);
+        assert_eq!(ff.pid, 4444);
+
+        // 5. Scratchpad workspace (__i3_scratch -> id -1)
+        let scratch = clients.iter().find(|c| c.address == "105").unwrap();
+        assert_eq!(scratch.workspace_id, -1);
+        assert_eq!(scratch.workspace_name, "__i3_scratch");
+        assert!(scratch.floating);
+    }
+
+    #[test]
+    fn test_parse_niri_windows_and_outputs() {
+        let win_raw = r#"{"Ok":{"Windows":[
+            {"id":42,"title":"Zenith Docs","app_id":"firefox","workspace_id":2,"is_floating":false,"pid":1234},
+            {"id":43,"title":"Floating Note","app_id":"mousepad","workspace_id":1,"is_floating":true,"pid":5678}
+        ]}}"#;
+        let windows = parse_niri_windows(win_raw).unwrap();
+        assert_eq!(windows.len(), 2);
+
+        assert_eq!(windows[0].address, "42");
+        assert_eq!(windows[0].title, "Zenith Docs");
+        assert_eq!(windows[0].class, "firefox");
+        assert_eq!(windows[0].workspace_id, 2);
+        assert!(!windows[0].floating);
+        assert_eq!(windows[0].pid, 1234);
+
+        assert_eq!(windows[1].address, "43");
+        assert_eq!(windows[1].title, "Floating Note");
+        assert_eq!(windows[1].class, "mousepad");
+        assert_eq!(windows[1].workspace_id, 1);
+        assert!(windows[1].floating);
+        assert_eq!(windows[1].pid, 5678);
+
+        let out_raw = r#"{"Ok":{"Outputs":{
+            "eDP-1":{"logical":{"x":0,"y":0,"width":1920,"height":1080,"scale":1.25}},
+            "HDMI-A-1":{"logical":{"x":1920,"y":0,"width":2560,"height":1440,"scale":1.0}}
+        }}}"#;
+        let outputs = parse_niri_outputs(out_raw).unwrap();
+        assert_eq!(outputs.len(), 2);
+        let edp = outputs.iter().find(|o| o.name == "eDP-1").unwrap();
+        assert_eq!(edp.width, 1920);
+        assert_eq!(edp.height, 1080);
+        assert!((edp.scale - 1.25).abs() < 0.01);
+        assert!((edp.refresh_rate - 60.0).abs() < 0.01);
+
+        let hdmi = outputs.iter().find(|o| o.name == "HDMI-A-1").unwrap();
+        assert_eq!(hdmi.width, 2560);
+        assert_eq!(hdmi.height, 1440);
+        assert!((hdmi.scale - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_parse_sway_focused_window_and_empty_tree() {
+        let focused_tree = r#"{"type":"root","nodes":[{"type":"con","id":88,"name":"Code","app_id":"code","focused":true}]}"#;
+        let win = parse_sway_focused_window(focused_tree).unwrap();
+        assert_eq!(win.title, "Code");
+        assert_eq!(win.class, "code");
+        assert_eq!(win.address, "88");
+
+        let empty_tree = r#"{"type":"root","nodes":[]}"#;
+        let default_win = parse_sway_focused_window(empty_tree).unwrap();
+        assert_eq!(default_win.title, "");
+        assert_eq!(default_win.class, "");
+        assert_eq!(default_win.address, "");
+
+        assert!(parse_sway_focused_window("not json").is_none());
+    }
+
+    #[test]
+    fn test_focus_window_id_validation_helpers() {
+        // Niri: valid u64
+        assert_eq!(
+            build_niri_focus_window_req("42").unwrap(),
+            r#"{"Action":{"FocusWindow":{"id":42}}}"#
+        );
+        assert_eq!(
+            build_niri_focus_window_req("  100\n").unwrap(),
+            r#"{"Action":{"FocusWindow":{"id":100}}}"#
+        );
+        // Niri: invalid / injection
+        assert_eq!(
+            build_niri_focus_window_req("123; exec rm").unwrap_err(),
+            "invalid niri window id"
+        );
+        assert_eq!(
+            build_niri_focus_window_req("-1").unwrap_err(),
+            "invalid niri window id"
+        );
+        assert_eq!(
+            build_niri_focus_window_req("").unwrap_err(),
+            "invalid niri window id"
+        );
+        assert_eq!(
+            build_niri_focus_window_req("abc").unwrap_err(),
+            "invalid niri window id"
+        );
+
+        // Sway: valid i64
+        assert_eq!(
+            build_sway_focus_window_cmd("42").unwrap(),
+            "[con_id=42] focus"
+        );
+        assert_eq!(
+            build_sway_focus_window_cmd("  999  ").unwrap(),
+            "[con_id=999] focus"
+        );
+        // Sway: invalid / injection
+        assert_eq!(
+            build_sway_focus_window_cmd("123; exec rm").unwrap_err(),
+            "invalid sway con_id"
+        );
+        assert_eq!(
+            build_sway_focus_window_cmd("").unwrap_err(),
+            "invalid sway con_id"
+        );
+        assert_eq!(
+            build_sway_focus_window_cmd("abc").unwrap_err(),
+            "invalid sway con_id"
+        );
     }
 }
