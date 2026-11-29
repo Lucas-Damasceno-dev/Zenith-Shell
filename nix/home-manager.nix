@@ -44,7 +44,7 @@ in
     devPath = mkOption {
       type = types.nullOr types.str;
       default = null;
-      example = "/home/lucas/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell/config/zenith";
+      example = "/home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell/config/zenith";
       description = "Absolute path to local mutable Zenith repository config directory for sub-10ms hot-reload via mkOutOfStoreSymlink.";
     };
 

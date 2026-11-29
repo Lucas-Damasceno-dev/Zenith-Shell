@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH="/run/current-system/sw/bin:${HOME}/.nix-profile/bin:${PATH:-}"
 
 if [[ "${1:-}" == "--self-test" ]]; then
-    command -v zenith >/dev/null 2>&1 || [[ -x "${HOME}/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell/target/release/zenith" ]] || command -v quickshell >/dev/null 2>&1 || exit 1
+    command -v zenith >/dev/null 2>&1 || [[ -x "${HOME}/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell/target/release/zenith" ]] || command -v quickshell >/dev/null 2>&1 || exit 1
     echo "ok"
     exit 0
 fi
@@ -28,7 +28,7 @@ fi
 #     exit 0
 # fi
 
-ZENITH_REPO="${HOME}/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell"
+ZENITH_REPO="${HOME}/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell"
 ZENITH_BIN="${ZENITH_REPO}/target/release/zenith"
 ZENITH_SOCKET="${runtime_dir}/zenith.sock"
 

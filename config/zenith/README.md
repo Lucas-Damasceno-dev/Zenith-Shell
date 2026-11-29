@@ -1,6 +1,6 @@
 # Zenith Shell — Nova Arquitetura Limpa (Clean Slate)
 
-> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch git [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell).
+> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch git [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
 
 ---
 

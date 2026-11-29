@@ -25,7 +25,7 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 2. **Zenith Shell (Configuração do Usuário em Luau):**
    - Localizada em [`config/zenith/`](config/zenith/).
    - Segue a **Nova Arquitetura Limpa (Clean Slate)**: estrutura rasa, reativa, orientada ao menu de configurações (*Settings-First*), sem código legado bloated.
-   - O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell).
+   - O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
 
 ---
 

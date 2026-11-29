@@ -73,7 +73,7 @@ Zenith-Shell/
 └── nix/home-manager.nix        # Módulo declarativo para Home Manager
 ```
 
-> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell).
+> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
 
 ---
 

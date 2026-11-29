@@ -10,7 +10,7 @@ export PATH="/run/current-system/sw/bin:${HOME}/.nix-profile/bin:${PATH:-}"
 
 hyprctl reload >/dev/null 2>&1 || true
 
-ZENITH_REPO="${HOME}/Documents/03_Desenvolvimento/code/projects/personal/portfolio/desktop/Zenith-Shell"
+ZENITH_REPO="${HOME}/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell"
 ZENITH_BIN="${ZENITH_REPO}/target/release/zenith"
 ZENITH_SOCKET="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zenith.sock"
 

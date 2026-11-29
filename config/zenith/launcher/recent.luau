@@ -17,7 +17,7 @@ Recent.SAMPLE_FILES = SAMPLE_FILES
 
 local SAMPLE_PROJECTS = {
     "/etc/nixos",
-    "/home/lucas/Documents/03_Desenvolvimento/code/learning",
+    "/home/lucas/Documents/03_Desenvolvimento/projects",
 }
 Recent.SAMPLE_PROJECTS = SAMPLE_PROJECTS
 
