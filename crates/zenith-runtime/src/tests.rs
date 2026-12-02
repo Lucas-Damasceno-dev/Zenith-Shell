@@ -1741,7 +1741,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_widget_battery_low_absent_and_full() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        let low = eval_widget(&runtime, r#"Store.set("bar.battery.enabled", true) Store.set("bar.battery.low_threshold", 20)"#, "bar/battery");
+        let low = eval_widget(&runtime, r#"Store.set("bar.tooltips", true) Store.set("bar.battery.enabled", true) Store.set("bar.battery.low_threshold", 20)"#, "bar/battery");
         assert_eq!(texts_of(&low), vec!["󰁻", "15%"]);
         match &low {
             UiNode::Box { on_click, tooltip, .. } => {
@@ -1783,7 +1783,7 @@ fn test_all_concave_bar_presets_eval() {
     #[test]
     fn test_widget_telemetry_default_action_and_tooltip_coherence() {
         let runtime = LuauRuntime::new_isolated().unwrap();
-        let telem = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true)"#, "bar/telemetry");
+        let telem = eval_widget(&runtime, r#"Store.set("bar.tooltips", true) Store.set("bar.telemetry.enabled", true)"#, "bar/telemetry");
         match &telem {
             UiNode::Box { on_click, tooltip, .. } => {
                 assert_eq!(on_click.as_deref(), Some("popup:toggle:SystemMonitor"));
@@ -1793,7 +1793,7 @@ fn test_all_concave_bar_presets_eval() {
             _ => panic!("esperado Box"),
         }
 
-        let telem_custom = eval_widget(&runtime, r#"Store.set("bar.telemetry.enabled", true) Store.set("bar.telemetry.actions.click", "default") Store.set("bar.telemetry.click_action", "app:system-monitor")"#, "bar/telemetry");
+        let telem_custom = eval_widget(&runtime, r#"Store.set("bar.tooltips", true) Store.set("bar.telemetry.enabled", true) Store.set("bar.telemetry.actions.click", "default") Store.set("bar.telemetry.click_action", "app:system-monitor")"#, "bar/telemetry");
         match &telem_custom {
             UiNode::Box { on_click, tooltip, .. } => {
                 assert!(on_click.as_deref().unwrap_or("").starts_with("cmd:"));
@@ -1880,7 +1880,7 @@ fn test_all_concave_bar_presets_eval() {
         let caf_on = eval_widget(&runtime, &enable("caffeine"), "bar/caffeine");
         assert!(texts_of(&caf_on).contains(&"󰅶".to_string()), "inibição ativa espelhada do engine");
 
-        let disk = eval_widget(&runtime, &enable("disk"), "bar/disk");
+        let disk = eval_widget(&runtime, &format!(r#"Store.set("bar.tooltips", true) {}"#, enable("disk")), "bar/disk");
         assert!(texts_of(&disk).contains(&"93%".to_string()));
         match &disk {
             UiNode::Box { on_click, tooltip, .. } => {
@@ -2709,9 +2709,11 @@ fn test_all_concave_bar_presets_eval() {
     fn test_widget_style_and_action_overrides_apply_via_frame() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let out: String = runtime.lua.load(format!(r#"{}{}
+            Store.set("bar.tooltips", true)
             local Volume = Zenith.import("bar/volume")
             local function root() return find_id(Volume({{ widget_bg = false }}), "zenith_volume_widget") end
             local base = root()
+            assert(base.tooltip ~= nil, "tooltip base deve existir com bar.tooltips = true")
             local default_right = type(base.on_right_click)
             Store.set("bar.volume.actions.right_click", "popup:toggle:Audio")
             Store.set("bar.volume.actions.middle_click", "none")
@@ -3206,7 +3208,7 @@ fn test_all_concave_bar_presets_eval() {
         let runtime = LuauRuntime::new_isolated().unwrap();
 
         // 1. Bar weather widget default click and tooltip
-        let weather = eval_widget(&runtime, r#"Store.set("bar.weather.enabled", true)"#, "bar/weather");
+        let weather = eval_widget(&runtime, r#"Store.set("bar.tooltips", true) Store.set("bar.weather.enabled", true)"#, "bar/weather");
         match weather {
             UiNode::Box { on_click, on_right_click, tooltip, .. } => {
                 // Quickshell (BarWeatherStatus): clique abre o popup de clima; botão direito atualiza
@@ -3420,4 +3422,132 @@ fn test_all_concave_bar_presets_eval() {
         "#;
         let res: String = runtime.lua.load(script).eval().expect("pomodoro undo/override isolation");
         assert_eq!(res, "ok");
+    }
+
+    #[test]
+    fn test_bar_tooltips_disabled_by_default() {
+        fn collect_tooltips(node: &UiNode, out: &mut Vec<String>) {
+            match node {
+                UiNode::Box { tooltip, children, .. } => {
+                    if let Some(tip) = tooltip {
+                        out.push(tip.to_string());
+                    }
+                    children.iter().for_each(|c| collect_tooltips(c, out));
+                }
+                UiNode::Window { children, .. } => {
+                    children.iter().for_each(|c| collect_tooltips(c, out));
+                }
+                _ => {}
+            }
+        }
+
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let extra_mocks = r#"
+            Zenith.Services.Clients = function()
+                return {
+                    { address = "0x1", class = "kitty", title = "Terminal", focused = true },
+                    { address = "0x2", class = "firefox", title = "Browser", focused = false },
+                }
+            end
+            Zenith.Services.Usb = function()
+                return { { name = "Pendrive", device = "/dev/sda1", size = "32 GB", mounted = true, mount_point = "/run/media/a" } }
+            end
+        "#;
+
+        // 1. Padrão (bar.tooltips = false): Common.frame, workspaces, tray, taskbar e a barra inteira têm tooltip == None
+        let frame_node = runtime
+            .eval_ui(&format!(
+                r#"{}
+                local Common = Zenith.import("bar/common")
+                return Common.frame("zenith_battery_widget", {{}}, {{ tooltip = "Bateria", children = {{}} }})"#,
+                WIDGET_MOCKS
+            ))
+            .unwrap();
+        let mut tips = Vec::new();
+        collect_tooltips(&frame_node, &mut tips);
+        assert!(tips.is_empty(), "Common.frame deve omitir tooltip por padrão: {:?}", tips);
+
+        for (setup, module) in [
+            (r#"Store.set("bar.workspaces.enabled", true)"#, "bar/workspaces"),
+            (r#"Store.set("bar.tray.enabled", true)"#, "bar/tray"),
+            (r#"Store.set("bar.taskbar.enabled", true)"#, "bar/taskbar"),
+        ] {
+            let node = runtime
+                .eval_ui(&format!(
+                    "{}\n{}\n{}\nreturn Zenith.import(\"{}\")({{}})",
+                    WIDGET_MOCKS, extra_mocks, setup, module
+                ))
+                .unwrap_or_else(|e| panic!("{} falhou: {:?}", module, e));
+            let mut widget_tips = Vec::new();
+            collect_tooltips(&node, &mut widget_tips);
+            assert!(
+                widget_tips.is_empty(),
+                "{} não deve emitir tooltips com bar.tooltips padrão (false): {:?}",
+                module,
+                widget_tips
+            );
+        }
+
+        // Barra inteira (inclusive clock/control_center/usb que têm style.tooltip = true no config.json)
+        let full_bar = runtime
+            .eval_ui(&format!(
+                r#"{}{}
+                Store.set("bar.workspaces.enabled", true)
+                Store.set("bar.tray.enabled", true)
+                Store.set("bar.taskbar.enabled", true)
+                Store.set("bar.clock.enabled", true)
+                Store.set("bar.control_center.enabled", true)
+                Store.set("bar.usb.enabled", true)
+                return Zenith.import("bar/init")()"#,
+                WIDGET_MOCKS, extra_mocks
+            ))
+            .unwrap();
+        let mut bar_tips = Vec::new();
+        collect_tooltips(&full_bar, &mut bar_tips);
+        assert!(
+            bar_tips.is_empty(),
+            "barra inteira não deve ter tooltips por padrão: {:?}",
+            bar_tips
+        );
+
+        // 2. Reativando via Store.set("bar.tooltips", true): Common.frame, workspaces, tray e taskbar voltam a emitir
+        //    e o override por widget bar.<id>.style.tooltip = false continua funcionando
+        let reenabled: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}{}
+                Store.set("bar.tooltips", true)
+                local Common = Zenith.import("bar/common")
+                local frame = Common.frame("zenith_battery_widget", {{}}, {{ tooltip = "Bateria", children = {{}} }})
+                local ws = Zenith.import("bar/workspaces")({{}})
+                local tray = Zenith.import("bar/tray")({{}})
+                local task = Zenith.import("bar/taskbar")({{}})
+                local ws_btn = find_id(ws, "workspace_btn_1")
+                local tray_item = find_id(tray, "tray_item_1")
+                local task_item = find_id(task, "taskbar_item_1")
+                Store.set("bar.workspaces.style.tooltip", false)
+                local ws_suppressed = find_id(Zenith.import("bar/workspaces")({{}}), "workspace_btn_1")
+                -- Toggle nas Configurações e registro de prefixo
+                Store.set("ui.settings.category", "bar")
+                Store.set("ui.settings.bar_tab", "behavior")
+                local bar_page = Zenith.import("settings/pages/bar")()
+                local toggle = find_id(bar_page, "toggle_bar_tooltips")
+                local has_prefix = Zenith.import("settings/registry").matches_key(
+                    Zenith.import("settings/registry").get("bar"),
+                    "bar.tooltips"
+                )
+                return table.concat({{
+                    tostring(frame.tooltip),
+                    tostring(ws_btn ~= nil and type(ws_btn.tooltip) == "string"),
+                    tostring(tray_item and tray_item.tooltip),
+                    tostring(type(task.tooltip) == "string" and task_item ~= nil and type(task_item.tooltip) == "string"),
+                    tostring(ws_suppressed ~= nil and ws_suppressed.tooltip == nil),
+                    tostring(toggle ~= nil),
+                    tostring(has_prefix),
+                }}, "|")"#,
+                WIDGET_MOCKS, extra_mocks, TREE_PROBE
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(reenabled, "Bateria|true|Discord|true|true|true|true");
     }

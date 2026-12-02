@@ -114,7 +114,7 @@ class TestQSParityClip(unittest.TestCase):
     def test_wallpaper_gallery_parity(self):
         """Wallpaper.luau must provide full gallery with random-wallpaper.sh by argv."""
         self.assertIn("random-wallpaper.sh", self.wp_src)
-        for flag in ["--file", "--next", "--prev", "--fav", "--retheme", "--toggle-fav", "--gen-thumbs"]:
+        for flag in ["--file", "--next", "--prev", "--fav", "--restore", "--toggle-fav", "--gen-thumbs"]:
             self.assertIn(f'"{flag}"', self.wp_src, f"Must support script flag {flag}")
         self.assertFalse(re.search(r'"-c",\s*[^"]*\.\.', self.wp_src), "Must not concatenate bash -c")
 

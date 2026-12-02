@@ -21,7 +21,7 @@ def main():
     assert "Overlay.window(" in src and "Overlay.register(" in src, "overlay via core/overlay com prévia registrada"
     # Mesmo script da Quickshell (random-wallpaper.sh), sempre por argv, nunca sh -c
     assert "random-wallpaper.sh" in page or "random-wallpaper.sh" in src
-    for flag in ("--file", "--next", "--prev", "--retheme", "--toggle-fav", "--gen-thumbs"):
+    for flag in ("--file", "--next", "--prev", "--restore", "--toggle-fav", "--gen-thumbs"):
         assert f'"{flag}"' in src, f"ação {flag} do script"
     assert not re.search(r'"-c",\s*[^"]*\.\.', src), "sem concatenação em bash -c"
     # Amostras só na prévia

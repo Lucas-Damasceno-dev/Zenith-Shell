@@ -23,6 +23,7 @@ local function OverlaysPage()
     local gap = tonumber(Store.get("overlays.geometry.gap", 6)) or 6
     local margin_side = tonumber(Store.get("overlays.geometry.margin_side", 12)) or 12
     local pos_mode = tostring(Store.get("overlays.position_mode", "fixed"))
+    local pos_mode_label = if pos_mode == "auto" then "Seguir o widget" else "Fixo"
 
     local function make_group_button(group_id: string, label: string, icon: string)
         local is_current = active_group == group_id
@@ -35,19 +36,21 @@ local function OverlaysPage()
             flex_grow = 1,
             flex_basis = 0,
             min_width = 0,
-            height = 32,
+            height = Theme.control.height,
+            padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
             background = if is_current then Theme.primary_container else "transparent",
             gradient = if is_current then Theme.gradient("soft") else nil,
             border_width = 1,
             border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
             border_radius = Theme.radius.md,
+            inner_highlight = if is_current then Theme.specular else nil,
             hover_background = if is_current then nil else Theme.hover,
             cursor = "pointer",
             on_click = function()
                 Store.set("ephemeral:settings.overlays_group", group_id)
             end,
             children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = icon, font_size = Theme.font.body, color = if is_current then Theme.primary else Theme.text_muted }),
                 Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
             },
         })
@@ -64,11 +67,12 @@ local function OverlaysPage()
             direction = "column",
             gap = Theme.space.sm,
             width = "100%",
-            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+            padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
             background = Theme.surface_container_low,
             border_width = 1,
             border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
+            inner_highlight = Theme.specular,
             children = {
                 Zenith.Box({
                     direction = "row",
@@ -88,10 +92,29 @@ local function OverlaysPage()
                                 Zenith.Text({ text = "󰕮", font_size = Theme.font.headline, color = Theme.primary }),
                                 Zenith.Box({
                                     direction = "column",
+                                    gap = Theme.space.xxs,
                                     flex_grow = 1,
+                                    min_width = 0,
                                     children = {
-                                        Zenith.Text({ text = "Catálogo de Janelas Flutuantes", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                                        Zenith.Text({ text = string.format("Espaçamento: %d px • Margem: %d px • Alinhamento: %s", gap, margin_side, pos_mode), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                                        Zenith.Box({
+                                            direction = "row",
+                                            align_items = "center",
+                                            gap = Theme.space.xs,
+                                            children = {
+                                                Zenith.Text({ text = "Catálogo de Janelas Flutuantes", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+                                                Zenith.Box({
+                                                    padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
+                                                    background = Theme.primary_container,
+                                                    border_width = 1,
+                                                    border_color = Theme.alpha(Theme.primary, 0.35),
+                                                    border_radius = Theme.radius.full,
+                                                    children = {
+                                                        Zenith.Text({ text = "22 overlays", font_size = Theme.font.caption, font_family = Theme.mono, font_weight = "semibold", color = Theme.primary }),
+                                                    },
+                                                }),
+                                            },
+                                        }),
+                                        Zenith.Text({ text = string.format("Espaçamento: %d px • Margem: %d px • Alinhamento: %s", gap, margin_side, pos_mode_label), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                                     },
                                 }),
                             },
@@ -100,6 +123,7 @@ local function OverlaysPage()
                             direction = "row",
                             align_items = "center",
                             gap = Theme.space.xs,
+                            flex_shrink = 0,
                             children = {
                                 C.button("btn_quick_open_cc", "󱗼", "Central", function()
                                     Zenith.action("popup:toggle:ControlCenter")
@@ -117,11 +141,11 @@ local function OverlaysPage()
                     width = "100%",
                     padding = { top = Theme.space.xxs },
                     children = {
-                        make_group_button("all", "Todos (19)", "󰕮"),
-                        make_group_button("daily", "Diários & Avisos", "󱎫"),
-                        make_group_button("hardware", "Hardware & Central", "󰍛"),
-                        make_group_button("productivity", "Produtividade & IA", "󰚩"),
-                        make_group_button("windows", "Janelas & Snapping", "󱂬"),
+                        make_group_button("all", "Todos", "󰕮"),
+                        make_group_button("daily", "Diários", "󱎫"),
+                        make_group_button("hardware", "Hardware", "󰍛"),
+                        make_group_button("productivity", "IA & Prod.", "󰚩"),
+                        make_group_button("windows", "Janelas", "󱂬"),
                     },
                 }),
             },
@@ -319,7 +343,7 @@ local function OverlaysPage()
                 end),
             }),
             C.row({
-                C.text_field("field_screendraw_cmd", "overlays.screen_draw.command", "gromit-mpx", "", "Utilitário de desenho", "gromit-mpx"),
+                C.text_field("field_screendraw_cmd", "overlays.screen_draw.command", "gromit-mpx", "󰏤", "Utilitário de desenho", "gromit-mpx"),
             }),
         }))
         table.insert(children, C.section("Assistente de IA (AiChat)", "Chat lateral com assistentes neurais (Gemini, Claude, Ollama local e GPT-4o).", {

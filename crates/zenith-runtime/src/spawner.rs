@@ -95,6 +95,7 @@ pub fn build_detached_command(cmd: &str) -> Command {
     };
 
     command
+        .env("PATH", zenith_core::process::enriched_path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -121,7 +122,12 @@ pub fn spawn_detached(cmd: &str) -> std::io::Result<()> {
 /// Para dados que vêm de fora (classe de janela, texto copiado, URL): nunca passam por `sh -c`.
 pub fn spawn_argv_detached(program: &str, args: &[&str]) -> std::io::Result<()> {
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .args(args)
+        .env("PATH", zenith_core::process::enriched_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -225,5 +231,18 @@ mod tests {
     fn test_spawn_detached_success() {
         let res = spawn_detached("true");
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn test_build_detached_command_enriches_path() {
+        let cmd = build_detached_command("true");
+        let path_val = cmd
+            .get_envs()
+            .find_map(|(k, v)| (k == "PATH").then(|| v.and_then(|s| s.to_str())).flatten())
+            .expect("PATH env must be explicitly set on detached command");
+        let entries: Vec<&str> = path_val.split(':').collect();
+        assert!(entries.contains(&"/run/current-system/sw/bin"));
+        assert!(entries.contains(&"/usr/bin"));
+        assert!(entries.contains(&"/bin"));
     }
 }

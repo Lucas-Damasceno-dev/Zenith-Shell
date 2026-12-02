@@ -40,7 +40,7 @@ local function Tray(props: any?)
             border_radius = Theme.radius.xs,
             hover_background = Theme.hover,
             cursor = "pointer",
-            tooltip = title,
+            tooltip = Common.tooltip("tray", title),
             on_click = item.action,
             on_right_click = item.context_action,
             on_middle_click = item.secondary_action,

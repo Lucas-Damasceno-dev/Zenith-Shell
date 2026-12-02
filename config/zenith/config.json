@@ -98,18 +98,18 @@
       "slot": 1
     },
     "exclusive_zone": true,
-    "format_preset": "notch_hugger",
+    "format_preset": "compact",
     "geometry": {
       "border_width": 1,
-      "height": 32,
+      "height": 24,
       "margin_bottom": 0,
-      "margin_horizontal": 0,
-      "margin_top": 0,
-      "module_gap": 8,
-      "padding_horizontal": 20,
-      "padding_vertical": 4,
-      "radius_bottom": 16,
-      "radius_top": 0
+      "margin_horizontal": 8,
+      "margin_top": 4,
+      "module_gap": 6,
+      "padding_horizontal": 8,
+      "padding_vertical": 2,
+      "radius_bottom": 8,
+      "radius_top": 8
     },
     "icon_tint": "muted",
     "keyboard": {
@@ -173,7 +173,7 @@
       "asymmetric_left_bg": false,
       "auto_width_center": true,
       "autohide": false,
-      "compact_mode": false,
+      "compact_mode": true,
       "hide_center": false,
       "root_background": true,
       "section_background": false,
@@ -190,6 +190,7 @@
       "show_memory": true,
       "slot": 1
     },
+    "tooltips": false,
     "tray": {
       "enabled": true,
       "icon_size": 16,
@@ -472,6 +473,10 @@
     "usb": {
       "auto_mount": false,
       "show_size": true
+    },
+    "utility": {
+      "copy_only": false,
+      "delay_s": 0
     }
   },
   "services": {

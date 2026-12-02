@@ -8,7 +8,7 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
 
--- Amostra: os papéis do tema em uso, como swatches rotulados
+-- Amostra: os papéis do tema em uso, como cartões rotulados com hex em Theme.mono
 local SWATCHES = {
     { key = "background", label = "Fundo" },
     { key = "surface_variant", label = "Cartão" },
@@ -21,34 +21,97 @@ local SWATCHES = {
     { key = "error", label = "Erro" },
 }
 
+local ALL_TOKENS = {
+    { key = "background", label = "background" },
+    { key = "surface", label = "surface" },
+    { key = "surface_container_low", label = "surface_container_low" },
+    { key = "surface_variant", label = "surface_variant" },
+    { key = "surface_container_high", label = "surface_container_high" },
+    { key = "primary", label = "primary" },
+    { key = "on_primary", label = "on_primary" },
+    { key = "primary_container", label = "primary_container" },
+    { key = "secondary", label = "secondary" },
+    { key = "tertiary", label = "tertiary" },
+    { key = "text", label = "text" },
+    { key = "text_muted", label = "text_muted" },
+    { key = "border", label = "border" },
+    { key = "outline", label = "outline" },
+    { key = "error", label = "error" },
+    { key = "warning", label = "warning" },
+    { key = "success", label = "success" },
+}
+
+local function accent_display_name(accent: any): string
+    if accent == nil or accent == "" or accent == "auto" then
+        return "Automático"
+    end
+    local s = tostring(accent)
+    for _, a in ipairs(Theme.accents) do
+        if a.name == s then
+            return a.label
+        end
+    end
+    return s
+end
+
+local function wcag_grade(ratio: number): (string, string)
+    if ratio >= 7.0 then
+        return "AAA", Theme.success
+    elseif ratio >= 4.5 then
+        return "AA", Theme.success
+    elseif ratio >= 3.0 then
+        return "AA grande", Theme.warning
+    end
+    return "Baixo", Theme.error
+end
+
 local function swatch(key: string, label: string)
+    local hex = Theme.get(key)
     return Zenith.Box({
-        direction = "column",
+        direction = "row",
         align_items = "center",
-        gap = Theme.space.xs,
+        gap = Theme.space.sm,
         flex_grow = 1,
+        flex_basis = 0,
+        min_width = 0,
+        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+        background = Theme.surface_container_low,
+        border_width = 1,
+        border_color = Theme.hairline,
+        border_radius = Theme.radius.md,
         children = {
             Zenith.Box({
-                width = 36,
-                height = 36,
-                background = Theme.get(key),
+                width = 20,
+                height = 20,
+                background = hex,
                 border_width = 1,
                 border_color = Theme.outline,
                 border_radius = Theme.radius.full,
+                flex_shrink = 0,
             }),
-            Zenith.Text({ text = label, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+            Zenith.Box({
+                direction = "column",
+                gap = Theme.space.xxs,
+                flex_grow = 1,
+                min_width = 0,
+                children = {
+                    Zenith.Text({ text = label, font_size = Theme.font.caption, font_weight = "semibold", color = Theme.text, truncate = true }),
+                    Zenith.Text({ text = string.upper(hex), font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text_muted, truncate = true }),
+                },
+            }),
         },
     })
 end
 
--- Prévia de componentes reais com as cores atuais (seleção, botão, medidor)
+-- Prévia de componentes reais com as cores atuais (barra, seleção, botão aurora, medidor)
 local function component_preview()
     local function pill(text: string, selected: boolean)
         return Zenith.Box({
             direction = "row",
             align_items = "center",
-            padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+            padding = { horizontal = Theme.space.md, vertical = Theme.space.xs },
             background = if selected then Theme.primary_container else Theme.surface,
+            gradient = if selected then Theme.gradient("soft") else nil,
             border_width = 1,
             border_color = if selected then Theme.primary else Theme.border,
             border_radius = Theme.radius.md,
@@ -63,15 +126,32 @@ local function component_preview()
         gap = Theme.space.sm,
         width = "100%",
         children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = Theme.space.xs,
+                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+                background = Theme.surface,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.full,
+                inner_highlight = Theme.specular,
+                children = {
+                    Zenith.Box({ width = 14, height = 6, background = Theme.primary, gradient = Theme.gradient("accent"), border_radius = Theme.radius.full }),
+                    Zenith.Box({ width = 6, height = 6, background = Theme.outline, border_radius = Theme.radius.full }),
+                    Zenith.Text({ text = "12:45", font_size = Theme.font.caption, font_family = Theme.mono, font_weight = "bold", color = Theme.text }),
+                },
+            }),
             pill("Selecionado", true),
             pill("Normal", false),
             Zenith.Box({
                 direction = "row",
                 align_items = "center",
-                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.xs },
                 background = Theme.primary,
                 gradient = Theme.gradient("accent"),
                 border_radius = Theme.radius.md,
+                inner_highlight = Theme.specular,
                 children = {
                     Zenith.Text({ text = "Ação", font_size = Theme.font.label, font_weight = "bold", color = Theme.on_primary, truncate = true }),
                 },
@@ -79,12 +159,14 @@ local function component_preview()
             Zenith.Box({
                 direction = "row",
                 flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
                 height = 8,
                 background = Theme.surface_container_high,
-                border_radius = Theme.radius.xs,
+                border_radius = Theme.radius.full,
                 overflow = "hidden",
                 children = {
-                    Zenith.Box({ width = "62%", height = 8, background = Theme.primary, border_radius = Theme.radius.xs }),
+                    Zenith.Box({ width = "62%", height = 8, background = Theme.primary, gradient = Theme.gradient("accent"), border_radius = Theme.radius.full }),
                 },
             }),
         },
@@ -122,10 +204,35 @@ local function AppearancePage()
     local dark = Store.get("appearance.darkMode", true) ~= false
     local palette = Store.get("appearance.palette", "matugen")
     local accent = Store.get("appearance.accentColor", "auto")
+    local raw_font = tostring(Store.get("appearance.fontUI", "Inter") or "Inter")
+    local current_font = if raw_font ~= "" then raw_font else "Inter"
 
     local swatches: { any } = {}
     for _, s in ipairs(SWATCHES) do
         table.insert(swatches, swatch(s.key, s.label))
+    end
+
+    local token_rows: { any } = {}
+    for _, t in ipairs(ALL_TOKENS) do
+        local hex = Theme.get(t.key)
+        table.insert(token_rows, Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = Theme.space.xs,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+            background = Theme.surface_container_low,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.sm,
+            children = {
+                Zenith.Box({ width = 10, height = 10, background = hex, border_width = 1, border_color = Theme.outline, border_radius = Theme.radius.full, flex_shrink = 0 }),
+                Zenith.Text({ text = t.label, font_size = Theme.font.caption, color = Theme.text, truncate = true, flex_grow = 1 } :: any),
+                Zenith.Text({ text = string.upper(hex), font_size = Theme.font.caption, font_family = Theme.mono, color = Theme.text_muted, flex_shrink = 0 }),
+            },
+        }))
     end
 
     local accents: { any } = { accent_chip("auto", "Auto (paleta)", nil, accent == "auto" or accent == nil) }
@@ -134,74 +241,120 @@ local function AppearancePage()
     end
 
     -- Pediu Matugen e caiu no embutido: paleta gerada sem a variante do modo
-    local fallback_note = if palette ~= "catppuccin" and Theme.source ~= "matugen"
+    local matugen_fallback = palette ~= "catppuccin" and Theme.source ~= "matugen"
+    local fallback_note = if matugen_fallback
         then "Paleta automática sem variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin."
-        else "Matugen segue wallpaper; Catppuccin é padrão."
+        else "Matugen extrai cores do papel de parede; Catppuccin usa tons Mocha/Latte."
 
     local theme_source_label = if Theme.source == "matugen" then "Papel de Parede (Matugen)" else "Catppuccin " .. (if dark then "Mocha" else "Latte")
+    local accent_label = accent_display_name(accent)
+    local contrast_ratio = Theme.contrast(Theme.primary, Theme.on_primary)
+    local grade_label, grade_color = wcag_grade(contrast_ratio)
+    local saturation_status = if Theme.accent_fallback
+        then "Fallback vibrante ativo (paleta neutra)"
+        else "Saturação nativa equilibrada"
 
     return C.page("page_appearance_settings", "Aparência", "Cores, tipografia e escalas visuais de toda a shell.", {
-        -- Cartão de Resumo Visual & Ações Rápidas + Paleta em uso
+        -- Cartão de Resumo Visual & Ações Rápidas + Contraste Real + Paleta em uso
         C.section("Resumo do Tema Ativo", string.format("Modo %s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
             Zenith.Box({
-                direction = "row",
-                align_items = "center",
-                justify_content = "space_between",
+                direction = "column",
                 gap = Theme.space.sm,
                 width = "100%",
-                padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
                 background = Theme.surface_container_low,
+                gradient = Theme.gradient("soft"),
                 border_width = 1,
-                border_color = Theme.hairline,
-                border_radius = Theme.radius.md,
+                border_color = Theme.alpha(Theme.primary, 0.35),
+                border_radius = Theme.radius.lg,
+                inner_highlight = Theme.specular,
                 children = {
                     Zenith.Box({
-                        direction = "row",
-                        align_items = "center",
-                        gap = Theme.space.sm,
-                        flex_grow = 1,
-                        flex_basis = 0,
-                        min_width = 0,
-                        children = {
-                            Zenith.Box({
-                                width = 14,
-                                height = 14,
-                                background = Theme.primary,
-                                border_radius = Theme.radius.full,
-                            }),
-                            Zenith.Text({
-                                text = string.format("Destaque: %s  |  Fonte: %s", tostring(accent), tostring(Store.get("appearance.fontUI", "Inter"))),
-                                font_size = Theme.font.caption,
-                                color = Theme.text,
-                                truncate = true,
-                            }),
-                        },
+                        width = "100%",
+                        height = 3,
+                        background = Theme.primary,
+                        gradient = Theme.gradient("accent"),
+                        border_radius = Theme.radius.full,
                     }),
                     Zenith.Box({
                         direction = "row",
                         align_items = "center",
-                        gap = Theme.space.xs,
+                        justify_content = "space_between",
+                        gap = Theme.space.sm,
+                        width = "100%",
                         children = {
-                            C.icon_button("btn_appearance_toggle_dark", if dark then "󰖨" else "󰖔", if dark then "Modo Claro" else "Modo Escuro", function()
-                                Store.set("appearance.darkMode", not dark)
-                            end),
-                            C.icon_button("btn_appearance_reset_scale", "󰑓", "Redefinir escalas", function()
-                                if type(Store.batch) == "function" then
-                                    Store.batch("Redefinir escalas", function()
-                                        Store.set("appearance.fontSizeScale", 1.0)
-                                        Store.set("appearance.uiScale", 1.0)
-                                    end)
-                                else
-                                    Store.set("appearance.fontSizeScale", 1.0)
-                                    Store.set("appearance.uiScale", 1.0)
-                                end
-                            end),
+                            Zenith.Box({
+                                direction = "row",
+                                align_items = "center",
+                                gap = Theme.space.sm,
+                                flex_grow = 1,
+                                flex_basis = 0,
+                                min_width = 0,
+                                children = {
+                                    Zenith.Box({
+                                        width = 16,
+                                        height = 16,
+                                        background = Theme.primary,
+                                        gradient = Theme.gradient("accent"),
+                                        border_width = 1,
+                                        border_color = Theme.outline,
+                                        border_radius = Theme.radius.full,
+                                        flex_shrink = 0,
+                                    }),
+                                    Zenith.Box({
+                                        direction = "column",
+                                        gap = Theme.space.xxs,
+                                        flex_grow = 1,
+                                        min_width = 0,
+                                        children = {
+                                            Zenith.Text({
+                                                text = string.format("Destaque: %s (%s)  •  Fonte: %s", accent_label, string.upper(Theme.primary), current_font),
+                                                font_size = Theme.font.label,
+                                                font_weight = "semibold",
+                                                color = Theme.text,
+                                                truncate = true,
+                                            }),
+                                            Zenith.Text({
+                                                text = string.format("Contraste WCAG: %.1f:1 (%s)  •  %s", contrast_ratio, grade_label, saturation_status),
+                                                font_size = Theme.font.caption,
+                                                color = grade_color,
+                                                truncate = true,
+                                            }),
+                                        },
+                                    }),
+                                },
+                            }),
+                            Zenith.Box({
+                                direction = "row",
+                                align_items = "center",
+                                gap = Theme.space.xs,
+                                flex_shrink = 0,
+                                children = {
+                                    C.button("btn_appearance_goto_wallpaper", "󰸉", "Papel de Parede", function()
+                                        Store.set("ui.settings.category", "wallpaper")
+                                    end),
+                                    C.icon_button("btn_appearance_toggle_dark", if dark then "󰖨" else "󰖔", if dark then "Modo Claro" else "Modo Escuro", function()
+                                        Store.set("appearance.darkMode", not dark)
+                                    end),
+                                    C.icon_button("btn_appearance_reset_scale", "󰑓", "Redefinir escalas", function()
+                                        if type(Store.batch) == "function" then
+                                            Store.batch("Redefinir escalas", function()
+                                                Store.set("appearance.fontSizeScale", 1.0)
+                                                Store.set("appearance.uiScale", 1.0)
+                                            end)
+                                        else
+                                            Store.set("appearance.fontSizeScale", 1.0)
+                                            Store.set("appearance.uiScale", 1.0)
+                                        end
+                                    end),
+                                },
+                            }),
                         },
                     }),
+                    component_preview(),
                 },
             }),
-            component_preview(),
-            Zenith.Box({ id = "appearance_swatches", direction = "row", gap = Theme.space.xs, width = "100%", padding = { top = Theme.space.xs }, children = swatches }),
+            Zenith.Box({ id = "appearance_swatches", direction = "column", width = "100%", padding = { top = Theme.space.xs }, children = { C.grid(swatches, 3) } }),
         }),
         C.inline_row("Modo", "Variante escura ou clara", C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
             { value = true, label = "󰖔  Escuro" },
@@ -209,10 +362,10 @@ local function AppearancePage()
         })),
         Zenith.Box({
             direction = "column",
-            gap = 6,
+            gap = Theme.space.xs,
             width = "100%",
             max_width = C.content_width(),
-            padding = { horizontal = 0, top = 0, bottom = 2 },
+            padding = { horizontal = 0, top = 0, bottom = Theme.space.xxs },
             children = {
                 Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
                 Zenith.Box({
@@ -221,11 +374,11 @@ local function AppearancePage()
                     justify_content = "space_between",
                     gap = Theme.space.sm,
                     width = "100%",
-                    padding = { top = 5, bottom = 0 },
+                    padding = { top = Theme.space.xs, bottom = 0 },
                     children = {
                         Zenith.Box({
                             direction = "column",
-                            gap = 1,
+                            gap = Theme.space.xxs,
                             flex_shrink = 0,
                             children = {
                                 Zenith.Text({ text = "Cor de destaque", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
@@ -247,20 +400,82 @@ local function AppearancePage()
                 C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
             },
         }),
-        C.accordion("appearance_palette_source", "Fonte da paleta", "· " .. (if palette == "matugen" then "Matugen" else "Catppuccin"), false, {
-            Zenith.Text({ text = fallback_note, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
-            C.chips("chip_appearance_palette_", "appearance.palette", "matugen", {
-                { value = "matugen", label = "Papel de parede", hint = "Cores do wallpaper" },
-                { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
-            }),
+        Zenith.Box({
+            id = "appearance_palette_source",
+            direction = "column",
+            gap = Theme.space.xs,
+            width = "100%",
+            max_width = C.content_width(),
+            padding = { horizontal = 0, top = 0, bottom = Theme.space.xxs },
+            children = {
+                Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
+                Zenith.Box({
+                    direction = "column",
+                    gap = Theme.space.xxs,
+                    width = "100%",
+                    padding = { top = Theme.space.xs },
+                    children = {
+                        Zenith.Text({ text = "Fonte da paleta", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
+                        Zenith.Text({ text = fallback_note, font_size = Theme.font.caption, color = if matugen_fallback then Theme.warning else Theme.text_muted, wrap = true }),
+                    },
+                }),
+                C.chips("chip_appearance_palette_", "appearance.palette", "matugen", {
+                    { value = "matugen", label = "Papel de parede", hint = "Cores via Matugen" },
+                    { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
+                }),
+            },
         }),
         C.section("Tipografia", "Família da fonte da interface", {
             C.row({
-                C.text_field("input_appearance_font_ui", "appearance.fontUI", "JetBrainsMono Nerd Font", "󰛖", "Família da Fonte", "JetBrainsMono Nerd Font"),
+                C.text_field("input_appearance_font_ui", "appearance.fontUI", "Inter", "󰛖", "Família da Fonte", "Inter"),
             }),
-            C.chips("chip_appearance_font_", "appearance.fontUI", "JetBrainsMono Nerd Font", {
-                { value = "JetBrainsMono Nerd Font", label = "JetBrainsMono NF", hint = "proporcional" },
-                { value = "JetBrainsMono Nerd Font Mono", label = "JetBrainsMono NF Mono", hint = "monoespaçada" },
+            C.chips("chip_appearance_font_", "appearance.fontUI", "Inter", {
+                { value = "Inter", label = "Inter", hint = "padrão UI" },
+                { value = "JetBrainsMono Nerd Font", label = "JetBrainsMono NF", hint = "mono" },
+                { value = "Noto Sans", label = "Noto Sans", hint = "sans limpa" },
+                { value = "Cantarell", label = "Cantarell", hint = "GNOME UI" },
+            }),
+            Zenith.Box({
+                id = "appearance_typography_preview",
+                direction = "column",
+                gap = Theme.space.xs,
+                width = "100%",
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+                background = Theme.surface_container_low,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.md,
+                inner_highlight = Theme.specular,
+                children = {
+                    Zenith.Text({
+                        text = "Amostra tipográfica — " .. current_font,
+                        font_family = current_font,
+                        font_size = Theme.font.title,
+                        font_weight = "semibold",
+                        color = Theme.text,
+                        truncate = true,
+                    }),
+                    Zenith.Text({
+                        text = "Interface nítida para menus, barras e notificações da Zenith.",
+                        font_family = current_font,
+                        font_size = Theme.font.body,
+                        color = Theme.text_muted,
+                        wrap = true,
+                    }),
+                    Zenith.Text({
+                        text = "12:45:09  •  CPU 18%  •  RAM 4.2 GB  •  " .. string.upper(Theme.primary),
+                        font_family = Theme.mono,
+                        font_size = Theme.font.label,
+                        color = Theme.primary,
+                        truncate = true,
+                    }),
+                },
+            }),
+            Zenith.Text({
+                text = "A fonte global da interface é carregada na inicialização do daemon; após salvar em Sistema, reinicie a sessão/daemon para aplicar em toda a shell.",
+                font_size = Theme.font.caption,
+                color = Theme.text_muted,
+                wrap = true,
             }),
         }),
         C.section("Escala", "Texto da barra e janelas", {
@@ -271,59 +486,8 @@ local function AppearancePage()
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
             }),
         }),
-        C.section("Efeitos & Contraste", "Contorno e elevação de cartões", {
-            Zenith.Box({
-                direction = "row",
-                gap = Theme.space.sm,
-                width = "100%",
-                children = {
-                    Zenith.Box({
-                        direction = "column",
-                        gap = Theme.space.xxs,
-                        flex_grow = 1,
-                        flex_basis = 0,
-                        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
-                        background = Theme.surface_container_low,
-                        border_width = 1,
-                        border_color = Theme.hairline,
-                        border_radius = Theme.radius.md,
-                        children = {
-                            Zenith.Text({ text = "Contorno Hairline", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                            Zenith.Text({ text = if dark then "Alfa 18% (sutil)" else "Alfa 35% (WCAG)", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
-                        },
-                    }),
-                    Zenith.Box({
-                        direction = "column",
-                        gap = Theme.space.xxs,
-                        flex_grow = 1,
-                        flex_basis = 0,
-                        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
-                        background = Theme.surface_container_low,
-                        border_width = 1,
-                        border_color = Theme.hairline,
-                        border_radius = Theme.radius.md,
-                        children = {
-                            Zenith.Text({ text = "Elevação de Cartões", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                            Zenith.Text({ text = "Surface Variant + Borda", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
-                        },
-                    }),
-                    Zenith.Box({
-                        direction = "column",
-                        gap = Theme.space.xxs,
-                        flex_grow = 1,
-                        flex_basis = 0,
-                        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
-                        background = Theme.surface_container_low,
-                        border_width = 1,
-                        border_color = Theme.hairline,
-                        border_radius = Theme.radius.md,
-                        children = {
-                            Zenith.Text({ text = "Contraste de Acentos", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                            Zenith.Text({ text = if Theme.accent_fallback then "Tom vibrante ativado" else "Automático equilibrado", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
-                        },
-                    }),
-                },
-            }),
+        C.accordion("appearance_palette_tokens", "Tokens completos da paleta", "17 papéis semânticos e códigos hex", false, {
+            C.grid(token_rows, 2),
         }),
     })
 end

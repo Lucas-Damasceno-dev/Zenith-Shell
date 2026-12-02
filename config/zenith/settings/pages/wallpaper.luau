@@ -1,28 +1,11 @@
 --!strict
 -- Zenith Desktop Shell — Página de Configurações: Papel de Parede
--- Configuração da biblioteca de wallpapers, backend de renderização (swww/hyprpaper),
--- integração com Matugen M3, transições dinâmicas e manutenção de cache de miniaturas.
+-- Galeria rápida de wallpapers, ações via random-wallpaper.sh, integração Matugen M3 e manutenção de cache.
 
 local C = Zenith.import("settings/components")
 local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
-
-local BACKENDS = {
-    { value = "auto", label = "Auto", hint = "swww ou hyprpaper se ativo" },
-    { value = "swww", label = "SWWW", hint = "transições suaves e animações" },
-    { value = "hyprpaper", label = "Hyprpaper", hint = "leve e nativo Hyprland" },
-    { value = "mpvpaper", label = "MPVPaper", hint = "vídeos e papéis dinâmicos" },
-}
-
-local TRANSITIONS = {
-    { value = "fade", label = "Fade" },
-    { value = "wipe", label = "Wipe" },
-    { value = "wave", label = "Wave" },
-    { value = "grow", label = "Grow" },
-    { value = "center", label = "Center" },
-    { value = "random", label = "Aleatório" },
-}
 
 local SCHEMES = {
     { value = "scheme-vibrant", label = "Vibrante" },
@@ -46,10 +29,20 @@ local function WallpaperPage()
         or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
     local default_script = home .. "/.config/hypr/scripts/random-wallpaper.sh"
 
+    local function expand_home(path: string): string
+        if path == "~" then
+            return home
+        end
+        if string.sub(path, 1, 2) == "~/" then
+            return home .. string.sub(path, 2)
+        end
+        return path
+    end
+
     local function resolve_script_path(): string
         local custom = tostring(Store.get("wallpaper.script_path", "") or "")
         if custom ~= "" then
-            return custom
+            return expand_home(custom)
         end
         local candidates = {
             default_script,
@@ -66,19 +59,55 @@ local function WallpaperPage()
         return default_script
     end
 
-    local function run_script_cmd(args: { string }, timeout: number?)
+    local function get_theming_args(): (string, string, string)
+        local scheme = tostring(Store.get("wallpaper.scheme_type", "scheme-vibrant") or "scheme-vibrant")
+        local contrast = tostring(Store.get("wallpaper.contrast", 0.0) or 0.0)
+        local mode = tostring(Store.get("wallpaper.mode", "auto") or "auto")
+        return scheme, contrast, mode
+    end
+
+    local function run_script_cmd(args: { string }, timeout: number?, with_theming: boolean?, refresh_after: boolean?)
         if is_preview then return end
         local script = resolve_script_path()
-        local cmd_args = { script }
+        -- O daemon NixOS roda com PATH mínimo (sem .nix-profile/bin nem /run/current-system/sw/bin),
+        -- onde ficam awww/swww/matugen/flock. Enriquecemos o PATH antes de executar o script.
+        local env_prefix = 'export PATH="$HOME/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:/run/current-system/sw/bin:$HOME/.local/bin:$PATH"; '
+        if with_theming then
+            env_prefix = env_prefix .. 'export MATUGEN_SCHEME_TYPE="$1"; shift; '
+        end
+        local wrapper = env_prefix .. 'exec bash "$@"'
+        local cmd_args: { string } = { "-c", wrapper, "_" }
+        if with_theming then
+            local scheme = get_theming_args()
+            table.insert(cmd_args, scheme)
+        end
+        table.insert(cmd_args, script)
         for _, a in ipairs(args) do
             table.insert(cmd_args, a)
         end
-        Zenith.spawn("bash", cmd_args, timeout or 15000)
+        if with_theming then
+            local scheme, contrast, mode = get_theming_args()
+            table.insert(cmd_args, "--type")
+            table.insert(cmd_args, scheme)
+            table.insert(cmd_args, "--mode")
+            table.insert(cmd_args, mode)
+            table.insert(cmd_args, "--contrast")
+            table.insert(cmd_args, contrast)
+        end
+        local p = Zenith.spawn("bash", cmd_args, timeout or 15000)
+        if refresh_after and p and type((p :: any).andThen) == "function" then
+            (p :: any):andThen(function(_res: any): any
+                Store.set("ephemeral:wallpaper.settings_scanned_dir", nil)
+                Store.set("ephemeral:wallpaper.settings_thumbs", nil)
+                Store.set("ephemeral:wallpaper.settings_count", nil)
+                return nil
+            end)
+        end
     end
 
     local function open_folder()
         if is_preview then return end
-        local wp_dir = tostring(Store.get("wallpaper.directory", "") or "")
+        local wp_dir = expand_home(tostring(Store.get("wallpaper.directory", "") or ""))
         if wp_dir == "" then
             wp_dir = home .. "/.local/share/wallpapers"
         end
@@ -95,21 +124,40 @@ local function WallpaperPage()
         wp_dir_display = home .. "/.local/share/wallpapers"
     end
 
+    local scanned_dir = Store.get("ephemeral:wallpaper.settings_scanned_dir", nil)
+    local dir_changed = scanned_dir ~= wp_dir_display
     local real_count = Store.get("ephemeral:wallpaper.settings_count", nil)
     local thumbs = Store.get("ephemeral:wallpaper.settings_thumbs", nil)
-    if (real_count == nil or thumbs == nil) and not is_preview and Store.get("ephemeral:wallpaper.settings_counting", false) ~= true then
+    if dir_changed and not is_preview then
+        Store.set("ephemeral:wallpaper.settings_scanned_dir", wp_dir_display)
+        Store.set("ephemeral:wallpaper.settings_thumbs", nil)
+        Store.set("ephemeral:wallpaper.settings_count", nil)
+        Store.set("ephemeral:wallpaper.settings_counting", false)
+        real_count = nil
+        thumbs = nil
+    end
+
+    if (dir_changed or real_count == nil or thumbs == nil) and not is_preview and Store.get("ephemeral:wallpaper.settings_counting", false) ~= true then
+        Store.set("ephemeral:wallpaper.settings_scanned_dir", wp_dir_display)
         Store.set("ephemeral:wallpaper.settings_counting", true)
         pcall(function()
             local native_scan = (Zenith.Services :: any).ScanWallpapers
             if type(native_scan) == "function" then
                 native_scan(wp_dir_display, 12):andThen(function(cat: any): any
                     Store.set("ephemeral:wallpaper.settings_counting", false)
-                    local parsed_thumbs: { { path: string, name: string } } = {}
+                    local parsed_thumbs: { { path: string, name: string, current: boolean } } = {}
                     local count_val = if type(cat) == "table" then (tonumber(cat.count) or 0) else 0
+                    if type(cat) == "table" and type(cat.current) == "string" and cat.current ~= "" then
+                        Store.set("ephemeral:wallpaper.current", cat.current)
+                    end
                     if type(cat) == "table" and type(cat.items) == "table" then
                         for _, item in ipairs(cat.items) do
                             if item.is_video ~= true and type(item.path) == "string" then
-                                table.insert(parsed_thumbs, { path = item.path, name = tostring(item.name or "") })
+                                table.insert(parsed_thumbs, {
+                                    path = item.path,
+                                    name = tostring(item.name or ""),
+                                    current = item.current == true,
+                                })
                             end
                         end
                     end
@@ -123,8 +171,13 @@ local function WallpaperPage()
                 return
             end
             local scan_py = [[
-import os, sys, json
+import os, sys
 d = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else os.path.expanduser('~/.local/share/wallpapers')
+curr_link = os.path.expanduser('~/.cache/wallpaper/current-media')
+curr = ''
+if os.path.islink(curr_link):
+    try: curr = os.path.realpath(curr_link)
+    except OSError: pass
 img_exts = ('.jpg', '.jpeg', '.png', '.webp')
 vid_exts = ('.gif', '.mp4', '.webm')
 imgs = []
@@ -142,7 +195,7 @@ if os.path.isdir(d):
                     except OSError:
                         pass
 imgs.sort(key=lambda x: x[0], reverse=True)
-print(n)
+print(f"{n}\t{curr}")
 for _, p, f in imgs[:12]:
     print(f"{p}\t{f}")
 ]]
@@ -151,19 +204,29 @@ for _, p, f in imgs[:12]:
                 p:andThen(function(res: any): any
                     Store.set("ephemeral:wallpaper.settings_counting", false)
                     local raw = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                    local parsed_thumbs: { { path: string, name: string } } = {}
+                    local parsed_thumbs: { { path: string, name: string, current: boolean } } = {}
                     local count_val = 0
+                    local current_path = ""
                     local first = true
                     for line in string.gmatch(raw, "[^\r\n]+") do
                         if first then
-                            count_val = tonumber(line) or 0
+                            local cnt_s, curr_s = string.match(line, "^(%d+)\t?(.*)$")
+                            count_val = tonumber(cnt_s or line) or 0
+                            current_path = curr_s or ""
                             first = false
                         else
                             local img_p, img_n = string.match(line, "^([^\t]+)\t(.+)$")
                             if img_p and img_n then
-                                table.insert(parsed_thumbs, { path = img_p, name = img_n })
+                                table.insert(parsed_thumbs, {
+                                    path = img_p,
+                                    name = img_n,
+                                    current = current_path ~= "" and img_p == current_path,
+                                })
                             end
                         end
+                    end
+                    if current_path ~= "" then
+                        Store.set("ephemeral:wallpaper.current", current_path)
                     end
                     Store.set("ephemeral:wallpaper.settings_count", count_val)
                     Store.set("ephemeral:wallpaper.settings_thumbs", parsed_thumbs)
@@ -185,43 +248,49 @@ for _, p, f in imgs[:12]:
         then string.format("%d papéis de parede em %s", real_count, wp_dir_display)
         else wp_dir_display
 
-    local thumb_w = math.max(80, math.floor((C.content_width() - 24) / 4) - 10)
+    local current_wp = tostring(Store.get("ephemeral:wallpaper.current", "") or "")
+    local thumb_w = math.max(80, math.floor((C.content_width() - 36) / 4) - 8)
     local thumb_cards: { any } = {}
     if type(thumbs) == "table" then
         for i, item in ipairs(thumbs) do
             if type(item) == "table" and type(item.path) == "string" then
                 local img_path = item.path
                 local img_name = tostring(item.name or ("Wallpaper " .. tostring(i)))
+                local is_current = (current_wp ~= "" and current_wp == img_path) or (current_wp == "" and item.current == true)
                 table.insert(thumb_cards, Zenith.Box({
                     id = "wp_thumb_" .. tostring(i),
                     direction = "column",
-                    gap = 4,
+                    gap = Theme.space.xs,
                     flex_grow = 1,
                     flex_basis = 0,
                     min_width = 0,
-                    padding = 4,
-                    background = Theme.surface_container_low,
-                    border_width = 1,
-                    border_color = Theme.hairline,
+                    overflow = "hidden",
+                    padding = Theme.space.xs,
+                    background = if is_current then Theme.primary_container else Theme.surface_container_low,
+                    border_width = if is_current then 2 else 1,
+                    border_color = if is_current then Theme.primary else Theme.hairline,
                     border_radius = Theme.radius.md,
+                    inner_highlight = Theme.specular,
                     hover_border_color = Theme.primary,
                     cursor = "pointer",
-                    tooltip = "Aplicar: " .. img_name,
+                    tooltip = (if is_current then "Em uso: " else "Aplicar: ") .. img_name,
                     on_click = function()
-                        run_script_cmd({ "--set", img_path })
+                        Store.set("ephemeral:wallpaper.current", img_path)
+                        run_script_cmd({ "--file", img_path }, 15000, true, false)
                     end,
                     children = {
                         Zenith.Image({
                             src = img_path,
                             width = thumb_w,
-                            height = 72,
+                            height = 84,
                             border_radius = Theme.radius.sm,
                             object_fit = "cover",
                         }),
                         Zenith.Text({
                             text = img_name,
                             font_size = Theme.font.caption,
-                            color = Theme.text_muted,
+                            font_weight = if is_current then "bold" else "regular",
+                            color = if is_current then Theme.primary else Theme.text_muted,
                             truncate = true,
                         }),
                     },
@@ -238,11 +307,12 @@ for _, p, f in imgs[:12]:
             justify_content = "space_between",
             gap = Theme.space.sm,
             width = "100%",
-            padding = { horizontal = 10, vertical = 6 },
+            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
             background = Theme.surface_container_low,
             border_width = 1,
             border_color = Theme.hairline,
             border_radius = Theme.radius.md,
+            inner_highlight = Theme.specular,
             children = {
                 Zenith.Box({
                     direction = "row",
@@ -262,8 +332,10 @@ for _, p, f in imgs[:12]:
                     },
                 }),
                 C.icon_button("btn_refresh_wallpaper_thumbs", "󰑐", "Atualizar miniaturas", function()
+                    Store.set("ephemeral:wallpaper.settings_scanned_dir", nil)
                     Store.set("ephemeral:wallpaper.settings_thumbs", nil)
                     Store.set("ephemeral:wallpaper.settings_count", nil)
+                    Store.set("ephemeral:wallpaper.settings_counting", false)
                 end),
             },
         }),
@@ -311,9 +383,9 @@ for _, p, f in imgs[:12]:
         }),
     }, 2))
 
-    return C.page("settings_page_wallpaper", "Papel de Parede", "Escolha uma imagem ou ajuste backend e paleta Matugen.", {
-        C.section("Wallpapers", "Clique em uma imagem para aplicar imediatamente.", gallery_children),
-        C.section("Ações Rápidas", "Troca aleatória e sincronização de paleta.", {
+    return C.page("settings_page_wallpaper", "Papel de Parede", "Escolha uma imagem, configure a galeria e ajuste a paleta Matugen.", {
+        C.section("Wallpapers", "Clique em uma imagem para aplicar imediatamente com a paleta Matugen configurada.", gallery_children),
+        C.section("Ações Rápidas", "Troca aleatória e favoritos usando o esquema e contraste selecionados.", {
             C.grid({
                 Zenith.Box({
                     flex_grow = 1,
@@ -321,7 +393,7 @@ for _, p, f in imgs[:12]:
                     min_width = 0,
                     children = {
                         C.button("btn_random_wallpaper", "󰑐", "Trocar Wallpaper Aleatório", function()
-                            run_script_cmd({ "--random" })
+                            run_script_cmd({ "--next" }, 15000, true, true)
                         end, true),
                     },
                 }),
@@ -331,39 +403,13 @@ for _, p, f in imgs[:12]:
                     min_width = 0,
                     children = {
                         C.button("btn_random_fav_wallpaper", "󰓎", "Favorito Aleatório", function()
-                            run_script_cmd({ "--fav" })
+                            run_script_cmd({ "--fav" }, 15000, true, true)
                         end),
                     },
                 }),
             }, 2),
-            C.row({
-                C.toggle("toggle_wallpaper_auto_matugen", "wallpaper.auto_matugen", true, "󰏘", "Aplicar Matugen Automaticamente", "Gera e sincroniza a paleta de cores do sistema ao trocar o papel de parede"),
-            }),
         }),
-        C.section("Diretórios e Fontes", "Caminhos no sistema de arquivos onde suas imagens e scripts de wallpaper residem.", {
-            C.row({
-                C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
-            }),
-            C.row({
-                C.text_field("input_wallpaper_fav_dir", "wallpaper.favorites_directory", home .. "/.local/share/wallpapers/favorites", "󰓎", "Pasta de Favoritos", "Subpasta para links de favoritos"),
-            }),
-            C.row({
-                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
-            }),
-        }),
-        C.section("Backend e Transições", "Mecanismo gráfico do Wayland para renderizar o papel de parede e efeitos de troca.", {
-            C.chips("chip_wallpaper_backend_", "wallpaper.backend", "auto", BACKENDS),
-            C.chips("chip_wallpaper_transition_", "wallpaper.transition_type", "fade", TRANSITIONS),
-            C.row({
-                C.slider("slider_wallpaper_trans_dur", "wallpaper.transition_duration", 1.5, 0.5, 5.0, 0.25, "󱎫", "Duração da Transição", function(v: number)
-                    return string.format("%.1f s", v)
-                end),
-            }),
-            C.row({
-                C.toggle("toggle_wallpaper_video", "wallpaper.enable_video", false, "󰐊", "Suporte a Vídeos / Animações", "Habilita reprodução de vídeos (.mp4, .webm) via mpvpaper"),
-            }),
-        }),
-        C.section("Theming Matugen M3 Padrão", "Cores e contraste derivados da imagem para os temas das aplicações e da interface.", {
+        C.section("Theming Matugen M3", "Cores e contraste derivados da imagem para os temas das aplicações e da interface.", {
             C.chips("chip_wallpaper_scheme_", "wallpaper.scheme_type", "scheme-vibrant", SCHEMES),
             C.chips("chip_wallpaper_mode_", "wallpaper.mode", "auto", MODES),
             C.row({
@@ -373,21 +419,46 @@ for _, p, f in imgs[:12]:
             }),
             C.row({
                 C.button("btn_reapply_matugen", "󰏘", "Reaplicar Cores Matugen Agora", function()
-                    run_script_cmd({ "--retheme" })
+                    local active_wp = tostring(Store.get("ephemeral:wallpaper.current", "") or "")
+                    if active_wp ~= "" then
+                        run_script_cmd({ "--file", active_wp }, 15000, true, false)
+                    else
+                        run_script_cmd({ "--restore" }, 15000, true, false)
+                    end
                 end),
             }),
         }),
+        C.section("Diretório e Script", "Pasta das imagens e caminho do utilitário random-wallpaper.sh.", {
+            C.row({
+                C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
+            }),
+            C.row({
+                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
+            }),
+        }),
         C.section("Manutenção de Cache e Miniaturas", "Pré-carregamento e otimização para que a galeria abra instantaneamente.", {
-            C.row({
-                C.button("btn_gen_thumbs_settings", "󰄀", "Gerar Miniaturas de Alta Velocidade", function()
-                    run_script_cmd({ "--gen-thumbs" }, 60000)
-                end, true),
-            }),
-            C.row({
-                C.confirm_button("btn_clean_cache_thumbs", "󰃢", "Limpar Cache de Wallpapers (2 GB)", function()
-                    run_script_cmd({ "--clean-cache", "2048" }, 15000)
-                end),
-            }),
+            C.grid({
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.button("btn_gen_thumbs_settings", "󰄀", "Gerar Miniaturas", function()
+                            run_script_cmd({ "--gen-thumbs" }, 60000, false, false)
+                        end, true),
+                    },
+                }),
+                Zenith.Box({
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    children = {
+                        C.confirm_button("btn_clean_cache_thumbs", "󰃢", "Limpar Cache (2 GB)", function()
+                            run_script_cmd({ "--clean-cache", "2048" }, 15000, false, false)
+                        end),
+                    },
+                }),
+            }, 2),
         }),
     })
 end

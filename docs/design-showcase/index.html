@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="mocha" data-backdrop="aurora">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zenith Shell — Design Studio & Showcase</title>
+  <meta name="description" content="Design Studio interativo para exploração e comparação das variações de widgets, popups, launchers e docks do Zenith-Shell.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="zs-body">
+  <!-- Backdrop Background Layer -->
+  <div class="zs-backdrop-layer" id="zs-backdrop-layer" aria-hidden="true"></div>
+
+  <!-- App Header Fixo -->
+  <header class="zs-header">
+    <div class="zs-header-container">
+      <div class="zs-header-brand">
+        <div class="zs-logo-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+        </div>
+        <div class="zs-brand-text">
+          <div class="zs-brand-title">Zenith Shell <span class="zs-brand-badge">Design Studio</span></div>
+          <div class="zs-brand-subtitle" id="zs-counter-text">Carregando variações...</div>
+        </div>
+      </div>
+
+      <nav class="zs-nav-tabs" id="zs-nav-tabs" role="tablist" aria-label="Abas Principais">
+        <button class="zs-tab-btn is-active" data-tab-target="widgets" role="tab" aria-selected="true">
+          <svg class="zs-tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+          <span>Widgets da Barra</span>
+          <span class="zs-tab-count" id="count-widgets">28</span>
+        </button>
+        <button class="zs-tab-btn" data-tab-target="popups" role="tab" aria-selected="false">
+          <svg class="zs-tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Popups da Barra</span>
+          <span class="zs-tab-count" id="count-popups">20</span>
+        </button>
+        <button class="zs-tab-btn" data-tab-target="launchers" role="tab" aria-selected="false">
+          <svg class="zs-tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Launcher</span>
+          <span class="zs-tab-count" id="count-launchers">5</span>
+        </button>
+        <button class="zs-tab-btn" data-tab-target="docks" role="tab" aria-selected="false">
+          <svg class="zs-tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="16" width="20" height="5" rx="2.5"/><path d="M6 16v-4"/><path d="M10 16v-6"/><path d="M14 16v-5"/><path d="M18 16v-3"/></svg>
+          <span>Dock</span>
+          <span class="zs-tab-count" id="count-docks">5</span>
+        </button>
+      </nav>
+
+      <div class="zs-header-actions">
+        <!-- Seletor de Tema -->
+        <div class="zs-control-group">
+          <label class="zs-control-label" for="zs-theme-select">Tema:</label>
+          <div class="zs-select-wrapper">
+            <select class="zs-select" id="zs-theme-select" aria-label="Seletor de tema">
+              <option value="mocha">Catppuccin Mocha</option>
+              <option value="latte">Catppuccin Latte</option>
+              <option value="rose">Rosé Pine</option>
+              <option value="emerald">Emerald Glass</option>
+              <option value="cobalt">Cobalt Cyber</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Seletor de Backdrop -->
+        <div class="zs-control-group">
+          <label class="zs-control-label" for="zs-backdrop-select">Fundo:</label>
+          <div class="zs-select-wrapper">
+            <select class="zs-select" id="zs-backdrop-select" aria-label="Plano de fundo">
+              <option value="aurora">Aurora Glow</option>
+              <option value="mesh">Mesh Gradient</option>
+              <option value="grid">Technical Grid</option>
+              <option value="solid">Dark Solid</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Botão Exportar Seleções -->
+        <button class="zs-btn zs-btn-primary" id="zs-btn-export" title="Exportar preferências selecionadas">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Exportar (JSON)</span>
+          <span class="zs-badge zs-badge-count" id="zs-selected-badge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="zs-main">
+    <!-- ABA 1: WIDGETS DA BARRA -->
+    <section class="zs-tab-panel is-active" id="panel-widgets" role="tabpanel">
+      <!-- Simulador de Barra Ao Vivo (Live Bar Simulator) -->
+      <div class="zs-live-bar-wrapper">
+        <div class="zs-live-bar-header">
+          <div class="zs-live-bar-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Simulador de Barra Ao Vivo (Preset: Quickshell Floating)</span>
+          </div>
+          <div class="zs-live-bar-meta">
+            <span class="zs-pill-chip">Output: 1920×1080</span>
+            <span class="zs-pill-chip">Height: 32px</span>
+            <button class="zs-btn-sm zs-btn-ghost" id="zs-btn-reset-bar" title="Redefinir barra para variações V1">Redefinir V1</button>
+          </div>
+        </div>
+
+        <!-- Barra Wayland Realista com 3 Clusters -->
+        <div class="zs-bar-stage" id="zs-live-bar">
+          <div class="zs-bar-track">
+            <div class="zs-bar-cluster is-left" id="zs-bar-left" data-section="left">
+              <!-- Widgets da esquerda inseridos dinamicamente -->
+            </div>
+            <div class="zs-bar-cluster is-center" id="zs-bar-center" data-section="center">
+              <!-- Widgets do centro inseridos dinamicamente -->
+            </div>
+            <div class="zs-bar-cluster is-right" id="zs-bar-right" data-section="right">
+              <!-- Widgets da direita inseridos dinamicamente -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtros de Widgets -->
+      <div class="zs-filter-bar">
+        <div class="zs-search-box">
+          <svg class="zs-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="zs-widget-search" class="zs-search-input" placeholder="Buscar widget por nome, id ou função (ex: clock, som, wifi)...">
+          <button class="zs-search-clear" id="zs-widget-search-clear" aria-label="Limpar busca" style="display:none;">&times;</button>
+        </div>
+
+        <div class="zs-filter-group" id="zs-widget-section-filter">
+          <span class="zs-filter-label">Seção:</span>
+          <button class="zs-filter-chip is-active" data-section="all">Todos</button>
+          <button class="zs-filter-chip" data-section="left">Esquerda (4)</button>
+          <button class="zs-filter-chip" data-section="center">Centro (6)</button>
+          <button class="zs-filter-chip" data-section="right">Direita (18)</button>
+        </div>
+
+        <div class="zs-filter-group" id="zs-widget-style-filter">
+          <span class="zs-filter-label">Estilo:</span>
+          <button class="zs-filter-chip is-active" data-style="all">Todos</button>
+          <button class="zs-filter-chip" data-style="v1">V1 Glass Aurora</button>
+          <button class="zs-filter-chip" data-style="v2">V2 Minimal Flat</button>
+          <button class="zs-filter-chip" data-style="v3">V3 Bento Pill</button>
+          <button class="zs-filter-chip" data-style="v4">V4 Compact Mono</button>
+          <button class="zs-filter-chip" data-style="v5">V5 Expressive</button>
+        </div>
+      </div>
+
+      <!-- Container da Lista de Widgets e suas 5 variações -->
+      <div class="zs-items-container" id="zs-widgets-container">
+        <!-- Inserido dinamicamente por app.js -->
+      </div>
+    </section>
+
+    <!-- ABA 2: POPUPS DA BARRA -->
+    <section class="zs-tab-panel" id="panel-popups" role="tabpanel">
+      <!-- Filtros de Popups -->
+      <div class="zs-filter-bar">
+        <div class="zs-search-box">
+          <svg class="zs-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="zs-popup-search" class="zs-search-input" placeholder="Buscar popup (ex: audio, clima, bluetooth, calendário)...">
+          <button class="zs-search-clear" id="zs-popup-search-clear" aria-label="Limpar busca" style="display:none;">&times;</button>
+        </div>
+
+        <div class="zs-filter-group" id="zs-popup-style-filter">
+          <span class="zs-filter-label">Estilo:</span>
+          <button class="zs-filter-chip is-active" data-style="all">Todos</button>
+          <button class="zs-filter-chip" data-style="v1">V1 Glass Aurora</button>
+          <button class="zs-filter-chip" data-style="v2">V2 Minimal Flat</button>
+          <button class="zs-filter-chip" data-style="v3">V3 Bento Pill</button>
+          <button class="zs-filter-chip" data-style="v4">V4 Compact Mono</button>
+          <button class="zs-filter-chip" data-style="v5">V5 Expressive</button>
+        </div>
+      </div>
+
+      <!-- Container da Lista de Popups -->
+      <div class="zs-items-container" id="zs-popups-container">
+        <!-- Inserido dinamicamente por app.js -->
+      </div>
+    </section>
+
+    <!-- ABA 3: LAUNCHER (5 VARIAÇÕES) -->
+    <section class="zs-tab-panel" id="panel-launchers" role="tabpanel">
+      <div class="zs-showcase-intro">
+        <div class="zs-intro-title">
+          <h2>Application Launchers do Zenith-Shell</h2>
+          <span class="zs-badge zs-badge-aurora">5 Arquiteturas de Design</span>
+        </div>
+        <p class="zs-intro-desc">
+          Compare as 5 abordagens de lançador de aplicativos em palco de desktop simulado (1920×1080).
+          Interaja com o campo de busca fuzzy, navegue por categorias, teste atalhos de calculadora e selecione sua variação preferida.
+        </p>
+      </div>
+
+      <div class="zs-stage-selector" id="zs-launcher-selector">
+        <button class="zs-stage-btn is-active" data-variant="all">Visualizar Todas (Grid)</button>
+        <button class="zs-stage-btn" data-variant="v1">V1 Glass Aurora Spotlight</button>
+        <button class="zs-stage-btn" data-variant="v2">V2 Minimal Command Center</button>
+        <button class="zs-stage-btn" data-variant="v3">V3 Bento App Drawer</button>
+        <button class="zs-stage-btn" data-variant="v4">V4 Compact Terminal Fuzzy</button>
+        <button class="zs-stage-btn" data-variant="v5">V5 Expressive Cockpit HUD</button>
+      </div>
+
+      <div class="zs-stage-container" id="zs-launchers-container">
+        <!-- Inserido dinamicamente por app.js -->
+      </div>
+    </section>
+
+    <!-- ABA 4: DOCK (5 VARIAÇÕES) -->
+    <section class="zs-tab-panel" id="panel-docks" role="tabpanel">
+      <div class="zs-showcase-intro">
+        <div class="zs-intro-title">
+          <h2>Floating Docks do Zenith-Shell</h2>
+          <span class="zs-badge zs-badge-aurora">5 Conceitos de Dock</span>
+        </div>
+        <p class="zs-intro-desc">
+          Docks layer-shell flutuantes com ampliação sob cursor (magnification), pontos indicadores de instâncias abertas e menus de contexto. Passe o cursor para testar a física e a animação.
+        </p>
+      </div>
+
+      <div class="zs-stage-selector" id="zs-dock-selector">
+        <button class="zs-stage-btn is-active" data-variant="all">Visualizar Todas (Grid)</button>
+        <button class="zs-stage-btn" data-variant="v1">V1 Glass Aurora Pill</button>
+        <button class="zs-stage-btn" data-variant="v2">V2 Minimal Flush Bar</button>
+        <button class="zs-stage-btn" data-variant="v3">V3 Bento Island Modules</button>
+        <button class="zs-stage-btn" data-variant="v4">V4 Compact Cyber Strip</button>
+        <button class="zs-stage-btn" data-variant="v5">V5 Expressive Floating Cockpit</button>
+      </div>
+
+      <div class="zs-stage-container" id="zs-docks-container">
+        <!-- Inserido dinamicamente por app.js -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de Zoom / Preview Expandido -->
+  <div class="zs-modal" id="zs-preview-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="zs-modal-backdrop" id="zs-preview-modal-backdrop"></div>
+    <div class="zs-modal-dialog zs-modal-dialog-large">
+      <div class="zs-modal-header">
+        <div class="zs-modal-title" id="zs-preview-modal-title">Visualização Expandida</div>
+        <button class="zs-modal-close" id="zs-preview-modal-close" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="zs-modal-body zs-popup-stage" id="zs-preview-modal-body">
+        <!-- Conteúdo expandido inserido dinamicamente -->
+      </div>
+      <div class="zs-modal-footer">
+        <span class="zs-text-muted" id="zs-preview-modal-info">Zenith-Shell Wayland Layer-Shell preview</span>
+        <button class="zs-btn zs-btn-ghost" id="zs-preview-modal-dismiss">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Exportação JSON -->
+  <div class="zs-modal" id="zs-export-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="zs-modal-backdrop" id="zs-export-modal-backdrop"></div>
+    <div class="zs-modal-dialog">
+      <div class="zs-modal-header">
+        <div class="zs-modal-title">Configuração Exportada (JSON)</div>
+        <button class="zs-modal-close" id="zs-export-modal-close" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="zs-modal-body">
+        <p class="zs-modal-desc">
+          Suas variações favoritas selecionadas para a barra, popups, launcher e dock. Você pode salvar este JSON ou importá-lo no Zenith-Shell.
+        </p>
+        <div class="zs-code-wrapper">
+          <pre class="zs-code-block"><code id="zs-export-json-code">// Carregando...</code></pre>
+        </div>
+      </div>
+      <div class="zs-modal-footer">
+        <button class="zs-btn zs-btn-ghost" id="zs-btn-clear-selections">Limpar Seleções</button>
+        <button class="zs-btn zs-btn-secondary" id="zs-btn-download-json">Baixar Arquivo .json</button>
+        <button class="zs-btn zs-btn-primary" id="zs-btn-copy-json">Copiar JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="zs-toast" id="zs-toast" role="status" aria-live="polite">
+    <span class="zs-toast-icon">✓</span>
+    <span class="zs-toast-message" id="zs-toast-msg">Mensagem</span>
+  </div>
+
+  <!-- Scripts: Inicializador de Namespace, Arquivos de Dados e App Core -->
+  <script>
+    // Inicialização segura do namespace antes do carregamento dos scripts de dados
+    window.ZenithShowcase = window.ZenithShowcase || {
+      widgets: [],
+      popups: [],
+      launchers: [],
+      docks: []
+    };
+  </script>
+  <script src="data/widgets-part1.js"></script>
+  <script src="data/widgets-part2.js"></script>
+  <script src="data/popups-part1.js"></script>
+  <script src="data/popups-part2.js"></script>
+  <script src="data/launcher-dock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

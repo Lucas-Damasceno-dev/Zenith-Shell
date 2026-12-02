@@ -130,9 +130,21 @@ local function pick_action(widget_id: string?, trigger: string, fallback: any): 
     return if override ~= nil then override else fallback
 end
 
+-- Tooltip da barra desativada por padrão (`bar.tooltips = false`); pode ser reativada via
+-- `bar.tooltips = true` e filtrada por widget via `bar.<id>.style.tooltip`.
+function Common.tooltip(widget_id: string?, text: string?): string?
+    if Store.get("bar.tooltips", false) ~= true then
+        return nil
+    end
+    if widget_id and Store.get("bar." .. widget_id .. ".style.tooltip", true) == false then
+        return nil
+    end
+    return text
+end
+
 -- Moldura única de todo widget da barra: padding, raio e fundo (bento) iguais para todos.
 -- Overrides por widget (id raiz "zenith_<id>_widget"): bar.<id>.style.background = auto|on|off,
--- bar.<id>.style.tooltip (bool) e bar.<id>.actions.* (core/actions)
+-- bar.<id>.style.tooltip (bool, quando bar.tooltips = true) e bar.<id>.actions.* (core/actions)
 function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
     local compact, widget_bg = Common.style(props)
     local widget_id = string.match(id, "^zenith_(.+)_widget$")
@@ -144,7 +156,6 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
             widget_bg = false
         end
     end
-    local show_tooltip = widget_id == nil or Store.get("bar." .. widget_id .. ".style.tooltip", true) ~= false
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -164,7 +175,7 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
         hover_border_color = if widget_bg then Theme.alpha(Theme.outline, 0.42) else nil,
         border_radius = if widget_bg then Theme.radius.md else Theme.radius.sm,
         cursor = "pointer",
-        tooltip = if show_tooltip then opts.tooltip else nil,
+        tooltip = Common.tooltip(widget_id, opts.tooltip),
         on_click = pick_action(widget_id, "click", opts.on_click),
         on_right_click = pick_action(widget_id, "right_click", opts.on_right_click or "popup:toggle:Settings"),
         on_middle_click = pick_action(widget_id, "middle_click", opts.on_middle_click),

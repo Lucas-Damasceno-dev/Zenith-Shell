@@ -189,11 +189,23 @@ for it in wallpapers:
     print(f'{p}\t{t}\t{ti}\t{nm}\t{fav}\t{cat}\t{is_curr}\t{is_vid}\t{sz}')
 ]]
 
+local function expand_home(path: string): string
+    local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
+        or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
+    if path == "~" then
+        return home
+    end
+    if string.sub(path, 1, 2) == "~/" then
+        return home .. string.sub(path, 2)
+    end
+    return path
+end
+
 -- Localiza o script principal de wallpaper (priorizando ~/.config/hypr/scripts/random-wallpaper.sh)
 local function resolve_script_path(): string
     local custom = tostring(Store.get("wallpaper.script_path", "") or "")
     if #custom > 0 then
-        return custom
+        return expand_home(custom)
     end
     local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
         or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
@@ -358,20 +370,35 @@ local function get_theming_args(): (string, string, string)
     return scheme, contrast, mode
 end
 
+local function spawn_wallpaper_script(args: { string }, timeout_ms: number, scheme: string?): any
+    local script = resolve_script_path()
+    local env_prefix = 'export PATH="$HOME/.nix-profile/bin:/etc/profiles/per-user/${USER:-$(id -un)}/bin:/run/current-system/sw/bin:$HOME/.local/bin:$PATH"; '
+    local cmd_args: { string }
+    if scheme and #scheme > 0 then
+        local wrapper = env_prefix .. 'export MATUGEN_SCHEME_TYPE="$1"; shift; exec bash "$@"'
+        cmd_args = { "-c", wrapper, "_", scheme, script }
+    else
+        local wrapper = env_prefix .. 'exec bash "$@"'
+        cmd_args = { "-c", wrapper, "_", script }
+    end
+    for _, a in ipairs(args) do
+        table.insert(cmd_args, a)
+    end
+    return Zenith.spawn("bash", cmd_args, timeout_ms)
+end
+
 local function apply_wallpaper(path: string)
     if Overlay.is_preview() then return end
     Store.set(CURRENT_KEY, path)
-    local script = resolve_script_path()
     local scheme, contrast, mode = get_theming_args()
-    Zenith.spawn("bash", { script, "--file", path, "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000)
+    spawn_wallpaper_script({ "--file", path, "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
     fetch_wallpapers()
 end
 
 local function next_wallpaper()
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
     local scheme, contrast, mode = get_theming_args()
-    local p = Zenith.spawn("bash", { script, "--next", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000)
+    local p = spawn_wallpaper_script({ "--next", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
     p:andThen(function(_res: any): any
         fetch_wallpapers()
         return nil
@@ -380,9 +407,8 @@ end
 
 local function prev_wallpaper()
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
     local scheme, contrast, mode = get_theming_args()
-    local p = Zenith.spawn("bash", { script, "--prev", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000)
+    local p = spawn_wallpaper_script({ "--prev", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
     p:andThen(function(_res: any): any
         fetch_wallpapers()
         return nil
@@ -391,9 +417,8 @@ end
 
 local function random_fav_wallpaper()
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
     local scheme, contrast, mode = get_theming_args()
-    local p = Zenith.spawn("bash", { script, "--fav", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000)
+    local p = spawn_wallpaper_script({ "--fav", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
     p:andThen(function(_res: any): any
         fetch_wallpapers()
         return nil
@@ -402,12 +427,11 @@ end
 
 local function toggle_favorite(target_path: string?)
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
-    local args = { script, "--toggle-fav" }
+    local args = { "--toggle-fav" }
     if target_path and #target_path > 0 then
         table.insert(args, target_path)
     end
-    local p = Zenith.spawn("bash", args, 5000)
+    local p = spawn_wallpaper_script(args, 5000, nil)
     p:andThen(function(_res: any): any
         fetch_wallpapers()
         return nil
@@ -416,15 +440,18 @@ end
 
 local function retheme()
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
     local scheme, contrast, mode = get_theming_args()
-    Zenith.spawn("bash", { script, "--retheme", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000)
+    local active_wp = tostring(Store.get(CURRENT_KEY, "") or "")
+    if active_wp ~= "" then
+        spawn_wallpaper_script({ "--file", active_wp, "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
+    else
+        spawn_wallpaper_script({ "--restore", "--type", scheme, "--mode", mode, "--contrast", contrast }, 15000, scheme)
+    end
 end
 
 local function generate_thumbnails()
     if Overlay.is_preview() then return end
-    local script = resolve_script_path()
-    Zenith.spawn("bash", { script, "--gen-thumbs" }, 60000)
+    spawn_wallpaper_script({ "--gen-thumbs" }, 60000, nil)
 end
 
 local function open_wallpaper_folder()

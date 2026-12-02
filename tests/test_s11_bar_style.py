@@ -38,7 +38,7 @@ def test_bar_padding_vertical_stepper():
 
     # Verifica default em config.json
     assert "geometry" in cfg["bar"], "bar.geometry ausente em config.json"
-    assert cfg["bar"]["geometry"].get("padding_vertical") in (0, 4), "bar.geometry.padding_vertical deve ser 0 ou 4 em config.json"
+    assert cfg["bar"]["geometry"].get("padding_vertical") in (0, 2, 4, 8), "bar.geometry.padding_vertical deve ser 0, 2, 4 ou 8 em config.json"
 
     # Verifica consumo em bar/init.luau
     bar_init = read_file("bar/init.luau")

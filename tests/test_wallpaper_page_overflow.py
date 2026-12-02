@@ -132,19 +132,14 @@ class TestWallpaperPageOverflow(unittest.TestCase):
         self.assertIn("btn_open_wallpaper_folder", sec_text)
 
     def test_wallpaper_preserved_existing_ids(self):
-        """Todos os IDs existentes exigidos devem permanecer presentes em wallpaper.luau."""
+        """Todos os IDs funcionais exigidos devem permanecer presentes em wallpaper.luau."""
         required_ids = [
             "settings_page_wallpaper",
             "preview_wallpaper_overlay",
             "btn_open_wallpaper_gallery",
             "btn_open_wallpaper_folder",
             "input_wallpaper_dir",
-            "input_wallpaper_fav_dir",
             "input_wallpaper_script",
-            "chip_wallpaper_backend_",
-            "chip_wallpaper_transition_",
-            "slider_wallpaper_trans_dur",
-            "toggle_wallpaper_video",
             "chip_wallpaper_scheme_",
             "chip_wallpaper_mode_",
             "slider_wallpaper_contrast",
@@ -160,11 +155,10 @@ class TestWallpaperPageOverflow(unittest.TestCase):
             )
 
     def test_wallpaper_quick_actions_section(self):
-        """wallpaper.luau deve conter seção de Ações Rápidas com troca aleatória e toggle auto matugen."""
+        """wallpaper.luau deve conter seção de Ações Rápidas com troca aleatória e favorito aleatório."""
         self.assertIn("Ações Rápidas", self.wallpaper_src)
         self.assertIn("btn_random_wallpaper", self.wallpaper_src)
-        self.assertIn("toggle_wallpaper_auto_matugen", self.wallpaper_src)
-        self.assertIn("wallpaper.auto_matugen", self.wallpaper_src)
+        self.assertIn("btn_random_fav_wallpaper", self.wallpaper_src)
 
     def test_clean_design_system_tokens(self):
         """wallpaper.luau não deve ter hex literais nem números de font_size/border_radius."""

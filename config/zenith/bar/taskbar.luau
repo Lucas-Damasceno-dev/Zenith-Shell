@@ -70,7 +70,7 @@ local function Taskbar(props: any?)
             border_width = if is_focused then 1 else 0,
             border_color = if is_focused then Theme.primary else "transparent",
             cursor = "pointer",
-            tooltip = string.format("%s\nClasse: %s\n• Clique: Focar janela", title, class),
+            tooltip = Common.tooltip("taskbar", string.format("%s\nClasse: %s\n• Clique: Focar janela", title, class)),
             on_click = function()
                 if address ~= "" then
                     Common.service("FocusWindow", address)

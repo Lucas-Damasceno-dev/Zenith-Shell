@@ -27,6 +27,28 @@ local ACTIONS = {
     { id = "hibernate", icon = "󰒲", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
 }
 
+local function resolve_lock_action(): string
+    -- lock_mode "zenith": ext-session-lock com overlays/LockScreen.luau (PAM no engine)
+    if Store.get("overlays.power.lock_mode", "command") == "zenith" then
+        return "lock"
+    end
+    local lock_cmd = tostring(Store.get("overlays.power.lock_command", "loginctl lock-session"))
+    if lock_cmd == "" then
+        lock_cmd = "loginctl lock-session"
+    end
+    return "cmd:" .. lock_cmd
+end
+
+local function confirm_timeout_s(): number
+    local timeout_s = tonumber(Store.get('overlays.power.confirm_timeout_s', 5)) or 5
+    if timeout_s < 3 then
+        return 3
+    elseif timeout_s > 15 then
+        return 15
+    end
+    return timeout_s
+end
+
 local function trigger_action(action_id: string)
     if Overlay.is_preview() then
         return
@@ -41,18 +63,19 @@ local function trigger_action(action_id: string)
     if not target then
         return
     end
+    local resolved_action = if target.id == "lock" then resolve_lock_action() else target.action
     local require_confirm = Store.get("overlays.power.confirm", true) ~= false
     if not target.confirm or not require_confirm then
-        Zenith.action(target.action)
+        Zenith.action(resolved_action)
         return
     end
 
     local pending = Store.get("ui.power.confirm", "")
     local armed_at = tonumber(Store.get("ui.power.confirm_at", 0)) or 0
-    local timeout_s = tonumber(Store.get("overlays.power.confirm_timeout_s", 5)) or 5
+    local timeout_s = confirm_timeout_s()
     if pending == action_id and (os.time() - armed_at <= timeout_s) then
         Store.set("ui.power.confirm", "")
-        Zenith.action(target.action)
+        Zenith.action(resolved_action)
     else
         Store.set("ui.power.confirm", action_id)
         Store.set("ui.power.confirm_at", os.time())
@@ -100,27 +123,17 @@ local function PowerOverlay()
     -- Ações destrutivas exigem confirmação: o 1º clique arma (expira em timeout_s), o 2º executa a action do engine
     local pending = Store.get("ui.power.confirm", "")
     local armed_at = tonumber(Store.get("ui.power.confirm_at", 0)) or 0
-    local timeout_s = tonumber(Store.get('overlays.power.confirm_timeout_s', 5)) or 5
-    if timeout_s < 3 then
-        timeout_s = 3
-    elseif timeout_s > 15 then
-        timeout_s = 15
-    end
+    local timeout_s = confirm_timeout_s()
     if pending ~= "" and os.time() - armed_at > timeout_s then
         pending = ""
     end
     local require_confirm = Store.get("overlays.power.confirm", true) ~= false
-    local lock_cmd = tostring(Store.get("overlays.power.lock_command", "loginctl lock-session"))
-    if lock_cmd == "" then
-        lock_cmd = "loginctl lock-session"
-    end
+    local lock_action = resolve_lock_action()
     local buttons: { any } = {}
     for _, a in ipairs(ACTIONS) do
         local show_action = Store.get('overlays.power.show_' .. a.id, true) ~= false
         if show_action then
             local armed = pending == a.id
-            -- lock_mode "zenith": ext-session-lock com overlays/LockScreen.luau (PAM no engine)
-            local lock_action = if Store.get("overlays.power.lock_mode", "command") == "zenith" then "lock" else "cmd:" .. lock_cmd
             local on_click: any = if a.id == "lock" then lock_action else a.action
             if a.confirm and require_confirm and not armed then
                 on_click = function()

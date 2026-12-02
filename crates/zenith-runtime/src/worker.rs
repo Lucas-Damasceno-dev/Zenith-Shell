@@ -140,6 +140,7 @@ impl WorkerThreadPool {
 
                                 let mut child = match std::process::Command::new(&command)
                                     .args(&args)
+                                    .env("PATH", zenith_core::process::enriched_path())
                                     .stdin(std::process::Stdio::null())
                                     .stdout(std::process::Stdio::piped())
                                     .stderr(std::process::Stdio::piped())
@@ -782,6 +783,36 @@ mod tests {
         match &results[0].result {
             Err(e) => assert!(e.contains("exceeded memory safety limit"), "Expected critical memory threshold error, got: {}", e),
             Ok(out) => panic!("Expected critical threshold error, but process succeeded: {:?}", out),
+        }
+    }
+
+    #[test]
+    fn test_worker_thread_pool_enriches_child_path() {
+        let pool = WorkerThreadPool::new(1);
+        let id = pool.spawn_process(
+            "sh".to_string(),
+            vec!["-c".to_string(), "printf %s \"$PATH\"".to_string()],
+        );
+        let start = std::time::Instant::now();
+        let mut results = Vec::new();
+        while start.elapsed() < Duration::from_millis(1500) {
+            results = pool.try_recv_completions();
+            if !results.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].task_id, id);
+        if let Ok(TaskOutput::Process { stdout, exit_code, .. }) = &results[0].result {
+            assert_eq!(*exit_code, 0);
+            let entries: Vec<&str> = stdout.split(':').collect();
+            assert!(entries.contains(&"/run/current-system/sw/bin"));
+            assert!(entries.contains(&"/usr/bin"));
+            assert!(entries.contains(&"/bin"));
+        } else {
+            panic!("Expected process output, got: {:?}", results[0].result);
         }
     }
 }

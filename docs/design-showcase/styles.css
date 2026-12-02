@@ -1,0 +1,1350 @@
+/* ==========================================================================
+   Zenith Shell — Design Studio & Showcase Stylesheet
+   Catppuccin Mocha/Latte + Aurora Glass System
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Temas & Variáveis CSS (Design Tokens)
+   -------------------------------------------------------------------------- */
+
+:root,
+[data-theme="mocha"] {
+  /* Escala de Superfícies (Catppuccin Mocha) */
+  --bg: #181825;
+  --surface: #1e1e2e;
+  --surface-low: #181825;
+  --surface-variant: #262637;
+  --surface-high: #313244;
+
+  /* Acentos & Aurora */
+  --primary: #cba6f7;              /* Mauve */
+  --primary-companion: #f5c2e7;    /* Pink */
+  --on-primary: #11111b;
+  --primary-container: rgba(203, 166, 247, 0.22);
+
+  /* Texto & Contornos */
+  --text: #cdd6f4;
+  --text-muted: #a6adc8;
+  --border: #45475a;
+  --outline: #6c7086;
+
+  /* Estados */
+  --error: #f38ba8;
+  --warning: #f9e2af;
+  --success: #a6e3a1;
+
+  /* Efeitos de Vidro (Frosted Glass) & Luz Especular */
+  --glass-bg: rgba(30, 30, 46, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --specular: rgba(255, 255, 255, 0.16);
+
+  /* Gradientes Aurora */
+  --aurora: linear-gradient(135deg, #cba6f7 0%, #f5c2e7 50%, #b4befe 100%);
+  --aurora-soft: linear-gradient(135deg, rgba(203, 166, 247, 0.25) 0%, rgba(245, 194, 231, 0.2) 100%);
+
+  /* Tipografia */
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Sombras & Brilho */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --shadow-aurora: 0 0 24px rgba(203, 166, 247, 0.35);
+}
+
+[data-theme="latte"] {
+  /* Escala de Superfícies (Catppuccin Latte) */
+  --bg: #eff1f5;
+  --surface: #e6e9ef;
+  --surface-low: #eff1f5;
+  --surface-variant: #e1e4eb;
+  --surface-high: #dce0e8;
+
+  /* Acentos & Aurora */
+  --primary: #8839ef;              /* Mauve Claro */
+  --primary-companion: #e44fbc;    /* Pink Claro */
+  --on-primary: #eff1f5;
+  --primary-container: rgba(136, 57, 239, 0.18);
+
+  /* Texto & Contornos */
+  --text: #4c4f69;
+  --text-muted: #51576d;
+  --border: #7c7f93;
+  --outline: #6c6f85;
+
+  /* Estados */
+  --error: #d20f39;
+  --warning: #8c5600;
+  --success: #1e6e18;
+
+  /* Vidro & Especular */
+  --glass-bg: rgba(230, 233, 239, 0.82);
+  --glass-border: rgba(124, 127, 147, 0.28);
+  --specular: rgba(255, 255, 255, 0.72);
+
+  /* Aurora */
+  --aurora: linear-gradient(135deg, #8839ef 0%, #e44fbc 50%, #6a80fd 100%);
+  --aurora-soft: linear-gradient(135deg, rgba(136, 57, 239, 0.2) 0%, rgba(228, 79, 188, 0.15) 100%);
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-sm: 0 2px 8px rgba(76, 79, 105, 0.12);
+  --shadow-md: 0 8px 24px rgba(76, 79, 105, 0.18);
+  --shadow-lg: 0 16px 40px rgba(76, 79, 105, 0.25);
+  --shadow-aurora: 0 0 24px rgba(136, 57, 239, 0.28);
+}
+
+[data-theme="rose"] {
+  /* Rosé Pine Dark */
+  --bg: #191724;
+  --surface: #1f1d2e;
+  --surface-low: #191724;
+  --surface-variant: #26233a;
+  --surface-high: #393552;
+
+  --primary: #eb6f92;              /* Love / Rose */
+  --primary-companion: #f6c177;    /* Gold */
+  --on-primary: #191724;
+  --primary-container: rgba(235, 111, 146, 0.24);
+
+  --text: #e0def4;
+  --text-muted: #908caa;
+  --border: #403d52;
+  --outline: #6e6a86;
+
+  --error: #eb6f92;
+  --warning: #f6c177;
+  --success: #9ccfd8;
+
+  --glass-bg: rgba(31, 29, 46, 0.75);
+  --glass-border: rgba(235, 111, 146, 0.2);
+  --specular: rgba(255, 255, 255, 0.18);
+
+  --aurora: linear-gradient(135deg, #eb6f92 0%, #ea9a97 50%, #f6c177 100%);
+  --aurora-soft: linear-gradient(135deg, rgba(235, 111, 146, 0.25) 0%, rgba(246, 193, 119, 0.18) 100%);
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+  --shadow-aurora: 0 0 24px rgba(235, 111, 146, 0.35);
+}
+
+[data-theme="emerald"] {
+  /* Emerald Modern Dark */
+  --bg: #0f1715;
+  --surface: #162320;
+  --surface-low: #0f1715;
+  --surface-variant: #1f332e;
+  --surface-high: #2a443d;
+
+  --primary: #2dd4bf;              /* Teal / Emerald */
+  --primary-companion: #38bdf8;    /* Sky */
+  --on-primary: #042f2e;
+  --primary-container: rgba(45, 212, 191, 0.22);
+
+  --text: #e6f4f1;
+  --text-muted: #8ba8a1;
+  --border: #2d4d44;
+  --outline: #477064;
+
+  --error: #fb7185;
+  --warning: #fbbf24;
+  --success: #34d399;
+
+  --glass-bg: rgba(22, 35, 32, 0.75);
+  --glass-border: rgba(45, 212, 191, 0.2);
+  --specular: rgba(255, 255, 255, 0.16);
+
+  --aurora: linear-gradient(135deg, #2dd4bf 0%, #10b981 50%, #38bdf8 100%);
+  --aurora-soft: linear-gradient(135deg, rgba(45, 212, 191, 0.25) 0%, rgba(56, 189, 248, 0.18) 100%);
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.65);
+  --shadow-aurora: 0 0 24px rgba(45, 212, 191, 0.35);
+}
+
+[data-theme="cobalt"] {
+  /* Cobalt Cyber Blue Dark */
+  --bg: #0c1222;
+  --surface: #131c35;
+  --surface-low: #0c1222;
+  --surface-variant: #1c2a4d;
+  --surface-high: #263866;
+
+  --primary: #38bdf8;              /* Cobalt / Sky */
+  --primary-companion: #818cf8;    /* Indigo */
+  --on-primary: #082f49;
+  --primary-container: rgba(56, 189, 248, 0.22);
+
+  --text: #e0f2fe;
+  --text-muted: #94a3b8;
+  --border: #334155;
+  --outline: #475569;
+
+  --error: #f43f5e;
+  --warning: #f59e0b;
+  --success: #10b981;
+
+  --glass-bg: rgba(19, 28, 53, 0.75);
+  --glass-border: rgba(56, 189, 248, 0.2);
+  --specular: rgba(255, 255, 255, 0.18);
+
+  --aurora: linear-gradient(135deg, #38bdf8 0%, #6366f1 50%, #a855f7 100%);
+  --aurora-soft: linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(99, 102, 241, 0.18) 100%);
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.7);
+  --shadow-aurora: 0 0 24px rgba(56, 189, 248, 0.35);
+}
+
+/* Constantes Geométricas & Escalas */
+:root {
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-popup: 18px;
+  --radius-full: 9999px;
+
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-xxl: 32px;
+
+  --control-height: 32px;
+  --control-height-sm: 26px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Reset & Estrutura Base
+   -------------------------------------------------------------------------- */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body.zs-body {
+  font-family: var(--font-ui);
+  background-color: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* --------------------------------------------------------------------------
+   3. Backdrops (4 Planos de Fundo para Teste de Vidro e Contraste)
+   -------------------------------------------------------------------------- */
+
+.zs-backdrop-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.4s ease, background 0.4s ease;
+}
+
+/* Aurora Backdrop (padrão) */
+[data-backdrop="aurora"] .zs-backdrop-layer {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(203, 166, 247, 0.18), transparent 45%),
+    radial-gradient(circle at 85% 15%, rgba(245, 194, 231, 0.16), transparent 40%),
+    radial-gradient(circle at 50% 75%, rgba(180, 190, 254, 0.14), transparent 50%),
+    var(--bg);
+}
+
+/* Mesh Backdrop */
+[data-backdrop="mesh"] .zs-backdrop-layer {
+  background:
+    linear-gradient(125deg, rgba(203, 166, 247, 0.12) 0%, transparent 60%),
+    linear-gradient(235deg, rgba(56, 189, 248, 0.12) 0%, transparent 60%),
+    linear-gradient(350deg, rgba(245, 194, 231, 0.1) 0%, transparent 50%),
+    var(--bg);
+}
+
+/* Grid Backdrop */
+[data-backdrop="grid"] .zs-backdrop-layer {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Solid Backdrop */
+[data-backdrop="solid"] .zs-backdrop-layer {
+  background: var(--bg);
+}
+
+/* --------------------------------------------------------------------------
+   4. Header Fixo & Navegação
+   -------------------------------------------------------------------------- */
+
+.zs-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.zs-header-container {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.zs-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.zs-logo-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--aurora);
+  color: var(--on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-aurora);
+  flex-shrink: 0;
+}
+
+.zs-brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zs-brand-badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--primary-container);
+  color: var(--primary);
+  font-weight: 600;
+  border: 1px solid var(--primary);
+}
+
+.zs-brand-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Tabs Principais */
+.zs-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-variant);
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+
+.zs-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.zs-tab-btn:hover {
+  color: var(--text);
+  background: var(--surface-high);
+}
+
+.zs-tab-btn.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--primary);
+  font-weight: 600;
+}
+
+.zs-tab-count {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.zs-tab-btn.is-active .zs-tab-count {
+  background: var(--primary-container);
+  color: var(--primary);
+}
+
+/* Controles de Header (Tema, Backdrop, Exportar) */
+.zs-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.zs-control-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zs-control-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.zs-select-wrapper {
+  position: relative;
+}
+
+.zs-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 28px 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zs-select:hover,
+.zs-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-container);
+}
+
+.zs-select-wrapper::after {
+  content: "▾";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   5. Componentes Reutilizáveis (.zs-btn, .zs-pill, .zs-badge, etc.)
+   -------------------------------------------------------------------------- */
+
+.zs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--control-height);
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  user-select: none;
+  outline: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.zs-btn:active {
+  transform: scale(0.98);
+}
+
+.zs-btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.zs-btn-primary:hover {
+  filter: brightness(1.1);
+  box-shadow: var(--shadow-aurora);
+}
+
+.zs-btn-secondary {
+  background: var(--surface-variant);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.zs-btn-secondary:hover {
+  background: var(--surface-high);
+  border-color: var(--outline);
+}
+
+.zs-btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+  border-color: transparent;
+}
+
+.zs-btn-ghost:hover {
+  background: var(--surface-variant);
+  color: var(--text);
+}
+
+.zs-btn-sm {
+  height: var(--control-height-sm);
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: var(--radius-sm);
+}
+
+/* Pílula / Chip */
+.zs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.zs-pill-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-variant);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+}
+
+/* Badges */
+.zs-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-family: var(--font-mono);
+}
+
+.zs-badge-count {
+  background: var(--on-primary);
+  color: var(--primary);
+  font-size: 11px;
+  padding: 1px 7px;
+}
+
+.zs-badge-aurora {
+  background: var(--aurora-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.zs-badge-v1 { background: rgba(203, 166, 247, 0.2); color: #cba6f7; border: 1px solid #cba6f7; }
+.zs-badge-v2 { background: rgba(166, 173, 200, 0.2); color: #cdd6f4; border: 1px solid #6c7086; }
+.zs-badge-v3 { background: rgba(148, 226, 213, 0.2); color: #94e2d5; border: 1px solid #94e2d5; }
+.zs-badge-v4 { background: rgba(249, 226, 175, 0.2); color: #f9e2af; border: 1px solid #f9e2af; }
+.zs-badge-v5 { background: rgba(243, 139, 168, 0.2); color: #f38ba8; border: 1px solid #f38ba8; }
+
+/* --------------------------------------------------------------------------
+   6. Simulador de Barra Ao Vivo (Live Bar Simulator)
+   -------------------------------------------------------------------------- */
+
+.zs-live-bar-wrapper {
+  background: var(--surface-low);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+}
+
+.zs-live-bar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.zs-live-bar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.zs-live-bar-title svg {
+  color: var(--primary);
+}
+
+.zs-live-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Palco da Barra Wayland (Layer Shell) */
+.zs-bar-stage {
+  background: rgba(15, 15, 23, 0.45);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  overflow-x: auto;
+}
+
+.zs-bar-track {
+  width: 100%;
+  height: 34px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  position: relative;
+}
+
+.zs-bar-track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--specular);
+  border-radius: var(--radius-full);
+}
+
+.zs-bar-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+}
+
+.zs-bar-cluster.is-left {
+  justify-content: flex-start;
+  flex: 1 1 0;
+}
+
+.zs-bar-cluster.is-center {
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.zs-bar-cluster.is-right {
+  justify-content: flex-end;
+  flex: 1 1 0;
+}
+
+.zs-live-widget-item {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+  position: relative;
+}
+
+.zs-live-widget-item:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.15);
+}
+
+/* --------------------------------------------------------------------------
+   7. Filtros, Busca & Container de Itens
+   -------------------------------------------------------------------------- */
+
+.zs-main {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 24px;
+  position: relative;
+  z-index: 1;
+}
+
+.zs-tab-panel {
+  display: none;
+}
+
+.zs-tab-panel.is-active {
+  display: block;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.zs-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px 18px;
+  margin-bottom: 24px;
+}
+
+.zs-search-box {
+  position: relative;
+  flex: 1 1 300px;
+}
+
+.zs-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.zs-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 34px 0 36px;
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zs-search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-container);
+}
+
+.zs-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.zs-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zs-filter-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.zs-filter-chip {
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 5px 12px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.zs-filter-chip:hover {
+  background: var(--surface-high);
+  color: var(--text);
+}
+
+.zs-filter-chip.is-active {
+  background: var(--primary-container);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   8. Seções de Widget & Popups (Cards de Variação V1..V5)
+   -------------------------------------------------------------------------- */
+
+.zs-items-container {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.zs-item-block {
+  background: var(--surface-low);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 20px 24px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s ease;
+}
+
+.zs-item-block:hover {
+  border-color: var(--outline);
+}
+
+.zs-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zs-item-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.zs-item-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.zs-item-id {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  background: var(--surface-variant);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.zs-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Grade de 5 Variações */
+.zs-variations-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 1400px) {
+  .zs-variations-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+
+.zs-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.zs-card:hover {
+  border-color: var(--outline);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.zs-card.is-selected {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--primary), var(--shadow-aurora);
+}
+
+.zs-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.zs-card-style-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Palco de Preview Interno do Card */
+.zs-card-preview {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+  position: relative;
+}
+
+.zs-popup-stage {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-popup);
+  padding: 16px;
+  box-shadow: var(--shadow-md);
+}
+
+.zs-card-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  flex-grow: 1;
+}
+
+.zs-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.zs-btn-select {
+  width: 100%;
+}
+
+.zs-card.is-selected .zs-btn-select {
+  background: var(--primary-container);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* --------------------------------------------------------------------------
+   9. Showcase de Launcher & Dock (Palcos Desktop)
+   -------------------------------------------------------------------------- */
+
+.zs-showcase-intro {
+  margin-bottom: 20px;
+}
+
+.zs-intro-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.zs-intro-title h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.zs-intro-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 860px;
+}
+
+.zs-stage-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.zs-stage-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 7px 16px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.zs-stage-btn:hover {
+  background: var(--surface-variant);
+  color: var(--text);
+}
+
+.zs-stage-btn.is-active {
+  background: var(--primary-container);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.zs-desktop-stage {
+  width: 100%;
+  min-height: 520px;
+  background: rgba(10, 10, 16, 0.6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  margin-bottom: 28px;
+}
+
+.zs-desktop-stage-dock {
+  align-items: flex-end;
+  padding-bottom: 28px;
+}
+
+.zs-desktop-wallpaper {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.15;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   10. Modais (Export JSON & Zoom Preview)
+   -------------------------------------------------------------------------- */
+
+.zs-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.zs-modal.is-open {
+  display: flex;
+  animation: modalFadeIn 0.2s ease;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.zs-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.zs-modal-dialog {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 680px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  overflow: hidden;
+}
+
+.zs-modal-dialog-large {
+  max-width: 960px;
+}
+
+.zs-modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.zs-modal-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.zs-modal-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 20px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 4px;
+}
+
+.zs-modal-close:hover {
+  color: var(--text);
+}
+
+.zs-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.zs-modal-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+}
+
+.zs-code-wrapper {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.zs-modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: var(--surface-low);
+}
+
+/* --------------------------------------------------------------------------
+   11. Toast de Feedback
+   -------------------------------------------------------------------------- */
+
+.zs-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 300;
+  background: var(--surface-high);
+  border: 1px solid var(--primary);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-aurora);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateY(100px);
+  opacity: 0;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.zs-toast.is-visible {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.zs-toast-icon {
+  color: var(--success);
+  font-weight: 800;
+}
+
+/* --------------------------------------------------------------------------
+   12. Micro-Componentes & Estilos Injetáveis nos Previews dos Widgets
+   -------------------------------------------------------------------------- */
+
+/* Estilos de Widget Genéricos para uso em data/*.js */
+.zs-widget-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.zs-widget-v1 {
+  background: rgba(30, 30, 46, 0.65);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.zs-widget-v2 {
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.zs-widget-v3 {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+
+.zs-widget-v4 {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--primary);
+}
+
+.zs-widget-v5 {
+  background: var(--aurora-soft);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-full);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Slider Interativo */
+.zs-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  outline: none;
+}
+
+.zs-slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  cursor: pointer;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 6px var(--primary);
+}
+
+/* Toggle Switch Interativo */
+.zs-toggle {
+  width: 36px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  border: 1px solid var(--border);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.zs-toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--text-muted);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.zs-toggle.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.zs-toggle.is-active::after {
+  transform: translateX(16px);
+  background: var(--on-primary);
+}

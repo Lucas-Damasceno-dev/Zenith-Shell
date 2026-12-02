@@ -38,18 +38,17 @@ class TestS12FontLauncher(unittest.TestCase):
         """Verifica a presença do campo text_field para appearance.fontUI."""
         self.assertIn('"input_appearance_font_ui"', self.appearance_src, "input_appearance_font_ui ausente")
         self.assertIn('"appearance.fontUI"', self.appearance_src, "appearance.fontUI ausente em appearance.luau")
-        self.assertIn('"JetBrainsMono Nerd Font"', self.appearance_src, "Default canônico JetBrainsMono Nerd Font ausente")
+        self.assertIn('"Inter"', self.appearance_src, "Default canônico Inter ausente")
 
         # Verifica chamada C.text_field com parâmetros corretos
-        pattern = r'C\.text_field\(\s*"input_appearance_font_ui"\s*,\s*"appearance\.fontUI"\s*,\s*"JetBrainsMono Nerd Font"'
+        pattern = r'C\.text_field\(\s*"input_appearance_font_ui"\s*,\s*"appearance\.fontUI"\s*,\s*"Inter"'
         self.assertRegex(self.appearance_src, pattern, "C.text_field para fontUI com parâmetros divergentes")
 
     def test_appearance_font_chips(self):
-        """Verifica os chips de sugestão de fontes comuns (variantes Nerd Font instaladas)."""
+        """Verifica os chips de sugestão de fontes comuns."""
         self.assertIn('"chip_appearance_font_"', self.appearance_src, "Prefixo de chips chip_appearance_font_ ausente")
-        for font in ["JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font Mono"]:
+        for font in ["Inter", "JetBrainsMono Nerd Font", "Noto Sans", "Cantarell"]:
             self.assertIn(f'value = "{font}"', self.appearance_src, f"Chip de sugestão para fonte '{font}' ausente")
-            self.assertIn(f'value = "{font}"', self.appearance_src, f"Rótulo do chip para fonte '{font}' ausente")
 
     def test_appearance_typography_section(self):
         """Verifica se existe a seção Tipografia em appearance.luau."""

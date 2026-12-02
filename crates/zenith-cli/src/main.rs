@@ -203,6 +203,7 @@ fn send_socket_command(cmd: &str) -> Result<(), Box<dyn std::error::Error>> {
 
 fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Box<dyn std::error::Error>> {
     init_logging();
+    zenith_core::process::ensure_runtime_path();
     info!("Starting Zenith Desktop Shell (Engine Base v3)...");
 
     // Script principal: argumento explícito > config_dirs() (ZENITH_CONFIG_DIR, XDG, ~/.config, repo).
@@ -791,11 +792,48 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     Ok(())
 }
 
-/// `appearance.fontUI` do config.json declarativo (sem iniciar o StorageEngine).
+fn non_empty_str(val: Option<&serde_json::Value>) -> Option<String> {
+    val?.as_str()
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .map(String::from)
+}
+
+fn extract_ui_font(obj: &serde_json::Value) -> Option<String> {
+    non_empty_str(obj.get("appearance.fontUI"))
+        .or_else(|| non_empty_str(obj.get("appearance").and_then(|a| a.get("fontUI"))))
+}
+
+fn font_from_storage_json(root: &serde_json::Value) -> Option<String> {
+    root.get("overrides")
+        .and_then(extract_ui_font)
+        .or_else(|| extract_ui_font(root))
+}
+
+fn read_json_file(path: &Path) -> Option<serde_json::Value> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn configured_ui_font_from(storage_path: Option<&Path>, config_path: Option<&Path>) -> Option<String> {
+    if let Some(font) = storage_path
+        .and_then(read_json_file)
+        .as_ref()
+        .and_then(font_from_storage_json)
+    {
+        return Some(font);
+    }
+    config_path
+        .and_then(read_json_file)
+        .as_ref()
+        .and_then(extract_ui_font)
+}
+
+/// `appearance.fontUI` com precedência para `storage.json` (overrides de runtime) sobre `config.json`.
 fn configured_ui_font() -> Option<String> {
-    let path = zenith_core::paths::find_config_file("config.json")?;
-    let root: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
-    root.get("appearance")?.get("fontUI")?.as_str().map(str::trim).filter(|f| !f.is_empty()).map(String::from)
+    let storage_path = zenith_runtime::StorageEngine::default_storage_path();
+    let config_path = zenith_core::paths::find_config_file("config.json");
+    configured_ui_font_from(Some(&storage_path), config_path.as_deref())
 }
 
 fn run_repl() -> Result<(), Box<dyn std::error::Error>> {
@@ -887,4 +925,116 @@ fn run_repl() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "zenith_cli_font_test_{}_{}_{}",
+            label,
+            std::process::id(),
+            SEQ.fetch_add(1, AtomicOrdering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn test_configured_ui_font_storage_v2_nested_overrides_config() {
+        let dir = make_temp_dir("v2_nested");
+        let storage = dir.join("storage.json");
+        let config = dir.join("config.json");
+
+        fs::write(&config, r#"{"appearance": {"fontUI": "Inter"}}"#).unwrap();
+        fs::write(
+            &storage,
+            r#"{"version": 2, "overrides": {"appearance": {"fontUI": "Fira Sans"}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("Fira Sans")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_configured_ui_font_storage_flat_and_nested_root_override_config() {
+        let dir = make_temp_dir("flat_root");
+        let storage = dir.join("storage.json");
+        let config = dir.join("config.json");
+
+        fs::write(&config, r#"{"appearance": {"fontUI": "Inter"}}"#).unwrap();
+
+        // Chave plana dentro de overrides (v2)
+        fs::write(
+            &storage,
+            r#"{"version": 2, "overrides": {"appearance.fontUI": "JetBrainsMono Nerd Font"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("JetBrainsMono Nerd Font")
+        );
+
+        // Chave plana na raiz do storage.json
+        fs::write(&storage, r#"{"appearance.fontUI": "IBM Plex Sans"}"#).unwrap();
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("IBM Plex Sans")
+        );
+
+        // Chave aninhada na raiz do storage.json
+        fs::write(&storage, r#"{"appearance": {"fontUI": "Ubuntu"}}"#).unwrap();
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("Ubuntu")
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_configured_ui_font_falls_back_to_config_when_storage_empty_missing_or_invalid() {
+        let dir = make_temp_dir("fallback");
+        let storage = dir.join("storage.json");
+        let config = dir.join("config.json");
+
+        fs::write(&config, r#"{"appearance": {"fontUI": "Inter"}}"#).unwrap();
+
+        // Ausente
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("Inter")
+        );
+
+        // String vazia / espaços em storage.json
+        fs::write(
+            &storage,
+            r#"{"version": 2, "overrides": {"appearance": {"fontUI": "   "}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("Inter")
+        );
+
+        // JSON inválido em storage.json
+        fs::write(&storage, r#"{not valid json"#).unwrap();
+        assert_eq!(
+            configured_ui_font_from(Some(&storage), Some(&config)).as_deref(),
+            Some("Inter")
+        );
+
+        // Sem config.json nem storage.json válidos
+        assert_eq!(configured_ui_font_from(Some(&storage), None), None);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

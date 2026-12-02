@@ -200,7 +200,7 @@ local function Workspaces(props: any?)
             border_radius = Theme.radius.sm,
             hover_background = Theme.hover,
             cursor = "pointer",
-            tooltip = string.format("Workspace %s • %d janela(s)", ws.name, ws.windows),
+            tooltip = Common.tooltip("workspaces", string.format("Workspace %s • %d janela(s)", ws.name, ws.windows)),
             on_click = function()
                 Zenith.dispatch("workspace", target)
             end,

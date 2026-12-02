@@ -89,18 +89,29 @@ local function show_qr_code(ssid: string)
     if Overlay.is_preview() then
         return
     end
-    Zenith.spawn("bash", {
-        "-c",
-        -- Mesmo fluxo de scripts/system/wifi_qrcode.sh da Quickshell: QR (qrencode) aberto no imv/xdg-open.
-        -- A senha nunca vai para notificação (ficaria no histórico).
-        'pass=$(nmcli -s -g 802-11-wireless-security.psk connection show "$1" 2>/dev/null || true); auth=WPA; [ -n "$pass" ] || auth=nopass; '
-            .. 'out="${XDG_RUNTIME_DIR:-/tmp}/zenith-wifi-qr.png"; '
-            .. 'if command -v qrencode >/dev/null 2>&1; then qrencode -s 8 -m 2 -o "$out" "WIFI:S:$1;T:$auth;P:$pass;;" && '
-            .. '{ command -v imv >/dev/null 2>&1 && imv "$out" || xdg-open "$out"; } >/dev/null 2>&1 & '
-            .. 'else notify-send -a Zenith "Wi-Fi" "Instale qrencode para compartilhar por QR" 2>/dev/null; fi',
-        "--",
-        ssid,
-    })
+    local spawn_fn = (Zenith :: any).spawn
+    if type(spawn_fn) ~= "function" then
+        return
+    end
+    local ok, p = pcall(function()
+        return Zenith.spawn("bash", {
+            "-c",
+            -- Mesmo fluxo de scripts/system/wifi_qrcode.sh da Quickshell: QR (qrencode) aberto no imv/xdg-open.
+            -- A senha nunca vai para notificação (ficaria no histórico).
+            'pass=$(nmcli -s -g 802-11-wireless-security.psk connection show "$1" 2>/dev/null || true); auth=WPA; [ -n "$pass" ] || auth=nopass; '
+                .. 'out="${XDG_RUNTIME_DIR:-/tmp}/zenith-wifi-qr.png"; '
+                .. 'if command -v qrencode >/dev/null 2>&1; then qrencode -s 8 -m 2 -o "$out" "WIFI:S:$1;T:$auth;P:$pass;;" && '
+                .. '{ command -v imv >/dev/null 2>&1 && imv "$out" || xdg-open "$out"; } >/dev/null 2>&1 & '
+                .. 'else notify-send -a Zenith "Wi-Fi" "Instale qrencode para compartilhar por QR" 2>/dev/null; fi',
+            "--",
+            ssid,
+        }, 5000)
+    end)
+    if ok and type(p) == "table" and type(p.catch) == "function" then
+        p:catch(function(_err: any): any
+            return nil
+        end)
+    end
 end
 
 local function connect_hidden(ssid: string, password: string?)
@@ -116,7 +127,23 @@ local function connect_hidden(ssid: string, password: string?)
     Store.set("ephemeral:network.hidden_pass", "")
 end
 
+local function attach_finally(promise: any, on_done: () -> ()): boolean
+    if type(promise) ~= "table" or type(promise.finally) ~= "function" then
+        return false
+    end
+    local fp = promise:finally(on_done)
+    if type(fp) == "table" and type(fp.catch) == "function" then
+        fp:catch(function(_err: any): any
+            return nil
+        end)
+    end
+    return true
+end
+
 local function rescan_wifi()
+    if Overlay.is_preview() then
+        return
+    end
     if Store.get("ephemeral:network.rescanning", false) == true then
         return
     end
@@ -129,11 +156,14 @@ local function rescan_wifi()
         end
     end
     local p = Common.service("WifiRescan")
-    if p then
-        p:finally(finish)
+    if not attach_finally(p, finish) then
+        finish()
+        return
     end
-    local d = Zenith.delay(5000)
-    d:finally(finish)
+    local delay_fn = (Zenith :: any).delay
+    if type(delay_fn) == "function" then
+        attach_finally(Zenith.delay(5000), finish)
+    end
 end
 
 Keys.on("network", function(key: string, mods: any): any

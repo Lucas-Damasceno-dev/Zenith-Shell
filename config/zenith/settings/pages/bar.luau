@@ -413,6 +413,11 @@ local function BarPage()
         end
         return {
             C.section("Visibilidade", "Como a barra divide a tela com as janelas.", behavior),
+            C.section("Dicas", "Balões informativos sobre os widgets da barra.", {
+                C.row({
+                    C.toggle("toggle_bar_tooltips", "bar.tooltips", false, "󰋽", "Dicas ao passar o mouse", "Exibe balões de texto sobre os widgets da barra"),
+                }),
+            }),
             C.section("Camada", "Sobreposição da barra em relação às outras janelas.", {
                 C.chips("chip_bar_layer_", "bar.layer", "top", {
                     { value = "top", label = "Acima das janelas" },

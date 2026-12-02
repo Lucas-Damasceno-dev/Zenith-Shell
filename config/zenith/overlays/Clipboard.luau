@@ -169,10 +169,51 @@ local function extract_domain(url: string): string
     return domain or no_proto
 end
 
+local function attach_catch(promise: any, on_error: ((err: any) -> ())?)
+    if type(promise) == "table" and type(promise.catch) == "function" then
+        promise:catch(function(err: any): any
+            if on_error then
+                on_error(err)
+            end
+            return nil
+        end)
+    end
+end
+
+local function spawn_safe(cmd: string, args: { string }, timeout_ms: number?, on_error: ((err: any) -> ())?)
+    local spawn_fn = (Zenith :: any).spawn
+    if type(spawn_fn) ~= "function" then
+        if on_error then
+            on_error("spawn_unavailable")
+        end
+        return
+    end
+    local ok, p = pcall(function()
+        return Zenith.spawn(cmd, args, timeout_ms)
+    end)
+    if not ok or type(p) ~= "table" then
+        if on_error then
+            on_error("spawn_failed")
+        end
+        return
+    end
+    if type(p.andThen) == "function" then
+        local chained = p:andThen(function(res: any): any
+            if type(res) == "table" and res.code ~= nil and res.code ~= 0 and on_error then
+                on_error("exit_code_" .. tostring(res.code))
+            end
+            return nil
+        end)
+        attach_catch(chained, on_error)
+    else
+        attach_catch(p, on_error)
+    end
+end
+
 local function ensure_image_preview(clip_id: string): string
     local out_file = PREVIEW_DIR .. "/" .. clip_id .. ".png"
     if not Overlay.is_preview() then
-        Zenith.spawn("bash", {
+        spawn_safe("bash", {
             "-c",
             'mkdir -p "$1" && if [ ! -s "$2" ]; then cliphist "decode" "$3" > "$2" 2>/dev/null || rm -f "$2"; fi',
             "--",
@@ -255,7 +296,9 @@ local function ClipboardOverlay()
         if confirm_clear then
             on_clear = function()
                 Store.set("ui.clipboard.confirm_clear", false)
-                Zenith.spawn("cliphist", { "wipe" })
+                spawn_safe("cliphist", { "wipe" }, 3000, function(_err: any)
+                    Store.set("ephemeral:clipboard.status", "Falha ao limpar histórico")
+                end)
             end
         else
             on_clear = function()
@@ -394,7 +437,7 @@ local function ClipboardOverlay()
                             gap = 4,
                             children = {
                                 Overlay.icon_button("clipboard_open_" .. tostring(i), "󰌹", function()
-                                    pcall(Zenith.spawn, "xdg-open", { raw_text }, 3000)
+                                    spawn_safe("xdg-open", { raw_text }, 3000)
                                 end, "Abrir no navegador"),
                                 Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", function()
                                     toggle_pin(item_id_str, raw_text)
@@ -464,7 +507,7 @@ local function ClipboardOverlay()
     if #items > 0 then
         table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico...", function()
             if first_item_id then
-                (Zenith :: any).exec("clipboard:copy:" .. tostring(first_item_id))
+                Zenith.action("clipboard:copy:" .. tostring(first_item_id))
                 Zenith.close()
             end
         end))
