@@ -53,10 +53,8 @@ ALLOWED_RUNTIME_STORE_KEYS = {
     "services.pomodoro.target_end_at",
 }
 
-# Only 1 remaining item requires Rust D-Bus NetworkManager GetSecrets implementation:
-PENDING_OVERLAY_BUGS: set[tuple[str, str, str]] = {
-    ("forbidden_cli_in_spawn", "config/zenith/overlays/Network.luau", "show_qr_code:nmcli"),
-}
+# All confirmed overlay/launcher audit items resolved:
+PENDING_OVERLAY_BUGS: set[tuple[str, str, str]] = set()
 
 
 def strip_comments_preserve_lines(src: str) -> str:
@@ -612,10 +610,7 @@ class TestOverlaysControlsExhaustive(unittest.TestCase):
                 for cli in FORBIDDEN_SPAWN_CLIS:
                     cli_re = re.compile(r"\b" + re.escape(cli) + r"\b")
                     if cli_re.search(cmd_arg) or cli_re.search(argv_arg):
-                        if rel == "config/zenith/overlays/Network.luau" and cli == "nmcli":
-                            found_bugs.add(("forbidden_cli_in_spawn", rel, "show_qr_code:nmcli"))
-                        else:
-                            self.fail(f"{rel}:{line} Zenith.spawn references forbidden CLI {cli!r}")
+                        self.fail(f"{rel}:{line} Zenith.spawn references forbidden CLI {cli!r}")
 
             # Check ephemeral:* loading/fetching/scanning/syncing/translating flags paired with Promises
             for m in re.finditer(

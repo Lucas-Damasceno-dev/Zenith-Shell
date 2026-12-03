@@ -2,7 +2,7 @@
 -- Zenith Desktop Shell — Overlay Rede
 -- Estado da conexão (Ethernet/Wi-Fi), rádio Wi-Fi, busca/filtro de redes e lista de redes próximas.
 -- Rede protegida abre o campo de senha na própria linha (Enter conecta; vazio reaproveita o perfil salvo).
--- A conexão roda no engine via nmcli por argumentos (sem shell) e o resultado chega como notificação.
+-- A conexão roda no engine via NetworkManager (sem shell) e o resultado chega como notificação.
 -- Paridade Quickshell: conexão a redes ocultas, ações de rede ativa (desconectar, esquecer com confirmação, QR code).
 
 local Store = Zenith.import("core/store")
@@ -33,7 +33,7 @@ local function signal_icon(signal: number): string
     return WIFI_ICONS[math.max(1, math.min(5, math.floor(signal / 25) + 1))]
 end
 
--- nmcli lista um AP por BSSID: uma linha por SSID (a de melhor sinal), conectada primeiro
+-- O scan lista um AP por BSSID: uma linha por SSID (a de melhor sinal), conectada primeiro
 local function dedupe(raw: { any }): { any }
     local best: { [string]: any } = {}
     for _, n in ipairs(raw) do
@@ -88,6 +88,10 @@ local function forget_wifi(ssid: string)
     Store.set("ephemeral:network.forget." .. ssid, nil)
 end
 
+local function qr_escape(val: string): string
+    return (string.gsub(val, "([\\;,:])", "\\%1"))
+end
+
 local function show_qr_code(ssid: string)
     if Overlay.is_preview() then
         return
@@ -96,22 +100,36 @@ local function show_qr_code(ssid: string)
     if type(spawn_fn) ~= "function" then
         return
     end
-    local ok, p = pcall(function()
-        return Zenith.spawn("bash", {
-            "-c",
-            -- Mesmo fluxo de scripts/system/wifi_qrcode.sh da Quickshell: QR (qrencode) aberto no imv/xdg-open.
-            -- A senha nunca vai para notificação (ficaria no histórico).
-            'pass=$(nmcli -s -g 802-11-wireless-security.psk connection show "$1" 2>/dev/null || true); auth=WPA; [ -n "$pass" ] || auth=nopass; '
-                .. 'out="${XDG_RUNTIME_DIR:-/tmp}/zenith-wifi-qr.png"; '
-                .. 'if command -v qrencode >/dev/null 2>&1; then qrencode -s 8 -m 2 -o "$out" "WIFI:S:$1;T:$auth;P:$pass;;" && '
-                .. '{ command -v imv >/dev/null 2>&1 && imv "$out" || xdg-open "$out"; } >/dev/null 2>&1 & '
-                .. 'else notify-send -a Zenith "Wi-Fi" "Instale qrencode para compartilhar por QR" 2>/dev/null; fi',
-            "--",
-            ssid,
-        }, 5000)
+    local pw_promise = Common.service("WifiGetPassword", ssid)
+    if type(pw_promise) ~= "table" or type(pw_promise.andThen) ~= "function" then
+        return
+    end
+    local chained = pw_promise:andThen(function(raw_pass: any): any
+        local pass = if type(raw_pass) == "string" then raw_pass else ""
+        local ok, p = pcall(function()
+            return Zenith.spawn("bash", {
+                "-c",
+                -- Mesmo fluxo de scripts/system/wifi_qrcode.sh da Quickshell: QR (qrencode) aberto no imv/xdg-open.
+                -- A senha nunca vai para notificação (ficaria no histórico).
+                'auth=WPA; [ -n "$2" ] || auth=nopass; '
+                    .. 'out="${XDG_RUNTIME_DIR:-/tmp}/zenith-wifi-qr.png"; '
+                    .. 'if command -v qrencode >/dev/null 2>&1; then umask 077 && qrencode -s 8 -m 2 -o "$out" "WIFI:S:$1;T:$auth;P:$2;;" && '
+                    .. '{ command -v imv >/dev/null 2>&1 && imv "$out" || xdg-open "$out"; } >/dev/null 2>&1 & '
+                    .. 'else notify-send -a Zenith "Wi-Fi" "Instale qrencode para compartilhar por QR" 2>/dev/null; fi',
+                "--",
+                qr_escape(ssid),
+                qr_escape(pass),
+            }, 5000)
+        end)
+        if ok and type(p) == "table" and type(p.catch) == "function" then
+            p:catch(function(_err: any): any
+                return nil
+            end)
+        end
+        return nil
     end)
-    if ok and type(p) == "table" and type(p.catch) == "function" then
-        p:catch(function(_err: any): any
+    if type(chained) == "table" and type(chained.catch) == "function" then
+        chained:catch(function(_err: any): any
             return nil
         end)
     end

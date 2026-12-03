@@ -11,7 +11,7 @@ use mlua::prelude::*;
 use crate::async_bridge::promise_for_task;
 use crate::worker::{TaskOutput, WorkerThreadPool};
 
-/// Nomes das ações com efeito colateral: `LuauRuntime::new_isolated` as torna inertes (testes).
+/// Nomes das ações com efeito colateral ou leitura de segredos: `LuauRuntime::new_isolated` as torna inertes (testes).
 pub const MUTATING_ACTIONS: &[&str] = &[
     "BluetoothScan",
     "BluetoothPair",
@@ -19,6 +19,8 @@ pub const MUTATING_ACTIONS: &[&str] = &[
     "WifiDisconnect",
     "WifiForget",
     "WifiRescan",
+    "WifiGetPassword",
+    "wifi_get_password",
     "ConnectHiddenWifi",
     "SetSourceVolume",
     "ToggleSourceMute",
@@ -95,6 +97,12 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
     let p = Arc::clone(&pool);
     let f = lua.create_function(move |lua, ()| submit(lua, &p, || done(NetworkService::request_scan())))?;
     set_both(services, "WifiRescan", "wifi_rescan", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, ssid: String| {
+        submit(lua, &p, move || NetworkService::wifi_get_password(&ssid).map(TaskOutput::Text))
+    })?;
+    set_both(services, "WifiGetPassword", "wifi_get_password", f)?;
 
     let f = lua.create_function(|_, (ssid, password): (String, Option<String>)| {
         NetworkService::connect_hidden_wifi_async(&ssid, password.as_deref());

@@ -17,7 +17,7 @@ SPAWN_RE = re.compile(r'Zenith\.(?:spawn|exec)\("(%s)"' % "|".join(CLIS))
 CMD_RE = re.compile(r'"cmd:(%s)\b' % "|".join(CLIS))
 NATIVE = (
     "BluetoothScan", "BluetoothPair", "BluetoothRemove", "WifiDisconnect", "WifiForget", "WifiRescan",
-    "ConnectHiddenWifi", "AudioSource", "SetSourceVolume", "ToggleSourceMute", "AudioStreams",
+    "WifiGetPassword", "ConnectHiddenWifi", "AudioSource", "SetSourceVolume", "ToggleSourceMute", "AudioStreams",
     "SetStreamVolume", "ToggleStreamMute", "MediaSeek", "HyprKeyword",
 )
 
@@ -70,6 +70,17 @@ class TestNativeServiceActions(unittest.TestCase):
         mpris = (ROOT / "crates" / "zenith-services" / "src" / "mpris.rs").read_text(encoding="utf-8")
         for cmd in ("shuffle", "loop", "volume_up", "seek_forward", "seek_back"):
             self.assertIn(f'"{cmd}"', mpris)
+
+    def test_wifi_qr_uses_native_secret_lookup(self):
+        """Network.luau QR code must use Zenith.Services.WifiGetPassword without nmcli."""
+        net_luau = (ZENITH / "overlays" / "Network.luau").read_text(encoding="utf-8")
+        self.assertIn('Common.service("WifiGetPassword", ssid)', net_luau)
+        self.assertNotIn("nmcli", net_luau)
+        rust_net = (ROOT / "crates" / "zenith-services" / "src" / "network.rs").read_text(encoding="utf-8")
+        self.assertIn("pub fn wifi_get_password(", rust_net)
+        self.assertIn("GetSecrets", rust_net)
+        rust_act = (ROOT / "crates" / "zenith-runtime" / "src" / "native_actions.rs").read_text(encoding="utf-8")
+        self.assertIn('"wifi_get_password"', rust_act)
 
 
 if __name__ == "__main__":

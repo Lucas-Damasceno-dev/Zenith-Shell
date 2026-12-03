@@ -335,6 +335,170 @@ impl NetworkService {
         }
     }
 
+    /// SSID UTF-8 de `802-11-wireless.ssid` (array de bytes `ay`) de um mapa `GetSettings`.
+    pub fn settings_wifi_ssid(cfg: &HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>) -> Option<String> {
+        match cfg.get("802-11-wireless")?.get("ssid").map(|v| &**v) {
+            Some(zbus::zvariant::Value::Array(arr)) => {
+                let bytes: Option<Vec<u8>> = arr
+                    .iter()
+                    .map(|item| match item {
+                        zbus::zvariant::Value::U8(b) => Some(*b),
+                        _ => None,
+                    })
+                    .collect();
+                bytes.and_then(|b| String::from_utf8(b).ok())
+            }
+            Some(zbus::zvariant::Value::Str(s)) => Some(s.as_str().to_string()),
+            _ => None,
+        }
+    }
+
+    /// Indica se um perfil `GetSettings` do NetworkManager é Wi-Fi compatível com `ssid`
+    /// (por `connection.id` ou por `802-11-wireless.ssid`).
+    pub fn settings_matches_wifi(
+        cfg: &HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>,
+        ssid: &str,
+    ) -> bool {
+        let conn_type = cfg
+            .get("connection")
+            .and_then(|c| c.get("type"))
+            .and_then(|v| match &**v {
+                zbus::zvariant::Value::Str(s) => Some(s.as_str()),
+                _ => None,
+            });
+        if let Some(t) = conn_type {
+            if t != "802-11-wireless" && !cfg.contains_key("802-11-wireless") {
+                return false;
+            }
+        }
+        Self::settings_id(cfg).as_deref() == Some(ssid)
+            || Self::settings_wifi_ssid(cfg).as_deref() == Some(ssid)
+    }
+
+    /// Extrai `802-11-wireless-security.psk` da resposta de `GetSecrets("802-11-wireless-security")`.
+    pub fn secrets_wifi_psk(
+        secrets: &HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>,
+    ) -> Option<String> {
+        match secrets.get("802-11-wireless-security")?.get("psk").map(|v| &**v) {
+            Some(zbus::zvariant::Value::Str(s)) => Some(s.as_str().to_string()),
+            _ => None,
+        }
+    }
+
+    /// Obtém a senha (`802-11-wireless-security.psk`) de um perfil Wi-Fi salvo via D-Bus NetworkManager.
+    /// Retorna string vazia para redes abertas (sem seção de segurança ou sem PSK); nunca loga segredos.
+    pub fn wifi_get_password(ssid: &str) -> Result<String, String> {
+        if ssid.is_empty() {
+            return Ok(String::new());
+        }
+        let conn = crate::dbus::get_shared_system_connection().map_err(|e| e.to_string())?;
+        let active_paths: std::collections::HashSet<String> = Self::nm_proxy(
+            &conn,
+            "/org/freedesktop/NetworkManager",
+            "org.freedesktop.NetworkManager",
+        )
+        .ok()
+        .and_then(|nm| nm.get_property::<Vec<zbus::zvariant::OwnedObjectPath>>("ActiveConnections").ok())
+        .map(|actives| {
+            actives
+                .into_iter()
+                .filter_map(|ap| {
+                    let active =
+                        Self::nm_proxy(&conn, ap.as_str(), "org.freedesktop.NetworkManager.Connection.Active").ok()?;
+                    active
+                        .get_property::<zbus::zvariant::OwnedObjectPath>("Connection")
+                        .ok()
+                        .map(|p| p.as_str().to_string())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+        let settings = Self::nm_proxy(
+            &conn,
+            "/org/freedesktop/NetworkManager/Settings",
+            "org.freedesktop.NetworkManager.Settings",
+        )?;
+        let reply = settings.call_method("ListConnections", &()).map_err(|e| e.to_string())?;
+        let paths: Vec<zbus::zvariant::OwnedObjectPath> =
+            reply.body().deserialize().map_err(|e| e.to_string())?;
+
+        // (is_active, exact_id, path, has_security_section)
+        let mut candidates: Vec<(bool, bool, zbus::zvariant::OwnedObjectPath, bool)> = Vec::new();
+        for path in paths {
+            let (is_active, exact_id, has_sec) = {
+                let profile = Self::nm_proxy(
+                    &conn,
+                    path.as_str(),
+                    "org.freedesktop.NetworkManager.Settings.Connection",
+                )?;
+                let Ok(reply) = profile.call_method("GetSettings", &()) else {
+                    continue;
+                };
+                let Ok(cfg) = reply
+                    .body()
+                    .deserialize::<HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>>()
+                else {
+                    continue;
+                };
+                if !Self::settings_matches_wifi(&cfg, ssid) {
+                    continue;
+                }
+                (
+                    active_paths.contains(path.as_str()),
+                    Self::settings_id(&cfg).as_deref() == Some(ssid),
+                    cfg.contains_key("802-11-wireless-security"),
+                )
+            };
+            candidates.push((is_active, exact_id, path, has_sec));
+        }
+
+        if candidates.is_empty() {
+            return Err(format!("Nenhum perfil Wi-Fi salvo '{}'", ssid));
+        }
+
+        candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+        let mut last_err: Option<String> = None;
+        for (is_active, _, path, has_sec) in candidates {
+            if !has_sec {
+                if is_active {
+                    return Ok(String::new());
+                }
+                continue;
+            }
+            let profile = Self::nm_proxy(
+                &conn,
+                path.as_str(),
+                "org.freedesktop.NetworkManager.Settings.Connection",
+            )?;
+            match profile.call_method("GetSecrets", &("802-11-wireless-security",)) {
+                Ok(sec_reply) => {
+                    let secrets = sec_reply
+                        .body()
+                        .deserialize::<HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>>>()
+                        .map_err(|e| e.to_string())?;
+                    return Ok(Self::secrets_wifi_psk(&secrets).unwrap_or_default());
+                }
+                Err(e) => {
+                    let msg = e.to_string();
+                    if msg.contains("NoSecrets") || msg.contains("InvalidSetting") {
+                        if is_active {
+                            return Ok(String::new());
+                        }
+                        continue;
+                    }
+                    last_err = Some(msg);
+                }
+            }
+        }
+
+        match last_err {
+            Some(err) => Err(err),
+            None => Ok(String::new()),
+        }
+    }
+
     /// Pede nova varredura a todo dispositivo Wi-Fi (`Device.Wireless.RequestScan`), via D-Bus.
     pub fn request_scan() -> Result<(), String> {
         let conn = crate::dbus::get_shared_system_connection().map_err(|e| e.to_string())?;
@@ -680,6 +844,85 @@ mod tests {
         cfg.insert("connection".to_string(), con);
         assert_eq!(NetworkService::settings_id(&cfg).as_deref(), Some("Casa"));
         assert_eq!(NetworkService::settings_id(&HashMap::new()), None);
+    }
+
+    #[test]
+    fn test_settings_wifi_ssid_and_match() {
+        let mut con = HashMap::new();
+        con.insert(
+            "id".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("Casa-5G")).expect("id"),
+        );
+        con.insert(
+            "type".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("802-11-wireless")).expect("type"),
+        );
+        let mut wifi = HashMap::new();
+        wifi.insert(
+            "ssid".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("Café_5G".as_bytes())).expect("ssid"),
+        );
+        let mut cfg = HashMap::new();
+        cfg.insert("connection".to_string(), con);
+        cfg.insert("802-11-wireless".to_string(), wifi);
+
+        assert_eq!(NetworkService::settings_wifi_ssid(&cfg).as_deref(), Some("Café_5G"));
+        assert!(NetworkService::settings_matches_wifi(&cfg, "Casa-5G"));
+        assert!(NetworkService::settings_matches_wifi(&cfg, "Café_5G"));
+        assert!(!NetworkService::settings_matches_wifi(&cfg, "Outro"));
+
+        // Perfil cabeado com mesmo nome não deve casar como Wi-Fi
+        let mut wired_con = HashMap::new();
+        wired_con.insert(
+            "id".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("Café_5G")).expect("id"),
+        );
+        wired_con.insert(
+            "type".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("802-3-ethernet")).expect("type"),
+        );
+        let mut wired_cfg = HashMap::new();
+        wired_cfg.insert("connection".to_string(), wired_con);
+        assert!(!NetworkService::settings_matches_wifi(&wired_cfg, "Café_5G"));
+
+        // SSID inválido em UTF-8 retorna None com segurança
+        let mut bad_wifi = HashMap::new();
+        bad_wifi.insert(
+            "ssid".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from(&[0xffu8, 0xfeu8][..])).expect("bad"),
+        );
+        let mut bad_cfg = HashMap::new();
+        bad_cfg.insert("802-11-wireless".to_string(), bad_wifi);
+        assert_eq!(NetworkService::settings_wifi_ssid(&bad_cfg), None);
+    }
+
+    #[test]
+    fn test_secrets_wifi_psk_extraction() {
+        let mut sec = HashMap::new();
+        sec.insert(
+            "psk".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("s3nh@;segura:1")).expect("psk"),
+        );
+        let mut secrets = HashMap::new();
+        secrets.insert("802-11-wireless-security".to_string(), sec);
+        assert_eq!(
+            NetworkService::secrets_wifi_psk(&secrets).as_deref(),
+            Some("s3nh@;segura:1")
+        );
+
+        // Rede aberta / sem PSK retorna None (convertida em string vazia pelo serviço)
+        assert_eq!(NetworkService::secrets_wifi_psk(&HashMap::new()), None);
+        let mut empty_sec = HashMap::new();
+        empty_sec.insert(
+            "key-mgmt".to_string(),
+            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::from("wpa-eap")).expect("km"),
+        );
+        let mut eap_secrets = HashMap::new();
+        eap_secrets.insert("802-11-wireless-security".to_string(), empty_sec);
+        assert_eq!(NetworkService::secrets_wifi_psk(&eap_secrets), None);
+
+        // SSID vazio nunca consulta D-Bus e retorna string vazia
+        assert_eq!(NetworkService::wifi_get_password(""), Ok(String::new()));
     }
 
     #[test]

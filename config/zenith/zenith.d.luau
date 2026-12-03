@@ -616,6 +616,8 @@ type ZenithStatic = {
         wifi_forget: (id: string) -> Promise<nil>,
         WifiRescan: () -> Promise<nil>,
         wifi_rescan: () -> Promise<nil>,
+        WifiGetPassword: (ssid: string) -> Promise<string>,
+        wifi_get_password: (ssid: string) -> Promise<string>,
         ConnectHiddenWifi: (ssid: string, password: string?) -> (),
         connect_hidden_wifi: (ssid: string, password: string?) -> (),
         AudioSource: () -> { volume: number, muted: boolean, available: boolean },
