@@ -57,31 +57,31 @@ export type ActiveWindowInfo = {
 
 -- Catálogo oficial das 16 zonas do WindowSnapUtils.js
 local ZONES: { ZoneDef } = {
-    { id = "left-half", name = "Metade Esquerda", icon = "󰖲", category = "half", shortcut = "1" },
-    { id = "right-half", name = "Metade Direita", icon = "󰖲", category = "half", shortcut = "2" },
-    { id = "top-half", name = "Metade Superior", icon = "󰖲", category = "half", shortcut = "3" },
-    { id = "bottom-half", name = "Metade Inferior", icon = "󰖲", category = "half", shortcut = "4" },
-    { id = "top-left", name = "Canto Sup. Esquerdo", icon = "󰕰", category = "corner", shortcut = "Q" },
-    { id = "top-right", name = "Canto Sup. Direito", icon = "󰕰", category = "corner", shortcut = "W" },
-    { id = "bottom-left", name = "Canto Inf. Esquerdo", icon = "󰕰", category = "corner", shortcut = "A" },
-    { id = "bottom-right", name = "Canto Inf. Direito", icon = "󰕰", category = "corner", shortcut = "S" },
-    { id = "left-third", name = "Terço Esquerdo", icon = "󰘸", category = "third", shortcut = "5" },
-    { id = "center-third", name = "Terço Central", icon = "󰘸", category = "third", shortcut = "6" },
-    { id = "right-third", name = "Terço Direito", icon = "󰘸", category = "third", shortcut = "7" },
-    { id = "left-two-thirds", name = "Dois Terços Esquerda", icon = "󰘸", category = "third", shortcut = "8" },
-    { id = "right-two-thirds", name = "Dois Terços Direita", icon = "󰘸", category = "third", shortcut = "9" },
-    { id = "center-pip", name = "Centro PIP Focado", icon = "󰍹", category = "pip", shortcut = "C" },
-    { id = "corner-pip", name = "PIP Flutuante Canto", icon = "󰖯", category = "pip", shortcut = "P" },
-    { id = "maximize", name = "Maximizar com Margens", icon = "󰊓", category = "maximize", shortcut = "M" },
+    { id = "left-half", name = "Esquerda", icon = "󰖲", category = "half", shortcut = "1" },
+    { id = "right-half", name = "Direita", icon = "󰖲", category = "half", shortcut = "2" },
+    { id = "top-half", name = "Topo", icon = "󰖲", category = "half", shortcut = "3" },
+    { id = "bottom-half", name = "Base", icon = "󰖲", category = "half", shortcut = "4" },
+    { id = "top-left", name = "Sup. Esquerdo", icon = "󰕰", category = "corner", shortcut = "Q" },
+    { id = "top-right", name = "Sup. Direito", icon = "󰕰", category = "corner", shortcut = "W" },
+    { id = "bottom-left", name = "Inf. Esquerdo", icon = "󰕰", category = "corner", shortcut = "A" },
+    { id = "bottom-right", name = "Inf. Direito", icon = "󰕰", category = "corner", shortcut = "S" },
+    { id = "left-third", name = "1/3 Esquerdo", icon = "󰘸", category = "third", shortcut = "5" },
+    { id = "center-third", name = "1/3 Central", icon = "󰘸", category = "third", shortcut = "6" },
+    { id = "right-third", name = "1/3 Direito", icon = "󰘸", category = "third", shortcut = "7" },
+    { id = "left-two-thirds", name = "2/3 Esquerda", icon = "󰘸", category = "third", shortcut = "8" },
+    { id = "right-two-thirds", name = "2/3 Direita", icon = "󰘸", category = "third", shortcut = "9" },
+    { id = "center-pip", name = "PIP Centro", icon = "󰍹", category = "pip", shortcut = "C" },
+    { id = "corner-pip", name = "PIP Canto", icon = "󰖯", category = "pip", shortcut = "P" },
+    { id = "maximize", name = "Maximizar (margem)", icon = "󰊓", category = "maximize", shortcut = "M" },
 }
 
 -- Ações complementares de controle da janela ativa
 local WINDOW_ACTIONS: { WindowActionDef } = {
     { id = "maximize", name = "Maximizar", icon = "󰊓", shortcut = "M" },
     { id = "fullscreen", name = "Tela Cheia", icon = "󰊓", shortcut = "F" },
-    { id = "togglefloating", name = "Alternar Flutuante", icon = "󰉈", shortcut = "T" },
-    { id = "pin", name = "Fixar Janela", icon = "󰤱", shortcut = "K" },
-    { id = "move_monitor", name = "Mover Monitor", icon = "󰍹", shortcut = "O" },
+    { id = "togglefloating", name = "Flutuante", icon = "󰉈", shortcut = "T" },
+    { id = "pin", name = "Fixar", icon = "󰤱", shortcut = "K" },
+    { id = "move_monitor", name = "Próx. monitor", icon = "󰍹", shortcut = "O" },
 }
 
 -- Amostras isoladas estritamente para o modo de prévia (Overlay.is_preview)
@@ -567,7 +567,7 @@ local function WindowLayoutOverlay(): any
 
     if not is_prev and active == nil then
         local empty_body = {
-            Overlay.title("󰖲", "Arranjos de Janela", "Nenhuma janela ativa em foco", true),
+            Overlay.title("󰖲", "Arranjos", nil, true),
             Overlay.empty("󰖲", "Foque uma janela para aplicar arranjos e FancyZones"),
         }
         local empty_h = PAD_Y + TITLE_H + EMPTY_H + GAP
@@ -580,13 +580,13 @@ local function WindowLayoutOverlay(): any
     end
 
     local target_addr = if active then active.address else nil
-    local active_title = if active and active.title ~= "" then active.title else "Janela Ativa"
-    local active_subtitle = if active and active.class ~= "" then string.format("%s (%s)", Strings.truncate(active_title, 26), active.class) else "Selecione um arranjo de tela"
+    local active_title = if active and active.title ~= "" then active.title else "Janela ativa"
+    local active_subtitle: string? = if active and active.class ~= "" then string.format("%s (%s)", Strings.truncate(active_title, 26), active.class) else nil
 
     local current_tab = tostring(Store.get(TAB_KEY, "quick") or "quick")
 
     local body: { any } = {
-        Overlay.title("󰖲", "Arranjos de Janela", active_subtitle, true),
+        Overlay.title("󰖲", "Arranjos", active_subtitle, true),
     }
 
     -- Barra de alternância de abas (Arranjos Rápidos vs Grade FancyZones)
@@ -613,7 +613,7 @@ local function WindowLayoutOverlay(): any
                     color = if current_tab == "quick" then Theme.primary else Theme.text_muted,
                 }),
                 Zenith.Text({
-                    text = "Arranjos Rápidos",
+                    text = "Rápidos",
                     font_size = Theme.font.caption,
                     font_weight = if current_tab == "quick" then "bold" else "normal",
                     color = if current_tab == "quick" then Theme.primary else Theme.text,
@@ -642,7 +642,7 @@ local function WindowLayoutOverlay(): any
                     color = if current_tab == "fancyzones" then Theme.primary else Theme.text_muted,
                 }),
                 Zenith.Text({
-                    text = "Grade FancyZones",
+                    text = "FancyZones",
                     font_size = Theme.font.caption,
                     font_weight = if current_tab == "fancyzones" then "bold" else "normal",
                     color = if current_tab == "fancyzones" then Theme.primary else Theme.text,
@@ -664,7 +664,7 @@ local function WindowLayoutOverlay(): any
 
     if current_tab == "quick" then
         -- ── Seção 1: Metades ──
-        table.insert(body, Overlay.label("METADES (LADO A LADO)"))
+        table.insert(body, Overlay.label("METADES"))
         local halves_rows = {
             Zenith.Box({
                 direction = "row",
@@ -694,7 +694,7 @@ local function WindowLayoutOverlay(): any
         dynamic_h += SECTION_LABEL_H + (2 * BTN_H) + ROW_GAP + (2 * GAP)
 
         -- ── Seção 2: Terços & Proporções ──
-        table.insert(body, Overlay.label("TERÇOS & PROPORÇÕES"))
+        table.insert(body, Overlay.label("TERÇOS"))
         local thirds_rows = {
             Zenith.Box({
                 direction = "row",
@@ -764,7 +764,7 @@ local function WindowLayoutOverlay(): any
         dynamic_h += SECTION_LABEL_H + (3 * BTN_H) + (2 * ROW_GAP) + (2 * GAP)
 
         -- ── Seção 4: Ações de Janela ──
-        table.insert(body, Overlay.label("AÇÕES DE JANELA"))
+        table.insert(body, Overlay.label("AÇÕES"))
         local action_rows = {
             Zenith.Box({
                 direction = "row",
@@ -795,7 +795,7 @@ local function WindowLayoutOverlay(): any
         dynamic_h += SECTION_LABEL_H + (2 * BTN_H) + ROW_GAP + (2 * GAP)
     else
         -- ── Modo Grade FancyZones Completa (16 zonas em lista 2-colunas) ──
-        table.insert(body, Overlay.label("TODAS AS ZONAS FANCYZONES"))
+        table.insert(body, Overlay.label("ZONAS"))
         local fz_rows: { any } = {}
         for i = 1, #ZONES, 2 do
             local z1 = ZONES[i]
@@ -832,7 +832,7 @@ local function WindowLayoutOverlay(): any
         height = FOOTER_H,
         children = {
             Zenith.Text({
-                text = "Dica: Teclas 1-9 • Q/W/A/S • C/P • M/F/T/K/O",
+                text = "1-9 • Q/W/A/S • C/P • M/F/T/K/O",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
             }),

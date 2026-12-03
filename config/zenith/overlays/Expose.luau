@@ -357,9 +357,9 @@ local function ExposeOverlay()
     }
 
     if #clients > 0 then
-        table.insert(body, Overlay.search("expose_search_input", QUERY_KEY, "Pesquisar janelas...", function()
+        table.insert(body, Overlay.search("expose_search_input", QUERY_KEY, "Buscar...", function()
             if first_address and not is_preview then
-                (Zenith :: any).exec("focus:" .. first_address)
+                Zenith.action("focus:" .. first_address)
                 Zenith.close()
             end
         end))
@@ -547,7 +547,7 @@ local function ExposeOverlay()
     if #clients == 0 then
         table.insert(body, Overlay.empty("󰖲", "Nenhuma janela aberta"))
     elseif #rows == 0 then
-        table.insert(body, Overlay.empty("󰍉", "Nenhuma janela corresponde ao filtro"))
+        table.insert(body, Overlay.empty("󰍉", "Sem resultados"))
     else
         table.insert(body, Overlay.list("expose_list", rows))
     end

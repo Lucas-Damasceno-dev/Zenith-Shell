@@ -74,7 +74,11 @@ local function DynamicIslandOverlay()
     local is_prev = Overlay.is_preview()
 
     -- 1. Detecção de Gravação de Tela (Screen Recording)
-    local is_recording = not is_prev and (Store.get("services.recorder.recording", false) == true or Store.get("ephemeral:dynamic_island.recording", false) == true)
+    local is_recording = not is_prev and (
+        Common.service("IsRecording") == true
+        or Store.get("ephemeral:recording.active", false) == true
+        or Store.get("ephemeral:dynamic_island.recording", false) == true
+    )
 
     -- 2. Detecção de Bateria Crítica (< 20% e descarregando)
     local bat = if not is_prev then (Common.service("Battery") or {}) else {}
@@ -92,7 +96,13 @@ local function DynamicIslandOverlay()
     local active_notif = if type(notifs) == "table" and #notifs > 0 then notifs[1] else nil
 
     -- 5. Detecção de Hardware de Privacidade (Microfone / Câmera)
-    local privacy_active = not is_prev and (Store.get("services.privacy.active", false) == true or Store.get("ephemeral:dynamic_island.privacy", nil) ~= nil)
+    local audio_priv = if not is_prev then (Common.service("Audio") or {}) else {}
+    local privacy_active = not is_prev and (
+        audio_priv.mic_active == true
+        or audio_priv.source_active == true
+        or audio_priv.cam_active == true
+        or Store.get("ephemeral:dynamic_island.privacy", nil) ~= nil
+    )
 
     -- 6. Detecção de Sessão Pomodoro / Foco
     local pomodoro_active = not is_prev and (Store.get("services.pomodoro.running", false) == true or Store.get("ephemeral:dynamic_island.pomodoro", nil) ~= nil)
@@ -150,37 +160,35 @@ local function DynamicIslandOverlay()
     if is_alert_state then
         -- Estado OSD / Gravação / Bateria / Notificação / Alerta
         local icon = "󰂚"
-        local summary = "Alerta do Sistema"
+        local summary = "Alerta"
         local badge_text = "Alerta"
         local badge_color = Theme.warning
         local right_action_widget: any = nil
 
         if is_recording then
-            local rec_start = tonumber(Store.get("services.recorder.start_time", 0)) or 0
-            local rec_duration = tonumber(Store.get("services.recorder.duration", 0)) or 0
-            local rec_secs = if rec_duration > 0 then rec_duration elseif rec_start > 0 then math.max(0, os.time() - rec_start) else 0
-            local time_tag = if rec_secs > 0 then string.format(" (%02d:%02d)", math.floor(rec_secs / 60), rec_secs % 60) else ""
+            local rec_label = tostring(Store.get("ephemeral:recording.duration_label", "") or "")
+            local time_tag = if rec_label ~= "" and rec_label ~= "00:00" then (" (" .. rec_label .. ")") else ""
             icon = "󰑋"
             summary = "Gravando tela" .. time_tag
             badge_text = "REC"
             badge_color = Theme.error
-            right_action_widget = Overlay.button("island_rec_stop", "󰓛", "Parar", "recorder:stop", { danger = true })
+            right_action_widget = Overlay.button("island_rec_stop", "󰓛", "Parar", if is_prev then nil else "record:toggle", { danger = true })
         elseif is_battery_critical then
             icon = "󰂃"
-            summary = string.format("Bateria Fraca: %d%% restante", math.floor(bat_pct))
+            summary = string.format("Bateria Fraca: %d%%", math.floor(bat_pct))
             badge_text = "Energia"
             badge_color = Theme.error
             right_action_widget = Overlay.button("island_bat_open", "󰂄", "Ver", "popup:toggle:Battery")
         elseif kde_alert ~= nil then
             icon = "󰏲"
-            summary = if type(kde_alert) == "table" then tostring(kde_alert.summary or kde_alert.title or "Chamada / SMS recebido") else tostring(kde_alert)
+            summary = if type(kde_alert) == "table" then tostring(kde_alert.summary or kde_alert.title or "Chamada / SMS") else tostring(kde_alert)
             badge_text = "Telefone"
             badge_color = Theme.warning
             right_action_widget = Overlay.button("island_phone_open", "󰏲", "Ver", "popup:toggle:Phone")
         elseif active_notif ~= nil then
             local urgent_notif = (tonumber(active_notif.urgency) or 1) >= 2
             icon = if urgent_notif then "󰀦" else "󰂚"
-            summary = tostring(active_notif.summary or active_notif.body or "Notificação recebida")
+            summary = tostring(active_notif.summary or active_notif.body or "Notificação")
             badge_text = tostring(active_notif.app_name or "Notificação")
             badge_color = if urgent_notif then Theme.error else Theme.primary
             local notif_id = tonumber(active_notif.id)
@@ -202,25 +210,25 @@ local function DynamicIslandOverlay()
                 badge_color = Theme.warning
             else
                 icon = tostring(osd_data.icon or "󰂚")
-                summary = tostring(osd_data.summary or "Ajuste de Sistema")
+                summary = tostring(osd_data.summary or "Ajuste")
                 badge_text = tostring(osd_data.badge or "OSD")
                 badge_color = Theme.primary
             end
         elseif privacy_active then
             icon = "󰍬"
-            summary = "Microfone / Câmera em uso"
+            summary = "Mic / Câmera em uso"
             badge_text = "Privacidade"
             badge_color = Theme.warning
             right_action_widget = Overlay.button("island_privacy_open", "󰍬", "Ver", "popup:toggle:Audio")
         elseif pomodoro_active then
             icon = "󰄉"
-            summary = "Sessão Pomodoro em andamento"
+            summary = "Pomodoro ativo"
             badge_text = "Pomodoro"
             badge_color = Theme.primary
         elseif alert ~= nil then
             if type(alert) == "table" then
                 icon = tostring(alert.icon or "󰂚")
-                summary = tostring(alert.summary or alert.title or "Alerta do Sistema")
+                summary = tostring(alert.summary or alert.title or "Alerta")
                 badge_text = tostring(alert.badge or "Alerta")
                 badge_color = if alert.urgent == true then Theme.error else Theme.warning
             else
@@ -303,8 +311,8 @@ local function DynamicIslandOverlay()
         end
         local dynamic_accent = if not is_prev then (Store.get("ephemeral:media.dynamic_accent", nil) or Theme.primary) else Theme.primary
         island_gradient = Theme.radial_gradient(dynamic_accent, if is_playing then (if Theme.is_dark then 0.28 else 0.18) else (if Theme.is_dark then 0.16 else 0.10), 0.15, 0.15, 0.95)
-        local title_text = tostring(snap.title or "Faixa Desconhecida")
-        local artist_text = tostring(snap.artist or "Artista Desconhecido")
+        local title_text = tostring(snap.title or "Sem título")
+        local artist_text = tostring(snap.artist or "Desconhecido")
         local play_icon = if is_playing then "󰏤" else "󰐊"
 
         local length = tonumber(snap.length) or 0
@@ -443,9 +451,9 @@ local function DynamicIslandOverlay()
             width = "100%",
             height = MEDIA_BTN_H,
             children = {
-                Overlay.button("island_media_prev", "󰒮", "Anterior", "media:previous", { grow = true }),
-                Overlay.button("island_media_toggle", play_icon, if is_playing then "Pausar" else "Tocar", "media:play_pause", { accent = true, grow = true }),
-                Overlay.button("island_media_next", "󰒭", "Próxima", "media:next", { grow = true }),
+                Overlay.button("island_media_prev", "󰒮", "Anterior", if is_prev then nil else "media:previous", { grow = true }),
+                Overlay.button("island_media_toggle", play_icon, if is_playing then "Pausar" else "Tocar", if is_prev then nil else "media:play_pause", { accent = true, grow = true }),
+                Overlay.button("island_media_next", "󰒭", "Próxima", if is_prev then nil else "media:next", { grow = true }),
             },
         }))
     else
@@ -476,7 +484,7 @@ local function DynamicIslandOverlay()
                             color = Theme.text,
                         }),
                         Zenith.Text({
-                            text = "Sistema Desktop • Pronto",
+                            text = "Pronto",
                             font_size = Theme.font.caption,
                             color = Theme.text_muted,
                         }),

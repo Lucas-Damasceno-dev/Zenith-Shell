@@ -335,7 +335,7 @@ local function TranslatorOverlay()
                         gap = 1,
                         children = {
                             Zenith.Text({
-                                text = "Tradutor Rápido",
+                                text = "Tradutor",
                                 font_size = Theme.font.title,
                                 font_weight = "bold",
                                 color = Theme.text,
@@ -376,7 +376,7 @@ local function TranslatorOverlay()
         width = "100%",
         children = {
             Zenith.Text({
-                text = "TEXTO ORIGINAL (" .. source_lang .. ")",
+                text = "ORIGINAL (" .. source_lang .. ")",
                 font_size = Theme.font.caption,
                 font_weight = "bold",
                 color = Theme.text_muted,
@@ -445,7 +445,7 @@ local function TranslatorOverlay()
         children = {
             Zenith.TextInput({
                 id = "translator_text_input",
-                placeholder = "Digite ou cole um texto para traduzir (Enter para enviar)...",
+                placeholder = "Digite ou cole (Enter traduz)...",
                 text = input_text,
                 color = Theme.text,
                 font_size = Theme.font.body,
@@ -485,19 +485,12 @@ local function TranslatorOverlay()
                 font_weight = "bold",
                 color = Theme.primary,
             }),
-            if #translated_text > 0 and translated_text ~= "Traduzindo..." then
-                Zenith.Text({
-                    text = "Pronto para cópia",
-                    font_size = Theme.font.caption,
-                    color = Theme.text_muted,
-                })
-            else nil,
         },
     })
 
     local display_trans = if #translated_text > 0
         then translated_text
-        else (if is_translating then "Traduzindo..." else "Aguardando texto para traduzir...")
+        else (if is_translating then "Traduzindo..." else "Aguardando texto...")
 
     local trans_result_box = Zenith.Box({
         width = "100%",

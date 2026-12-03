@@ -172,28 +172,28 @@ local SAMPLE_APPS = {
     },
     {
         name = "Navegador Web",
-        comment = "Navegador de internet veloz e seguro",
+        comment = "Navegador web",
         exec = "brave",
         icon = "brave-browser",
         categories = { "Network", "WebBrowser" },
     },
     {
         name = "Editor de Código",
-        comment = "Ambiente de desenvolvimento",
+        comment = "Editor e IDE",
         exec = "code",
         icon = "code",
         categories = { "Development", "IDE" },
     },
     {
         name = "Gerenciador de Arquivos",
-        comment = "Acesse e organize seus arquivos",
+        comment = "Gerenciador de arquivos",
         exec = "foot --app-id floating-yazi -e yazi",
         icon = "yazi",
         categories = { "System", "FileManager" },
     },
     {
         name = "Reprodutor de Música",
-        comment = "Ouça suas músicas e podcasts",
+        comment = "Músicas e podcasts",
         exec = "spotify",
         icon = "spotify",
         categories = { "AudioVideo", "Audio", "Player" },
@@ -668,21 +668,21 @@ local function Launcher()
             local clamped = math.max(0, math.min(150, vol_num))
             table.insert(vol_items, {
                 label = string.format("Volume %d%%", clamped),
-                desc = string.format("Definir volume da saída de áudio para %d%%", clamped),
+                desc = string.format("Volume para %d%%", clamped),
                 action = "audio:set_volume:" .. tostring(clamped),
                 is_mute = false,
             })
         else
             table.insert(vol_items, {
-                label = "Volume: Alternar Mute",
-                desc = "Mutar ou desmutar saída padrão de áudio",
+                label = "Alternar mudo",
+                desc = "Silenciar áudio",
                 action = "audio:toggle_mute",
                 is_mute = true,
             })
             for _, pct in ipairs({ 25, 50, 75, 100 }) do
                 table.insert(vol_items, {
                     label = string.format("Volume %d%%", pct),
-                    desc = string.format("Definir volume para %d%%", pct),
+                    desc = string.format("Volume para %d%%", pct),
                     action = "audio:set_volume:" .. tostring(pct),
                     is_mute = false,
                 })
@@ -707,14 +707,14 @@ local function Launcher()
             local clamped = math.max(1, math.min(100, bri_num))
             table.insert(bri_items, {
                 label = string.format("Brilho %d%%", clamped),
-                desc = string.format("Ajustar brilho da tela para %d%%", clamped),
+                desc = string.format("Brilho para %d%%", clamped),
                 action = "brightness:set:" .. tostring(clamped),
             })
         else
             for _, pct in ipairs({ 25, 50, 75, 100 }) do
                 table.insert(bri_items, {
                     label = string.format("Brilho %d%%", pct),
-                    desc = string.format("Ajustar brilho da tela para %d%%", pct),
+                    desc = string.format("Brilho para %d%%", pct),
                     action = "brightness:set:" .. tostring(pct),
                 })
             end
@@ -954,7 +954,7 @@ local function Launcher()
                 hover_background = if is_prev then nil else Theme.surface_container_high,
                 hover_border_color = if is_active or is_prev then nil else Theme.alpha(Theme.outline, 0.42),
                 cursor = if is_prev then "default" else "pointer",
-                tooltip = string.format("%s (Prefixo: %s)", m.label, if #m.prefix > 0 then m.prefix else "nenhum"),
+                tooltip = if #m.prefix > 0 then string.format("%s (%s)", m.label, m.prefix) else m.label,
                 on_click = if is_prev then nil else function()
                     set_search_mode_prefix(m.prefix)
                 end,
@@ -1059,7 +1059,7 @@ local function Launcher()
                             }),
                             Zenith.TextInput({
                                 id = "launcher_search_input",
-                                placeholder = if #query > 0 then mode_def.placeholder elseif enable_cmd_mode then "Pesquise aplicativos ou :comando..." else "Pesquise aplicativos...",
+                                placeholder = if #query > 0 then mode_def.placeholder elseif enable_cmd_mode then "Buscar apps ou :comando..." else "Buscar apps...",
                                 text = query,
                                 font_size = Theme.font.body,
                                 color = Theme.text,
@@ -1101,7 +1101,7 @@ local function Launcher()
                                     hover_background = if is_prev then nil else Theme.surface_container_high,
                                     cursor = if is_prev then "default" else "pointer",
                                     on_click = if is_prev then nil else "search:clear",
-                                    tooltip = "Limpar busca",
+                                    tooltip = "Limpar",
                                     children = {
                                         Zenith.Text({ text = "󰅖", font_size = Theme.font.label, color = Theme.text_muted }),
                                     },
@@ -1120,7 +1120,7 @@ local function Launcher()
                                     border_color = if show_preview then Theme.primary else Theme.hairline,
                                     hover_background = Theme.surface_container_high,
                                     cursor = "pointer",
-                                    tooltip = "Alternar painel de prévia (Alt+P)",
+                                    tooltip = "Prévia (Alt+P)",
                                     on_click = function()
                                         Store.set("launcher.show_preview", not show_preview)
                                     end,
@@ -1199,7 +1199,7 @@ local function Launcher()
                     children = app_items,
                 })
             else
-                Overlay.empty("󰅙", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Nenhum resultado para \"" .. query .. "\"" else "Nenhum aplicativo nesta categoria"),
+                Overlay.empty("󰅙", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Sem resultados" else "Sem apps nesta categoria"),
 
             Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
 
@@ -1221,8 +1221,8 @@ local function Launcher()
                         text = if is_at_mode
                             then string.format("%d janelas", #matching_windows)
                             elseif detected_mode ~= "apps"
-                            then string.format("%d resultados (%s)", #app_items, mode_def.label)
-                            else string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • : para comando" else ""),
+                            then string.format("%d (%s)", #app_items, mode_def.label)
+                            else string.format("%d apps%s", #filtered_apps, if enable_cmd_mode then " • :comando" else ""),
                         font_size = Theme.font.caption,
                         font_family = Theme.mono,
                         color = Theme.text_muted,

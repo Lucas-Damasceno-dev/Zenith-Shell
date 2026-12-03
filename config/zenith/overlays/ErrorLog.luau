@@ -115,8 +115,8 @@ local function copy_logs_to_clipboard()
         pcall(spawn, "bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", snapshot }, 3000)
         pcall(spawn, "notify-send", {
             "-a", "Painel de Erros",
-            "Logs copiados",
-            "Snapshot de erros copiado para o clipboard.",
+            "Copiado",
+            "Logs no clipboard.",
         }, 3000)
     end
 end
@@ -158,16 +158,16 @@ local function explain_errors_with_ai()
         fetch_system_logs()
         pcall(spawn, "notify-send", {
             "-a", "Painel de Erros",
-            "Nenhum erro capturado",
-            "Atualizando logs recentes; tente novamente se houver ocorrências.",
+            "Sem erros",
+            "Atualizando logs...",
         }, 3000)
         return
     end
     pcall(spawn, "bash", { "-c", "printf '%s' \"$1\" | wl-copy", "--", prompt_payload }, 3000)
     pcall(spawn, "notify-send", {
         "-a", "Painel de Erros",
-        "Erros copiados para análise",
-        "Log formatado copiado para o clipboard (wl-copy) para colar no seu assistente de IA.",
+        "Copiado para IA",
+        "Prompt copiado para o clipboard.",
     }, 3000)
 end
 
@@ -206,9 +206,9 @@ local function ErrorLogOverlay()
     local children: { any } = {}
 
     -- 1. Cabeçalho / Título + Badge de Ocorrências
-    local count_label = string.format("%d %s", issue_count, if issue_count == 1 then "ocorrência" else "ocorrências")
+    local count_label = string.format("%d %s", issue_count, if issue_count == 1 then "erro" else "erros")
     -- Overlay.title(icon, texto, subtítulo): a contagem vai no subtítulo
-    table.insert(children, Overlay.title("󰅚", "Registro de Erros", count_label))
+    table.insert(children, Overlay.title("󰅚", "Erros", count_label))
 
     -- 2. Barra de Ferramentas / Ações Rápidas (AI Explain, Copy logs, Refresh)
     local action_buttons: { any } = {
@@ -246,7 +246,7 @@ local function ErrorLogOverlay()
 
     -- 3. Lista de Ocorrências / Linhas de Log
     if #lines == 0 then
-        table.insert(children, Overlay.empty("󰄬", "Nenhum erro registrado no sistema"))
+        table.insert(children, Overlay.empty("󰄬", "Sem erros"))
     else
         local log_items: { any } = {}
         for i, item in ipairs(lines) do

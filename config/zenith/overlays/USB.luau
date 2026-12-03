@@ -296,13 +296,13 @@ local function USBOverlay()
                             if s and type(s.Usb) == "function" then
                                 s.Usb()
                             end
-                        end, "Atualizar lista"),
+                        end, "Atualizar"),
                         if #devices > 1 then Overlay.icon_button("usb_eject_all", "󰐥", if is_preview then nil else function()
                             for _, d in ipairs(devices) do
                                 local p = tostring(d.device or "")
                                 if p ~= "" then eject_device(p) end
                             end
-                        end, "Ejetar todos os dispositivos") else nil,
+                        end, "Ejetar todos") else nil,
                     },
                 }),
             },

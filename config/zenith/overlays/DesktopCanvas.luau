@@ -338,7 +338,7 @@ local function DesktopCanvasOverlay()
         else "--°"
     local weather_desc_text = if w_cond ~= ""
         then w_cond
-        else (if w_temp ~= nil then "Tempo estável" else "Clima indisponível")
+        else (if w_temp ~= nil then "Tempo estável" else "Indisponível")
 
     local weather_card = Overlay.item("desktop_canvas_weather", {
         Zenith.Box({
@@ -376,10 +376,10 @@ local function DesktopCanvasOverlay()
                 }),
             },
         }),
-    }, { height = WEATHER_H, on_click = "weather:refresh" })
+    }, { height = WEATHER_H, on_click = if Overlay.is_preview() then nil else "weather:refresh" })
 
     -- 5. Bloco de notas rápidas (DesktopNotesWidget da QS com status e persistência)
-    local default_note = "Foco no momento presente e execução com excelência."
+    local default_note = "Sem notas"
     local note_content = if is_preview then default_note
         else tostring(Store.get("ui.desktop_canvas.notes", default_note) or default_note)
 

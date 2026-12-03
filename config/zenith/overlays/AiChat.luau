@@ -252,7 +252,7 @@ local function send_prompt(prompt_text: string)
     if type(spawn) ~= "function" then
         table.insert(cur_messages, {
             role = "assistant",
-            text = "Backend não disponível no ambiente atual.",
+            text = "Backend indisponível.",
             timestamp = os.date("%H:%M"),
             model = model_id,
         })
@@ -266,7 +266,7 @@ local function send_prompt(prompt_text: string)
     if not ok or type(promise) ~= "table" then
         table.insert(cur_messages, {
             role = "assistant",
-            text = "Falha ao iniciar comando: " .. cmd,
+            text = "Erro ao iniciar: " .. cmd,
             timestamp = os.date("%H:%M"),
             model = model_id,
         })
@@ -281,9 +281,9 @@ local function send_prompt(prompt_text: string)
         if res and type(res.stdout) == "string" and #res.stdout > 0 then
             out_text = res.stdout
         elseif res and type(res.stderr) == "string" and #res.stderr > 0 then
-            out_text = "Erro retornado pelo backend:\n```\n" .. res.stderr .. "\n```"
+            out_text = "Erro:\n```\n" .. res.stderr .. "\n```"
         else
-            out_text = "Sem resposta do backend (" .. cmd .. "). Verifique se o serviço está ativo."
+            out_text = "Sem resposta de " .. cmd .. "."
         end
 
         out_text = string.gsub(out_text, "^%s+", "")
@@ -302,7 +302,7 @@ local function send_prompt(prompt_text: string)
     end, function(err: any): any
         table.insert(cur_messages, {
             role = "assistant",
-            text = "Erro durante a execução do assistente: " .. tostring(err),
+            text = "Erro: " .. tostring(err),
             timestamp = os.date("%H:%M"),
             model = model_id,
         })
@@ -372,7 +372,7 @@ local function AiChatOverlay(): any
             if #messages > 0 then
                 Store.set("ephemeral:aichat.confirm_clear", true)
             end
-        end, "Limpar conversa"))
+        end, "Limpar"))
     end
 
     table.insert(header_children, Overlay.icon_button("aichat_close_btn", "󰅖", "popup:close", "Fechar"))
@@ -481,7 +481,7 @@ local function AiChatOverlay(): any
                     color = Theme.text,
                 }),
                 Zenith.Text({
-                    text = "Pergunte algo, solicite comandos NixOS ou envie trechos de código para análise.",
+                    text = "Pergunte ou cole código para análise.",
                     font_size = Theme.font.body,
                     color = Theme.text_muted,
                     wrap = true,
@@ -594,7 +594,7 @@ local function AiChatOverlay(): any
                                             if is_preview then nil else function()
                                                 copy_to_clipboard(block.content, code_copied_key)
                                             end,
-                                            if is_code_copied then "Copiado!" else "Copiar código"
+                                            if is_code_copied then "Copiado!" else "Copiar"
                                         ),
                                     },
                                 }),
@@ -648,7 +648,7 @@ local function AiChatOverlay(): any
                                     if is_preview then nil else function()
                                         copy_to_clipboard(m.text, copied_key)
                                     end,
-                                    if is_copied then "Copiado!" else "Copiar resposta"
+                                    if is_copied then "Copiado!" else "Copiar"
                                 ),
                             },
                         }),
@@ -688,7 +688,7 @@ local function AiChatOverlay(): any
                     color = Theme.warning,
                 }),
                 Zenith.Text({
-                    text = "Pensando… gerando resposta...",
+                    text = "Pensando…",
                     font_size = Theme.font.body,
                     color = Theme.text_muted,
                 }),
@@ -715,7 +715,7 @@ local function AiChatOverlay(): any
             children = {
                 Zenith.TextInput({
                     id = "aichat_prompt_input",
-                    placeholder = "Pergunte algo ou solicite um comando...",
+                    placeholder = "Perguntar...",
                     text = prompt_input,
                     font_size = Theme.font.body,
                     color = Theme.text,

@@ -124,7 +124,7 @@ local function Toast()
             on_click = if Overlay.is_preview() or not id then nil else "notification:invoke:" .. tostring(id),
             on_right_click = if Overlay.is_preview() then nil else "popup:close",
             -- Instrução no tooltip (antes uma linha fixa em todo toast: ruído)
-            tooltip = "Clique para abrir • botão direito dispensa",
+            tooltip = "Clique abre • direito dispensa",
             children = {
                 icon_widget,
                 Zenith.Box({
@@ -143,7 +143,7 @@ local function Toast()
             },
         }))
     else
-        table.insert(body, Overlay.empty("󰂜", "Nenhuma notificação ativa"))
+        table.insert(body, Overlay.empty("󰂜", "Sem notificações"))
         win_height = PAD_Y + EMPTY_H
     end
 

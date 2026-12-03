@@ -24,14 +24,14 @@ end
 
 local function status_line(): (string, string)
     if Zenith.is_locked_out() then
-        return string.format("Muitas tentativas: aguarde %ds", math.ceil(Zenith.lockout_remaining_secs())), Theme.error
+        return string.format("Aguarde %ds", math.ceil(Zenith.lockout_remaining_secs())), Theme.error
     end
     if Store.get("ephemeral:lock.authenticating", false) == true then
         return "Verificando…", Theme.text_muted
     end
     local failures = tonumber(Store.get("ephemeral:lock.failures", 0)) or 0
     if failures > 0 then
-        return if failures == 1 then "Senha incorreta" else string.format("Senha incorreta (%d tentativas)", failures), Theme.error
+        return if failures == 1 then "Senha incorreta" else string.format("Senha incorreta (%d)", failures), Theme.error
     end
     if Store.get("overlays.lock.show_hint", true) == false then
         return "", Theme.text_muted

@@ -46,6 +46,7 @@ type StreamItem = {
 
 -- Lê o volume no momento do evento (rolagens consecutivas somam)
 local function step_volume(delta: number, max_volume: number)
+    if Overlay.is_preview() then return end
     local current = tonumber((Common.service("Audio") or {}).volume) or 0
     Common.service("SetVolume", math.floor(math.max(0, math.min(max_volume, current + delta))))
 end
@@ -194,7 +195,10 @@ local function AudioOverlay()
                 gradient = Theme.gradient_for(if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary),
                 thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
-                    Common.service("SetVolume", math.floor(tonumber(v) or volume))
+                    local val = math.max(0, math.min(math.max(max_volume, volume), math.floor(tonumber(v) or volume)))
+                    if not is_preview then
+                        Common.service("SetVolume", val)
+                    end
                 end,
             }),
             Zenith.Text({
@@ -234,7 +238,7 @@ local function AudioOverlay()
                 gradient = Theme.gradient_for(if mic_muted then Theme.text_muted else Theme.primary),
                 thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
-                    local val = math.floor(tonumber(v) or mic_volume)
+                    local val = math.max(0, math.min(100, math.floor(tonumber(v) or mic_volume)))
                     if not is_preview then
                         Common.service("SetSourceVolume", val)
                     end
@@ -296,7 +300,7 @@ local function AudioOverlay()
                     gradient = Theme.gradient_for(if app.muted then Theme.text_muted else Theme.primary),
                     thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                     on_change = function(v: any)
-                        local val = math.floor(tonumber(v) or app.volume)
+                        local val = math.max(0, math.min(100, math.floor(tonumber(v) or app.volume)))
                         if not is_preview then
                             Common.service("SetStreamVolume", app.id, val)
                         end
@@ -308,18 +312,18 @@ local function AudioOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰕾", "Áudio", if muted then "Saída silenciada" else string.format("Volume %d%%", volume)),
+        Overlay.title("󰕾", "Áudio", if muted then "Silenciado" else string.format("%d%%", volume)),
         tab_bar,
     }
 
     local dynamic_content_h = 0
 
     if show_sink then
-        table.insert(body, Overlay.label("Dispositivo de saída (Alto-falante / Fones)"))
+        table.insert(body, Overlay.label("Saída"))
         table.insert(body, sink_slider_box)
         dynamic_content_h += LABEL_H + SLIDER_ROW_H + 2 * GAP
         if #sink_rows == 0 then
-            table.insert(body, Overlay.empty("󰓄", "Nenhuma saída detectada (wpctl status)"))
+            table.insert(body, Overlay.empty("󰓄", "Nenhuma saída"))
             dynamic_content_h += EMPTY_H + GAP
         else
             table.insert(body, Overlay.list("audio_sinks_list", sink_rows))
@@ -330,17 +334,17 @@ local function AudioOverlay()
     end
 
     if show_source then
-        table.insert(body, Overlay.label("Dispositivo de entrada (Microfone)"))
+        table.insert(body, Overlay.label("Entrada"))
         table.insert(body, source_slider_box)
         dynamic_content_h += LABEL_H + SLIDER_ROW_H + 2 * GAP
     end
 
     if show_mixer then
-        table.insert(body, Overlay.label("Mixer por aplicativo"))
+        table.insert(body, Overlay.label("Apps"))
         if #mixer_rows == 0 then
             -- Altura fixa: Overlay.empty cresce (flex) e espremeria a lista rolável de saídas acima
             table.insert(body, Zenith.Box({ width = "100%", height = EMPTY_H, flex_shrink = 0, children = {
-                Overlay.empty("󰓄", "Nenhum aplicativo reproduzindo áudio"),
+                Overlay.empty("󰓄", "Sem apps de áudio"),
             } }))
             dynamic_content_h += LABEL_H + EMPTY_H + 2 * GAP
         else

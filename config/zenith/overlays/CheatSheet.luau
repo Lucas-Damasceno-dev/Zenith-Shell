@@ -48,13 +48,13 @@ local BINDS_TS_KEY = "ephemeral:cheatsheet.binds_ts"
 
 -- Categorias de referência do sistema
 local CATEGORIES: { CategoryDef } = {
-    { id = "hyprland", name = "Hyprland", icon = "󰣇", hint = "Atalhos reais extraídos dinamicamente do Hyprland" },
-    { id = "zenith", name = "Zenith Shell", icon = "󰍹", hint = "Atalhos da interface desktop e overlays" },
-    { id = "terminal", name = "Terminal", icon = "󰞷", hint = "Atalhos essenciais do terminal e shell" },
-    { id = "neovim", name = "Neovim", icon = "󰕷", hint = "Comandos e navegação do editor Neovim" },
-    { id = "tmux", name = "Tmux", icon = "󰓩", hint = "Atalhos do multiplexador tmux" },
-    { id = "nixos", name = "NixOS", icon = "󱄅", hint = "Comandos de rebuild e manutenção NixOS" },
-    { id = "antigravity", name = "Antigravity", icon = "󱚝", hint = "Comandos do assistente autônomo AGY" },
+    { id = "hyprland", name = "Hyprland", icon = "󰣇", hint = "Atalhos do Hyprland" },
+    { id = "zenith", name = "Zenith Shell", icon = "󰍹", hint = "Interface e overlays" },
+    { id = "terminal", name = "Terminal", icon = "󰞷", hint = "Terminal e shell" },
+    { id = "neovim", name = "Neovim", icon = "󰕷", hint = "Editor Neovim" },
+    { id = "tmux", name = "Tmux", icon = "󰓩", hint = "Multiplexador tmux" },
+    { id = "nixos", name = "NixOS", icon = "󱄅", hint = "Rebuild e manutenção" },
+    { id = "antigravity", name = "Antigravity", icon = "󱚝", hint = "Comandos AGY" },
 }
 
 -- Normalizador de rótulos de teclas conforme shared/KeycapBadge.qml
@@ -165,34 +165,34 @@ local function parse_hyprctl_binds(raw: string): { ShortcutEntry }
             if action ~= "" then
                 -- Humanização estrita conforme get_cheatsheets.py
                 if string.find(action, "wpctl set-volume.-5%%+", 1) then
-                    action = "[Áudio] Volume: Aumentar (+5%)"
+                    action = "[Áudio] Volume +5%"
                 elseif string.find(action, "wpctl set-volume.-5%%-", 1) then
-                    action = "[Áudio] Volume: Diminuir (-5%)"
+                    action = "[Áudio] Volume -5%"
                 elseif string.find(action, "wpctl set-mute", 1) then
-                    action = "[Áudio] Alternar Mudo"
+                    action = "[Áudio] Mudo"
                 elseif string.find(action, "zenith toggle", 1) then
                     local target = string.match(action, "zenith toggle%s+([%w_]+)") or "Menu"
                     action = "[Zenith] Alternar " .. target
                 elseif dispatcher == "workspace" then
-                    action = "[Workspaces] Mudar para Workspace " .. arg
+                    action = "[Workspaces] Workspace " .. arg
                 elseif dispatcher == "movetoworkspace" then
-                    action = "[Workspaces] Mover janela para Workspace " .. arg
+                    action = "[Workspaces] Mover para WS " .. arg
                 elseif dispatcher == "movetoworkspacesilent" then
-                    action = "[Workspaces] Mover silencioso para Workspace " .. arg
+                    action = "[Workspaces] Mover oculto WS " .. arg
                 elseif dispatcher == "togglespecialworkspace" then
-                    action = "[Workspaces] Alternar Workspace Especial (Scratchpad)"
+                    action = "[Workspaces] Scratchpad"
                 elseif dispatcher == "killactive" then
-                    action = "[Janelas] Fechar janela ativa"
+                    action = "[Janelas] Fechar janela"
                 elseif dispatcher == "togglefloating" then
-                    action = "[Janelas] Alternar modo flutuante"
+                    action = "[Janelas] Flutuante"
                 elseif dispatcher == "fullscreen" then
-                    action = "[Janelas] Alternar tela cheia"
+                    action = "[Janelas] Tela cheia"
                 elseif dispatcher == "movefocus" then
-                    action = "[Navegação] Mover foco para " .. arg
+                    action = "[Navegação] Foco " .. arg
                 elseif dispatcher == "swapwindow" then
-                    action = "[Janelas] Trocar janela para " .. arg
+                    action = "[Janelas] Trocar " .. arg
                 elseif dispatcher == "splitratio" then
-                    action = "[Layout] Ajustar proporção (" .. arg .. ")"
+                    action = "[Layout] Proporção (" .. arg .. ")"
                 end
 
                 local tag, body = split_action_text(action)
@@ -217,75 +217,75 @@ end
 
 -- Amostras determinísticas para testes e modo prévia (Overlay.is_preview)
 local SAMPLE_HYPRLAND_BINDS: { ShortcutEntry } = {
-    { mod = "SUPER", key = "q", action = "[Apps] Abrir Terminal", tag = "Apps", body = "Abrir Terminal", dispatcher = "exec", arg = "foot" },
-    { mod = "SUPER", key = "c", action = "[Janelas] Fechar janela ativa", tag = "Janelas", body = "Fechar janela ativa", dispatcher = "killactive", arg = "" },
-    { mod = "SUPER", key = "v", action = "[Janelas] Alternar modo flutuante", tag = "Janelas", body = "Alternar modo flutuante", dispatcher = "togglefloating", arg = "" },
-    { mod = "SUPER", key = "f", action = "[Janelas] Alternar tela cheia", tag = "Janelas", body = "Alternar tela cheia", dispatcher = "fullscreen", arg = "" },
-    { mod = "SUPER", key = "Space", action = "[Shell] Abrir Lançador de Aplicativos", tag = "Shell", body = "Abrir Lançador de Aplicativos", dispatcher = "exec", arg = "zenith toggle Launcher" },
-    { mod = "SUPER", key = "Tab", action = "[Workspaces] Alternar Seletor de Workspaces", tag = "Workspaces", body = "Alternar Seletor de Workspaces", dispatcher = "exec", arg = "zenith toggle WorkspaceSwitcher" },
-    { mod = "SUPER", key = "1", action = "[Workspaces] Mudar para Workspace 1", tag = "Workspaces", body = "Mudar para Workspace 1", dispatcher = "workspace", arg = "1" },
-    { mod = "SUPER", key = "2", action = "[Workspaces] Mudar para Workspace 2", tag = "Workspaces", body = "Mudar para Workspace 2", dispatcher = "workspace", arg = "2" },
-    { mod = "SUPER", key = "3", action = "[Workspaces] Mudar para Workspace 3", tag = "Workspaces", body = "Mudar para Workspace 3", dispatcher = "workspace", arg = "3" },
-    { mod = "SUPER + SHIFT", key = "1", action = "[Workspaces] Mover janela para Workspace 1", tag = "Workspaces", body = "Mover janela para Workspace 1", dispatcher = "movetoworkspace", arg = "1" },
-    { mod = "SUPER", key = "h", action = "[Navegação] Mover foco para esquerda", tag = "Navegação", body = "Mover foco para esquerda", dispatcher = "movefocus", arg = "l" },
-    { mod = "SUPER", key = "l", action = "[Navegação] Mover foco para direita", tag = "Navegação", body = "Mover foco para direita", dispatcher = "movefocus", arg = "r" },
-    { mod = "SUPER", key = "k", action = "[Navegação] Mover foco para cima", tag = "Navegação", body = "Mover foco para cima", dispatcher = "movefocus", arg = "u" },
-    { mod = "SUPER", key = "j", action = "[Navegação] Mover foco para baixo", tag = "Navegação", body = "Mover foco para baixo", dispatcher = "movefocus", arg = "d" },
+    { mod = "SUPER", key = "q", action = "[Apps] Abrir terminal", tag = "Apps", body = "Abrir terminal", dispatcher = "exec", arg = "foot" },
+    { mod = "SUPER", key = "c", action = "[Janelas] Fechar janela", tag = "Janelas", body = "Fechar janela", dispatcher = "killactive", arg = "" },
+    { mod = "SUPER", key = "v", action = "[Janelas] Flutuante", tag = "Janelas", body = "Flutuante", dispatcher = "togglefloating", arg = "" },
+    { mod = "SUPER", key = "f", action = "[Janelas] Tela cheia", tag = "Janelas", body = "Tela cheia", dispatcher = "fullscreen", arg = "" },
+    { mod = "SUPER", key = "Space", action = "[Shell] Lançador", tag = "Shell", body = "Lançador", dispatcher = "exec", arg = "zenith toggle Launcher" },
+    { mod = "SUPER", key = "Tab", action = "[Workspaces] Workspaces", tag = "Workspaces", body = "Workspaces", dispatcher = "exec", arg = "zenith toggle WorkspaceSwitcher" },
+    { mod = "SUPER", key = "1", action = "[Workspaces] Workspace 1", tag = "Workspaces", body = "Workspace 1", dispatcher = "workspace", arg = "1" },
+    { mod = "SUPER", key = "2", action = "[Workspaces] Workspace 2", tag = "Workspaces", body = "Workspace 2", dispatcher = "workspace", arg = "2" },
+    { mod = "SUPER", key = "3", action = "[Workspaces] Workspace 3", tag = "Workspaces", body = "Workspace 3", dispatcher = "workspace", arg = "3" },
+    { mod = "SUPER + SHIFT", key = "1", action = "[Workspaces] Mover para WS 1", tag = "Workspaces", body = "Mover para WS 1", dispatcher = "movetoworkspace", arg = "1" },
+    { mod = "SUPER", key = "h", action = "[Navegação] Foco esquerda", tag = "Navegação", body = "Foco esquerda", dispatcher = "movefocus", arg = "l" },
+    { mod = "SUPER", key = "l", action = "[Navegação] Foco direita", tag = "Navegação", body = "Foco direita", dispatcher = "movefocus", arg = "r" },
+    { mod = "SUPER", key = "k", action = "[Navegação] Foco cima", tag = "Navegação", body = "Foco cima", dispatcher = "movefocus", arg = "u" },
+    { mod = "SUPER", key = "j", action = "[Navegação] Foco baixo", tag = "Navegação", body = "Foco baixo", dispatcher = "movefocus", arg = "d" },
 }
 
 -- Catálogo de atalhos estáticos das outras categorias para referência completa
 local STATIC_SHEETS: { [string]: { ShortcutEntry } } = {
     zenith = {
-        { mod = "SUPER", key = "Space", action = "[Shell] Abrir Lançador de Aplicativos (Launcher)", tag = "Shell", body = "Abrir Lançador de Aplicativos (Launcher)" },
-        { mod = "SUPER", key = "Tab", action = "[Janelas] Seletor de Workspaces (WorkspaceSwitcher)", tag = "Janelas", body = "Seletor de Workspaces (WorkspaceSwitcher)" },
-        { mod = "SUPER", key = "v", action = "[Clipboard] Histórico da Área de Transferência", tag = "Clipboard", body = "Histórico da Área de Transferência" },
-        { mod = "SUPER", key = "n", action = "[Notificações] Painel Central de Notificações", tag = "Notificações", body = "Painel Central de Notificações" },
-        { mod = "SUPER", key = "b", action = "[Bluetooth] Adaptador e Dispositivos Bluetooth", tag = "Bluetooth", body = "Adaptador e Dispositivos Bluetooth" },
-        { mod = "SUPER", key = "a", action = "[Áudio] Mixer de Volume e Saídas de Som", tag = "Áudio", body = "Mixer de Volume e Saídas de Som" },
-        { mod = "SUPER", key = "m", action = "[Mídia] Controle e Metadados MPRIS2", tag = "Mídia", body = "Controle e Metadados MPRIS2" },
-        { mod = "SUPER", key = "p", action = "[Energia] Menu de Sessão e Desligamento", tag = "Energia", body = "Menu de Sessão e Desligamento" },
-        { mod = "SUPER", key = "s", action = "[Configurações] Abrir Painel de Configurações", tag = "Configurações", body = "Abrir Painel de Configurações" },
+        { mod = "SUPER", key = "Space", action = "[Shell] Lançador (Launcher)", tag = "Shell", body = "Lançador (Launcher)" },
+        { mod = "SUPER", key = "Tab", action = "[Janelas] Workspaces (WorkspaceSwitcher)", tag = "Janelas", body = "Workspaces (WorkspaceSwitcher)" },
+        { mod = "SUPER", key = "v", action = "[Clipboard] Clipboard", tag = "Clipboard", body = "Clipboard" },
+        { mod = "SUPER", key = "n", action = "[Notificações] Notificações", tag = "Notificações", body = "Notificações" },
+        { mod = "SUPER", key = "b", action = "[Bluetooth] Bluetooth", tag = "Bluetooth", body = "Bluetooth" },
+        { mod = "SUPER", key = "a", action = "[Áudio] Mixer de áudio", tag = "Áudio", body = "Mixer de áudio" },
+        { mod = "SUPER", key = "m", action = "[Mídia] Controles de mídia", tag = "Mídia", body = "Controles de mídia" },
+        { mod = "SUPER", key = "p", action = "[Energia] Menu de energia", tag = "Energia", body = "Menu de energia" },
+        { mod = "SUPER", key = "s", action = "[Configurações] Configurações", tag = "Configurações", body = "Configurações" },
     },
     terminal = {
-        { mod = "CTRL + SHIFT", key = "c", action = "[Clipboard] Copiar seleção do terminal", tag = "Clipboard", body = "Copiar seleção do terminal" },
-        { mod = "CTRL + SHIFT", key = "v", action = "[Clipboard] Colar no terminal", tag = "Clipboard", body = "Colar no terminal" },
-        { mod = "CTRL", key = "r", action = "[Histórico] Busca reversa interativa (fzf / zsh)", tag = "Histórico", body = "Busca reversa interativa (fzf / zsh)" },
-        { mod = "CTRL", key = "l", action = "[Tela] Limpar buffer da tela do terminal", tag = "Tela", body = "Limpar buffer da tela do terminal" },
-        { mod = "CTRL", key = "c", action = "[Processo] Interromper comando ativo (SIGINT)", tag = "Processo", body = "Interromper comando ativo (SIGINT)" },
-        { mod = "CTRL", key = "z", action = "[Processo] Suspender para segundo plano (SIGTSTP)", tag = "Processo", body = "Suspender para segundo plano (SIGTSTP)" },
-        { mod = "CTRL", key = "d", action = "[Terminal] Enviar EOF e fechar sessão", tag = "Terminal", body = "Enviar EOF e fechar sessão" },
-        { mod = "ALT", key = ".", action = "[Histórico] Inserir último argumento do comando anterior", tag = "Histórico", body = "Inserir último argumento anterior" },
+        { mod = "CTRL + SHIFT", key = "c", action = "[Clipboard] Copiar seleção", tag = "Clipboard", body = "Copiar seleção" },
+        { mod = "CTRL + SHIFT", key = "v", action = "[Clipboard] Colar", tag = "Clipboard", body = "Colar" },
+        { mod = "CTRL", key = "r", action = "[Histórico] Busca reversa (fzf/zsh)", tag = "Histórico", body = "Busca reversa (fzf/zsh)" },
+        { mod = "CTRL", key = "l", action = "[Tela] Limpar terminal", tag = "Tela", body = "Limpar terminal" },
+        { mod = "CTRL", key = "c", action = "[Processo] Interromper (SIGINT)", tag = "Processo", body = "Interromper (SIGINT)" },
+        { mod = "CTRL", key = "z", action = "[Processo] Suspender (SIGTSTP)", tag = "Processo", body = "Suspender (SIGTSTP)" },
+        { mod = "CTRL", key = "d", action = "[Terminal] Fechar sessão (EOF)", tag = "Terminal", body = "Fechar sessão (EOF)" },
+        { mod = "ALT", key = ".", action = "[Histórico] Último argumento", tag = "Histórico", body = "Último argumento" },
     },
     neovim = {
-        { mod = "Space", key = "f + f", action = "[Busca] Localizar arquivos no projeto (Telescope)", tag = "Busca", body = "Localizar arquivos no projeto (Telescope)" },
-        { mod = "Space", key = "f + g", action = "[Busca] Pesquisa textual live grep no repositório", tag = "Busca", body = "Pesquisa textual live grep" },
-        { mod = "Space", key = "e", action = "[Navegação] Alternar árvore de arquivos (Neo-tree)", tag = "Navegação", body = "Alternar árvore de arquivos" },
-        { mod = "", key = "g + d", action = "[LSP] Ir para definição do símbolo sob o cursor", tag = "LSP", body = "Ir para definição do símbolo" },
-        { mod = "", key = "g + r", action = "[LSP] Listar todas as referências do símbolo", tag = "LSP", body = "Listar referências do símbolo" },
-        { mod = "", key = "K", action = "[LSP] Exibir documentação de tipo (Hover doc)", tag = "LSP", body = "Exibir documentação de tipo" },
-        { mod = "", key = ":w", action = "[Buffer] Salvar alterações no arquivo atual", tag = "Buffer", body = "Salvar alterações no arquivo atual" },
-        { mod = "", key = ":q", action = "[Janela] Fechar buffer ou sair do editor", tag = "Janela", body = "Fechar buffer ou sair do editor" },
+        { mod = "Space", key = "f + f", action = "[Busca] Buscar arquivos (Telescope)", tag = "Busca", body = "Buscar arquivos (Telescope)" },
+        { mod = "Space", key = "f + g", action = "[Busca] Live grep no projeto", tag = "Busca", body = "Live grep no projeto" },
+        { mod = "Space", key = "e", action = "[Navegação] Árvore de arquivos (Neo-tree)", tag = "Navegação", body = "Árvore de arquivos" },
+        { mod = "", key = "g + d", action = "[LSP] Ir para definição", tag = "LSP", body = "Ir para definição" },
+        { mod = "", key = "g + r", action = "[LSP] Listar referências", tag = "LSP", body = "Listar referências" },
+        { mod = "", key = "K", action = "[LSP] Documentação (Hover)", tag = "LSP", body = "Documentação (Hover)" },
+        { mod = "", key = ":w", action = "[Buffer] Salvar arquivo", tag = "Buffer", body = "Salvar arquivo" },
+        { mod = "", key = ":q", action = "[Janela] Fechar buffer", tag = "Janela", body = "Fechar buffer" },
     },
     tmux = {
-        { mod = "CTRL + a", key = "c", action = "[Janelas] Criar nova janela no tmux", tag = "Janelas", body = "Criar nova janela no tmux" },
-        { mod = "CTRL + a", key = "%", action = "[Painéis] Dividir painel verticalmente", tag = "Painéis", body = "Dividir painel verticalmente" },
-        { mod = "CTRL + a", key = '"', action = "[Painéis] Dividir painel horizontalmente", tag = "Painéis", body = "Dividir painel horizontalmente" },
-        { mod = "CTRL + a", key = "z", action = "[Painéis] Alternar zoom máximo do painel ativo", tag = "Painéis", body = "Alternar zoom do painel ativo" },
-        { mod = "CTRL + a", key = "d", action = "[Sessão] Desanexar sessão ativa (Detach)", tag = "Sessão", body = "Desanexar sessão ativa" },
-        { mod = "CTRL + a", key = "[", action = "[Cópia] Entrar no modo de rolagem e seleção", tag = "Cópia", body = "Entrar no modo de rolagem e seleção" },
+        { mod = "CTRL + a", key = "c", action = "[Janelas] Nova janela", tag = "Janelas", body = "Nova janela" },
+        { mod = "CTRL + a", key = "%", action = "[Painéis] Dividir vertical", tag = "Painéis", body = "Dividir vertical" },
+        { mod = "CTRL + a", key = '"', action = "[Painéis] Dividir horizontal", tag = "Painéis", body = "Dividir horizontal" },
+        { mod = "CTRL + a", key = "z", action = "[Painéis] Zoom do painel", tag = "Painéis", body = "Zoom do painel" },
+        { mod = "CTRL + a", key = "d", action = "[Sessão] Desanexar sessão", tag = "Sessão", body = "Desanexar sessão" },
+        { mod = "CTRL + a", key = "[", action = "[Cópia] Modo cópia/rolagem", tag = "Cópia", body = "Modo cópia/rolagem" },
     },
     nixos = {
-        { mod = "", key = "nh os switch", action = "[Sistema] Aplicar configuração e atualizar sistema", tag = "Sistema", body = "Aplicar configuração (Switch)" },
-        { mod = "", key = "nh os test", action = "[Sistema] Testar configuração sem gravar no boot", tag = "Sistema", body = "Testar configuração sem gravar no boot" },
-        { mod = "", key = "nix flake update", action = "[Flakes] Atualizar lockfile de dependências", tag = "Flakes", body = "Atualizar lockfile do flake" },
-        { mod = "", key = "nh clean all", action = "[Limpeza] Limpar gerações antigas e lixo (GC)", tag = "Limpeza", body = "Limpar gerações antigas (GC)" },
-        { mod = "", key = "just gate", action = "[Qualidade] Executar suíte de testes e validação", tag = "Qualidade", body = "Executar suíte de testes e validação" },
+        { mod = "", key = "nh os switch", action = "[Sistema] Aplicar config (Switch)", tag = "Sistema", body = "Aplicar config (Switch)" },
+        { mod = "", key = "nh os test", action = "[Sistema] Testar config", tag = "Sistema", body = "Testar config" },
+        { mod = "", key = "nix flake update", action = "[Flakes] Atualizar flake", tag = "Flakes", body = "Atualizar flake" },
+        { mod = "", key = "nh clean all", action = "[Limpeza] Limpar gerações (GC)", tag = "Limpeza", body = "Limpar gerações (GC)" },
+        { mod = "", key = "just gate", action = "[Qualidade] Rodar gate/testes", tag = "Qualidade", body = "Rodar gate/testes" },
     },
     antigravity = {
-        { mod = "", key = "agy run", action = "[Agente] Executar tarefa com modelo autônomo", tag = "Agente", body = "Executar tarefa com modelo autônomo" },
-        { mod = "", key = "agy profile", action = "[Perfil] Alternar perfil de quota de IA ativo", tag = "Perfil", body = "Alternar perfil de quota de IA ativo" },
-        { mod = "", key = "agy gate", action = "[Qualidade] Validar sanidade de branches e worktrees", tag = "Qualidade", body = "Validar sanidade de branches" },
-        { mod = "", key = "agy memory", action = "[Memória] Consultar notas semânticas do ai-memory", tag = "Memória", body = "Consultar notas semânticas" },
+        { mod = "", key = "agy run", action = "[Agente] Executar tarefa", tag = "Agente", body = "Executar tarefa" },
+        { mod = "", key = "agy profile", action = "[Perfil] Trocar perfil", tag = "Perfil", body = "Trocar perfil" },
+        { mod = "", key = "agy gate", action = "[Qualidade] Validar branches", tag = "Qualidade", body = "Validar branches" },
+        { mod = "", key = "agy memory", action = "[Memória] Consultar memória", tag = "Memória", body = "Consultar memória" },
     },
 }
 
@@ -494,8 +494,8 @@ local function CheatSheetOverlay(): any
     -- ── 1. Top Bar: Título e Identidade do CheatSheet ──
     local header_row = Overlay.title(
         "󰣇",
-        "CheatSheet & Atalhos",
-        string.format("Referência do sistema • %d atalhos disponíveis", #filtered),
+        "Atalhos",
+        string.format("%d atalhos", #filtered),
         true
     )
 
@@ -574,7 +574,7 @@ local function CheatSheetOverlay(): any
     local search_box = Overlay.search(
         "cheatsheet_search_input",
         QUERY_KEY,
-        "Buscar por tecla, comando, tag ou descrição..."
+        "Buscar atalhos..."
     )
 
     local tag_chips: { any } = {}
@@ -717,7 +717,7 @@ local function CheatSheetOverlay(): any
                                 Zenith.spawn("wl-copy", { full_key }, 2000)
                             end
                         end,
-                        "Copiar atalho"
+                        "Copiar"
                     ),
                 },
             }),
@@ -734,7 +734,7 @@ local function CheatSheetOverlay(): any
                         Zenith.action("popup:close")
                     end
                 end,
-                "Executar ação agora"
+                "Executar"
             ))
         end
 
@@ -764,9 +764,9 @@ local function CheatSheetOverlay(): any
     }
 
     if #raw_entries == 0 then
-        table.insert(body, Overlay.empty("󰅌", "Carregando atalhos do sistema..."))
+        table.insert(body, Overlay.empty("󰅌", "Carregando..."))
     elseif #filtered == 0 then
-        table.insert(body, Overlay.empty("󰍉", "Nenhum atalho corresponde aos filtros"))
+        table.insert(body, Overlay.empty("󰍉", "Sem resultados"))
     else
         table.insert(body, Overlay.list("cheatsheet_scroll", list_items))
     end

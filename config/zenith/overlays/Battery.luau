@@ -154,7 +154,7 @@ local function BatteryOverlay()
     if not is_preview and not has_snap and not has_health then
         local empty_win_height = PAD_Y + TITLE_H + EMPTY_H + GAP
         return Overlay.window({ side = "right", width = 360, height = empty_win_height }, {
-            Overlay.title("󱉝", "Bateria", "Status do sistema"),
+            Overlay.title("󱉝", "Bateria"),
             Overlay.empty("󱉝", "Nenhuma bateria detectada"),
         })
     end
@@ -192,7 +192,7 @@ local function BatteryOverlay()
     end
 
     local status_desc = if charging then "Carregando"
-        elseif status_raw == "Full" or percent >= 99 then "Totalmente carregada"
+        elseif status_raw == "Full" or percent >= 99 then "Carregada"
         elseif status_raw == "Discharging" then "Descarregando"
         elseif status_raw ~= "" then status_raw
         else "Bateria"
@@ -304,10 +304,10 @@ local function BatteryOverlay()
                 detail_row("battery_detail_power", "󰚥", "Consumo", power_str),
                 detail_row("battery_detail_voltage", "󱐋", "Tensão", volt_str),
                 detail_row("battery_detail_tech", "󰘚", "Tecnologia", tech_str),
-                detail_row("battery_detail_model", "󰢻", "Fabricante/Modelo", mfg_model_str),
+                detail_row("battery_detail_model", "󰢻", "Modelo", mfg_model_str),
             },
         }),
-        Overlay.label("Perfil de energia"),
+        Overlay.label("Perfil"),
         Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }),
     }
 

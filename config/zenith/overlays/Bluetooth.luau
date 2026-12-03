@@ -199,7 +199,7 @@ local function BluetoothOverlay()
 
     local status_desc = if not powered then "Desligado"
         elseif #connected_list > 0 then string.format("%d conectado(s)", #connected_list)
-        else "Ligado • nada conectado"
+        else "Ligado"
 
     -- Barra de ferramentas de controle rápido no topo
     local control_row = Zenith.Box({
@@ -271,7 +271,7 @@ local function BluetoothOverlay()
                     background = Theme.error,
                     border_radius = Theme.radius.sm,
                     cursor = "pointer",
-                    tooltip = "Confirmar esquecer dispositivo",
+                    tooltip = "Confirmar",
                     on_click = handle_forget,
                     children = {
                         Zenith.Text({ text = "Confirmar", font_size = Theme.font.caption, font_weight = "bold", color = Theme.background }),
@@ -342,15 +342,15 @@ local function BluetoothOverlay()
                 render_device_row(#connected_list + i, d, false)
             end
         elseif #connected_list == 0 then
-            table.insert(list_children, Overlay.label("Dispositivos pareados"))
-            table.insert(list_children, Overlay.empty("󰂲", "Nenhum dispositivo pareado"))
+            table.insert(list_children, Overlay.label("Pareados"))
+            table.insert(list_children, Overlay.empty("󰂲", "Sem pareados"))
         end
 
         -- Seção de Disponíveis
         if #available_list > 0 or scanning then
             table.insert(list_children, Overlay.label(string.format("Disponíveis (%d)", #available_list)))
             if #available_list == 0 and scanning then
-                table.insert(list_children, Overlay.empty("󰑮", "Procurando dispositivos…"))
+                table.insert(list_children, Overlay.empty("󰑮", "Buscando..."))
             else
                 for i, d in ipairs(available_list) do
                     local mac = d.mac
@@ -362,7 +362,7 @@ local function BluetoothOverlay()
                         status_text = "Pareando…"
                         status_color = Theme.primary
                     elseif pairing_state == "failed" then
-                        status_text = "Falhou — tentar de novo"
+                        status_text = "Falhou"
                         status_color = Theme.error
                     end
 
@@ -390,7 +390,7 @@ local function BluetoothOverlay()
         table.insert(body, Overlay.list("bluetooth_devices_list", list_children))
     else
         table.insert(body, Overlay.empty("󰂲", "Adaptador Bluetooth desligado"))
-        table.insert(body, Overlay.button("bluetooth_turn_on", "󰂯", "Ligar Bluetooth", if is_preview then nil else "bluetooth:toggle", { accent = true, grow = true }))
+        table.insert(body, Overlay.button("bluetooth_turn_on", "󰂯", "Ligar", if is_preview then nil else "bluetooth:toggle", { accent = true, grow = true }))
     end
 
     local win_height = 0

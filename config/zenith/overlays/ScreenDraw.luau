@@ -144,9 +144,9 @@ local function ScreenDrawOverlay()
 
     -- 2. Propriedades: Seletor de Espessuras (Fino, Médio, Grosso) e Paleta de Cores Semânticas
     local width_items = {
-        { id = "draw_w_fine", key = "fine", label = "Fino (3px)" },
-        { id = "draw_w_medium", key = "medium", label = "Médio (6px)" },
-        { id = "draw_w_thick", key = "thick", label = "Grosso (12px)" },
+        { id = "draw_w_fine", key = "fine", label = "Fino" },
+        { id = "draw_w_medium", key = "medium", label = "Médio" },
+        { id = "draw_w_thick", key = "thick", label = "Grosso" },
     }
 
     local width_buttons: { any } = {}
@@ -181,7 +181,7 @@ local function ScreenDrawOverlay()
 
     -- Paleta de cores semânticas inspiradas no ScreenDrawUtils da Quickshell
     local color_chips = {
-        { key = "primary", color = Theme.primary, name = "Azul / Destaque" },
+        { key = "primary", color = Theme.primary, name = "Destaque" },
         { key = "error", color = Theme.error, name = "Vermelho" },
         { key = "warning", color = Theme.warning, name = "Laranja" },
         { key = "success", color = Theme.success, name = "Verde" },
@@ -307,7 +307,7 @@ local function ScreenDrawOverlay()
                 truncate = true,
             }),
             Zenith.Text({
-                text = "Esc fecha barra",
+                text = "Esc fecha",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
             }),

@@ -111,6 +111,9 @@ function Recent.get_recent_files(query: string, is_preview: boolean): { string }
                     Store.set("ephemeral:launcher.rf_fetching", false)
                     Store.set("ephemeral:launcher.recent_files", if type(list) == "table" then list else {})
                     return nil
+                end):catch(function(_err: any): any
+                    Store.set("ephemeral:launcher.rf_fetching", false)
+                    return nil
                 end)
             else
                 local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_FILES, query }, 3000)
@@ -122,6 +125,9 @@ function Recent.get_recent_files(query: string, is_preview: boolean): { string }
                     else
                         Store.set("ephemeral:launcher.recent_files", {})
                     end
+                    return nil
+                end):catch(function(_err: any): any
+                    Store.set("ephemeral:launcher.rf_fetching", false)
                     return nil
                 end)
             end
@@ -160,6 +166,9 @@ function Recent.get_files(query: string, is_preview: boolean): { string }
                     Store.set("ephemeral:launcher.fd_files", {})
                 end
                 return nil
+            end):catch(function(_err: any): any
+                Store.set("ephemeral:launcher.fd_fetching", false)
+                return nil
             end)
         end
     end
@@ -190,6 +199,9 @@ function Recent.get_recent_projects(query: string, is_preview: boolean): { strin
                     Store.set("ephemeral:launcher.rp_fetching", false)
                     Store.set("ephemeral:launcher.recent_projects", if type(list) == "table" then list else {})
                     return nil
+                end):catch(function(_err: any): any
+                    Store.set("ephemeral:launcher.rp_fetching", false)
+                    return nil
                 end)
             else
                 local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_PROJECTS, query }, 3000)
@@ -201,6 +213,9 @@ function Recent.get_recent_projects(query: string, is_preview: boolean): { strin
                     else
                         Store.set("ephemeral:launcher.recent_projects", {})
                     end
+                    return nil
+                end):catch(function(_err: any): any
+                    Store.set("ephemeral:launcher.rp_fetching", false)
                     return nil
                 end)
             end

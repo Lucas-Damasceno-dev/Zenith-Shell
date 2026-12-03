@@ -490,7 +490,8 @@
     },
     "lock": {
       "show_date": true,
-      "show_hint": true
+      "show_hint": true,
+      "user_label": "Sessão bloqueada"
     },
     "media": {
       "player_command": "spotify"
@@ -514,6 +515,7 @@
       "show_suspend": true
     },
     "scratchpad": {
+      "max_items": 6,
       "toggle_command": "hyprctl dispatch togglespecialworkspace"
     },
     "screen_draw": {
@@ -555,7 +557,9 @@
     "weatherUnits": "metric"
   },
   "system": {
-    "degraded": false
+    "degraded": false,
+    "game_mode": false,
+    "night_light": false
   },
   "wallpaper": {
     "contrast": 0.0,

@@ -564,7 +564,7 @@ local function Dock()
         local title_str = tostring(media_data.title or "Mídia")
         local artist_str = tostring(media_data.artist or "")
         local is_playing = media_data.playing == true
-        local media_tooltip = "Mídia: " .. title_str .. (if #artist_str > 0 then " — " .. artist_str else "")
+        local media_tooltip = title_str .. (if #artist_str > 0 then " — " .. artist_str else "")
         return Zenith.Box({
             id = id_prefix .. "accessory_mpris",
             direction = "row",
@@ -667,8 +667,8 @@ local function Dock()
         local utils: { any } = {
             utility_item(id_prefix .. "util_colorpicker", "󰈊", "Seletor de cor", "cmd:hyprpicker -a -f hex"),
             utility_item(id_prefix .. "util_snip", "󰄄", "Captura de tela", "cmd:hyprshot -m region --clipboard-only"),
-            utility_item(id_prefix .. "util_kill", "󰅙", "Encerrar janela ativa", "dispatch:killactive"),
-            utility_item(id_prefix .. "util_term", "󰞷", "Terminal rápido (Quake)", "dispatch:togglespecialworkspace:quick-term"),
+            utility_item(id_prefix .. "util_kill", "󰅙", "Fechar janela", "dispatch:killactive"),
+            utility_item(id_prefix .. "util_term", "󰞷", "Terminal rápido", "dispatch:togglespecialworkspace:quick-term"),
         }
         local sep = math.floor(icon_size * 0.7)
         local util_sep = Zenith.Box({ width = if vertical then sep else 1, height = if vertical then 1 else sep, background = Theme.border })

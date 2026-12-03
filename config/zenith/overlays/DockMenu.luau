@@ -201,8 +201,8 @@ local function DockMenuOverlay(): any
 
     if not app then
         local body: { any } = {
-            Overlay.title("󱂬", "Dock", "Barra de tarefas"),
-            Overlay.empty("󱂬", "Nenhum aplicativo selecionado"),
+            Overlay.title("󱂬", "Dock"),
+            Overlay.empty("󱂬", "Sem seleção"),
             Overlay.button("dock_menu_settings", "󰒓", "Configurações do dock", if is_prev then nil else function()
                 Store.set("ui.settings.category", "dock")
                 Zenith.action("popup:toggle:Settings")
@@ -260,7 +260,7 @@ local function DockMenuOverlay(): any
         local is_confirmed = Store.get("ephemeral:dock.trash_confirm", false) == true
         local real_count = tonumber(Store.get("ephemeral:dock.trash_count", 0)) or 0
         local count_label = if is_prev then "2 itens" elseif real_count > 0 then string.format("%d itens", real_count) else "Vazia"
-        local empty_label = if is_confirmed then "Confirmar esvaziamento" else "Esvaziar Lixeira"
+        local empty_label = if is_confirmed then "Confirmar esvaziamento" else "Esvaziar lixeira"
 
         local on_empty_action: any = if is_prev then nil else function()
             if is_confirmed then
@@ -335,7 +335,7 @@ local function DockMenuOverlay(): any
         end
 
         local recent_body: { any } = {
-            Overlay.title("󰉋", "Arquivos Recentes", "Downloads e arquivos recentes"),
+            Overlay.title("󰉋", "Recentes"),
         }
 
         local list_h = 0
@@ -348,11 +348,11 @@ local function DockMenuOverlay(): any
                 children = recent_items,
             }))
         else
-            table.insert(recent_body, Overlay.empty("󰉋", "Nenhum arquivo recente"))
+            table.insert(recent_body, Overlay.empty("󰉋", "Sem recentes"))
             list_h = EMPTY_H
         end
 
-        table.insert(recent_body, Overlay.button("dock_menu_open_recent_mgr", "󰉋", "Abrir gerenciador", if is_prev then nil else open_path("recent:///"), { grow = true }))
+        table.insert(recent_body, Overlay.button("dock_menu_open_recent_mgr", "󰉋", "Gerenciador", if is_prev then nil else open_path("recent:///"), { grow = true }))
 
         local win_height = PAD_Y + TITLE_H + list_h + BTN_H + (3 * GAP)
         local card = Zenith.Box({

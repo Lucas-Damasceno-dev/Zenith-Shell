@@ -49,7 +49,7 @@ if (not artist or artist.lower() == "brave") and " - " in track_raw:
     track = clean(parts[1])
 
 if not track:
-    print("ERROR\nNenhuma musica tocando no momento.")
+    print("ERROR\nSem mídia ativa.")
     sys.exit(0)
 
 headers = {"User-Agent": "Zenith-Shell-Media/1.0"}
@@ -66,7 +66,7 @@ if artist:
         if e.code == 404:
             pass
     except urllib.error.URLError:
-        print("ERROR\nSem conexao de rede para buscar a letra.")
+        print("ERROR\nSem conexao de rede.")
         sys.exit(0)
     except Exception:
         pass
@@ -82,13 +82,13 @@ if not data or not (data.get("syncedLyrics") or data.get("plainLyrics")):
                 if isinstance(res, list) and len(res) > 0:
                     data = res[0]
     except urllib.error.URLError:
-        print("ERROR\nSem conexao de rede para buscar a letra.")
+        print("ERROR\nSem conexao de rede.")
         sys.exit(0)
     except Exception:
         pass
 
 if not data or not (data.get("syncedLyrics") or data.get("plainLyrics")):
-    print("NOT_FOUND\nLetra nao encontrada para esta faixa.")
+    print("NOT_FOUND\nLetra nao encontrada.")
     sys.exit(0)
 
 synced = data.get("syncedLyrics")
@@ -120,7 +120,7 @@ if plain:
         print("OK_PLAIN\n" + "\n".join(lines))
         sys.exit(0)
 
-print("NOT_FOUND\nLetra nao encontrada para esta faixa.")
+print("NOT_FOUND\nLetra não encontrada.")
 ]=]
 
 local EXTRACT_ALBUM_COLOR_PY = [=[
@@ -317,7 +317,7 @@ local function MediaOverlay()
     local copied_toast = Store.get("ephemeral:media.copied", false) == true
 
     local body: { any } = {
-        Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) .. (if playing then " • tocando" else " • pausado") else nil),
+        Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) else nil),
     }
 
     local player_cmd = ""
@@ -559,9 +559,9 @@ local function MediaOverlay()
                 -- ±10 s com ícones próprios (antes repetiam o de faixa anterior/próxima)
                 Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "media:shuffle", { grow = true }),
                 Overlay.button("media_step_back", "󰴪", "", if is_prev then nil else "media:seek_back", { grow = true }),
-                Overlay.button("media_prev", "󰒮", "", "media:previous", { grow = true }),
-                Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", "", "media:play_pause", { accent = true, grow = true }),
-                Overlay.button("media_next", "󰒭", "", "media:next", { grow = true }),
+                Overlay.button("media_prev", "󰒮", "", if is_prev then nil else "media:previous", { grow = true }),
+                Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", "", if is_prev then nil else "media:play_pause", { accent = true, grow = true }),
+                Overlay.button("media_next", "󰒭", "", if is_prev then nil else "media:next", { grow = true }),
                 Overlay.button("media_step_fwd", "󰵱", "", if is_prev then nil else "media:seek_forward", { grow = true }),
                 Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "media:loop", { grow = true }),
             },
@@ -579,7 +579,7 @@ local function MediaOverlay()
             gap = 6,
             width = "100%",
             children = {
-                Overlay.button("media_copy_info", if copied_toast then "󰄬" else "󰆏", if copied_toast then "Copiado!" else "Copiar info", function()
+                Overlay.button("media_copy_info", if copied_toast then "󰄬" else "󰆏", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
                     local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
                     Zenith.spawn("wl-copy", { "--", txt })
                     Store.set("ephemeral:media.copied", true)
@@ -637,7 +637,7 @@ local function MediaOverlay()
                             local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
                             if stdout == "" then
                                 Store.set("ephemeral:media.lyrics_status", "error")
-                                Store.set("ephemeral:media.lyrics_msg", "Erro ao buscar a letra.")
+                                Store.set("ephemeral:media.lyrics_msg", "Erro na busca.")
                                 return nil
                             end
                             local first_line = string.match(stdout, "^([^\r\n]+)") or ""
@@ -657,14 +657,18 @@ local function MediaOverlay()
                                 Store.set("ephemeral:media.lyrics_status", first_line)
                                 Store.set("ephemeral:media.lyrics_data", lines)
                             elseif first_line == "NOT_FOUND" then
-                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Letra não encontrada para esta faixa."
+                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Letra nao encontrada."
                                 Store.set("ephemeral:media.lyrics_status", "not_found")
                                 Store.set("ephemeral:media.lyrics_msg", msg)
                             else
-                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Erro ao buscar a letra."
+                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Erro na busca."
                                 Store.set("ephemeral:media.lyrics_status", "error")
                                 Store.set("ephemeral:media.lyrics_msg", msg)
                             end
+                            return nil
+                        end, function(_err: any): any
+                            Store.set("ephemeral:media.lyrics_status", "error")
+                            Store.set("ephemeral:media.lyrics_msg", "Erro na busca.")
                             return nil
                         end)
                     end
@@ -686,7 +690,7 @@ local function MediaOverlay()
                         padding = { horizontal = 8, vertical = 6 },
                         children = {
                             Zenith.Text({
-                                text = if lyrics_msg ~= "" then ("󰎆 " .. lyrics_msg) else "󰎆 Letra não encontrada.",
+                                text = if lyrics_msg ~= "" then ("󰎆 " .. lyrics_msg) else "󰎆 Letra nao encontrada.",
                                 font_size = Theme.font.body,
                                 color = Theme.text_muted,
                             }),
@@ -731,7 +735,7 @@ local function MediaOverlay()
                         padding = { horizontal = 8, vertical = 6 },
                         children = {
                             Zenith.Text({
-                                text = "󰎆 Nenhuma letra disponível",
+                                text = "󰎆 Sem letra",
                                 font_size = Theme.font.body,
                                 color = Theme.text_muted,
                             }),
@@ -757,7 +761,7 @@ local function MediaOverlay()
             }))
         end
     else
-        table.insert(body, Overlay.empty("󰝚", "Nenhum player MPRIS ativo"))
+        table.insert(body, Overlay.empty("󰝚", "Sem player ativo"))
         player_cmd = tostring(Store.get("overlays.media.player_command", "spotify") or "")
         player_cmd = string.gsub(player_cmd, "^%s+", "")
         player_cmd = string.gsub(player_cmd, "%s+$", "")

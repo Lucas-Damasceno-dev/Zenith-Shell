@@ -216,6 +216,7 @@ local function get_todos(is_prev: boolean): { TodoItem }
 end
 
 local function add_todo(title: string)
+    if Overlay.is_preview() then return end
     local clean = string.gsub(title, "^%s+", "")
     clean = string.gsub(clean, "%s+$", "")
     if clean == "" then return end
@@ -236,6 +237,7 @@ local function add_todo(title: string)
 end
 
 local function toggle_todo(id: string)
+    if Overlay.is_preview() then return end
     local cur: { TodoItem } = get_todos(false)
     local updated: { TodoItem } = {}
     for _, item in ipairs(cur) do
@@ -255,6 +257,7 @@ local function toggle_todo(id: string)
 end
 
 local function delete_todo(id: string)
+    if Overlay.is_preview() then return end
     local cur: { TodoItem } = get_todos(false)
     local updated: { TodoItem } = {}
     for _, item in ipairs(cur) do
@@ -266,6 +269,7 @@ local function delete_todo(id: string)
 end
 
 local function toggle_priority(id: string)
+    if Overlay.is_preview() then return end
     local cur: { TodoItem } = get_todos(false)
     local updated: { TodoItem } = {}
     for _, item in ipairs(cur) do
@@ -541,7 +545,7 @@ local function Calendar()
                 Overlay.button("calendar_prev", "󰅁", "", function() Store.set("ui.calendar.offset", offset - 1) end),
                 Zenith.Box({ direction = "column", align_items = "center", children = {
                     Zenith.Text({ id = "calendar_title", text = MONTHS[month] .. " " .. tostring(year), font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
-                    Zenith.Text({ text = greeting() .. (if offset == 0 then " • Hoje: " .. tostring(td) else " • Clique em Hoje"), font_size = Theme.font.caption, color = Theme.text_muted }),
+                    Zenith.Text({ text = greeting() .. (if offset == 0 then " • Dia " .. tostring(td) else ""), font_size = Theme.font.caption, color = Theme.text_muted }),
                 } }),
                 Overlay.button("calendar_next", "󰅂", "", function() Store.set("ui.calendar.offset", offset + 1) end),
             },
@@ -589,7 +593,7 @@ local function Calendar()
                 end
             else
                 table.insert(event_cards, Zenith.Text({
-                    text = "Nenhum evento agendado para esta data",
+                    text = "Sem eventos nesta data",
                     font_size = Theme.font.caption,
                     color = Theme.text_muted,
                 }))
@@ -710,7 +714,7 @@ local function Calendar()
                         Zenith.Text({ text = if pom_is_break then "Intervalo" else "Foco", font_size = Theme.font.caption, font_weight = "bold", color = if pom_is_break then Theme.success else Theme.primary }),
                     },
                 }),
-                Zenith.Text({ text = string.format("Sessão %d de 4", pom_session), font_size = Theme.font.caption, color = Theme.text_muted }),
+                Zenith.Text({ text = string.format("Sessão %d/4", pom_session), font_size = Theme.font.caption, color = Theme.text_muted }),
             },
         }))
 
@@ -744,17 +748,17 @@ local function Calendar()
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("pomo_mode_work", "󰔛", "Foco 25m", function()
+                Overlay.button("pomo_mode_work", "󰔛", "Foco 25m", if is_prev then nil else function()
                     Store.set("services.pomodoro.is_break", false)
                     Store.set("services.pomodoro.remaining", 1500)
                     PomoEngine.set_mode(false, 1500)
                 end, { accent = not pom_is_break }),
-                Overlay.button("pomo_mode_break", "󰄉", "Pausa 5m", function()
+                Overlay.button("pomo_mode_break", "󰄉", "Pausa 5m", if is_prev then nil else function()
                     Store.set("services.pomodoro.is_break", true)
                     Store.set("services.pomodoro.remaining", 300)
                     PomoEngine.set_mode(true, 300)
                 end, { accent = pom_is_break }),
-                Overlay.button("pomo_mode_long", "󰒲", "Longa 15m", function()
+                Overlay.button("pomo_mode_long", "󰒲", "Longa 15m", if is_prev then nil else function()
                     Store.set("services.pomodoro.is_break", true)
                     Store.set("services.pomodoro.remaining", 900)
                     PomoEngine.set_mode(true, 900)
@@ -770,11 +774,11 @@ local function Calendar()
             gap = 10,
             width = "100%",
             children = {
-                Overlay.button("pomo_reset", "󰑖", "Reset", function()
+                Overlay.button("pomo_reset", "󰑖", "Reset", if is_prev then nil else function()
                     Store.set("services.pomodoro.running", false)
                     PomoEngine.reset(true)
                 end, { grow = false }),
-                Overlay.button("pomo_toggle", if pom_running then "󰏤" else "󰐊", if pom_running then "Pausar" else "Iniciar", function()
+                Overlay.button("pomo_toggle", if pom_running then "󰏤" else "󰐊", if pom_running then "Pausar" else "Iniciar", if is_prev then nil else function()
                     PomoEngine.toggle()
                 end, { accent = true, grow = true }),
             },
@@ -789,7 +793,7 @@ local function Calendar()
             width = "100%",
             children = {
                 Zenith.Text({ text = "Cronômetro", font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
-                Zenith.Text({ text = if sw_running then "Em execução" else "Pausado", font_size = Theme.font.caption, color = if sw_running then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = if sw_running then "Rodando" else "Pausado", font_size = Theme.font.caption, color = if sw_running then Theme.primary else Theme.text_muted }),
             },
         }))
 
@@ -817,13 +821,13 @@ local function Calendar()
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("sw_reset", "󰑖", "Reset", function()
+                Overlay.button("sw_reset", "󰑖", "Reset", if is_prev then nil else function()
                     Store.set("ui.calendar.sw_running", false)
                     Store.set("ui.calendar.sw_started_at", 0)
                     Store.set("ui.calendar.sw_elapsed", 0)
                     Store.set("ui.calendar.sw_laps", {})
                 end, { grow = false }),
-                Overlay.button("sw_lap", "󰑐", "Volta", function()
+                Overlay.button("sw_lap", "󰑐", "Volta", if is_prev then nil else function()
                     local _, live_elapsed = sync_stopwatch(false)
                     local cur_laps: { string } = if type(sw_laps_raw) == "table" then (sw_laps_raw :: any) else {}
                     local updated: { string } = { format_stopwatch(live_elapsed) }
@@ -832,7 +836,7 @@ local function Calendar()
                     end
                     Store.set("ui.calendar.sw_laps", updated)
                 end, { grow = false }),
-                Overlay.button("sw_toggle", if sw_running then "󰏤" else "󰐊", if sw_running then "Parar" else "Iniciar", function()
+                Overlay.button("sw_toggle", if sw_running then "󰏤" else "󰐊", if sw_running then "Parar" else "Iniciar", if is_prev then nil else function()
                     toggle_stopwatch()
                 end, { accent = true, grow = true }),
             },

@@ -398,7 +398,7 @@ local function WorkspaceSwitcherOverlay(): any
                         border_width = if c.focused then 2 else 1,
                         border_color = if c.focused then Theme.primary else Theme.hairline,
                         hover_border_color = if c.focused then nil else Theme.alpha(Theme.outline, 0.42),
-                        tooltip = (if c.title ~= "" then c.title else c.class) .. " • Clique para focar • Meio fechar",
+                        tooltip = (if c.title ~= "" then c.title else c.class) .. " • Clique foca • Meio fecha",
                         drag_id = "win:" .. c.address,
                         cursor = "pointer",
                         on_click = if is_preview then nil else "focus:" .. c.address,
@@ -484,7 +484,7 @@ local function WorkspaceSwitcherOverlay(): any
                     border_width = if client.focused then 2 else 1,
                     border_color = if client.focused then Theme.primary else Theme.hairline,
                     hover_border_color = if client.focused then nil else Theme.alpha(Theme.outline, 0.42),
-                    tooltip = string.format("%s • Clique para focar • Meio fechar", if client.title ~= "" then client.title else client.class),
+                    tooltip = string.format("%s • Clique foca • Meio fecha", if client.title ~= "" then client.title else client.class),
                     drag_id = "win:" .. client.address,
                     cursor = "pointer",
                     on_click = if is_preview then nil else "focus:" .. client.address,
@@ -629,7 +629,7 @@ local function WorkspaceSwitcherOverlay(): any
             hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
             cursor = "pointer",
             drag_id = "ws:" .. tostring(ws.id),
-            tooltip = string.format("Workspace %d • %d %s • Clique para ativar", ws.id, #ws_clients, if #ws_clients == 1 then "janela" else "janelas"),
+            tooltip = string.format("WS %d • %d %s", ws.id, #ws_clients, if #ws_clients == 1 then "janela" else "janelas"),
             on_drop = function(dragged: string)
                 local addr = string.match(dragged, "win:(0x[%x]+)") or string.match(dragged, "(0x[%x]+)")
                 if addr and not is_preview then

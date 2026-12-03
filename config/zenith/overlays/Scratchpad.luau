@@ -112,7 +112,7 @@ local function ScratchpadOverlay(): any
     local toggle_action = if is_prev then nil else "dispatch:togglespecialworkspace"
 
     local body: { any } = {
-        Overlay.title("󰖲", "Área Especial (Scratchpad)", "Janelas minimizadas em segundo plano"),
+        Overlay.title("󰖲", "Scratchpad"),
         Zenith.Box({
             direction = "row",
             align_items = "center",
@@ -126,7 +126,7 @@ local function ScratchpadOverlay(): any
     }
 
     if #scratch_clients > 0 then
-        table.insert(body, Overlay.search("scratchpad_search_input", QUERY_KEY, "Pesquisar scratchpad...", function() end))
+        table.insert(body, Overlay.search("scratchpad_search_input", QUERY_KEY, "Buscar...", function() end))
 
         if #categories_present > 1 then
             local cat_chips: { any } = {

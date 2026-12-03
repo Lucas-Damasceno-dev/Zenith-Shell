@@ -158,10 +158,10 @@ local function PowerOverlay()
 
     local show_profiles = Store.get("overlays.power.show_profiles", true) ~= false
     local body: { any } = {
-        Overlay.title("󰐥", "Energia", if pending ~= "" then "Clique novamente para confirmar" else "Sessão e perfil de energia"),
+        Overlay.title("󰐥", "Energia", if pending ~= "" then "Clique para confirmar" else nil),
     }
     if #buttons == 0 then
-        table.insert(body, Overlay.empty("󰐥", "Nenhuma ação habilitada nas configurações"))
+        table.insert(body, Overlay.empty("󰐥", "Nenhuma ação ativa"))
     else
         for i = 1, #buttons, 2 do
             local row_children = { buttons[i] }
@@ -172,7 +172,7 @@ local function PowerOverlay()
         end
     end
     if show_profiles then
-        table.insert(body, Overlay.label("Perfil de energia"))
+        table.insert(body, Overlay.label("Perfil"))
         table.insert(body, Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }))
     end
 

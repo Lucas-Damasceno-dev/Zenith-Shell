@@ -387,7 +387,7 @@ local function ClipboardOverlay()
                                         else nil,
                                     },
                                 }),
-                                Zenith.Text({ text = raw_text ~= "" and raw_text or "Imagem capturada para histórico", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                                Zenith.Text({ text = raw_text ~= "" and raw_text or "Imagem", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                             },
                         }),
                         Zenith.Box({
@@ -395,10 +395,10 @@ local function ClipboardOverlay()
                             align_items = "center",
                             gap = 4,
                             children = {
-                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", function()
+                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", "clipboard:delete:" .. item_id_str, "Excluir do histórico"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -436,13 +436,13 @@ local function ClipboardOverlay()
                             align_items = "center",
                             gap = 4,
                             children = {
-                                Overlay.icon_button("clipboard_open_" .. tostring(i), "󰌹", function()
+                                Overlay.icon_button("clipboard_open_" .. tostring(i), "󰌹", if is_preview then nil else function()
                                     spawn_safe("xdg-open", { raw_text }, 3000)
-                                end, "Abrir no navegador"),
-                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", function()
+                                end, "Abrir"),
+                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", "clipboard:delete:" .. item_id_str, "Excluir do histórico"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -466,10 +466,10 @@ local function ClipboardOverlay()
                             align_items = "center",
                             gap = 4,
                             children = {
-                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", function()
+                                Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", "clipboard:delete:" .. item_id_str, "Excluir do histórico"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -479,7 +479,7 @@ local function ClipboardOverlay()
             local item_h = if is_img then 48 else (if cat == "url" then 40 else 34)
             table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), { item_content }, {
                 height = item_h,
-                on_click = "clipboard:copy:" .. item_id_str,
+                on_click = if is_preview then nil else ("clipboard:copy:" .. item_id_str),
                 highlight = if it_pinned then Theme.primary else nil,
             }))
         end
@@ -495,7 +495,7 @@ local function ClipboardOverlay()
             children = {
                 Overlay.title("󰅌", "Clipboard", if query ~= ""
                     then string.format("%d de %d", #rows, #items)
-                    else string.format("%d entrada(s)", #items)),
+                    else string.format("%d %s", #items, if #items == 1 then "item" else "itens")),
                 if #items > 0 then
                     Overlay.button("clipboard_wipe", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = false })
                 else
@@ -505,8 +505,8 @@ local function ClipboardOverlay()
     }
 
     if #items > 0 then
-        table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Filtrar histórico...", function()
-            if first_item_id then
+        table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Buscar...", function()
+            if first_item_id and not is_preview then
                 Zenith.action("clipboard:copy:" .. tostring(first_item_id))
                 Zenith.close()
             end
@@ -567,9 +567,9 @@ local function ClipboardOverlay()
     end
 
     if #items == 0 then
-        table.insert(body, Overlay.empty("󰅌", "Histórico vazio (serviço zenith-cliphist ativo?)"))
+        table.insert(body, Overlay.empty("󰅌", "Histórico vazio"))
     elseif #rows == 0 then
-        table.insert(body, Overlay.empty("󰍉", "Nada corresponde à busca"))
+        table.insert(body, Overlay.empty("󰍉", "Sem resultados"))
     else
         table.insert(body, Overlay.list("clipboard_list", rows))
     end

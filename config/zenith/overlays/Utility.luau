@@ -103,7 +103,7 @@ local function run_lens_search(provider: string, anonymize: boolean)
             tmp="$(mktemp /tmp/zenith-lens-XXXXXX.png)"
             trap 'rm -f "$tmp"' EXIT
             if ! grim -g "$geom" "$tmp" 2>/dev/null; then
-                notify-send -a "Utility Hub" "Visual Lens" "Falha ao capturar região" 2>/dev/null || true
+                notify-send -a "Utility Hub" "Visual Lens" "Falha na captura" 2>/dev/null || true
                 exit 1
             fi
             if [ "$anon" = "true" ] && command -v convert >/dev/null 2>&1; then
@@ -112,7 +112,7 @@ local function run_lens_search(provider: string, anonymize: boolean)
             uploaded_url="$(curl -fsS --retry 2 --connect-timeout 10 --max-time 30 -F "file=@${tmp};type=image/png" https://0x0.st 2>/dev/null || true)"
             uploaded_url="$(printf '%s' "$uploaded_url" | tr -d '\r\n')"
             if [ -z "$uploaded_url" ]; then
-                notify-send -a "Utility Hub" "Visual Lens" "Falha no upload temporário" 2>/dev/null || true
+                notify-send -a "Utility Hub" "Visual Lens" "Falha no upload" 2>/dev/null || true
                 exit 1
             fi
             if command -v jq >/dev/null 2>&1; then
@@ -128,7 +128,7 @@ local function run_lens_search(provider: string, anonymize: boolean)
                 target_url="https://www.bing.com/images/search?q=imgurl:${encoded_url}&view=detailv2&iss=sbi"
             fi
             xdg-open "$target_url" >/dev/null 2>&1 &
-            notify-send -a "Utility Hub" "Visual Lens" "Pesquisa visual aberta no navegador ($prov)" 2>/dev/null || true
+            notify-send -a "Utility Hub" "Visual Lens" "Aberto no navegador ($prov)" 2>/dev/null || true
         ]],
         "_",
         provider,
@@ -139,6 +139,9 @@ end
 
 -- Controle real de Modo Apresentação (paridade QS presentation_mode.sh)
 local function set_presentation_mode(next_state: boolean)
+    if Overlay.is_preview() then
+        return
+    end
     Store.set("ephemeral:utility.presentation_mode", next_state)
     Zenith.spawn("bash", {
         "-c",
@@ -153,7 +156,7 @@ local function set_presentation_mode(next_state: boolean)
                 sub_pid=$!
                 disown "$sub_pid" 2>/dev/null || true
                 echo "$sub_pid" > "$pid_file"
-                notify-send -u critical -t 3000 "Modo Apresentação" "ATIVADO: Notificações pausadas, suspensão bloqueada." 2>/dev/null || true
+                notify-send -u critical -t 3000 "Modo Apresentação" "Ativado" 2>/dev/null || true
             else
                 rm -f "$state_file"
                 command -v dunstctl >/dev/null 2>&1 && dunstctl set-paused false || true
@@ -162,7 +165,7 @@ local function set_presentation_mode(next_state: boolean)
                     kill "$(cat "$pid_file" 2>/dev/null)" 2>/dev/null || true
                     rm -f "$pid_file"
                 fi
-                notify-send -u normal -t 3000 "Modo Apresentação" "DESATIVADO: Operação normal restaurada." 2>/dev/null || true
+                notify-send -u normal -t 3000 "Modo Apresentação" "Desativado" 2>/dev/null || true
             fi
         ]],
         "_",
@@ -235,8 +238,8 @@ local function UtilityOverlay()
     local anonymize_mode = Store.get("ephemeral:utility.anonymize", false) == true
 
     -- 1. Cabeçalho Principal (Overlay.title com status de gravação)
-    local subtitle_text = if is_recording then "Gravação ativa • " .. rec_duration else "Captura, gravação, OCR e ferramentas"
-    local header_box = Overlay.title("󰚩", "Menu de Utilidades", subtitle_text, true)
+    local subtitle_text: string? = if is_recording then "Gravando • " .. rec_duration else nil
+    local header_box = Overlay.title("󰚩", "Utilidades", subtitle_text, true)
 
     -- 2. Barra de Navegação por Categorias (Main Groups)
     local groups = {
@@ -359,7 +362,7 @@ local function UtilityOverlay()
 
     elseif active_group == "video" then
         if is_recording then
-            table.insert(quick_actions, Overlay.button("quick_rec_stop", "󰓛", "Finalizar Gravação", if is_preview then nil else "record:toggle", { danger = true, accent = true, grow = true }))
+            table.insert(quick_actions, Overlay.button("quick_rec_stop", "󰓛", "Finalizar", if is_preview then nil else "record:toggle", { danger = true, accent = true, grow = true }))
             table.insert(quick_actions, Overlay.button("quick_rec_pause", if is_paused then "󰐊" else "󰏤", if is_paused then "Retomar" else "Pausar", if is_preview then nil else function()
                 local cur_p = Store.get("ephemeral:recording.paused", false) == true
                 Store.set("ephemeral:recording.paused", not cur_p)
@@ -418,19 +421,19 @@ local function UtilityOverlay()
         end
 
     elseif active_group == "tools" then
-        table.insert(quick_actions, Overlay.button("quick_tool_color", "󰈊", "Seletor de Cor", if is_preview then nil else function()
+        table.insert(quick_actions, Overlay.button("quick_tool_color", "󰈊", "Cor", if is_preview then nil else function()
             run_color_picker(color_format)
         end, { grow = true }))
 
-        table.insert(quick_actions, Overlay.button("quick_tool_ocr", "󰽉", "Snip OCR", if is_preview then nil else function()
+        table.insert(quick_actions, Overlay.button("quick_tool_ocr", "󰽉", "OCR", if is_preview then nil else function()
             run_ocr_snip(ocr_lang)
         end, { grow = true }))
 
-        table.insert(quick_actions, Overlay.button("quick_tool_lens", "󰄀", "Visual Lens", if is_preview then nil else function()
+        table.insert(quick_actions, Overlay.button("quick_tool_lens", "󰄀", "Lens", if is_preview then nil else function()
             run_lens_search(lens_provider, anonymize_mode)
         end, { grow = true }))
 
-        table.insert(quick_actions, Overlay.button("quick_tool_draw", "󰏤", "Anotar Tela", "popup:toggle:ScreenDraw", { grow = true }))
+        table.insert(quick_actions, Overlay.button("quick_tool_draw", "󰏤", "Anotar", "popup:toggle:ScreenDraw", { grow = true }))
 
     elseif active_group == "display" then
         table.insert(quick_actions, Overlay.button("quick_display_move", "󰁔", "Mover Janela", if is_preview then nil else function()
@@ -541,7 +544,7 @@ local function UtilityOverlay()
                             end,
                             children = {
                                 Zenith.Text({
-                                    text = if shot_delay > 0 then tostring(shot_delay) .. "s" else "0s (Instantâneo)",
+                                    text = if shot_delay > 0 then tostring(shot_delay) .. "s" else "0s",
                                     font_size = Theme.font.caption,
                                     color = if shot_delay > 0 then Theme.warning else Theme.text,
                                 }),
@@ -564,7 +567,7 @@ local function UtilityOverlay()
                     end,
                     children = {
                         Zenith.Text({
-                            text = if copy_only then "Apenas Copiar" else "Salvar + Copiar",
+                            text = if copy_only then "Só copiar" else "Salvar e copiar",
                             font_size = Theme.font.caption,
                             color = if copy_only then Theme.primary else Theme.text_muted,
                         }),
@@ -639,7 +642,7 @@ local function UtilityOverlay()
                                         Store.set("ephemeral:utility.del_confirm", item.id)
                                         Store.set("ephemeral:utility.del_confirm_at", os.time())
                                     end
-                                end, if is_del_armed then "Confirmar exclusão (clique novamente)" else "Excluir"),
+                                end, if is_del_armed then "Confirmar?" else "Excluir"),
                             },
                         }),
                     },
@@ -649,7 +652,7 @@ local function UtilityOverlay()
 
         local gallery_body = if #capture_items > 0
             then Overlay.list("utility_gallery_scroll", capture_items)
-            else Overlay.empty("󰄀", "Nenhuma captura recente encontrada")
+            else Overlay.empty("󰄀", "Sem capturas recentes")
 
         card_content = Zenith.Box({
             id = "utility_gallery_card",
@@ -694,7 +697,7 @@ local function UtilityOverlay()
                             color = if is_recording then Theme.error else Theme.primary,
                         }),
                         Zenith.Text({
-                            text = if is_recording then "GRAVAÇÃO ATIVA • " .. rec_duration else "Pronto para gravar vídeo",
+                            text = if is_recording then "Gravando • " .. rec_duration else "Pronto",
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = if is_recording then Theme.error else Theme.text,
@@ -734,7 +737,7 @@ local function UtilityOverlay()
                     end,
                     children = {
                         Zenith.Text({ text = if rec_mic then "󰍬" else "󰍭", font_size = Theme.font.label, color = if rec_mic then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = if rec_mic then "Microfone Ativo" else "Microfone Mudo", font_size = Theme.font.caption, color = if rec_mic then Theme.primary else Theme.text }),
+                        Zenith.Text({ text = if rec_mic then "Mic ativo" else "Mic mudo", font_size = Theme.font.caption, color = if rec_mic then Theme.primary else Theme.text }),
                     },
                 }),
                 Zenith.Box({
@@ -788,7 +791,7 @@ local function UtilityOverlay()
             width = "100%",
             children = {
                 Zenith.Text({ text = "󰉋", font_size = Theme.font.caption, color = Theme.text_muted }),
-                Zenith.Text({ text = "Destino: " .. records_dir, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                Zenith.Text({ text = records_dir, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
             },
         })
 
@@ -835,7 +838,7 @@ local function UtilityOverlay()
                         }),
                         Zenith.Text({
                             id = "utility_color_hex_label",
-                            text = if last_color ~= "" then last_color else "Nenhuma cor capturada",
+                            text = if last_color ~= "" then last_color else "Sem cor",
                             font_size = Theme.font.label,
                             font_weight = "bold",
                             color = Theme.text,
@@ -859,7 +862,7 @@ local function UtilityOverlay()
                             end,
                             children = { Zenith.Text({ text = string.upper(color_format), font_size = Theme.font.caption, color = Theme.text }) },
                         }),
-                        Overlay.button("btn_pick_color", "󰈊", "Capturar Cor", if is_preview then nil else function()
+                        Overlay.button("btn_pick_color", "󰈊", "Capturar", if is_preview then nil else function()
                             run_color_picker(color_format)
                         end),
                     },
@@ -885,7 +888,7 @@ local function UtilityOverlay()
                             gap = 6,
                             children = {
                                 Zenith.Text({ text = "󰽉", font_size = Theme.font.title, color = Theme.primary }),
-                                Zenith.Text({ text = "OCR Snip (Tesseract)", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
+                                Zenith.Text({ text = "OCR (Tesseract)", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                             },
                         }),
                         Zenith.Box({
@@ -924,7 +927,7 @@ local function UtilityOverlay()
                             gap = 6,
                             children = {
                                 Zenith.Text({ text = "󰄀", font_size = Theme.font.title, color = Theme.primary }),
-                                Zenith.Text({ text = "Busca Visual (Lens)", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
+                                Zenith.Text({ text = "Lens", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                             },
                         }),
                         Zenith.Box({
@@ -979,7 +982,7 @@ local function UtilityOverlay()
                     end,
                     children = {
                         Zenith.Text({ text = "󰐎", font_size = Theme.font.label, color = if presentation_mode then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = "Modo Apresentação", font_size = Theme.font.caption, color = if presentation_mode then Theme.primary else Theme.text }),
+                        Zenith.Text({ text = "Apresentação", font_size = Theme.font.caption, color = if presentation_mode then Theme.primary else Theme.text }),
                     },
                 }),
                 Zenith.Box({
@@ -1000,7 +1003,7 @@ local function UtilityOverlay()
                     end,
                     children = {
                         Zenith.Text({ text = "󰒅", font_size = Theme.font.label, color = if anonymize_mode then Theme.primary else Theme.text_muted }),
-                        Zenith.Text({ text = "Anonimizar Captura", font_size = Theme.font.caption, color = if anonymize_mode then Theme.primary else Theme.text }),
+                        Zenith.Text({ text = "Anonimizar", font_size = Theme.font.caption, color = if anonymize_mode then Theme.primary else Theme.text }),
                     },
                 }),
             },
@@ -1079,7 +1082,7 @@ local function UtilityOverlay()
 
         local display_list = if #monitor_boxes > 0
             then Zenith.Box({ direction = "column", gap = 6, width = "100%", children = monitor_boxes })
-            else Overlay.empty("󰍹", "Nenhum monitor detectado")
+            else Overlay.empty("󰍹", "Sem monitores")
 
         card_content = Zenith.Box({
             id = "utility_display_card",
@@ -1093,7 +1096,7 @@ local function UtilityOverlay()
             border_color = Theme.hairline,
             border_radius = Theme.radius.lg,
             children = {
-                Zenith.Text({ text = "Monitores Conectados:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                Zenith.Text({ text = "Monitores", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
                 display_list,
             },
         })
@@ -1109,12 +1112,12 @@ local function UtilityOverlay()
         padding = { horizontal = 4, vertical = 2 },
         children = {
             Zenith.Text({
-                text = "Esc fecha • 1-4 troca aba",
+                text = "Esc fecha • 1-4 abas",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
             }),
             Zenith.Text({
-                text = "Super+Print: Captura rápida",
+                text = "Super+Print: captura",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
             }),

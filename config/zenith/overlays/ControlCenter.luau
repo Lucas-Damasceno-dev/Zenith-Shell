@@ -42,7 +42,7 @@ local function ControlCenterOverlay()
     local bt_enabled = if is_preview then true else (bt_snap.powered == true)
 
     local is_dark = Store.get("appearance.darkMode", true) ~= false
-    local is_dnd = Store.get("notifications.dnd", false) == true or (not is_preview and Common.service("IsDND") == true)
+    local is_dnd = if is_preview then false else (Common.service("IsDND") == true)
     local is_night = Store.get("system.night_light", false) == true
     local is_game = Store.get("system.game_mode", false) == true
 
@@ -81,7 +81,7 @@ local function ControlCenterOverlay()
                 gap = 4,
                 children = {
                     Overlay.icon_button("cc_action_settings", "󰒓", "popup:toggle:Settings", "Configurações"),
-                    Overlay.icon_button("cc_action_lock", "󰌾", "lock", "Bloquear tela"),
+                    Overlay.icon_button("cc_action_lock", "󰌾", if is_preview then nil else "lock", "Bloquear tela"),
                     Overlay.icon_button("cc_action_power", "󰐥", "popup:toggle:Power", "Menu de energia"),
                 },
             }),
@@ -94,7 +94,7 @@ local function ControlCenterOverlay()
         local _ = "network:toggle_wifi"
     end, { accent = wifi_enabled, grow = true })
 
-    local btn_bt = Overlay.button("cc_bt", if bt_enabled then "󰂯" else "󰂲", "Bluetooth", "bluetooth:toggle", { accent = bt_enabled, grow = true })
+    local btn_bt = Overlay.button("cc_bt", if bt_enabled then "󰂯" else "󰂲", "Bluetooth", if is_preview then nil else "bluetooth:toggle", { accent = bt_enabled, grow = true })
 
     local btn_dark = Overlay.button("cc_dark", if is_dark then "󰖔" else "󰖨", "Tema Escuro", function()
         if not is_preview then
@@ -104,7 +104,9 @@ local function ControlCenterOverlay()
 
     local btn_dnd = Overlay.button("cc_dnd", if is_dnd then "󰂛" else "󰂚", "Não Perturbe", function()
         if not is_preview then
-            Store.set("notifications.dnd", not is_dnd)
+            local next_dnd = not is_dnd
+            Store.set("notifications.dnd", next_dnd)
+            Zenith.action(if next_dnd then "notification:dnd:on" else "notification:dnd:off")
         end
     end, { accent = is_dnd, grow = true })
 
@@ -195,8 +197,10 @@ local function ControlCenterOverlay()
                 gradient = Theme.gradient_for(if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Theme.primary),
                 thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
-                    local val = math.floor(tonumber(v) or volume)
-                    Common.service("SetVolume", val)
+                    local val = math.max(0, math.min(max_volume, math.floor(tonumber(v) or volume)))
+                    if not is_preview then
+                        Common.service("SetVolume", val)
+                    end
                 end,
             }),
             Zenith.Text({
@@ -239,8 +243,10 @@ local function ControlCenterOverlay()
                 gradient = Theme.gradient_for(Theme.primary),
                 thumb_color = if Theme.is_dark then Theme.text else Theme.background,
                 on_change = function(v: any)
-                    local val = math.floor(tonumber(v) or brightness)
-                    Common.service("SetBrightness", val)
+                    local val = math.max(5, math.min(100, math.floor(tonumber(v) or brightness)))
+                    if not is_preview then
+                        Common.service("SetBrightness", val)
+                    end
                 end,
             }),
             Zenith.Text({
@@ -338,7 +344,7 @@ local function ControlCenterOverlay()
         border_radius = Theme.radius.md,
         cursor = "pointer",
         on_click = "popup:toggle:Media",
-        tooltip = "Abrir reprodutor de mídia",
+        tooltip = "Abrir mídia",
         children = {
             Zenith.Box({
                 direction = "row",
@@ -376,9 +382,9 @@ local function ControlCenterOverlay()
                 align_items = "center",
                 gap = 6,
                 children = {
-                    Overlay.icon_button("cc_media_prev", "󰒮", "media:prev", "Faixa anterior"),
-                    Overlay.icon_button("cc_media_play", if is_playing then "󰏤" else "󰐊", "media:play_pause", "Reproduzir/Pausar"),
-                    Overlay.icon_button("cc_media_next", "󰒭", "media:next", "Próxima faixa"),
+                    Overlay.icon_button("cc_media_prev", "󰒮", if is_preview then nil else "media:prev", "Anterior"),
+                    Overlay.icon_button("cc_media_play", if is_playing then "󰏤" else "󰐊", if is_preview then nil else "media:play_pause", "Play/Pausa"),
+                    Overlay.icon_button("cc_media_next", "󰒭", if is_preview then nil else "media:next", "Próxima"),
                 },
             }),
         },
@@ -393,7 +399,7 @@ local function ControlCenterOverlay()
             gap = 6,
             cursor = "pointer",
             on_click = "popup:toggle:Battery",
-            tooltip = "Detalhes da bateria",
+            tooltip = "Bateria",
             children = {
                 Zenith.Text({
                     text = if bat_charging then "󰂄" elseif bat_pct > 80 then "󰁹" elseif bat_pct > 40 then "󰁾" else "󰁻",
@@ -436,7 +442,7 @@ local function ControlCenterOverlay()
         gap = 6,
         cursor = "pointer",
         on_click = "popup:toggle:Utility",
-        tooltip = "Hub de Utilidades",
+        tooltip = "Utilidades",
         children = {
             Zenith.Text({
                 text = "󱗼",
@@ -476,7 +482,7 @@ local function ControlCenterOverlay()
     }
 
     if #quick_buttons > 0 then
-        table.insert(body, Overlay.label("Atalhos rápidos"))
+        table.insert(body, Overlay.label("Rápidos"))
         for _, r in ipairs(quick_rows) do
             table.insert(body, r)
         end
@@ -493,7 +499,7 @@ local function ControlCenterOverlay()
     end
 
     if media_card then
-        table.insert(body, Overlay.label("Mídia em reprodução"))
+        table.insert(body, Overlay.label("Mídia"))
         table.insert(body, media_card)
     end
 

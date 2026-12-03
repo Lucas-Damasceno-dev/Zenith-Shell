@@ -66,6 +66,9 @@ local function dedupe(raw: { any }): { any }
 end
 
 local function connect(ssid: string, password: string?)
+    if Overlay.is_preview() then
+        return
+    end
     Common.service("ConnectWifi", ssid, password)
     Store.set("ui.network.password_for", "")
 end
@@ -373,12 +376,12 @@ local function NetworkOverlay()
                     gap = 6,
                     children = {
                         Zenith.Text({ text = "󰤨", font_size = Theme.font.body, color = Theme.primary }),
-                        Zenith.Text({ text = "Conectar a Rede Oculta", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
+                        Zenith.Text({ text = "Rede oculta", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                     },
                 }),
                 Zenith.TextInput({
                     id = "network_hidden_ssid_input",
-                    placeholder = "Nome da rede (SSID)",
+                    placeholder = "SSID",
                     text = hidden_ssid,
                     font_size = Theme.font.body,
                     color = Theme.text,
@@ -392,7 +395,7 @@ local function NetworkOverlay()
                 }),
                 Zenith.TextInput({
                     id = "network_hidden_pass_input",
-                    placeholder = "Senha de segurança (vazio = aberta)",
+                    placeholder = "Senha (opcional)",
                     text = hidden_pass,
                     secret = true,
                     font_size = Theme.font.body,
@@ -445,7 +448,7 @@ local function NetworkOverlay()
                 Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = Theme.text_muted }),
                 Zenith.TextInput({
                     id = "network_search_input",
-                    placeholder = "Filtrar redes Wi-Fi…",
+                    placeholder = "Buscar rede…",
                     text = tostring(Store.get("ui.network.search", "")),
                     font_size = Theme.font.caption,
                     color = Theme.text,
@@ -461,7 +464,7 @@ local function NetworkOverlay()
         }))
     end
 
-    table.insert(body, Overlay.label(if wifi_on == false then "Ligue o Wi-Fi para ver as redes" else "Redes Wi-Fi Disponíveis"))
+    table.insert(body, Overlay.label(if wifi_on == false then "Wi-Fi desligado" else "Redes Wi-Fi"))
 
     local rows = 0
     local network_rows: { any } = {}
@@ -471,7 +474,7 @@ local function NetworkOverlay()
             local ssid = n.ssid
             local expanded = pending == ssid and not n.in_use
             local on_click: any = nil
-            if not n.in_use then
+            if not is_preview and not n.in_use then
                 on_click = if n.secure
                     then function() Store.set("ui.network.password_for", if expanded then "" else ssid) end
                     else function() connect(ssid, nil) end
@@ -508,7 +511,7 @@ local function NetworkOverlay()
                         Zenith.Text({ text = "󰌋", font_size = Theme.font.body, color = Theme.primary }),
                         Zenith.TextInput({
                             id = "network_password_input",
-                            placeholder = "Senha (vazio = perfil salvo)",
+                            placeholder = "Senha (vazio = salva)",
                             text = "",
                             secret = true,
                             font_size = Theme.font.body,
@@ -526,7 +529,7 @@ local function NetworkOverlay()
             end
         end
         if rows == 0 then
-            table.insert(body, Overlay.empty("󰤯", "Nenhuma rede encontrada"))
+            table.insert(body, Overlay.empty("󰤯", "Sem redes"))
             table.insert(body, Overlay.button("network_rescan", if rescanning then "󰑮" else "󰑐",
                 if rescanning then "Procurando…" else "Procurar redes agora", rescan_wifi, { accent = rescanning }))
         else

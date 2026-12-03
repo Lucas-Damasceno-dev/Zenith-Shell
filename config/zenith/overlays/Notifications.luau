@@ -125,24 +125,25 @@ local function NotificationsOverlay()
     end
 
     local title_icon = if dnd then "󰂛" elseif critical_count > 0 then "󰀦" else "󰂚"
-    local title_sub = if not daemon then "Desligada • ative em Configurações › Notificações"
+    local title_sub = if not daemon then "Desativada"
         else string.format(
-            "%d no histórico%s%s",
+            "%d %s%s%s",
             #items,
-            if dnd then " • Não perturbe ativado" else "",
-            if critical_count > 0 then string.format(" • %d crítica(s)", critical_count) else ""
+            if #items == 1 then "item" else "itens",
+            if dnd then " • DND" else "",
+            if critical_count > 0 then string.format(" • %d crít.", critical_count) else ""
         )
     local body: { any } = {
         Overlay.title(title_icon, "Notificações", title_sub, true),
         Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
-            Overlay.button("notifications_dnd", if dnd then "󰂛" else "󰂚", if dnd then "Não perturbe: ligado" else "Não perturbe", if is_preview then nil else "notification:toggle_dnd", { accent = dnd, grow = true }),
+            Overlay.button("notifications_dnd", if dnd then "󰂛" else "󰂚", if dnd then "DND ativo" else "Não perturbe", if is_preview then nil else "notification:toggle_dnd", { accent = dnd, grow = true }),
             Overlay.button("notifications_clear", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = true }),
         } }),
     }
 
     if #items > 0 then
         -- Campo de Busca Instantânea
-        table.insert(body, Overlay.search("notifications_search", SEARCH_KEY, "Buscar notificações...", nil))
+        table.insert(body, Overlay.search("notifications_search", SEARCH_KEY, "Buscar...", nil))
 
         -- Chips de Filtro (Todas / Críticas)
         table.insert(body, Zenith.Box({
@@ -294,10 +295,10 @@ local function NotificationsOverlay()
     local win_height = 0
     if #rows == 0 then
         local empty_icon = if not daemon then "󰂜" elseif filter_mode == "critical" then "󰀦" else "󰂜"
-        local empty_msg = if not daemon then "Central desativada • ative em Configurações › Notificações"
-            elseif query ~= "" then string.format("Nenhuma notificação encontrada para '%s'", query)
-            elseif filter_mode == "critical" then "Nenhum alerta crítico no histórico."
-            else "Nada por aqui."
+        local empty_msg = if not daemon then "Central desativada"
+            elseif query ~= "" then "Sem resultados"
+            elseif filter_mode == "critical" then "Sem alertas críticos"
+            else "Sem notificações"
         table.insert(body, Overlay.empty(empty_icon, empty_msg))
         win_height = base_h + EMPTY_H
     else

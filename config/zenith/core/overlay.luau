@@ -240,15 +240,16 @@ function Overlay.chip(text: string, accent: boolean?)
 end
 
 function Overlay.title(icon: string, text: string, subtitle: string?, show_close: boolean?)
+    local has_sub = subtitle ~= nil and subtitle ~= ""
     local lines: { any } = {
         Zenith.Text({ text = text, font_family = "Inter Display", font_size = Theme.font.title, font_weight = "bold", letter_spacing = -0.015, color = Theme.text }),
     }
-    if subtitle then
-        table.insert(lines, Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
+    if has_sub then
+        table.insert(lines, Zenith.Text({ text = subtitle :: string, font_size = Theme.font.caption, color = Theme.text_muted }))
     end
     local title_children: { any } = {
         Overlay.badge(icon),
-        Zenith.Box({ direction = "column", gap = 1, flex_grow = 1, children = lines }),
+        Zenith.Box({ direction = "column", gap = if has_sub then 1 else 0, flex_grow = 1, children = lines }),
     }
     if show_close then
         table.insert(title_children, Overlay.icon_button("btn_overlay_close", "󰅖", "popup:close", "Fechar"))
@@ -279,17 +280,35 @@ function Overlay.label(text: string)
 end
 
 -- Item de lista em cartão (notificações, clipboard); `highlight` pinta a borda (urgência)
-export type ItemOpts = { on_click: any?, highlight: string?, height: number?, selected: boolean? }
+export type ItemOpts = { on_click: any?, highlight: string?, height: number?, selected: boolean?, subtitle: string? }
+
+local function is_empty_text(node: any): boolean
+    if type(node) ~= "table" or (node :: any).__type ~= "Text" then
+        return false
+    end
+    local txt = (node :: any).text
+    return txt == nil or (type(txt) == "string" and txt == "")
+end
 
 function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
     local o: ItemOpts = opts or ({} :: any)
     local is_selected = o.selected == true
     local elev = Theme.elevation(2)
+    local items: { any } = {}
+    for i = 1, #children do
+        local child = children[i]
+        if child ~= nil and not is_empty_text(child) then
+            table.insert(items, child)
+        end
+    end
+    if o.subtitle ~= nil and o.subtitle ~= "" then
+        table.insert(items, Zenith.Text({ text = o.subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
+    end
     return Zenith.Box({
         id = id,
         direction = "column",
         justify_content = "center",
-        gap = 2,
+        gap = if #items > 1 then 2 else 0,
         width = "100%",
         height = o.height,
         flex_shrink = 0,
@@ -303,7 +322,7 @@ function Overlay.item(id: string, children: { any }, opts: ItemOpts?)
         hover_background = if is_selected then nil elseif o.on_click then Theme.hover else nil,
         cursor = if o.on_click then "pointer" else nil,
         on_click = o.on_click,
-        children = children,
+        children = items,
     })
 end
 
@@ -369,7 +388,7 @@ function Overlay.search(id: string, key: string, placeholder: string, on_submit:
     if query ~= "" then
         table.insert(children, Overlay.icon_button(id .. "_clear", "󰅖", function()
             Store.set(key, "")
-        end, "Limpar busca"))
+        end, "Limpar"))
     end
     return Zenith.Box({
         direction = "row",
@@ -388,33 +407,43 @@ function Overlay.search(id: string, key: string, placeholder: string, on_submit:
     })
 end
 
--- Estado vazio: ícone grande esmaecido + uma linha de explicação
-function Overlay.empty(icon: string, text: string)
-    return Zenith.Box({
+-- Estado vazio: ícone grande esmaecido + linha opcional
+function Overlay.empty(icon: string, text: string?, subtitle: string?)
+    local children: { any } = {
+        Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            width = 44,
+            height = 44,
+            background = Theme.surface_container_low,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.full,
+            children = {
+                Zenith.Text({ text = icon, font_size = Theme.font.display, color = Theme.text_muted }),
+            },
+        }),
+    }
+    if text ~= nil and text ~= "" then
+        table.insert(children, Zenith.Text({ text = text, font_size = Theme.font.label, color = Theme.text_muted }))
+    end
+    if subtitle ~= nil and subtitle ~= "" then
+        table.insert(children, Zenith.Text({ text = subtitle, font_size = Theme.font.caption, color = Theme.text_muted }))
+    end
+    local box = Zenith.Box({
         direction = "column",
         align_items = "center",
         justify_content = "center",
         gap = Theme.space.sm,
         width = "100%",
         flex_grow = 1,
-        children = {
-            Zenith.Box({
-                direction = "row",
-                align_items = "center",
-                justify_content = "center",
-                width = 44,
-                height = 44,
-                background = Theme.surface_container_low,
-                border_width = 1,
-                border_color = Theme.hairline,
-                border_radius = Theme.radius.full,
-                children = {
-                    Zenith.Text({ text = icon, font_size = Theme.font.display, color = Theme.text_muted }),
-                },
-            }),
-            Zenith.Text({ text = text, font_size = Theme.font.label, color = Theme.text_muted }),
-        },
+        children = children,
     })
+    if #children <= 1 then
+        (box :: any).gap = 0
+    end
+    return box
 end
 
 -- Botão de ação (string do engine ou callback Luau)

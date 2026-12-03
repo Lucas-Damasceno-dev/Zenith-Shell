@@ -20,14 +20,14 @@ Keys.on("systemmonitor", function(key: string): any
             elseif current == "processes" then "services"
             else "overview"
         Store.set("ephemeral:sysmon.tab", next_tab)
-        return "handled"
+        return true
     elseif key == "Backtab" then
         local current = tostring(Store.get("ephemeral:sysmon.tab", "overview"))
         local prev_tab = if current == "overview" then "services"
             elseif current == "services" then "processes"
             else "overview"
         Store.set("ephemeral:sysmon.tab", prev_tab)
-        return "handled"
+        return true
     end
     return nil
 end)
@@ -381,7 +381,7 @@ local function SystemMonitorOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰍛", "Monitor do Sistema", "Telemetria de hardware & recursos"),
+        Overlay.title("󰍛", "Monitor do Sistema", "Telemetria de hardware"),
         Zenith.Box({
             direction = "row",
             gap = 6,
@@ -422,7 +422,7 @@ local function SystemMonitorOverlay()
                             }),
                         },
                     }),
-                    Overlay.button("sysmon_emergency_cool", "󰾆", "Modo Economia", "power:profile:power-saver", { compact = true }),
+                    Overlay.button("sysmon_emergency_cool", "󰾆", "Economia", if is_prev then nil else "power:profile:power-saver", { compact = true }),
                 },
             }))
             content_h = content_h + 34 + GAP
@@ -455,7 +455,7 @@ local function SystemMonitorOverlay()
                             align_items = "center",
                             width = "100%",
                             children = {
-                                Zenith.Text({ text = "CPU Histórico", font_size = Theme.font.caption, color = Theme.text_muted }),
+                                Zenith.Text({ text = "CPU", font_size = Theme.font.caption, color = Theme.text_muted }),
                                 Zenith.Text({ text = string.format("%d%%", cpu_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = cpu_color }),
                             },
                         }),
@@ -481,7 +481,7 @@ local function SystemMonitorOverlay()
                             align_items = "center",
                             width = "100%",
                             children = {
-                                Zenith.Text({ text = "RAM Histórico", font_size = Theme.font.caption, color = Theme.text_muted }),
+                                Zenith.Text({ text = "RAM", font_size = Theme.font.caption, color = Theme.text_muted }),
                                 Zenith.Text({ text = string.format("%d%%", ram_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = ram_color }),
                             },
                         }),
@@ -512,7 +512,7 @@ local function SystemMonitorOverlay()
                             color = Theme.text,
                         }),
                         Zenith.Text({
-                            text = string.format("%d%% (%d núcleos)", cpu_pct, cpu_cores),
+                            text = string.format("%d%% • %d núcleos", cpu_pct, cpu_cores),
                             font_family = Theme.mono,
                             font_size = Theme.font.label,
                             font_weight = "bold",
@@ -674,7 +674,7 @@ local function SystemMonitorOverlay()
                     gap = 6,
                     children = {
                         Zenith.Text({ text = "󰔏", font_size = Theme.font.caption, color = temp_color }),
-                        Zenith.Text({ text = string.format("Temperatura: %d°C", temp_c), font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
+                        Zenith.Text({ text = string.format("Temp: %d°C", temp_c), font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
                     },
                 }),
                 Zenith.Box({
@@ -683,7 +683,7 @@ local function SystemMonitorOverlay()
                     gap = 6,
                     children = {
                         Zenith.Text({ text = "󰓅", font_size = Theme.font.caption, color = Theme.primary }),
-                        Zenith.Text({ text = tostring(Store.get("power.profile", "balanced")), font_size = Theme.font.caption, color = Theme.text_muted }),
+                        Zenith.Text({ text = if is_prev then "balanced" else tostring(Common.service("PowerProfile") or "balanced"), font_size = Theme.font.caption, color = Theme.text_muted }),
                     },
                 }),
             },
@@ -708,7 +708,7 @@ local function SystemMonitorOverlay()
             height = 26,
             children = {
                 Zenith.Text({
-                    text = string.format("Top %d Processos", #proc_list),
+                    text = string.format("%d processos", #proc_list),
                     font_size = Theme.font.caption,
                     font_weight = "bold",
                     color = Theme.text_muted,
@@ -800,7 +800,7 @@ local function SystemMonitorOverlay()
                                                 Store.set("ephemeral:sysmon.kill_confirm_pid", p.pid)
                                             end
                                         end,
-                                        "Encerrar processo"
+                                        "Encerrar"
                                     ),
                                 },
                             }),
@@ -838,7 +838,7 @@ local function SystemMonitorOverlay()
         end
 
         if #proc_rows == 0 then
-            local empty_msg = if not is_prev and raw_procs == nil then "Carregando processos..." else "Nenhum processo encontrado"
+            local empty_msg = if not is_prev and raw_procs == nil then "Carregando processos..." else "Sem processos"
             table.insert(body, Overlay.empty("󰒲", empty_msg))
             content_h = content_h + 46
         else
@@ -867,7 +867,7 @@ local function SystemMonitorOverlay()
                     color = Theme.text_muted,
                 }),
                 Zenith.Text({
-                    text = "Sessão do Usuário",
+                    text = "Sessão",
                     font_size = Theme.font.caption,
                     color = Theme.text_muted,
                 }),
@@ -924,13 +924,13 @@ local function SystemMonitorOverlay()
                                 "srv_restart_" .. tostring(i),
                                 "󰑓",
                                 if is_prev then nil else function() service_control("restart", s.unit) end,
-                                "Reiniciar serviço"
+                                "Reiniciar"
                             ),
                             Overlay.icon_button(
                                 "srv_stop_" .. tostring(i),
                                 "󰓛",
                                 if is_prev then nil else function() service_control("stop", s.unit) end,
-                                "Parar serviço"
+                                "Parar"
                             ),
                         },
                     }),
@@ -942,7 +942,7 @@ local function SystemMonitorOverlay()
         end
 
         if #srv_rows == 0 then
-            local empty_msg = if not is_prev and raw_srvs == nil then "Carregando serviços..." else "Nenhum serviço disponível"
+            local empty_msg = if not is_prev and raw_srvs == nil then "Carregando serviços..." else "Sem serviços"
             table.insert(body, Overlay.empty("󰒲", empty_msg))
             content_h = content_h + 46
         else
@@ -952,7 +952,7 @@ local function SystemMonitorOverlay()
         end
     end
 
-    table.insert(body, Overlay.button("sysmon_htop", "", "Abrir Monitor Completo (htop)", "cmd:" .. term_cmd))
+    table.insert(body, Overlay.button("sysmon_htop", "", "Abrir Monitor Completo (htop)", if is_prev then nil else ("cmd:" .. term_cmd)))
 
     local win_height = PAD_Y + TITLE_H + TABS_H + BTN_H + 3 * GAP + content_h
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)

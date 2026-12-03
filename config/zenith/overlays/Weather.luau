@@ -148,7 +148,7 @@ local function WeatherOverlay(): any
     local temp_str = if temp ~= nil then string.format("%d%s", math.floor(temp + 0.5), unit) else "--"
 
     local current_tab = tonumber(Store.get("ephemeral:weather.tab", 0)) or 0
-    local location_text = if city ~= "" then city else "Localização por IP"
+    local location_text = if city ~= "" then city else "Auto (IP)"
 
     -- ── TOP BAR: Localização, Seletor de Abas, Atualização e Fechar ──
     local top_bar = Zenith.Box({
@@ -200,7 +200,7 @@ local function WeatherOverlay(): any
                         border_color = if current_tab == 0 then Theme.primary else Theme.hairline,
                         border_radius = Theme.radius.sm,
                         cursor = "pointer",
-                        tooltip = "Previsão & Métricas",
+                        tooltip = "Previsão",
                         on_click = function()
                             Store.set("ephemeral:weather.tab", 0)
                         end,
@@ -232,7 +232,7 @@ local function WeatherOverlay(): any
                         border_color = if current_tab == 1 then Theme.primary else Theme.hairline,
                         border_radius = Theme.radius.sm,
                         cursor = "pointer",
-                        tooltip = "Cidades & Configurações",
+                        tooltip = "Opções",
                         on_click = function()
                             Store.set("ephemeral:weather.tab", 1)
                         end,
@@ -251,7 +251,7 @@ local function WeatherOverlay(): any
                         },
                     }),
                     -- Botão de Atualização
-                    Overlay.icon_button("weather_btn_refresh", "󰑐", if is_prev then nil else "weather:refresh", "Atualizar agora"),
+                    Overlay.icon_button("weather_btn_refresh", "󰑐", if is_prev then nil else "weather:refresh", "Atualizar"),
                     -- Botão de Fechar
                     Overlay.icon_button("weather_btn_close", "󰅖", "popup:close", "Fechar"),
                 },
@@ -266,8 +266,8 @@ local function WeatherOverlay(): any
     -- ── ABA 0: DASHBOARD / PREVISÃO & MÉTRICAS ──
     if current_tab == 0 then
         if not is_prev and (temp == nil or condition == "") then
-            table.insert(content_children, Overlay.empty("󰖐", "Aguardando dados meteorológicos ou sem rede"))
-            table.insert(content_children, Overlay.button("weather_btn_retry", "󰑐", "Atualizar agora", "weather:refresh"))
+            table.insert(content_children, Overlay.empty("󰖐", "Sem dados de clima"))
+            table.insert(content_children, Overlay.button("weather_btn_retry", "󰑐", "Atualizar", "weather:refresh"))
         else
             local feels_like = if is_prev then 25 else (if snap.feels_like ~= nil then tonumber(snap.feels_like) else nil)
             local humidity = if is_prev then 68 else (if snap.humidity ~= nil then tonumber(snap.humidity) else nil)
@@ -329,7 +329,7 @@ local function WeatherOverlay(): any
                         children = {
                             Zenith.Text({
                                 id = "weather_hero_condition",
-                                text = condition ~= "" and condition or "Clima Atual",
+                                text = condition ~= "" and condition or "Clima",
                                 font_size = Theme.font.label,
                                 font_weight = "bold",
                                 color = Theme.text,
@@ -343,7 +343,7 @@ local function WeatherOverlay(): any
                                 background = Theme.alpha(Theme.success, 0.16),
                                 children = {
                                     Zenith.Text({
-                                        text = "wttr.in • Online",
+                                        text = "Online",
                                         font_size = Theme.font.caption,
                                         font_weight = "bold",
                                         color = Theme.success,
@@ -410,7 +410,7 @@ local function WeatherOverlay(): any
                                 color = Theme.text_muted,
                             }),
                             Zenith.Text({
-                                text = "Fonte: wttr.in (cache 10 min)",
+                                text = "wttr.in • cache 10m",
                                 font_size = Theme.font.caption,
                                 color = Theme.text_muted,
                             }),
@@ -480,7 +480,7 @@ local function WeatherOverlay(): any
                     border_radius = Theme.radius.lg,
                     children = {
                         Zenith.Text({
-                            text = "PREVISÃO HORÁRIA",
+                            text = "HORÁRIA",
                             font_size = Theme.font.caption,
                             font_weight = "bold",
                             letter_spacing = 0.06,
@@ -587,7 +587,7 @@ local function WeatherOverlay(): any
                     border_radius = Theme.radius.lg,
                     children = {
                         Zenith.Text({
-                            text = if is_prev then "PREVISÃO 7 DIAS" else string.format("PREVISÃO %d DIAS", #active_daily),
+                            text = if is_prev then "7 DIAS" else string.format("%d DIAS", #active_daily),
                             font_size = Theme.font.caption,
                             font_weight = "bold",
                             letter_spacing = 0.06,
@@ -636,7 +636,7 @@ local function WeatherOverlay(): any
 
             if feels_like ~= nil then
                 local fl_val = string.format("%d%s", math.floor(feels_like + 0.5), unit)
-                table.insert(pills, metric_pill("weather_pill_feels", "󰔄", "SENSAÇÃO", fl_val, Theme.primary, "Sensação térmica: " .. fl_val))
+                table.insert(pills, metric_pill("weather_pill_feels", "󰔄", "SENSAÇÃO", fl_val, Theme.primary, "Sensação: " .. fl_val))
             end
 
             if wind_kmh ~= nil then
@@ -648,22 +648,22 @@ local function WeatherOverlay(): any
 
             if humidity ~= nil then
                 local h_val = string.format("%d%%", humidity)
-                table.insert(pills, metric_pill("weather_pill_humidity", "󰖕", "UMIDADE", h_val, Theme.tertiary, "Umidade do ar: " .. h_val))
+                table.insert(pills, metric_pill("weather_pill_humidity", "󰖕", "UMIDADE", h_val, Theme.tertiary, "Umidade: " .. h_val))
             end
 
             if uv ~= nil then
                 local uv_val = tostring(uv)
-                table.insert(pills, metric_pill("weather_pill_uv", "󰖙", "ÍNDICE UV", uv_val, Theme.warning, "Índice UV: " .. uv_val))
+                table.insert(pills, metric_pill("weather_pill_uv", "󰖙", "ÍNDICE UV", uv_val, Theme.warning, "UV: " .. uv_val))
             end
 
             if pressure ~= nil then
                 local p_val = string.format("%d hPa", math.floor(pressure + 0.5))
-                table.insert(pills, metric_pill("weather_pill_pressure", "󰖖", "PRESSÃO", p_val, Theme.primary, "Pressão barométrica: " .. p_val))
+                table.insert(pills, metric_pill("weather_pill_pressure", "󰖖", "PRESSÃO", p_val, Theme.primary, "Pressão: " .. p_val))
             end
 
             if sunrise ~= nil or sunset ~= nil then
                 local s_val = (sunrise or "--:--") .. " • " .. (sunset or "--:--")
-                table.insert(pills, metric_pill("weather_pill_sun", "󰖚", "SOL", s_val, Theme.warning, "Ciclo Solar: Nascer às " .. (sunrise or "--:--") .. " • Pôr às " .. (sunset or "--:--")))
+                table.insert(pills, metric_pill("weather_pill_sun", "󰖚", "SOL", s_val, Theme.warning, "Sol: " .. (sunrise or "--:--") .. " – " .. (sunset or "--:--")))
             end
 
             if #pills > 0 then
@@ -696,11 +696,11 @@ local function WeatherOverlay(): any
         local _current_input = tostring(Store.get("ephemeral:weather.city_input", city_configured) or "")
 
         -- Seção 1: Busca e Definição de Cidade
-        table.insert(content_children, Overlay.label("BUSCA DE CIDADES & LOCALIZAÇÃO"))
+        table.insert(content_children, Overlay.label("CIDADE"))
         table.insert(content_children, Overlay.search(
             "weather_city_search_input",
             "ephemeral:weather.city_input",
-            "Digite uma cidade (ex: Recife, Tokyo, Paris)...",
+            "Buscar cidade...",
             function(text: string)
                 if not is_prev then
                     Store.set("services.weatherCity", text)
@@ -716,7 +716,7 @@ local function WeatherOverlay(): any
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("weather_btn_apply_city", "󰍎", "Definir Cidade", function()
+                Overlay.button("weather_btn_apply_city", "󰍎", "Aplicar", function()
                     if not is_prev then
                         local chosen = tostring(Store.get("ephemeral:weather.city_input", "") or "")
                         Store.set("services.weatherCity", chosen)
@@ -724,7 +724,7 @@ local function WeatherOverlay(): any
                         Store.set("ephemeral:weather.tab", 0)
                     end
                 end, { grow = true }),
-                Overlay.button("weather_btn_auto_ip", "󰖐", "Usar Auto (IP)", function()
+                Overlay.button("weather_btn_auto_ip", "󰖐", "Auto (IP)", function()
                     if not is_prev then
                         Store.set("services.weatherCity", "")
                         Store.set("ephemeral:weather.city_input", "")
@@ -736,7 +736,7 @@ local function WeatherOverlay(): any
         }))
 
         -- Seção 2: Presets Rápidos
-        table.insert(content_children, Overlay.label("LOCAIS RÁPIDOS (PRESETS)"))
+        table.insert(content_children, Overlay.label("ATALHOS"))
         local preset_buttons: { any } = {}
         for idx, preset in ipairs(PRESET_CITIES) do
             local is_active = city_configured == preset
@@ -751,7 +751,7 @@ local function WeatherOverlay(): any
                 border_width = 1,
                 border_color = if is_active then Theme.primary else Theme.hairline,
                 cursor = "pointer",
-                tooltip = "Definir " .. preset .. " como local do clima",
+                tooltip = preset,
                 on_click = function()
                     if not is_prev then
                         Store.set("services.weatherCity", preset)
@@ -780,19 +780,19 @@ local function WeatherOverlay(): any
         }))
 
         -- Seção 3: Unidades de Medida
-        table.insert(content_children, Overlay.label("UNIDADES DE MEDIDA"))
+        table.insert(content_children, Overlay.label("UNIDADES"))
         table.insert(content_children, Zenith.Box({
             direction = "row",
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("weather_unit_metric", "󰔄", "Métrico (°C)", function()
+                Overlay.button("weather_unit_metric", "󰔄", "°C", function()
                     if not is_prev then
                         Store.set("services.weatherUnits", "metric")
                         Zenith.action("weather:refresh")
                     end
                 end, { accent = units == "metric", grow = true }),
-                Overlay.button("weather_unit_imperial", "󰔅", "Imperial (°F)", function()
+                Overlay.button("weather_unit_imperial", "󰔅", "°F", function()
                     if not is_prev then
                         Store.set("services.weatherUnits", "imperial")
                         Zenith.action("weather:refresh")
@@ -814,24 +814,14 @@ local function WeatherOverlay(): any
             border_radius = Theme.radius.md,
             children = {
                 Zenith.Text({
-                    text = "DIAGNÓSTICO E PROVEDORES",
+                    text = "PROVEDOR",
                     font_size = Theme.font.caption,
                     font_weight = "bold",
                     letter_spacing = 0.06,
                     color = Theme.text_muted,
                 }),
                 Zenith.Text({
-                    text = "• Provedor Primário: wttr.in (API meteorológica integrada no engine Rust)",
-                    font_size = Theme.font.caption,
-                    color = Theme.text_muted,
-                }),
-                Zenith.Text({
-                    text = "• Cache em Memória: 10 minutos (reduz tráfego e evita rate-limiting)",
-                    font_size = Theme.font.caption,
-                    color = Theme.text_muted,
-                }),
-                Zenith.Text({
-                    text = "• Localização por IP: ativa quando o campo de cidade está vazio",
+                    text = "wttr.in • Cache 10m • Cidade vazia usa IP",
                     font_size = Theme.font.caption,
                     color = Theme.text_muted,
                 }),
