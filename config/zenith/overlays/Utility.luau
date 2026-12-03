@@ -191,15 +191,17 @@ local function run_ocr_snip(lang: string)
     Zenith.action("popup:close")
 end
 
--- Seletor de cores Hyprpicker com cópia para clipboard
-local function run_color_picker()
+-- Seletor de cores Hyprpicker com cópia para clipboard no formato configurado
+local function run_color_picker(color_format: string?)
     if Overlay.is_preview() then
         return
     end
+    local fmt = if color_format == "rgb" or color_format == "hsl" then color_format else "hex"
     Zenith.spawn("bash", {
         "-c",
-        'c="$(hyprpicker -a 2>/dev/null)" && [ -n "$c" ] && printf "%s" "$c" | wl-copy',
+        'c="$(hyprpicker -a -f "$1" 2>/dev/null)" && [ -n "$c" ] && printf "%s" "$c" | wl-copy',
         "_",
+        fmt,
     })
     Zenith.action("popup:close")
 end
@@ -220,7 +222,7 @@ local function UtilityOverlay()
     -- Configurações e estados de Gravação
     local is_paused = not is_preview and (Store.get("ephemeral:recording.paused", false) == true)
     local rec_mic = if is_preview then true else (Store.get("ephemeral:recording.mic", false) == true)
-    local rec_fps = tonumber(Store.get("bar.recorder.fps", 30)) or 30
+    local rec_fps = tonumber(Store.get("bar.recorder.fps", 0)) or 0
     local rec_container = tostring(Store.get("overlays.utility.video_container", "mp4"))
     local rec_duration = if is_preview then "01:24" else tostring(Store.get("ephemeral:recording.duration_label", "00:00"))
 
@@ -375,11 +377,22 @@ local function UtilityOverlay()
                         geom="$(slurp 2>/dev/null)" || exit 0
                         [ -n "$geom" ] || exit 0
                         f="$d/record-$(date +%s).$2"
-                        wf-recorder -g "$geom" -f "$f"
+                        fps="${3:-0}"
+                        mic="${4:-false}"
+                        args=(-g "$geom" -f "$f")
+                        if [ "$fps" -gt 0 ] 2>/dev/null; then
+                            args+=(-r "$fps")
+                        fi
+                        if [ "$mic" = "true" ]; then
+                            args+=(-a)
+                        fi
+                        wf-recorder "${args[@]}"
                     ]],
                     "_",
                     dest_dir,
                     rec_container,
+                    tostring(rec_fps),
+                    if rec_mic then "true" else "false",
                 })
                 Store.set("ephemeral:recording.active", true)
                 Zenith.action("popup:close")
@@ -406,7 +419,7 @@ local function UtilityOverlay()
 
     elseif active_group == "tools" then
         table.insert(quick_actions, Overlay.button("quick_tool_color", "󰈊", "Seletor de Cor", if is_preview then nil else function()
-            run_color_picker()
+            run_color_picker(color_format)
         end, { grow = true }))
 
         table.insert(quick_actions, Overlay.button("quick_tool_ocr", "󰽉", "Snip OCR", if is_preview then nil else function()
@@ -737,10 +750,10 @@ local function UtilityOverlay()
                             border_radius = Theme.radius.xs,
                             cursor = "pointer",
                             on_click = function()
-                                local next_fps = if rec_fps == 30 then 60 else 30
+                                local next_fps = if rec_fps == 0 then 30 elseif rec_fps == 30 then 60 else 0
                                 Store.set("bar.recorder.fps", next_fps)
                             end,
-                            children = { Zenith.Text({ text = tostring(rec_fps) .. " FPS", font_size = Theme.font.caption, color = Theme.text }) },
+                            children = { Zenith.Text({ text = if rec_fps <= 0 then "Padrão" else (tostring(rec_fps) .. " FPS"), font_size = Theme.font.caption, color = Theme.text }) },
                         }),
                     },
                 }),
@@ -757,7 +770,7 @@ local function UtilityOverlay()
                             border_radius = Theme.radius.xs,
                             cursor = "pointer",
                             on_click = function()
-                                local next_c = if rec_container == "mp4" then "mkv" else "mp4"
+                                local next_c = if rec_container == "mp4" then "mkv" elseif rec_container == "mkv" then "webm" else "mp4"
                                 Store.set("overlays.utility.video_container", next_c)
                             end,
                             children = { Zenith.Text({ text = string.upper(rec_container), font_size = Theme.font.caption, color = Theme.text }) },
@@ -767,6 +780,7 @@ local function UtilityOverlay()
             },
         })
 
+        local records_dir = tostring(Store.get("overlays.utility.records_dir", "$HOME/Videos/ScreenRecords"))
         local dest_info = Zenith.Box({
             direction = "row",
             align_items = "center",
@@ -774,7 +788,7 @@ local function UtilityOverlay()
             width = "100%",
             children = {
                 Zenith.Text({ text = "󰉋", font_size = Theme.font.caption, color = Theme.text_muted }),
-                Zenith.Text({ text = "Destino padrão: ~/Videos/ScreenRecords", font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                Zenith.Text({ text = "Destino: " .. records_dir, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
             },
         })
 
@@ -846,7 +860,7 @@ local function UtilityOverlay()
                             children = { Zenith.Text({ text = string.upper(color_format), font_size = Theme.font.caption, color = Theme.text }) },
                         }),
                         Overlay.button("btn_pick_color", "󰈊", "Capturar Cor", if is_preview then nil else function()
-                            run_color_picker()
+                            run_color_picker(color_format)
                         end),
                     },
                 }),
@@ -886,7 +900,7 @@ local function UtilityOverlay()
                                     border_radius = Theme.radius.xs,
                                     cursor = "pointer",
                                     on_click = function()
-                                        local next_l = if ocr_lang == "eng+por" then "por" elseif ocr_lang == "por" then "eng" else "eng+por"
+                                        local next_l = if ocr_lang == "eng+por" then "por" elseif ocr_lang == "por" then "eng" elseif ocr_lang == "eng" then "spa" else "eng+por"
                                         Store.set("overlays.utility.ocr_lang", next_l)
                                     end,
                                     children = { Zenith.Text({ text = string.upper(ocr_lang), font_size = Theme.font.caption, color = Theme.text }) },
@@ -925,7 +939,7 @@ local function UtilityOverlay()
                                     border_radius = Theme.radius.xs,
                                     cursor = "pointer",
                                     on_click = function()
-                                        local next_p = if lens_provider == "google" then "bing" else "google"
+                                        local next_p = if lens_provider == "google" then "bing" elseif lens_provider == "bing" then "yandex" else "google"
                                         Store.set("overlays.utility.lens_provider", next_p)
                                     end,
                                     children = { Zenith.Text({ text = string.upper(lens_provider), font_size = Theme.font.caption, color = Theme.text }) },

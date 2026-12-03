@@ -17,9 +17,9 @@ local SCHEMES = {
 }
 
 local MODES = {
-    { value = "auto", label = "󰔚  Auto", hint = "detecta luminosidade da imagem" },
-    { value = "dark", label = "󰖔  Escuro", hint = "força variantes escuras" },
-    { value = "light", label = "󰖨  Claro", hint = "força variantes claras" },
+    { value = "auto", label = "󰔚  Auto" },
+    { value = "dark", label = "󰖔  Escuro" },
+    { value = "light", label = "󰖨  Claro" },
 }
 
 local function WallpaperPage()
@@ -245,7 +245,7 @@ for _, p, f in imgs[:12]:
     end
 
     local library_summary = if type(real_count) == "number"
-        then string.format("%d papéis de parede em %s", real_count, wp_dir_display)
+        then string.format("%d imagens • %s", real_count, wp_dir_display)
         else wp_dir_display
 
     local current_wp = tostring(Store.get("ephemeral:wallpaper.current", "") or "")
@@ -355,7 +355,7 @@ for _, p, f in imgs[:12]:
             width = "100%",
             children = {
                 Zenith.Text({
-                    text = "Nenhuma imagem encontrada no diretório configurado.",
+                    text = "Nenhuma imagem encontrada.",
                     font_size = Theme.font.caption,
                     color = Theme.text_muted,
                 }),
@@ -368,7 +368,7 @@ for _, p, f in imgs[:12]:
             flex_basis = 0,
             min_width = 0,
             children = {
-                C.button("btn_open_wallpaper_gallery", "󰸉", "Abrir Galeria Completa", function()
+                C.button("btn_open_wallpaper_gallery", "󰸉", "Galeria", function()
                     Zenith.action("popup:toggle:Wallpaper")
                 end, true),
             },
@@ -383,16 +383,16 @@ for _, p, f in imgs[:12]:
         }),
     }, 2))
 
-    return C.page("settings_page_wallpaper", "Papel de Parede", "Escolha uma imagem, configure a galeria e ajuste a paleta Matugen.", {
-        C.section("Wallpapers", "Clique em uma imagem para aplicar imediatamente com a paleta Matugen configurada.", gallery_children),
-        C.section("Ações Rápidas", "Troca aleatória e favoritos usando o esquema e contraste selecionados.", {
+    return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria e paleta Matugen.", {
+        C.section("Wallpapers", "", gallery_children),
+        C.section("Ações Rápidas", "", {
             C.grid({
                 Zenith.Box({
                     flex_grow = 1,
                     flex_basis = 0,
                     min_width = 0,
                     children = {
-                        C.button("btn_random_wallpaper", "󰑐", "Trocar Wallpaper Aleatório", function()
+                        C.button("btn_random_wallpaper", "󰑐", "Aleatório", function()
                             run_script_cmd({ "--next" }, 15000, true, true)
                         end, true),
                     },
@@ -402,23 +402,23 @@ for _, p, f in imgs[:12]:
                     flex_basis = 0,
                     min_width = 0,
                     children = {
-                        C.button("btn_random_fav_wallpaper", "󰓎", "Favorito Aleatório", function()
+                        C.button("btn_random_fav_wallpaper", "󰓎", "Favorito aleatório", function()
                             run_script_cmd({ "--fav" }, 15000, true, true)
                         end),
                     },
                 }),
             }, 2),
         }),
-        C.section("Theming Matugen M3", "Cores e contraste derivados da imagem para os temas das aplicações e da interface.", {
+        C.section("Matugen M3", "", {
             C.chips("chip_wallpaper_scheme_", "wallpaper.scheme_type", "scheme-vibrant", SCHEMES),
             C.chips("chip_wallpaper_mode_", "wallpaper.mode", "auto", MODES),
             C.row({
-                C.slider("slider_wallpaper_contrast", "wallpaper.contrast", 0.0, -0.5, 1.0, 0.1, "󰹑", "Ajuste de Contraste", function(v: number)
+                C.slider("slider_wallpaper_contrast", "wallpaper.contrast", 0.0, -0.5, 1.0, 0.1, "󰹑", "Contraste", function(v: number)
                     return string.format("%+.1f", v)
                 end),
             }),
             C.row({
-                C.button("btn_reapply_matugen", "󰏘", "Reaplicar Cores Matugen Agora", function()
+                C.button("btn_reapply_matugen", "󰏘", "Reaplicar Matugen", function()
                     local active_wp = tostring(Store.get("ephemeral:wallpaper.current", "") or "")
                     if active_wp ~= "" then
                         run_script_cmd({ "--file", active_wp }, 15000, true, false)
@@ -428,15 +428,15 @@ for _, p, f in imgs[:12]:
                 end),
             }),
         }),
-        C.section("Diretório e Script", "Pasta das imagens e caminho do utilitário random-wallpaper.sh.", {
+        C.section("Caminhos", "", {
             C.row({
-                C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório de Imagens", "Caminho da pasta de wallpapers"),
+                C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório", "~/.local/share/wallpapers"),
             }),
             C.row({
-                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script random-wallpaper.sh", "Caminho absoluto do script"),
+                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script", "~/.config/hypr/scripts/random-wallpaper.sh"),
             }),
         }),
-        C.section("Manutenção de Cache e Miniaturas", "Pré-carregamento e otimização para que a galeria abra instantaneamente.", {
+        C.section("Cache & Miniaturas", "", {
             C.grid({
                 Zenith.Box({
                     flex_grow = 1,

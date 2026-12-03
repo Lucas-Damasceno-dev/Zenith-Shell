@@ -70,33 +70,34 @@ local function ClipboardPage()
         }))
     end
 
-    return C.page("settings_page_clipboard", "Área de Transferência", "Histórico de cópias e recortes recentes.", {
+    return C.page("settings_page_clipboard", "Área de Transferência", "", {
         C.preview("clipboard_showcase_banner", "clipboard"),
-        C.section("Menu ao clicar", "Prévia do histórico de cópia aberto ao clicar no widget.", {
+        C.section("Menu ao clicar", "", {
             C.overlay_preview("preview_clipboard", "Clipboard"),
         }),
-        C.enable_card("clipboard", "Habilita ou oculta o atalho da área de transferência."),
-        C.section("Exibição", "Conteúdo mostrado na barra.", {
-            C.row({ C.toggle("toggle_clipboard_count", "bar.clipboard.show_count", false, "󰎤", "Contagem", "Exibe a quantidade de itens salvos") }),
+        C.enable_card("clipboard", ""),
+        C.section("Contador", "", {
+            C.row({ C.toggle("toggle_clipboard_count", "bar.clipboard.show_count", false, "󰎤", "Contagem", nil) }),
         }),
-        C.section("Janela e Histórico", "Dimensões e capacidade do menu de histórico.", {
+        C.section("Janela e Histórico", "", {
             C.grid({
-                C.stepper("stepper_clipboard_max_items", "Itens visíveis (itens)", "󰅍", num("overlays.clipboard.max_items", 8), 5, 25, 1, { 5, 8, 12, 16, 20 }, function(v: number)
+                C.stepper("stepper_clipboard_max_items", "Itens visíveis", "󰅍", num("overlays.clipboard.max_items", 8), 5, 25, 1, { 5, 8, 12, 16, 20 }, function(v: number)
                     Store.set("overlays.clipboard.max_items", v)
                 end),
-                C.stepper("stepper_clipboard_width", "Largura da janela (px)", "󰹑", num("overlays.clipboard.width", 400), 320, 600, 20, { 360, 400, 460, 520 }, function(v: number)
+                C.stepper("stepper_clipboard_width", "Largura (px)", "󰹑", num("overlays.clipboard.width", 400), 320, 600, 20, { 360, 400, 460, 520 }, function(v: number)
                     Store.set("overlays.clipboard.width", v)
                 end),
             }, 2),
         }),
-        C.section("Gerenciamento", "Limpeza e manutenção do banco de histórico.", mgmt_children),
-        C.section("Ações Rápidas", "Acesso direto à área de transferência e redefinição.", {
+        C.section("Histórico", "", mgmt_children),
+        C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_clipboard_open_overlay", "󰅌", "Abrir Histórico de Cópia", function()
+                C.button("btn_clipboard_open_overlay", "󰅌", "Abrir Histórico", function()
                     Zenith.action("popup:toggle:Clipboard")
                 end, true),
-                C.confirm_button("btn_clipboard_reset", "󰦛", "Redefinir Opções", function()
+                C.confirm_button("btn_clipboard_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.clipboard")
+                    Store.reset("overlays.clipboard")
                 end),
             }, 2),
         }),

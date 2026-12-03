@@ -6,32 +6,32 @@ local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function KdeConnectPage()
-    return C.page("settings_page_kdeconnect", "Smartphone & KDE Connect", "Integração com celular: bateria, arquivos e notificações.", {
+    return C.page("settings_page_kdeconnect", "KDE Connect", "", {
         C.preview("kdeconnect_showcase_banner", "kdeconnect"),
-        C.section("Menu ao clicar", "Prévia do painel de controle do smartphone.", {
+        C.section("Menu ao clicar", "", {
             C.overlay_preview("preview_phone", "Phone"),
         }),
-        C.enable_card("kdeconnect", "Habilita ou oculta o indicador do smartphone na barra de status."),
-        C.section("Comportamento na Barra", "Visibilidade do ícone na barra de status.", {
+        C.enable_card("kdeconnect", ""),
+        C.section("Comportamento na Barra", "", {
             C.row({
-                C.toggle("toggle_kdeconnect_hide_disc", "bar.kdeconnect.hide_when_disconnected", true, "󰄡", "Ocultar quando Desconectado", "Oculta se não houver celular conectado"),
+                C.toggle("toggle_kdeconnect_hide_disc", "bar.kdeconnect.hide_when_disconnected", true, "󰄡", "Ocultar desconectado", nil),
             }),
         }),
-        C.section("Ações Remotas", "Controle rápido do smartphone conectado.", {
+        C.section("Ações", "", {
             C.grid({
-                C.button("btn_kdeconnect_open_phone", "󰄡", "Abrir Controles do Telefone", function()
+                C.button("btn_kdeconnect_open_phone", "󰄡", "Abrir Telefone", function()
                     Zenith.action("popup:toggle:Phone")
                 end, true),
-                C.button("btn_kdeconnect_ring", "󰂚", "Localizar Celular (Tocar)", function()
+                C.button("btn_kdeconnect_ring", "󰂚", "Tocar Celular", function()
                     Zenith.spawn("kdeconnect-cli", { "--ring" })
                 end),
-                C.button("btn_kdeconnect_ping", "󰇮", "Enviar Ping de Teste", function()
+                C.button("btn_kdeconnect_ping", "󰇮", "Ping", function()
                     Zenith.spawn("kdeconnect-cli", { "--ping" })
                 end),
-                C.button("btn_kdeconnect_refresh", "󰑐", "Sincronizar Dispositivos", function()
+                C.button("btn_kdeconnect_refresh", "󰑐", "Sincronizar", function()
                     Zenith.spawn("kdeconnect-cli", { "--refresh" })
                 end),
-                C.confirm_button("btn_kdeconnect_reset", "󰦛", "Redefinir Opções", function()
+                C.confirm_button("btn_kdeconnect_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.kdeconnect")
                 end),
             }, 2),

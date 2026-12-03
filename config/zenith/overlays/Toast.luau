@@ -149,7 +149,7 @@ local function Toast()
 
     local side = Store.get("notifications.toast_side", "right")
     local normal_ms = math.max(1000, tonumber(Store.get("notifications.toast_timeout_ms", 6000)) or 6000)
-    local urgent_ms = math.max(normal_ms, tonumber(Store.get("notifications.toast_urgent_timeout_ms", 12000)) or 12000)
+    local urgent_ms = math.max(normal_ms, tonumber(Store.get("notifications.toast_urgent_timeout_ms", 10000)) or 10000)
     local char_count = if n then (#tostring(n.summary or "") + (if Store.get("notifications.toast_show_body", true) ~= false then #tostring(n.body or "") else 0)) else 0
     local reading_extra = if char_count > 40 then math.min(4000, (char_count - 40) * 20) else 0
     -- Tempo extra de leitura limitado a 14 s no total, sem nunca encurtar o prazo configurado

@@ -6,14 +6,14 @@ local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function DiskPage()
-    return C.page("settings_page_disk", "Disco", "Uso de armazenamento no ponto de montagem escolhido.", {
+    return C.page("settings_page_disk", "Disco", "", {
         C.preview("disk_showcase_banner", "disk"),
-        C.enable_card("disk", "Habilita ou oculta o widget de disco."),
-        C.section("Exibição e montagem", "Formato do texto na barra e sistema de arquivos monitorado.", {
+        C.enable_card("disk", ""),
+        C.section("Montagem e formato", "", {
             C.chips("chip_disk_display_", "bar.disk.display", "percent", {
                 { value = "percent", label = "Porcentagem", hint = "ex: 65%" },
-                { value = "free", label = "Espaço Livre", hint = "ex: 120 G livres" },
-                { value = "used", label = "Espaço Usado", hint = "ex: 240 G" },
+                { value = "free", label = "Livre", hint = "ex: 120 G" },
+                { value = "used", label = "Usado", hint = "ex: 240 G" },
             }),
             C.chips("chip_disk_mount_", "bar.disk.mount", "/", {
                 { value = "/", label = "/", hint = "raiz" },
@@ -21,25 +21,25 @@ local function DiskPage()
                 { value = "/nix", label = "/nix", hint = "store" },
             }),
             C.row({
-                C.text_field("input_disk_mount", "bar.disk.mount", "/", "󰋊", "Ponto de Montagem Personalizado", "ex.: /mnt/dados"),
+                C.text_field("input_disk_mount", "bar.disk.mount", "/", "󰋊", "Outro ponto", "/mnt/dados"),
             }),
         }),
-        C.section("Alerta", "O widget fica no tom de aviso acima deste uso.", {
+        C.section("Alerta", "", {
             C.chips("chip_disk_alert_", "bar.disk.alert_threshold", 90, {
-                { value = 80, label = "80%", hint = "antecipado" },
-                { value = 90, label = "90%", hint = "padrão" },
-                { value = 95, label = "95%", hint = "crítico" },
+                { value = 80, label = "80%" },
+                { value = 90, label = "90%" },
+                { value = 95, label = "95%" },
             }),
         }),
-        C.section("Ações Rápidas", "Atalhos de sistema e restauração de preferências de disco.", {
+        C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_disk_open_files", "󰉋", "Abrir Arquivos (~)", function()
+                C.button("btn_disk_open_files", "󰉋", "Arquivos (~)", function()
                     Zenith.action("cmd:xdg-open ~")
                 end, true),
                 C.button("btn_disk_open_sysmon", "󰍛", "Abrir Monitor do Sistema", function()
                     Zenith.action("popup:toggle:SystemMonitor")
                 end),
-                C.confirm_button("btn_disk_reset", "󰦛", "Redefinir Opções", function()
+                C.confirm_button("btn_disk_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.disk")
                 end),
             }, 2),

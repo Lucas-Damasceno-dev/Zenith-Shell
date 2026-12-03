@@ -273,10 +273,10 @@ local function BarPage()
                     } }),
                 },
             }),
-            C.section("Catálogo de Formatos", "Clique em um formato para aplicar estilo; ajuste nas abas.", {
+            C.section("Catálogo de Formatos", "", {
                 C.grid(normative, cols),
             }),
-            C.section("Experimentais", "Formas côncavas em evolução — podem mudar entre versões.", exp_children),
+            C.section("Experimentais", "Formas côncavas em evolução.", exp_children),
         }
     end
 
@@ -284,13 +284,13 @@ local function BarPage()
         local height = Store.get("bar.geometry.height", geom.height)
         local radius = Store.get("bar.geometry.radius_top", geom.radius_top)
         return {
-            C.section("Posição", "Borda da tela onde a barra fica fixada.", {
+            C.section("Posição", "", {
                 C.chips("chip_bar_position_", "bar.position", "top", {
                     { value = "top", label = "󰁞  Topo" },
                     { value = "bottom", label = "󰁆  Base" },
                 }),
             }),
-            C.section("Dimensões", "Valores do formato ativo; o botão abaixo volta ao padrão dele.", {
+            C.section("Dimensões", "", {
                 C.grid({
                     C.stepper("stepper_bar_height", "Altura (px)", "󰘵", height, 20, 64, 2, { 24, 32, 36, 40, 48 }, function(v: number)
                         Store.set("bar.geometry.height", v)
@@ -303,22 +303,22 @@ local function BarPage()
                             Store.set("bar.geometry.radius_bottom", r)
                         end)
                     end, function(v: number) return if v >= 999 then "pílula" else tostring(v) end),
-                    C.stepper("stepper_bar_margin_h", "Margem lateral (px)", "󰖰", Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal), 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
+                    C.stepper("stepper_bar_margin_h", "Margem lateral (px)", "󰖰", tonumber(Store.get("bar.geometry.margin_horizontal", geom.margin_horizontal)) or geom.margin_horizontal, 0, 48, 2, { 0, 8, 12, 16, 24 }, function(v: number)
                         Store.set("bar.geometry.margin_horizontal", v)
                     end),
-                    C.stepper("stepper_bar_margin_t", "Margem da borda (px)", "󰹑", Store.get("bar.geometry.margin_top", geom.margin_top), 0, 32, 1, { 0, 4, 8, 12, 16 }, function(v: number)
+                    C.stepper("stepper_bar_margin_t", "Margem da borda (px)", "󰹑", tonumber(Store.get("bar.geometry.margin_top", geom.margin_top)) or geom.margin_top, 0, 32, 1, { 0, 4, 8, 12, 16 }, function(v: number)
                         Store.set("bar.geometry.margin_top", v)
                     end),
-                    C.stepper("stepper_bar_gap", "Espaço entre módulos (px)", "󰕰", Store.get("bar.geometry.module_gap", geom.module_gap), 0, 24, 1, { 4, 6, 8, 12 }, function(v: number)
+                    C.stepper("stepper_bar_gap", "Espaço entre módulos (px)", "󰕰", tonumber(Store.get("bar.geometry.module_gap", geom.module_gap)) or geom.module_gap, 0, 24, 1, { 4, 6, 8, 12 }, function(v: number)
                         Store.set("bar.geometry.module_gap", v)
                     end),
-                    C.stepper("stepper_bar_pad_h", "Preenchimento lateral (px)", "󰖰", Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal), 0, 32, 2, { 0, 8, 12, 16 }, function(v: number)
+                    C.stepper("stepper_bar_pad_h", "Preenchimento lateral (px)", "󰖰", tonumber(Store.get("bar.geometry.padding_horizontal", geom.padding_horizontal)) or geom.padding_horizontal, 0, 32, 2, { 0, 8, 12, 16 }, function(v: number)
                         Store.set("bar.geometry.padding_horizontal", v)
                     end),
                     C.stepper("stepper_bar_pad_v", "Preenchimento vertical (px)", "󰘵", tonumber(Store.get("bar.geometry.padding_vertical", geom.padding_vertical)) or 0, 0, 16, 1, { 0, 2, 4, 8 }, function(v: number)
                         Store.set("bar.geometry.padding_vertical", v)
                     end),
-                    C.stepper("stepper_bar_border_w", "Espessura da borda (px)", "󰹑", Store.get("bar.geometry.border_width", geom.border_width), 0, 4, 1, { 0, 1, 2 }, function(v: number)
+                    C.stepper("stepper_bar_border_w", "Espessura da borda (px)", "󰹑", tonumber(Store.get("bar.geometry.border_width", geom.border_width)) or geom.border_width, 0, 4, 1, { 0, 1, 2 }, function(v: number)
                         Store.set("bar.geometry.border_width", v)
                     end),
                 }, 2),
@@ -342,44 +342,44 @@ local function BarPage()
         }
         -- Ícones neutros deixam o destaque só para estado (workspace ativo, mídia, alertas)
         table.insert(border_rows, C.chips("chip_bar_icon_tint_", "bar.icon_tint", "muted", {
-            { value = "muted", label = "Ícones neutros", hint = "Destaque só em estados" },
+            { value = "muted", label = "Ícones neutros", hint = "Destaque em estados" },
             { value = "accent", label = "Ícones no destaque", hint = "Todos coloridos" },
         }))
         if Store.get("bar.border_color_type", "subtle") == "custom" then
             table.insert(border_rows, C.color_picker("bar_border_color_picker", "bar.border_color_custom", "mauve"))
         end
         return {
-            C.section("Superfície", "Fundo contínuo, por seção ou por widget individual.", {
+            C.section("Superfície", "", {
                 C.grid({
-                    C.toggle("toggle_root_background", "bar.styling_scope.root_background", scope.root_background, "󰘵", "Fundo contínuo", "Uma superfície cobrindo a barra"),
-                    C.toggle("toggle_section_background", "bar.styling_scope.section_background", scope.section_background, "󰟀", "Fundo por seção", "Ilhas esquerda, centro e direita"),
-                    C.toggle("toggle_widget_background", "bar.styling_scope.widget_background", scope.widget_background or false, "󰕰", "Fundo por widget", "Cada widget em seu cartão (bento)"),
-                    C.toggle("toggle_compact_mode", "bar.styling_scope.compact_mode", scope.compact_mode, "󰘖", "Modo compacto", "Ícones, textos e paddings menores"),
-                    C.toggle("toggle_auto_width_center", "bar.styling_scope.auto_width_center", scope.auto_width_center, "󰺕", "Cápsula centralizada", "Largura pelo conteúdo, no meio da tela"),
-                    C.toggle("toggle_hide_center", "bar.styling_scope.hide_center", scope.hide_center or false, "󰓡", "Ocultar centro", "Deixa o meio da tela livre (HUD)"),
-                    C.toggle("toggle_bar_asymmetric_left", "bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false, "󰘵", "Fundo assimétrico", "Fundo de destaque sólido na seção esquerda"),
+                    C.toggle("toggle_root_background", "bar.styling_scope.root_background", scope.root_background, "󰘵", "Fundo contínuo", nil),
+                    C.toggle("toggle_section_background", "bar.styling_scope.section_background", scope.section_background, "󰟀", "Fundo por seção", "Ilhas separadas"),
+                    C.toggle("toggle_widget_background", "bar.styling_scope.widget_background", scope.widget_background or false, "󰕰", "Fundo por widget", "Cartões (bento)"),
+                    C.toggle("toggle_compact_mode", "bar.styling_scope.compact_mode", scope.compact_mode, "󰘖", "Modo compacto", nil),
+                    C.toggle("toggle_auto_width_center", "bar.styling_scope.auto_width_center", scope.auto_width_center, "󰺕", "Cápsula centralizada", "Largura pelo conteúdo"),
+                    C.toggle("toggle_hide_center", "bar.styling_scope.hide_center", scope.hide_center or false, "󰓡", "Ocultar centro", "Centro livre (HUD)"),
+                    C.toggle("toggle_bar_asymmetric_left", "bar.styling_scope.asymmetric_left_bg", scope.asymmetric_left_bg or false, "󰘵", "Fundo assimétrico", "Destaque à esquerda"),
                 }, 2),
             }),
-            C.section("Seções e acabamento", "Seções visíveis, opacidade e cor da borda.", {
+            C.section("Seções e acabamento", "", {
                 C.row({
-                    C.toggle("toggle_cluster_left", "bar.cluster_left_visible", true, "󰘵", "Seção esquerda", "Exibe os módulos da esquerda"),
-                    C.toggle("toggle_cluster_right", "bar.cluster_right_visible", true, "󰘵", "Seção direita", "Exibe os módulos da direita"),
+                    C.toggle("toggle_cluster_left", "bar.cluster_left_visible", true, "󰘵", "Seção esquerda", nil),
+                    C.toggle("toggle_cluster_right", "bar.cluster_right_visible", true, "󰘵", "Seção direita", nil),
                 }),
                 C.row({
-                    C.slider("slider_bar_opacity", "bar.opacity", 1.0, 0.1, 1.0, 0.05, "󰺕", "Opacidade do fundo (%)",
+                    C.slider("slider_bar_opacity", "bar.opacity", 1.0, 0.1, 1.0, 0.05, "󰺕", "Opacidade (%)",
                         function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
                 }),
                 table.unpack(border_rows),
             }),
-            C.section("Quadro da barra", "Arraste as fichas entre as vagas para organizar.", {
+            C.section("Quadro da barra", "Arraste para organizar.", {
                 C.drag_board(),
                 C.row({
-                    C.button("btn_add_custom_widget", "󰐕", "Novo widget personalizado (comando)", function()
+                    C.button("btn_add_custom_widget", "󰐕", "Novo widget personalizado", function()
                         Store.set("ui.settings.category", Widgets.add_custom())
                     end, true),
                 }),
             }),
-            C.section("Alocação dos widgets", "Organização acessível: seção, vaga e ordem de cada widget.", placement_cards()),
+            C.section("Alocação dos widgets", "", placement_cards()),
         }
     end
 
@@ -387,48 +387,48 @@ local function BarPage()
         local autohide = Store.get("bar.autoHide", false) == true
         local behavior: { any } = {
             C.row({
-                C.toggle("toggle_bar_autohide", "bar.autoHide", false, "󱂬", "Ocultar automaticamente", "Some quando uma janela encosta na barra"),
-                C.toggle("toggle_exclusive_zone", "bar.exclusive_zone", true, "󰍹", "Reservar espaço", "Janelas não cobrem a barra visível"),
+                C.toggle("toggle_bar_autohide", "bar.autoHide", false, "󱂬", "Ocultar automaticamente", nil),
+                C.toggle("toggle_exclusive_zone", "bar.exclusive_zone", true, "󰍹", "Reservar espaço", "Evita sobreposição de janelas"),
             }),
             C.row({
-                C.toggle("toggle_bar_capsule_autohide", "bar.styling_scope.autohide", scope.autohide or false, "󰺕", "Ocultar cápsula", "Oculta a cápsula automaticamente"),
+                C.toggle("toggle_bar_capsule_autohide", "bar.styling_scope.autohide", scope.autohide or false, "󰺕", "Ocultar cápsula", nil),
             }),
         }
         if autohide then
             table.insert(behavior, C.chips("chip_autohide_mode_", "bar.autohide_mode", "smart", {
-                { value = "smart", label = "Inteligente", hint = "só com janela por cima" },
-                { value = "always", label = "Sempre", hint = "aparece ao aproximar" },
+                { value = "smart", label = "Inteligente", hint = "Só com janela acima" },
+                { value = "always", label = "Sempre", hint = "Ao aproximar" },
             }))
             table.insert(behavior, C.grid({
-                C.stepper("stepper_bar_autohide_delay", "Atraso para ocultar (ms)", "󰔚", tonumber(Store.get("bar.autoHideDelayMs", 250)) or 250, 150, 1000, 50, { 250, 450, 600, 800 }, function(v: number)
+                C.stepper("stepper_bar_autohide_delay", "Atraso (ms)", "󰔚", tonumber(Store.get("bar.autoHideDelayMs", 250)) or 250, 150, 1000, 50, { 250, 450, 600, 800 }, function(v: number)
                     Store.set("bar.autoHideDelayMs", v)
                 end),
-                C.stepper("stepper_bar_trigger", "Faixa de revelação (px)", "󰁞", tonumber(Store.get("bar.trigger_height", 3)) or 3, 1, 12, 1, { 3, 6, 10 }, function(v: number)
+                C.stepper("stepper_bar_trigger", "Área de ativação (px)", "󰁞", tonumber(Store.get("bar.trigger_height", 3)) or 3, 1, 12, 1, { 3, 6, 10 }, function(v: number)
                     Store.set("bar.trigger_height", v)
                 end),
             }, 2))
             table.insert(behavior, C.row({
-                C.toggle("btn_toggle_fs_guard", "bar.autohide_block_fullscreen", false, "󰍹", "Nunca sobre tela cheia", "Não revela por cima de jogos/vídeos"),
+                C.toggle("btn_toggle_fs_guard", "bar.autohide_block_fullscreen", false, "󰍹", "Bloquear em tela cheia", "Não revela sobre jogos/vídeos"),
             }))
         end
         return {
-            C.section("Visibilidade", "Como a barra divide a tela com as janelas.", behavior),
-            C.section("Dicas", "Balões informativos sobre os widgets da barra.", {
+            C.section("Visibilidade", "", behavior),
+            C.section("Dicas", "", {
                 C.row({
                     C.toggle("toggle_bar_tooltips", "bar.tooltips", false, "󰋽", "Dicas ao passar o mouse", "Exibe balões de texto sobre os widgets da barra"),
                 }),
             }),
-            C.section("Camada", "Sobreposição da barra em relação às outras janelas.", {
+            C.section("Camada", "", {
                 C.chips("chip_bar_layer_", "bar.layer", "top", {
-                    { value = "top", label = "Acima das janelas" },
-                    { value = "bottom", label = "Abaixo das janelas" },
+                    { value = "top", label = "Acima" },
+                    { value = "bottom", label = "Abaixo" },
                     { value = "overlay", label = "Sobreposição" },
                 }),
             }),
-            C.section("Monitores", "Em quais saídas a barra aparece.", {
+            C.section("Monitores", "", {
                 C.chips("chip_bar_monitor_", "bar.monitor_mode", "all", {
-                    { value = "all", label = "Todos os monitores" },
-                    { value = "primary", label = "Só o principal" },
+                    { value = "all", label = "Todos" },
+                    { value = "primary", label = "Principal" },
                 }),
             }),
         }
@@ -507,7 +507,7 @@ local function BarPage()
             children = {
                 make_tab_button("formats", "Formatos", "󰘵"),
                 make_tab_button("geometry", "Geometria", "󰆤"),
-                make_tab_button("clusters", "Clusters & Superfície", "󰟀"),
+                make_tab_button("clusters", "Clusters", "󰟀"),
                 make_tab_button("behavior", "Comportamento", "󱂬"),
             },
         }),
@@ -518,7 +518,7 @@ local function BarPage()
     for _, node in ipairs(tab_content) do
         table.insert(children, node)
     end
-    return C.page("settings_page_bar", "Configurações da Barra", "Formato, geometria, seções e comportamento da barra de status.", children)
+    return C.page("settings_page_bar", "Configurações da Barra", "Formato, geometria e widgets.", children)
 end
 
 return BarPage

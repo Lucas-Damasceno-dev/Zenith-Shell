@@ -49,12 +49,16 @@ local function Weather(props: any?)
             truncate = true,
         }))
     end
-    -- Ação de clique primário abre o popup de clima (paridade QS); clique direito atualiza.
+    -- Ação de clique primário abre o popup de clima (paridade QS) ou "none" desabilita; clique direito atualiza.
     local click_action = Store.get("bar.weather.click_action", "popup:toggle:Weather")
-    local primary_click = if click_action == "refresh" then "weather:refresh" else "popup:toggle:Weather"
+    local primary_click: string? = if click_action == "none"
+        then nil
+        elseif click_action == "refresh" then "weather:refresh"
+        else "popup:toggle:Weather"
+    local click_hint = if click_action == "none" then "botão direito para atualizar" else "clique para detalhes, botão direito para atualizar"
 
     return Common.frame("zenith_weather_widget", props, {
-        tooltip = string.format("%s: %s, %d%s • clique para detalhes, botão direito para atualizar", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit),
+        tooltip = string.format("%s: %s, %d%s • %s", tostring(snap.city or Store.get("services.weatherCity", "")), condition, math.floor(temp + 0.5), unit, click_hint),
         on_click = primary_click,
         on_right_click = "weather:refresh",
         children = children,

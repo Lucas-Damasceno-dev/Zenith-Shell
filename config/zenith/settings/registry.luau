@@ -38,7 +38,7 @@ Registry.general = {
     { id = "appearance", icon = "󰏘", label = "Aparência", breadcrumb = "Aparência", module = "settings/pages/appearance",
         prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI zoom dpi",
         badge = function() return (if Theme.is_dark then "Escuro" else "Claro"), true end },
-    { id = "bar", icon = "󰘵", label = "Barra", breadcrumb = "Barra de Status", module = "settings/pages/bar",
+    { id = "bar", icon = "󰘵", label = "Barra", breadcrumb = "Barra", module = "settings/pages/bar",
         prefixes = { "bar.format_preset", "bar.position", "bar.layer", "bar.geometry", "bar.styling_scope", "bar.autoHide",
             "bar.autoHideDelayMs", "bar.autohide_mode", "bar.autohide_block_fullscreen", "bar.trigger_height", "bar.opacity",
             "bar.exclusive_zone", "bar.monitor_mode", "bar.cluster_left_visible", "bar.cluster_right_visible",
@@ -50,12 +50,12 @@ Registry.general = {
     { id = "wallpaper", icon = "󰸉", label = "Papel de Parede", breadcrumb = "Papel de Parede", module = "settings/pages/wallpaper",
         prefixes = { "wallpaper", "overlays.wallpaper" }, keywords = "wallpaper papel de parede fundo galeria diretório swww matugen tema random fotos imagens miniaturas",
         badge = function() return "Galeria", false end },
-    { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher de Aplicativos", module = "settings/pages/launcher",
+    { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher", module = "settings/pages/launcher",
         prefixes = { "launcher" }, keywords = "launcher aplicativos busca comandos super janela dimensão dimensao frequente ordenar visualização visualizacao lista grid",
         badge = function() return "Lista", false end },
-    { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays & Notificações", module = "settings/pages/overlays",
+    { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays", module = "settings/pages/overlays",
         prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor canvas desktop desenho screendraw gromit aichat ia gemini assistente tradutor translator layout utilidades cheatsheet phone celular degraded errorlog" },
-    { id = "hyprland", icon = "", label = "Hyprland", breadcrumb = "Compositor Hyprland", module = "settings/pages/hyprland",
+    { id = "hyprland", icon = "", label = "Hyprland", breadcrumb = "Hyprland", module = "settings/pages/hyprland",
         prefixes = { "hyprland" },
         keywords = "hyprland compositor gaps borda border rounding blur sombra shadow animacao animacoes animation bezier input teclado mouse touchpad layout dwindle master vrr vfr performance monitor monitores dpms tearing hyprmod overrides",
         badge = function()
@@ -72,7 +72,9 @@ Registry.general = {
         end },
     { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
         prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura cheatsheet", },
-    { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema & Backup", module = "settings/pages/system",
+    { id = "custom", icon = "󰘦", label = "Personalizados", breadcrumb = "Personalizados", module = "settings/pages/custom",
+        prefixes = {}, keywords = "custom personalizado comando script shell catalogo catálogo modelos widget", },
+    { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema", module = "settings/pages/system",
         prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits", "services.systemMonitor" },
         keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
 } :: { Category }
@@ -103,7 +105,7 @@ local EXTRA_PREFIXES: { [string]: { string } } = {
     power = { "overlays.power" },
     telemetry = { "services.systemMonitor" },
     weather = { "services.weatherCity", "services.weatherUnits" },
-    utility = { "overlays.utility" },
+    utility = { "overlays.utility", "bar.recorder.fps" },
     pomodoro = { "services.pomodoro" },
     kdeconnect = { "ephemeral:kdeconnect" },
     degraded = { "system.degraded" },
@@ -157,7 +159,7 @@ function Registry.widgets(): { Category }
                 -- Personalizado: as opções só existem em overrides (restaurar apagaria o comando)
                 prefixes = prefixes,
                 keywords = kw,
-                badge = enabled_badge("bar." .. def.id .. ".enabled", true),
+                badge = enabled_badge("bar." .. def.id .. ".enabled", def.default_enabled ~= false),
             })
         end
     end

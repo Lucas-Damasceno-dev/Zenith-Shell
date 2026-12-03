@@ -243,20 +243,20 @@ local function AppearancePage()
     -- Pediu Matugen e caiu no embutido: paleta gerada sem a variante do modo
     local matugen_fallback = palette ~= "catppuccin" and Theme.source ~= "matugen"
     local fallback_note = if matugen_fallback
-        then "Paleta automática sem variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin."
-        else "Matugen extrai cores do papel de parede; Catppuccin usa tons Mocha/Latte."
+        then "Sem variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin."
+        else ""
 
-    local theme_source_label = if Theme.source == "matugen" then "Papel de Parede (Matugen)" else "Catppuccin " .. (if dark then "Mocha" else "Latte")
+    local theme_source_label = if Theme.source == "matugen" then "Matugen" else "Catppuccin " .. (if dark then "Mocha" else "Latte")
     local accent_label = accent_display_name(accent)
     local contrast_ratio = Theme.contrast(Theme.primary, Theme.on_primary)
     local grade_label, grade_color = wcag_grade(contrast_ratio)
     local saturation_status = if Theme.accent_fallback
-        then "Fallback vibrante ativo (paleta neutra)"
-        else "Saturação nativa equilibrada"
+        then "Fallback vibrante"
+        else "Nativa"
 
-    return C.page("page_appearance_settings", "Aparência", "Cores, tipografia e escalas visuais de toda a shell.", {
+    return C.page("page_appearance_settings", "Aparência", "Tema, tipografia e escala.", {
         -- Cartão de Resumo Visual & Ações Rápidas + Contraste Real + Paleta em uso
-        C.section("Resumo do Tema Ativo", string.format("Modo %s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
+        C.section("Tema Ativo", string.format("%s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
             Zenith.Box({
                 direction = "column",
                 gap = Theme.space.sm,
@@ -308,14 +308,14 @@ local function AppearancePage()
                                         min_width = 0,
                                         children = {
                                             Zenith.Text({
-                                                text = string.format("Destaque: %s (%s)  •  Fonte: %s", accent_label, string.upper(Theme.primary), current_font),
+                                                text = string.format("%s (%s)  •  %s", accent_label, string.upper(Theme.primary), current_font),
                                                 font_size = Theme.font.label,
                                                 font_weight = "semibold",
                                                 color = Theme.text,
                                                 truncate = true,
                                             }),
                                             Zenith.Text({
-                                                text = string.format("Contraste WCAG: %.1f:1 (%s)  •  %s", contrast_ratio, grade_label, saturation_status),
+                                                text = string.format("WCAG %.1f:1 (%s)  •  %s", contrast_ratio, grade_label, saturation_status),
                                                 font_size = Theme.font.caption,
                                                 color = grade_color,
                                                 truncate = true,
@@ -356,7 +356,7 @@ local function AppearancePage()
             }),
             Zenith.Box({ id = "appearance_swatches", direction = "column", width = "100%", padding = { top = Theme.space.xs }, children = { C.grid(swatches, 3) } }),
         }),
-        C.inline_row("Modo", "Variante escura ou clara", C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
+        C.inline_row("Modo", nil, C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
             { value = true, label = "󰖔  Escuro" },
             { value = false, label = "󰖨  Claro" },
         })),
@@ -382,7 +382,6 @@ local function AppearancePage()
                             flex_shrink = 0,
                             children = {
                                 Zenith.Text({ text = "Cor de destaque", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
-                                Zenith.Text({ text = "Ajustada ao modo claro/escuro", font_size = Theme.font.caption, color = Theme.text_muted }),
                             },
                         }),
                         Zenith.Box({
@@ -414,26 +413,28 @@ local function AppearancePage()
                     gap = Theme.space.xxs,
                     width = "100%",
                     padding = { top = Theme.space.xs },
-                    children = {
+                    children = if fallback_note ~= "" then {
                         Zenith.Text({ text = "Fonte da paleta", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
-                        Zenith.Text({ text = fallback_note, font_size = Theme.font.caption, color = if matugen_fallback then Theme.warning else Theme.text_muted, wrap = true }),
+                        Zenith.Text({ text = fallback_note, font_size = Theme.font.caption, color = Theme.warning, wrap = true }),
+                    } else {
+                        Zenith.Text({ text = "Fonte da paleta", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
                     },
                 }),
                 C.chips("chip_appearance_palette_", "appearance.palette", "matugen", {
-                    { value = "matugen", label = "Papel de parede", hint = "Cores via Matugen" },
+                    { value = "matugen", label = "Papel de parede", hint = "Matugen" },
                     { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
                 }),
             },
         }),
-        C.section("Tipografia", "Família da fonte da interface", {
+        C.section("Tipografia", "", {
             C.row({
-                C.text_field("input_appearance_font_ui", "appearance.fontUI", "Inter", "󰛖", "Família da Fonte", "Inter"),
+                C.text_field("input_appearance_font_ui", "appearance.fontUI", "Inter", "󰛖", "Fonte", "Inter"),
             }),
             C.chips("chip_appearance_font_", "appearance.fontUI", "Inter", {
-                { value = "Inter", label = "Inter", hint = "padrão UI" },
-                { value = "JetBrainsMono Nerd Font", label = "JetBrainsMono NF", hint = "mono" },
-                { value = "Noto Sans", label = "Noto Sans", hint = "sans limpa" },
-                { value = "Cantarell", label = "Cantarell", hint = "GNOME UI" },
+                { value = "Inter", label = "Inter" },
+                { value = "JetBrainsMono Nerd Font", label = "JetBrainsMono NF" },
+                { value = "Noto Sans", label = "Noto Sans" },
+                { value = "Cantarell", label = "Cantarell" },
             }),
             Zenith.Box({
                 id = "appearance_typography_preview",
@@ -448,7 +449,7 @@ local function AppearancePage()
                 inner_highlight = Theme.specular,
                 children = {
                     Zenith.Text({
-                        text = "Amostra tipográfica — " .. current_font,
+                        text = current_font,
                         font_family = current_font,
                         font_size = Theme.font.title,
                         font_weight = "semibold",
@@ -456,7 +457,7 @@ local function AppearancePage()
                         truncate = true,
                     }),
                     Zenith.Text({
-                        text = "Interface nítida para menus, barras e notificações da Zenith.",
+                        text = "Interface para menus, barra e notificações.",
                         font_family = current_font,
                         font_size = Theme.font.body,
                         color = Theme.text_muted,
@@ -472,21 +473,21 @@ local function AppearancePage()
                 },
             }),
             Zenith.Text({
-                text = "A fonte global da interface é carregada na inicialização do daemon; após salvar em Sistema, reinicie a sessão/daemon para aplicar em toda a shell.",
+                text = "Requer reinício do daemon.",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
                 wrap = true,
             }),
         }),
-        C.section("Escala", "Texto da barra e janelas", {
+        C.section("Escala", "", {
             C.row({
                 C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
-                C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface das janelas (%)",
+                C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
             }),
         }),
-        C.accordion("appearance_palette_tokens", "Tokens completos da paleta", "17 papéis semânticos e códigos hex", false, {
+        C.accordion("appearance_palette_tokens", "Tokens da paleta", "17 papéis", false, {
             C.grid(token_rows, 2),
         }),
     })

@@ -96,6 +96,9 @@ local function do_import(path_opt: string?)
     Store.set("ephemeral:settings.sync_msg", "")
     Store.set("ephemeral:system.sync_result", "")
     local raw_path = if path_opt and path_opt ~= "" then path_opt else tostring(Store.get("ephemeral:settings.import_profile_path", "") or "")
+    if raw_path == "" and type((Zenith :: any).get_input_text) == "function" then
+        raw_path = tostring((Zenith :: any).get_input_text("input_profile_import_path") or "")
+    end
     local path = string.match(raw_path, "^%s*(.-)%s*$") or ""
     if path == "" then
         Store.set("ephemeral:settings.profile_msg", "Erro: informe o caminho do arquivo .json.")
@@ -284,7 +287,7 @@ local function SystemPage()
         end
     end
     if #keys == 0 then
-        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração: todas as opções estão no padrão.", font_size = Theme.font.label, color = Theme.text_muted, truncate = true }))
+        table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração.", font_size = Theme.font.label, color = Theme.text_muted, truncate = true }))
     end
 
     -- Páginas com alterações (atalho para cada uma)
@@ -360,7 +363,7 @@ local function SystemPage()
     local profile_msg = tostring(Store.get("ephemeral:settings.profile_msg", ""))
     local profile_rows: { any } = {
         C.row({
-            C.action_field("input_profile_name", "󰆓", "Salvar estado atual como perfil", "ex.: trabalho, jogo, notebook", function(name: string)
+            C.action_field("input_profile_name", "󰆓", "Salvar como perfil", "trabalho, jogo, notebook", function(name: string)
                 Store.set("ephemeral:settings.sync_msg", "")
                 Store.set("ephemeral:system.sync_result", "")
                 local ok, err = Store.save_profile(name)
@@ -373,7 +376,7 @@ local function SystemPage()
             gap = Theme.space.sm,
             width = "100%",
             children = {
-                C.text_field("input_profile_import_path", "ephemeral:settings.import_profile_path", "", "󰉍", "Importar perfil de arquivo (.json)", "ex.: ~/Downloads/zenith-profile-trabalho.json", function(path: string)
+                C.text_field("input_profile_import_path", "ephemeral:settings.import_profile_path", "", "󰉍", "Importar perfil (.json)", "~/Downloads/zenith-profile-trabalho.json", function(path: string)
                     do_import(path)
                 end),
                 C.button("btn_profile_import", "󰉍", "Importar", function()
@@ -535,9 +538,9 @@ local function SystemPage()
                                     direction = "column",
                                     flex_grow = 1,
                                     children = {
-                                        Zenith.Text({ text = "Diagnóstico do Sistema & Persistência", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+                                        Zenith.Text({ text = "Diagnóstico", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
                                         Zenith.Text({
-                                            text = string.format("Overrides ativos: %d  •  Perfis salvos: %d  •  Estado: %s", #keys, #Store.profiles(), if #keys == 0 then "Sincronizado ✓" else "Alterações em runtime"),
+                                            text = string.format("Overrides: %d  •  Perfis: %d  •  %s", #keys, #Store.profiles(), if #keys == 0 then "Sincronizado ✓" else "Em runtime"),
                                             font_size = Theme.font.caption,
                                             color = if #keys == 0 then Theme.text_muted else Theme.primary,
                                             truncate = true,
@@ -550,16 +553,16 @@ local function SystemPage()
                 }),
             },
         }),
-        C.section(string.format("Alterações na Sessão (%d)", #keys), "Salvar torna as alterações permanentes. Descartar restaura o padrão.", overview),
-        C.section("Perfis", "Guarda as alterações com um nome para alternar entre conjuntos.", profile_rows),
-        C.section("Opções Modificadas", "Valor atual de cada opção; 󰑓 restaura o padrão daquela opção.", rows),
-        C.section("Comandos & Serviços", "Programas externos abertos pelos widgets e atalhos.", {
+        C.section(string.format("Sessão (%d)", #keys), "Salvar grava no config.json.", overview),
+        C.section("Perfis", "", profile_rows),
+        C.section("Opções Modificadas", "", rows),
+        C.section("Comandos & Serviços", "", {
             C.row({
-                C.text_field("input_services_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Monitor do sistema", "foot -e btop"),
-                C.text_field("input_services_network", "services.networkSettings", "foot -e nmtui", "󰤨", "Ajustes de rede", "foot -e nmtui"),
+                C.text_field("input_services_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Monitor", "foot -e btop"),
+                C.text_field("input_services_network", "services.networkSettings", "foot -e nmtui", "󰤨", "Rede", "foot -e nmtui"),
             }),
             C.row({
-                C.text_field("input_services_bluetooth", "services.bluetoothSettings", "foot -e bluetoothctl", "󰂯", "Parear Bluetooth", "foot -e bluetoothctl"),
+                C.text_field("input_services_bluetooth", "services.bluetoothSettings", "foot -e bluetoothctl", "󰂯", "Bluetooth", "foot -e bluetoothctl"),
                 C.text_field("input_services_weather_city", "services.weatherCity", "", "󰖐", "Cidade do clima", "vazio = por IP"),
             }),
         }),
@@ -569,15 +572,15 @@ local function SystemPage()
         table.insert(page_children, nixos_section)
     end
 
-    table.insert(page_children, C.section("Manutenção & Diagnóstico", "Ações rápidas de inspeção e reinício de serviços.", {
+    table.insert(page_children, C.section("Manutenção", "", {
         C.row({
-            C.button("btn_system_open_errorlog", "󰀦", "Visualizar Log de Erros", function()
+            C.button("btn_system_open_errorlog", "󰀦", "Log de Erros", function()
                 Zenith.action("popup:toggle:ErrorLog")
             end),
         }),
     }))
 
-    return C.page("settings_page_system", "Sistema & Backup", "Gerenciamento de alterações na sessão, perfis e comandos do sistema.", page_children)
+    return C.page("settings_page_system", "Sistema", "Sessão, perfis e serviços.", page_children)
 end
 
 return SystemPage

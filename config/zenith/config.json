@@ -89,6 +89,12 @@
       }
     },
     "custom_widgets": [],
+    "degraded": {
+      "always_show": false,
+      "enabled": true,
+      "position": "right",
+      "slot": 2
+    },
     "disk": {
       "alert_threshold": 90,
       "display": "percent",
@@ -112,6 +118,12 @@
       "radius_top": 8
     },
     "icon_tint": "muted",
+    "kdeconnect": {
+      "enabled": true,
+      "hide_when_disconnected": true,
+      "position": "right",
+      "slot": 1
+    },
     "keyboard": {
       "aliases": "",
       "enabled": true,
@@ -151,12 +163,30 @@
       "slot": 1
     },
     "opacity": 1.0,
+    "overview": {
+      "enabled": true,
+      "position": "left",
+      "show_label": false,
+      "slot": 1
+    },
+    "pomodoro": {
+      "enabled": false,
+      "hide_when_idle": false,
+      "position": "center",
+      "slot": 2
+    },
     "position": "top",
     "power": {
       "enabled": true,
       "position": "right",
       "show_profile": false,
       "slot": 3
+    },
+    "privacy": {
+      "always_show": false,
+      "enabled": true,
+      "position": "right",
+      "slot": 1
     },
     "recorder": {
       "audio": false,
@@ -178,6 +208,12 @@
       "root_background": true,
       "section_background": false,
       "widget_background": false
+    },
+    "taskbar": {
+      "enabled": false,
+      "max_items": 6,
+      "position": "left",
+      "slot": 3
     },
     "telemetry": {
       "alert_threshold": 90,
@@ -246,10 +282,13 @@
       "count_mode": "dynamic",
       "enabled": true,
       "fixed_count": 5,
+      "hide_empty": false,
       "per_monitor": true,
       "position": "left",
+      "scroll_empty": false,
       "scroll_switch": true,
       "show_occupied": true,
+      "show_window_count": false,
       "slot": 1,
       "style": "dots"
     }
@@ -376,7 +415,15 @@
   },
   "launcher": {
     "clear_on_close": false,
+    "enable_calc_mode": true,
+    "enable_clipboard": true,
     "enable_cmd_mode": true,
+    "enable_emojis": true,
+    "enable_hardware_controls": true,
+    "enable_recent_files": true,
+    "enable_snippets": true,
+    "enable_system_entries": true,
+    "enable_unicode": true,
     "enable_windows_search": true,
     "height": 580,
     "item_height": 52,
@@ -389,6 +436,8 @@
     "sort_mode": "frequent",
     "tab_behavior": "categories",
     "view_mode": "compact",
+    "web_search_engine": "https://duckduckgo.com/?q=",
+    "web_search_fallback": true,
     "width": 640
   },
   "notifications": {
@@ -400,6 +449,11 @@
     "toasts": true
   },
   "overlays": {
+    "aichat": {
+      "height": 680,
+      "model": "gemini",
+      "width": 420
+    },
     "calendar": {
       "dim_weekends": true,
       "week_start": "sunday"
@@ -470,20 +524,44 @@
       "cpu_warning_pct": 75,
       "terminal_command": "foot -e htop"
     },
+    "translator": {
+      "target_lang": "pt"
+    },
     "usb": {
       "auto_mount": false,
       "show_size": true
     },
     "utility": {
+      "color_format": "hex",
       "copy_only": false,
-      "delay_s": 0
+      "delay_s": 0,
+      "format": "png",
+      "lens_provider": "google",
+      "ocr_lang": "eng+por",
+      "records_dir": "$HOME/Videos/ScreenRecords",
+      "screenshots_dir": "$HOME/Pictures/Screenshots",
+      "video_container": "mp4"
     }
   },
   "services": {
     "bluetoothSettings": "foot -e bluetoothctl",
     "networkSettings": "foot -e nmtui",
+    "pomodoro": {
+      "break_duration_min": 5,
+      "work_duration_min": 25
+    },
     "systemMonitor": "foot -e btop",
     "weatherCity": "",
     "weatherUnits": "metric"
+  },
+  "system": {
+    "degraded": false
+  },
+  "wallpaper": {
+    "contrast": 0.0,
+    "directory": "~/.local/share/wallpapers",
+    "mode": "auto",
+    "scheme_type": "scheme-vibrant",
+    "script_path": ""
   }
 }

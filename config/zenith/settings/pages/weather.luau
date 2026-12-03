@@ -6,42 +6,42 @@ local Store = Zenith.import("core/store")
 local C = Zenith.import("settings/components")
 
 local function WeatherPage()
-    return C.page("settings_page_weather", "Clima", "Previsão do tempo e temperatura. Cidade vazia busca por localização IP.", {
+    return C.page("settings_page_weather", "Clima", "", {
         C.preview("weather_showcase_banner", "weather"),
-        C.section("Menu ao clicar", "Prévia da previsão completa aberta ao clicar no widget.", {
+        C.section("Menu ao clicar", "", {
             C.overlay_preview("preview_weather", "Weather"),
         }),
-        C.enable_card("weather", "Habilita ou oculta o widget de clima."),
-        C.section("Local e unidades", "Cidade consultada e escala métrica ou imperial de temperatura.", {
-            C.row({ C.text_field("input_weather_city", "services.weatherCity", "", "󰖐", "Cidade", "Recife (vazio = por IP)") }),
+        C.enable_card("weather", ""),
+        C.section("Local e unidades", "", {
+            C.row({ C.text_field("input_weather_city", "services.weatherCity", "", "󰖐", "Cidade", "vazio = por IP") }),
             C.chips("chip_weather_units_", "services.weatherUnits", "metric", {
-                { value = "metric", label = "°C", hint = "métrico" },
-                { value = "imperial", label = "°F", hint = "imperial" },
+                { value = "metric", label = "°C" },
+                { value = "imperial", label = "°F" },
             }),
         }),
-        C.section("Exibição", "Conteúdo mostrado na barra.", {
+        C.section("Rótulo", "", {
             C.row({
-                C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição", "Exibe descrição do tempo como Ensolarado ou Chuva"),
-                C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Exibir Cidade", "Exibe o nome do município junto à temperatura"),
+                C.toggle("toggle_weather_condition", "bar.weather.show_condition", false, "󰖐", "Condição", nil),
+                C.toggle("toggle_weather_show_city", "bar.weather.show_city", false, "󰖐", "Cidade", nil),
             }),
         }),
-        C.section("Ação ao Clicar", "Comportamento ao interagir com o widget de clima na barra.", {
+        C.section("Clique", "", {
             C.chips("chip_weather_click_action_", "bar.weather.click_action", "popup:toggle:Weather", {
-                { value = "popup:toggle:Weather", label = "Previsão Completa", hint = "Abre overlay" },
-                { value = "none", label = "Nenhuma", hint = "Sem ação" },
+                { value = "popup:toggle:Weather", label = "Abrir Clima" },
+                { value = "none", label = "Nenhuma" },
             }),
             C.row({
-                C.button("btn_open_weather_popup", "󰖐", "Abrir Previsão Completa", function()
+                C.button("btn_open_weather_popup", "󰖐", "Abrir Clima", function()
                     Zenith.action("popup:toggle:Weather")
                 end),
             }),
         }),
-        C.section("Ações rápidas", "Atualização forçada do tempo e redefinição.", {
+        C.section("Ações rápidas", "", {
             C.grid({
-                C.button("btn_weather_refresh", "󰖐", "Atualizar Clima", function()
+                C.button("btn_weather_refresh", "󰖐", "Atualizar", function()
                     Zenith.action("weather:refresh")
                 end),
-                C.button("btn_weather_reset", "󰦨", "Redefinir Opções", function()
+                C.button("btn_weather_reset", "󰦨", "Redefinir", function()
                     Store.reset("bar.weather")
                     Store.reset("services.weatherCity")
                     Store.reset("services.weatherUnits")

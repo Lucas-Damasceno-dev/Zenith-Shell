@@ -17,151 +17,151 @@ type ShortcutGroup = {
 }
 
 local MODIFIERS: { { key: string, name: string, desc: string } } = {
-    { key = "SUPER", name = "Super / Mod4", desc = "Ações globais, alternador de janelas e abertura do Launcher" },
-    { key = "ALT", name = "Alt", desc = "Alternância rápida de categorias (Alt+1..6) e modos do Launcher" },
-    { key = "CTRL", name = "Control", desc = "Busca interna (Ctrl+F), desfazer (Ctrl+Z) e refazer (Ctrl+Shift+Z)" },
-    { key = "SHIFT", name = "Shift", desc = "Inversão de direção na navegação e variantes de atalhos" },
-    { key = "ESC", name = "Escape", desc = "Cancela ação pendente, limpa busca ou fecha o overlay ativo" },
-    { key = "ENTER", name = "Enter", desc = "Confirma seleção, executa aplicativo ou copia item ativo" },
+    { key = "SUPER", name = "Super / Mod4", desc = "Janelas e Launcher" },
+    { key = "ALT", name = "Alt", desc = "Categorias e modos (Alt+1..6)" },
+    { key = "CTRL", name = "Control", desc = "Busca e desfazer" },
+    { key = "SHIFT", name = "Shift", desc = "Direção inversa" },
+    { key = "ESC", name = "Escape", desc = "Cancelar ou fechar" },
+    { key = "ENTER", name = "Enter", desc = "Confirmar ou executar" },
 }
 
 local GROUPS: { ShortcutGroup } = {
     {
         title = "Geral dos overlays",
-        desc = "Navegação e controle comuns em todas as janelas e overlays.",
+        desc = "",
         items = {
-            { key = "Tab / Shift+Tab", desc = "Percorre controles e campos na ordem do documento" },
-            { key = "Enter / Espaço", desc = "Ativa o controle ou botão em foco" },
-            { key = "Setas (↑ / ↓ / ← / →)", desc = "Navega em listas ou ajusta sliders" },
-            { key = "Esc", desc = "Remove o foco do elemento ativo ou fecha o overlay" },
+            { key = "Tab / Shift+Tab", desc = "Percorre controles" },
+            { key = "Enter / Espaço", desc = "Ativa foco" },
+            { key = "Setas (↑ / ↓ / ← / →)", desc = "Navega ou ajusta" },
+            { key = "Esc", desc = "Fecha overlay" },
         },
     },
     {
         title = "Configurações",
-        desc = "Navegação por abas, busca e histórico de alterações.",
+        desc = "",
         items = {
-            { key = "Ctrl+F", desc = "Foca o campo de busca de configurações" },
-            { key = "Ctrl+Z", desc = "Desfaz a última alteração de configuração" },
-            { key = "Ctrl+Shift+Z / Ctrl+Y", desc = "Refaz a última alteração desfeita" },
-            { key = "Ctrl+Up / PageUp", desc = "Navega para a categoria anterior na barra lateral" },
-            { key = "Ctrl+Down / PageDown", desc = "Navega para a próxima categoria na barra lateral" },
-            { key = "Esc", desc = "Fecha a janela de configurações" },
+            { key = "Ctrl+F", desc = "Buscar" },
+            { key = "Ctrl+Z", desc = "Desfazer" },
+            { key = "Ctrl+Shift+Z / Ctrl+Y", desc = "Refazer" },
+            { key = "Ctrl+Up / PageUp", desc = "Categoria anterior" },
+            { key = "Ctrl+Down / PageDown", desc = "Próxima categoria" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Launcher",
-        desc = "Busca de aplicativos, alternância de categorias e execução.",
+        desc = "",
         items = {
-            { key = "Alt+1..6", desc = "Alterna diretamente para a categoria correspondente" },
-            { key = "Tab / Shift+Tab", desc = "Navegação circular entre as categorias" },
-            { key = "Up / Down", desc = "Navega entre os itens da lista de resultados" },
-            { key = "Enter", desc = "Executa o aplicativo ou comando selecionado" },
-            { key = "Esc", desc = "Limpa a busca ativa (1º toque) ou fecha o Launcher (2º toque)" },
+            { key = "Alt+1..6", desc = "Ir para categoria" },
+            { key = "Tab / Shift+Tab", desc = "Alternar categorias" },
+            { key = "Up / Down", desc = "Navegar lista" },
+            { key = "Enter", desc = "Executar" },
+            { key = "Esc", desc = "Limpa busca ou fecha" },
         },
     },
     {
         title = "Áudio",
-        desc = "Controle de volume e alternância de mudo.",
+        desc = "",
         items = {
-            { key = "m", desc = "Alterna mudo da saída de áudio" },
-            { key = "+ / =", desc = "Aumenta o volume em 5%" },
-            { key = "-", desc = "Diminui o volume em 5%" },
-            { key = "Esc", desc = "Fecha o controle de volume" },
+            { key = "m", desc = "Alterna mudo" },
+            { key = "+ / =", desc = "Volume +5%" },
+            { key = "-", desc = "Volume -5%" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Calendário",
-        desc = "Navegação entre meses e retorno à data atual.",
+        desc = "",
         items = {
-            { key = "Left / PageUp", desc = "Navega para o mês anterior" },
-            { key = "Right / PageDown", desc = "Navega para o próximo mês" },
-            { key = "t", desc = "Retorna para o mês e dia de hoje" },
-            { key = "Esc", desc = "Fecha o calendário" },
+            { key = "Left / PageUp", desc = "Mês anterior" },
+            { key = "Right / PageDown", desc = "Próximo mês" },
+            { key = "t", desc = "Hoje" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Mídia",
-        desc = "Controle de reprodução e faixas de música.",
+        desc = "",
         items = {
-            { key = "Espaço / p", desc = "Alterna entre reprodução e pausa" },
-            { key = "Left", desc = "Volta para a faixa anterior" },
-            { key = "Right", desc = "Avança para a próxima faixa" },
-            { key = "Esc", desc = "Fecha o reprodutor de mídia" },
+            { key = "Espaço / p", desc = "Tocar / pausar" },
+            { key = "Left", desc = "Faixa anterior" },
+            { key = "Right", desc = "Próxima faixa" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Clipboard",
-        desc = "Busca e seleção no histórico da área de transferência.",
+        desc = "",
         items = {
-            { key = "Ctrl+F", desc = "Foca o campo de busca no histórico" },
-            { key = "Enter", desc = "Copia o item selecionado para a área de transferência" },
-            { key = "Esc", desc = "Limpa a busca ativa ou fecha o histórico" },
+            { key = "Ctrl+F", desc = "Buscar" },
+            { key = "Enter", desc = "Copiar selecionado" },
+            { key = "Esc", desc = "Limpa busca ou fecha" },
         },
     },
     {
         title = "Rede",
-        desc = "Varredura de redes Wi-Fi e cancelamento de senha.",
+        desc = "",
         items = {
-            { key = "r", desc = "Re-escaneia redes Wi-Fi disponíveis" },
-            { key = "Esc", desc = "Cancela inserção de senha ou fecha o menu de rede" },
+            { key = "r", desc = "Buscar redes Wi-Fi" },
+            { key = "Esc", desc = "Cancelar ou fechar" },
         },
     },
     {
         title = "Bluetooth",
-        desc = "Varredura e gerenciamento de dispositivos pareados.",
+        desc = "",
         items = {
-            { key = "r", desc = "Inicia busca por dispositivos Bluetooth por perto" },
-            { key = "Esc", desc = "Fecha o menu de Bluetooth" },
+            { key = "r", desc = "Buscar dispositivos" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Energia",
-        desc = "Cancelamento de confirmação e fechamento do menu.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Cancela ação de confirmação pendente ou fecha o menu" },
+            { key = "Esc", desc = "Cancelar ou fechar" },
         },
     },
     {
         title = "Notificações",
-        desc = "Cancelamento de limpeza e fechamento da central.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Cancela confirmação de limpeza ou fecha o painel" },
+            { key = "Esc", desc = "Cancelar ou fechar" },
         },
     },
     {
         title = "Exposé (Janelas)",
-        desc = "Visão geral e alternância entre janelas abertas.",
+        desc = "",
         items = {
-            { key = "Ctrl+F", desc = "Foca o campo de busca de janelas" },
-            { key = "Esc", desc = "Limpa a busca ativa ou fecha o visualizador" },
+            { key = "Ctrl+F", desc = "Buscar janelas" },
+            { key = "Esc", desc = "Limpa busca ou fecha" },
         },
     },
     {
         title = "Scratchpad",
-        desc = "Gerenciamento de janelas na área especial minimizada.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Fecha a gaveta de scratchpad" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Central de Controle",
-        desc = "Ajustes rápidos de conectividade, tema e sliders.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Fecha a central de controle" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Dispositivos USB",
-        desc = "Montagem, desmontagem e ejeção de mídias removíveis.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Fecha o menu de dispositivos USB" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
         title = "Monitor do Sistema",
-        desc = "Visualização de telemetria de hardware e recursos.",
+        desc = "",
         items = {
-            { key = "Esc", desc = "Fecha o monitor de recursos" },
+            { key = "Esc", desc = "Fechar" },
         },
     },
     {
@@ -223,9 +223,9 @@ local function ShortcutsPage(): any
     local sections: { any } = {}
 
     -- Seção de Mapa Geral & Ação Rápida
-    table.insert(sections, C.section("Mapa Geral de Atalhos (CheatSheet)", "Visualização interativa de todos os atalhos configurados no Hyprland e na shell.", {
+    table.insert(sections, C.section("Mapa de Atalhos", "", {
         C.row({
-            C.button("btn_shortcuts_open_cheatsheet", "󰌌", "Abrir Mapa de Atalhos (CheatSheet)", function()
+            C.button("btn_shortcuts_open_cheatsheet", "󰌌", "Abrir CheatSheet", function()
                 Zenith.action("popup:toggle:CheatSheet")
             end),
         }),
@@ -274,7 +274,7 @@ local function ShortcutsPage(): any
         }))
     end
 
-    table.insert(sections, C.section("Teclas Modificadoras & Convenções", "Padrão de teclas de controle utilizadas na interface e navegação.", {
+    table.insert(sections, C.section("Modificadores", "", {
         Zenith.Box({
             direction = "column",
             gap = Theme.space.xs,
@@ -298,7 +298,7 @@ local function ShortcutsPage(): any
     return C.page(
         "settings_page_shortcuts",
         "Atalhos",
-        "Referência de atalhos de teclado para navegação e controle dos overlays.",
+        "",
         sections
     )
 end

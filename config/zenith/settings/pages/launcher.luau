@@ -41,7 +41,7 @@ local function LauncherPage()
                 true,
                 "󰑕",
                 "Priorizar mais usados na busca",
-                "Reordena por frequência e recência de abertura"
+                nil
             ),
         }),
         C.row({
@@ -66,7 +66,7 @@ local function LauncherPage()
 
     local web_search_children = {
         C.row({
-            C.toggle("toggle_launcher_web_fallback", "launcher.web_search_fallback", true, "󰖟", "Busca na Web", "Pesquisa na web se não houver app correspondente"),
+            C.toggle("toggle_launcher_web_fallback", "launcher.web_search_fallback", true, "󰖟", "Busca na Web", "Fallback sem app local"),
         }),
         C.chips("chip_launcher_engine_", "launcher.web_search_engine", "https://duckduckgo.com/?q=", {
             { id = "chip_launcher_engine_ddg", value = "https://duckduckgo.com/?q=", label = "DuckDuckGo" },
@@ -80,8 +80,8 @@ local function LauncherPage()
         table.insert(web_search_children, C.text_field("input_launcher_web_engine", "launcher.web_search_engine", "https://duckduckgo.com/?q=", "󰖟", "URL de busca", "https://duckduckgo.com/?q="))
     end
 
-    return C.page("settings_page_launcher", "Launcher", "Busca de aplicativos (Super) com categorias, modos e painel de prévia.", {
-        C.section("Janela", "Dimensões da janela ao abrir e painel de prévia.", {
+    return C.page("settings_page_launcher", "Launcher", "Lançador de apps (Super).", {
+        C.section("Janela", "", {
             C.overlay_preview("preview_launcher", "Launcher"),
             Zenith.Box({
                 direction = "row",
@@ -104,7 +104,7 @@ local function LauncherPage()
                         flex_basis = 0,
                         min_width = 0,
                         children = {
-                            Zenith.Text({ text = "Modos ativos:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
+                            Zenith.Text({ text = "Modos:", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
                             Zenith.Text({ text = "󰀻 Apps", font_size = Theme.font.caption, color = Theme.primary }),
                             if win_on then Zenith.Text({ text = "• 🪟 Janelas (@)", font_size = Theme.font.caption, color = Theme.text }) else nil,
                             if calc_on then Zenith.Text({ text = "• 󰪚 Calc (=)", font_size = Theme.font.caption, color = Theme.text }) else nil,
@@ -117,7 +117,7 @@ local function LauncherPage()
                         align_items = "center",
                         gap = Theme.space.xs,
                         children = {
-                            C.button("btn_launcher_open", "󰍉", "Abrir Launcher", function()
+                            C.button("btn_launcher_open", "󰍉", "Abrir", function()
                                 Zenith.action("popup:toggle:Launcher")
                             end),
                         },
@@ -133,16 +133,16 @@ local function LauncherPage()
                 end),
             }, 2),
             C.row({
-                C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Detalhes, janelas e ações à direita (Alt+P)"),
-                C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Atalhos de calculadora, web e emojis (Alt+M)"),
+                C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Alt+P"),
+                C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Alt+M"),
             }),
         }),
-        C.section("Lista", "Quantidade, altura e estilo dos resultados.", {
+        C.section("Lista", "", {
             C.grid({
-                C.stepper("stepper_launcher_max_results", "Limite de resultados (itens)", "󰍉", num("launcher.max_results", 30), 10, 80, 5, { 15, 30, 45, 60 }, function(v: number)
+                C.stepper("stepper_launcher_max_results", "Limite de itens", "󰍉", num("launcher.max_results", 30), 10, 80, 5, { 15, 30, 45, 60 }, function(v: number)
                     Store.set("launcher.max_results", v)
                 end),
-                C.stepper("stepper_launcher_item_height", "Altura dos itens (px)", "󰆤", num("launcher.item_height", 52), 40, 64, 4, { 44, 48, 52, 60 }, function(v: number)
+                C.stepper("stepper_launcher_item_height", "Altura do item (px)", "󰆤", num("launcher.item_height", 52), 40, 64, 4, { 44, 48, 52, 60 }, function(v: number)
                     Store.set("launcher.item_height", v)
                 end),
             }, 2),
@@ -151,47 +151,47 @@ local function LauncherPage()
                 { value = "compact", label = "Compacto", hint = "só o nome" },
             }),
             C.chips("chip_launcher_sort_", "launcher.sort_mode", "frequent", {
-                { value = "frequent", label = "Mais usados", hint = "contagem de aberturas" },
-                { value = "alphabetical", label = "A-Z", hint = "ordem alfabética" },
+                { value = "frequent", label = "Mais usados" },
+                { value = "alphabetical", label = "A-Z" },
             }),
         }),
-        C.section("Navegação", "Comportamento da tecla Tab ao navegar na busca.", {
+        C.section("Tecla Tab", "", {
             C.chips("chip_launcher_tab_", "launcher.tab_behavior", "categories", {
-                { id = "chip_launcher_tab_categories", value = "categories", label = "Categorias", hint = "Alterna abas" },
-                { id = "chip_launcher_tab_items", value = "items", label = "Itens da lista", hint = "Navega resultados" },
+                { id = "chip_launcher_tab_categories", value = "categories", label = "Categorias" },
+                { id = "chip_launcher_tab_items", value = "items", label = "Itens da lista" },
             }),
         }),
-        C.section("Recursos", "Categorias, calculadora, comandos e busca ao fechar.", {
+        C.section("Recursos", "", {
             C.row({
-                C.toggle("toggle_launcher_show_categories", "launcher.show_categories", true, "󰀻", "Categorias", "Pílulas acima da lista"),
-                C.toggle("toggle_launcher_cmd_mode", "launcher.enable_cmd_mode", true, "󰞷", "Modo de comandos", "\":\" roda um comando"),
+                C.toggle("toggle_launcher_show_categories", "launcher.show_categories", true, "󰀻", "Categorias", nil),
+                C.toggle("toggle_launcher_cmd_mode", "launcher.enable_cmd_mode", true, "󰞷", "Comandos", "\":\" roda comando"),
             }),
             C.row({
-                C.toggle("toggle_launcher_calc_mode", "launcher.enable_calc_mode", true, "󰪚", "Modo calculadora", "Avalia expressões matemáticas"),
+                C.toggle("toggle_launcher_calc_mode", "launcher.enable_calc_mode", true, "󰪚", "Calculadora", "\"=\" calcula"),
                 C.toggle("toggle_launcher_windows_search", "launcher.enable_windows_search", true, "🪟", "Janelas abertas", "\"@\" busca e foca janelas"),
             }),
             C.row({
-                C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", "Desligado: guarda a última busca"),
-                C.toggle("toggle_launcher_show_actions", "launcher.show_actions", true, "󰘍", "Ações do aplicativo", "Ex.: nova janela anônima no 1º resultado"),
+                C.toggle("toggle_launcher_clear_close", "launcher.clear_on_close", false, "󰦨", "Limpar busca ao fechar", nil),
+                C.toggle("toggle_launcher_show_actions", "launcher.show_actions", true, "󰘍", "Ações do app", nil),
             }),
             C.row({
-                C.toggle("toggle_launcher_enable_emojis", "launcher.enable_emojis", true, "󰞅", "Modo emojis", "\"em?\" busca e copia emojis"),
-                C.toggle("toggle_launcher_enable_snippets", "launcher.enable_snippets", true, "󰈮", "Snippets do sistema", "\"sn?\" atalhos rápidos de manutenção do sistema"),
+                C.toggle("toggle_launcher_enable_emojis", "launcher.enable_emojis", true, "󰞅", "Emojis", "\"em?\" busca emojis"),
+                C.toggle("toggle_launcher_enable_snippets", "launcher.enable_snippets", true, "󰈮", "Snippets", "\"sn?\" atalhos"),
             }),
             C.row({
-                C.toggle("toggle_launcher_enable_clipboard", "launcher.enable_clipboard", true, "󰅌", "Área de transferência", "\"cb?\" histórico da área de transferência"),
-                C.toggle("toggle_launcher_enable_recent_files", "launcher.enable_recent_files", true, "󰈙", "Arquivos recentes", "\"rf?\" arquivos acessados recentemente"),
+                C.toggle("toggle_launcher_enable_clipboard", "launcher.enable_clipboard", true, "󰅌", "Área de transferência", "\"cb?\" histórico"),
+                C.toggle("toggle_launcher_enable_recent_files", "launcher.enable_recent_files", true, "󰈙", "Arquivos recentes", "\"rf?\" recentes"),
             }),
             C.row({
-                C.toggle("toggle_launcher_enable_unicode", "launcher.enable_unicode", true, "󰬚", "Símbolos Unicode", "\"uc?\" caracteres matemáticos e setas"),
-                C.toggle("toggle_launcher_enable_system_entries", "launcher.enable_system_entries", true, "󰒓", "Atalhos de Sistema", "Sugere áudio, rede, bluetooth e energia na busca"),
+                C.toggle("toggle_launcher_enable_unicode", "launcher.enable_unicode", true, "󰬚", "Unicode", "\"uc?\" símbolos"),
+                C.toggle("toggle_launcher_enable_system_entries", "launcher.enable_system_entries", true, "󰒓", "Atalhos de sistema", "Áudio, rede e energia"),
             }),
             C.row({
-                C.toggle("toggle_launcher_enable_hardware_controls", "launcher.enable_hardware_controls", true, "󰕾", "Controles de Hardware", "Atalhos diretos \"vol \" e \"bri \" no Launcher"),
+                C.toggle("toggle_launcher_enable_hardware_controls", "launcher.enable_hardware_controls", true, "󰕾", "Controles de hardware", "\"vol \" e \"bri \""),
             }),
         }),
-        C.section("Busca na Web", "Mecanismo e fallback de pesquisa quando não há aplicativo correspondente.", web_search_children),
-        C.section("Histórico de uso", "Frequência de abertura utilizada na ordenação por mais usados.", history_children),
+        C.section("Busca na Web", "", web_search_children),
+        C.section("Histórico de uso", "", history_children),
     })
 end
 

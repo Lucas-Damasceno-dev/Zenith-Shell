@@ -166,6 +166,7 @@ local HYPR_SUBITEMS: { TreeSubItem } = {
     { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
     { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab" },
     { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab" },
+    { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab" },
     { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab" },
 }
 
@@ -314,7 +315,7 @@ local function Settings()
             table.insert(results, node)
         end
         if #results == 0 then
-            table.insert(results, Zenith.Text({ id = "settings_search_empty", text = "Nada encontrado para \"" .. query .. "\"", font_size = Theme.font.label, color = Theme.text_muted }))
+            table.insert(results, Zenith.Text({ id = "settings_search_empty", text = "Sem resultados para \"" .. query .. "\"", font_size = Theme.font.label, color = Theme.text_muted }))
         end
         table.insert(nav, group_label(string.format("RESULTADOS (%d)", #found)))
         table.insert(nav, Zenith.Box({
@@ -422,7 +423,7 @@ local function Settings()
         }))
     end
     if active and page_modified > 0 then
-        table.insert(header_actions, C.confirm_button("settings_reset_page_btn", "󰑓", string.format("Restaurar página (%d)", page_modified), function()
+        table.insert(header_actions, C.confirm_button("settings_reset_page_btn", "󰑓", string.format("Restaurar (%d)", page_modified), function()
             Registry.reset(active)
         end))
     end
@@ -716,7 +717,7 @@ local function Settings()
                                     Zenith.Text({ text = "›", font_size = Theme.font.label, color = Theme.outline }),
                                     Zenith.Text({
                                         id = "settings_breadcrumb",
-                                        text = if active then active.breadcrumb else "Barra de Status",
+                                        text = if active then active.breadcrumb else "Barra",
                                         font_size = Theme.font.label,
                                         font_weight = "semibold",
                                         color = Theme.text,
@@ -727,7 +728,7 @@ local function Settings()
                         },
                     }),
 
-                    if active then render_page(active) else C.error_page("missing", "Configurações", "categoria inexistente"),
+                    if active then render_page(active) else C.error_page("missing", "Configurações", "Categoria inexistente"),
                 },
             }),
         },

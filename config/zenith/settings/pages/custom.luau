@@ -23,7 +23,7 @@ local TEMPLATES: { Template } = {
         id = "uptime",
         label = "Uptime",
         icon = "󰔟",
-        description = "Tempo em atividade do sistema",
+        description = "Tempo ligado",
         command = "uptime -p",
         interval_s = 60,
     },
@@ -31,7 +31,7 @@ local TEMPLATES: { Template } = {
         id = "public_ip",
         label = "IP Público",
         icon = "󰩠",
-        description = "Endereço IP externo via ifconfig.me",
+        description = "IP externo",
         command = "curl -s ifconfig.me",
         interval_s = 300,
     },
@@ -39,15 +39,15 @@ local TEMPLATES: { Template } = {
         id = "vpn",
         label = "Status VPN",
         icon = "󰖂",
-        description = "Conexões de rede VPN ativas",
+        description = "VPNs ativas",
         command = "nmcli -t -f NAME,TYPE con show --active | grep -c vpn",
         interval_s = 15,
     },
     {
         id = "cpu_temp",
-        label = "Temperatura da CPU",
+        label = "Temp. CPU",
         icon = "󰔏",
-        description = "Sensor térmico da CPU via thermal_zone ou sensors",
+        description = "Sensor térmico",
         command = "awk '{printf \"%d°C\", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null || sensors 2>/dev/null | awk '/Package id 0/ {print $4}'",
         interval_s = 10,
     },
@@ -55,7 +55,7 @@ local TEMPLATES: { Template } = {
         id = "kernel",
         label = "Kernel",
         icon = "󰌽",
-        description = "Versão do kernel em execução",
+        description = "Versão Linux",
         command = "uname -r",
         interval_s = 3600,
     },
@@ -63,7 +63,7 @@ local TEMPLATES: { Template } = {
         id = "weather",
         label = "Clima simples",
         icon = "󰖐",
-        description = "Condições do tempo resumidas via wttr.in",
+        description = "Via wttr.in",
         command = "curl -s 'wttr.in/?format=%c%t'",
         interval_s = 900,
     },
@@ -175,7 +175,7 @@ local function render_template_card(tmpl: Template): any
                 width = "100%",
                 children = {
                     Zenith.Text({
-                        text = "Usar modelo 󰁔",
+                        text = "Usar 󰁔",
                         font_size = Theme.font.caption,
                         font_weight = "bold",
                         color = Theme.primary,
@@ -188,7 +188,7 @@ end
 
 local function render_catalog_page(custom_ids: { string }): any
     local sections: { any } = {
-        C.section("Criar widget", "Adicione um indicador em branco para configurar seu próprio comando e opções.", {
+        C.section("Criar widget", "", {
             C.row({
                 C.button("btn_create_custom_widget", "󰐕", "Criar widget", create_blank, true),
             }),
@@ -199,7 +199,7 @@ local function render_catalog_page(custom_ids: { string }): any
     for _, tmpl in ipairs(TEMPLATES) do
         table.insert(template_cards, render_template_card(tmpl))
     end
-    table.insert(sections, C.section("Modelos prontos", "Configurações prontas para comandos frequentes.", {
+    table.insert(sections, C.section("Modelos prontos", "", {
         C.grid(template_cards, 2),
     }))
 
@@ -266,13 +266,13 @@ local function render_catalog_page(custom_ids: { string }): any
                 },
             }))
         end
-        table.insert(sections, C.section("Widgets configurados", "Instâncias personalizadas cadastradas na barra.", existing_items))
+        table.insert(sections, C.section("Widgets configurados", "", existing_items))
     end
 
     return C.page(
         "settings_page_custom",
         "Widgets personalizados",
-        "Execute comandos de shell e exiba a saída na barra de status.",
+        "Saída de comandos na barra.",
         sections
     )
 end
@@ -290,30 +290,30 @@ local function CustomPage(): any
     local output = tostring(Store.get("ephemeral:custom." .. id .. ".output", "—"))
     local err = Store.get("ephemeral:custom." .. id .. ".error", nil)
     return C.page("settings_page_" .. id, tostring(Store.get(prefix .. ".label", "Personalizado")),
-        "Mostra a primeira linha da saída de um comando atualizada periodicamente.", {
+        "", {
             C.preview(id .. "_showcase_banner", id),
-            C.enable_card(id, "Habilita ou oculta este widget sem perder o comando."),
-            C.section("Comando", "Roda em segundo plano (5 s de limite) — não bloqueia a barra.", {
-                C.row({ C.text_field("input_" .. id .. "_command", prefix .. ".command", "", "󰆍", "Comando", "ex.: curl -s wttr.in/?format=%t") }),
-                Zenith.Text({ id = id .. "_last_output", text = "Última saída: " .. output .. (if err then " • " .. tostring(err) else ""), font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+            C.enable_card(id, ""),
+            C.section("Comando", "Limite 5 s em segundo plano.", {
+                C.row({ C.text_field("input_" .. id .. "_command", prefix .. ".command", "", "󰆍", "Comando", "curl -s wttr.in/?format=%t") }),
+                Zenith.Text({ id = id .. "_last_output", text = "Saída: " .. output .. (if err then " • " .. tostring(err) else ""), font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
                 C.row({
                     C.slider("slider_" .. id .. "_interval", prefix .. ".interval_s", 30, 1, 600, 1, "󱎫", "Intervalo (s)",
                         function(v: number) return if v >= 60 then string.format("%d min %02d s", math.floor(v / 60), v % 60) else string.format("%d s", v) end),
-                    C.slider("slider_" .. id .. "_chars", prefix .. ".max_chars", 24, 4, 80, 1, "󰬁", "Máximo de caracteres (caracteres)",
+                    C.slider("slider_" .. id .. "_chars", prefix .. ".max_chars", 24, 4, 80, 1, "󰬁", "Máx. caracteres",
                         function(v: number) return tostring(math.floor(v)) end),
                 }),
             }),
-            C.section("Aparência", "Rótulo (nome na barra e no menu) e ícone Nerd Font.", {
+            C.section("Aparência", "", {
                 C.row({
                     C.text_field("input_" .. id .. "_label", prefix .. ".label", "Personalizado", "󰑕", "Rótulo", "Personalizado"),
                     C.text_field("input_" .. id .. "_icon", prefix .. ".icon", "󰘦", "󰀻", "Ícone", "󰘦"),
                 }),
                 C.row({
-                    C.toggle("toggle_" .. id .. "_show_icon", prefix .. ".show_icon", true, "󰀻", "Mostrar ícone", "Exibe o ícone escolhido antes do texto"),
-                    C.toggle("toggle_" .. id .. "_show_label", prefix .. ".show_label", false, "󰑕", "Rótulo antes da saída", "Exibe o nome do widget antes da saída"),
+                    C.toggle("toggle_" .. id .. "_show_icon", prefix .. ".show_icon", true, "󰀻", "Mostrar ícone", nil),
+                    C.toggle("toggle_" .. id .. "_show_label", prefix .. ".show_label", false, "󰑕", "Mostrar rótulo", nil),
                 }),
             }),
-            C.section("Remover", "Apaga este widget e as opções dele (Ctrl+Z desfaz).", {
+            C.section("Remover", "", {
                 C.row({
                     C.button("btn_" .. id .. "_catalog", "󰘦", "Catálogo", function()
                         Store.set("ui.settings.category", "custom")

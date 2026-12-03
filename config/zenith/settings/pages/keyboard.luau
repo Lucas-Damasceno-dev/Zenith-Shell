@@ -9,37 +9,37 @@ local function KeyboardPage()
     local show_name = Store.get("bar.keyboard.show_name", false) == true
     local default_format = if show_name then "name" else "short"
 
-    return C.page("settings_page_keyboard", "Teclado", "Layout ativo do teclado. Clique no widget para alternar.", {
+    return C.page("settings_page_keyboard", "Teclado", "", {
         C.preview("keyboard_showcase_banner", "keyboard"),
-        C.enable_card("keyboard", "Habilita ou oculta o widget de layout de teclado."),
-        C.section("Formato e apelidos do rótulo", "Estilo de exibição do layout na barra e substituições customizadas.", {
+        C.enable_card("keyboard", ""),
+        C.section("Formato", "", {
             C.chips("chip_keyboard_format_", "bar.keyboard.format", default_format, {
-                { value = "short", label = "Sigla", hint = "ex.: BR, US" },
-                { value = "name", label = "Nome Completo", hint = "ex.: Português" },
-                { value = "flag", label = "Bandeira", hint = "ex.: 🇧🇷, 🇺🇸" },
+                { value = "short", label = "Sigla", hint = "BR, US" },
+                { value = "name", label = "Nome", hint = "Português" },
+                { value = "flag", label = "Bandeira", hint = "🇧🇷, 🇺🇸" },
             }),
             C.row({
                 C.text_field("input_keyboard_aliases", "bar.keyboard.aliases", "", "󰌌", "Apelidos", "us=EN, br=PT"),
             }),
         }),
-        C.section("Exibição", "Texto e ícone mostrados na barra.", {
+        C.section("Rótulo", "", {
             C.row({
-                C.toggle("toggle_keyboard_show_icon", "bar.keyboard.show_icon", true, "󰌌", "Exibir Ícone", "Exibe o símbolo de teclado antes do texto"),
-                C.toggle("toggle_keyboard_uppercase", "bar.keyboard.uppercase", true, "󰬚", "Sigla em Maiúsculas", "Mostra as siglas em letras maiúsculas"),
+                C.toggle("toggle_keyboard_show_icon", "bar.keyboard.show_icon", true, "󰌌", "Ícone", nil),
+                C.toggle("toggle_keyboard_uppercase", "bar.keyboard.uppercase", true, "󰬚", "Maiúsculas", nil),
             }),
             C.row({
-                C.toggle("toggle_keyboard_show_name", "bar.keyboard.show_name", false, "󰌌", "Nome Completo", "Exibe o nome por extenso em vez da sigla"),
+                C.toggle("toggle_keyboard_show_name", "bar.keyboard.show_name", false, "󰌌", "Nome completo", nil),
             }),
         }),
-        C.section("Ações Rápidas", "Alternância manual de layout e consulta de atalhos.", {
+        C.section("Ações Rápidas", "", {
             C.grid({
                 C.button("btn_keyboard_switch", "󰌌", "Próximo Layout", function()
                     Zenith.action("cmd:hyprctl switchxkblayout all next")
                 end, true),
-                C.button("btn_keyboard_cheatsheet", "󰌌", "Ver Atalhos do Teclado", function()
+                C.button("btn_keyboard_cheatsheet", "󰌌", "Atalhos", function()
                     Zenith.action("popup:toggle:CheatSheet")
                 end),
-                C.confirm_button("btn_keyboard_reset", "󰦛", "Redefinir Opções", function()
+                C.confirm_button("btn_keyboard_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.keyboard")
                 end),
             }, 2),

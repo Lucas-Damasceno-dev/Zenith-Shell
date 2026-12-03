@@ -87,8 +87,8 @@ class TestUICriticalImprovements(unittest.TestCase):
         self.assertIn('id .. "_inc"', comp_text)
         self.assertIn('text = "−"', comp_text)
         self.assertIn('text = "+"', comp_text)
-        self.assertIn("Store.set(key, math.max(min_v, v - step))", comp_text)
-        self.assertIn("Store.set(key, math.min(max_v, v + step))", comp_text)
+        self.assertIn("Store.set(key, math.floor(math.max(min_v, v - step) * 1000 + 0.5) / 1000)", comp_text)
+        self.assertIn("Store.set(key, math.floor(math.min(max_v, v + step) * 1000 + 0.5) / 1000)", comp_text)
         self.assertIn("flex_grow = 1", comp_text)
 
     def test_launcher_category_keys_and_hints(self):
