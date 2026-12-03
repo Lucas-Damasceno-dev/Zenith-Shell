@@ -383,6 +383,13 @@ for _, p, f in imgs[:12]:
         }),
     }, 2))
 
+    local detected_script = resolve_script_path()
+    local script_placeholder = "Auto: " .. detected_script
+    if #script_placeholder > 76 then
+        local tail = string.match(detected_script, "([^/]+/[^/]+)$") or string.match(detected_script, "([^/]+)$") or "random-wallpaper.sh"
+        script_placeholder = "Auto: …/" .. tail
+    end
+
     return C.page("settings_page_wallpaper", "Papel de Parede", "Galeria e paleta Matugen.", {
         C.section("Wallpapers", "", gallery_children),
         C.section("Ações Rápidas", "", {
@@ -433,7 +440,7 @@ for _, p, f in imgs[:12]:
                 C.text_field("input_wallpaper_dir", "wallpaper.directory", home .. "/.local/share/wallpapers", "󰉋", "Diretório", "~/.local/share/wallpapers"),
             }),
             C.row({
-                C.text_field("input_wallpaper_script", "wallpaper.script_path", "~/.config/hypr/scripts/random-wallpaper.sh", "󰘳", "Script", "~/.config/hypr/scripts/random-wallpaper.sh"),
+                C.text_field("input_wallpaper_script", "wallpaper.script_path", "", "󰘳", "Script", script_placeholder),
             }),
         }),
         C.section("Cache & Miniaturas", "", {

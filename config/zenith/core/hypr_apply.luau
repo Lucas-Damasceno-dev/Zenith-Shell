@@ -80,6 +80,7 @@ HyprApply.CATALOG = {
 
     -- Animações & Vídeo & Misc
     { store_key = "hyprland.animations.enabled", hypr_key = "animations:enabled", label = "Animações", kind = "bool", default = true },
+    { store_key = "hyprland.animations.speed", hypr_key = "animations:speed", label = "Velocidade da animação", kind = "float", default = 1.0 },
     { store_key = "hyprland.misc.vfr", hypr_key = "misc:vfr", label = "Taxa de quadros variável (VFR)", kind = "bool", default = true },
     { store_key = "hyprland.misc.vrr", hypr_key = "misc:vrr", label = "Taxa de atualização variável (VRR)", kind = "int", default = 0 },
     { store_key = "hyprland.misc.disable_hyprland_logo", hypr_key = "misc:disable_hyprland_logo", label = "Desativar logo do Hyprland", kind = "bool", default = true },

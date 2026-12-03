@@ -363,8 +363,26 @@ fn format_lua_value(value: &str) -> String {
     lua_str(value)
 }
 
+/// Translates a speed multiplier (`0.2..3.0`, default `1.0x`) into a Hyprland 0.57 `hl.animation`
+/// call on the `"global"` tree node, converting multiplier to deciseconds (`10.0 / mult`, clamped to `[0.01, 100.0]`).
+fn animation_speed_to_lua(value: &str) -> Result<String, String> {
+    let speed_mult: f64 = value
+        .parse()
+        .map_err(|_| format!("invalid animations:speed value: {}", value))?;
+    if !speed_mult.is_finite() || speed_mult <= 0.0 {
+        return Err(format!("animations:speed must be a positive finite number: {}", value));
+    }
+    let speed_ds = (10.0 / speed_mult).clamp(0.01, 100.0);
+    let formatted = format!("{:.2}", speed_ds);
+    let speed_str = formatted.trim_end_matches('0').trim_end_matches('.');
+    Ok(format!(
+        "hl.animation({{ leaf = \"global\", enabled = true, speed = {}, bezier = \"default\" }})",
+        speed_str
+    ))
+}
+
 /// Translates a legacy Hyprland keyword call (e.g. `("general:gaps_in", "5")` or `("layerrule", "blur, NS")`)
-/// into Hyprland 0.57+ Lua code (e.g. `hl.config({ general = { gaps_in = 5 } })` or `hl.layer_rule(...)`).
+/// into Hyprland 0.57+ Lua code (e.g. `hl.config({ general = { gaps_in = 5 } })`, `hl.layer_rule(...)`, or `hl.animation(...)`).
 pub fn legacy_keyword_to_lua(key: &str, value: &str) -> Result<String, String> {
     let key = key.trim();
     let value = value.trim();
@@ -392,6 +410,13 @@ pub fn legacy_keyword_to_lua(key: &str, value: &str) -> Result<String, String> {
         let parts: Vec<&str> = key.split(':').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
         if parts.is_empty() {
             return Err("keyword key has no valid components".to_string());
+        }
+
+        if parts.len() == 2
+            && parts[0].eq_ignore_ascii_case("animations")
+            && parts[1].eq_ignore_ascii_case("speed")
+        {
+            return animation_speed_to_lua(value);
         }
 
         let lua_val = format_lua_value(value);
@@ -740,5 +765,47 @@ mod tests {
         );
         assert!(legacy_keyword_to_lua("layerrule", "unsupported, test").is_err());
         assert!(legacy_keyword_to_lua("", "val").is_err());
+    }
+
+    #[test]
+    fn test_keyword_animations_speed() {
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "1.0").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 10, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "1.00").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 10, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "0.5").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 20, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "2.0").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 5, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "1.5").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 6.67, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "0.2").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 50, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua("animations:speed", "3.0").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 3.33, bezier = \"default\" })"
+        );
+        assert_eq!(
+            legacy_keyword_to_lua(" animations : speed ", " 2.5 ").unwrap(),
+            "hl.animation({ leaf = \"global\", enabled = true, speed = 4, bezier = \"default\" })"
+        );
+        assert!(legacy_keyword_to_lua("animations:speed", "0").is_err());
+        assert!(legacy_keyword_to_lua("animations:speed", "-1.0").is_err());
+        assert!(legacy_keyword_to_lua("animations:speed", "").is_err());
+        assert!(legacy_keyword_to_lua("animations:speed", "fast").is_err());
+        assert!(legacy_keyword_to_lua("animations:speed", "nan").is_err());
+        assert!(legacy_keyword_to_lua("animations:speed", "inf").is_err());
     }
 }

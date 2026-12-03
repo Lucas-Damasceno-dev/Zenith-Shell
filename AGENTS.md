@@ -77,7 +77,7 @@ config/zenith/
 │   ├── theme.luau          # Papéis de cor + escalas (radius, font); ver §4.3 Design System
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
-│   ├── hypr_apply.luau     # Catálogo Hyprland (44 opções), live apply (HyprKeyword), presets e overrides Lua
+│   ├── hypr_apply.luau     # Catálogo Hyprland (53 opções), live apply (HyprKeyword), presets e overrides Lua
 │   └── strings.luau        # Truncamento UTF-8 (texto não quebra linha no engine: trunque)
 │
 ├── launcher/               # Lógica do overlays/Launcher.luau: apps (categorias, frecência), calc
@@ -125,16 +125,19 @@ config/zenith/
 │   └── WindowLayout.luau   # Snap/zonas da janela ativa (metades, terços, cantos, PIP) + flutuar/fixar/monitor
 │
 └── settings/
-    ├── registry.luau       # FONTE ÚNICA da navegação: categorias gerais + uma por widget de bar/widgets
+    ├── registry.luau       # FONTE ÚNICA da navegação: 10 categorias gerais (incl. custom) + uma por widget de bar/widgets
     ├── init.luau           # Hub derivado do registro: busca, selo "modificado", restaurar página, pcall por página
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # icon_button, inline_row, accordion, text_field, action_field, color_picker,
     │                       # confirm_button, placement_card, drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # 31 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
-                            # clipboard, clock, control_center, custom, disk, dock, hyprland, keyboard, launcher,
-                            # media, network, notifications, overlays, power, recorder, shortcuts, system,
-                            # telemetry, tray, usb, volume, wallpaper, weather, window, workspaces
+    └── pages/              # 38 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
+                            # clipboard, clock, control_center, custom, degraded, disk, dock, hyprland,
+                            # kdeconnect, keyboard, launcher, media, network, notifications, overlays, overview,
+                            # pomodoro, power, privacy, recorder, shortcuts, system, taskbar, telemetry, tray,
+                            # usb, utility, volume, wallpaper, weather, window, workspaces
 ```
+
+- **Documentação & Design Showcase (`docs/`):** [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
 Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. Normativos:
@@ -164,11 +167,11 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Novo overlay:** `overlays/<Nome>.luau` retornando `Overlay.window({...}, children)` (`core/overlay`); `zenith toggle <nome>` resolve sem diferenciar maiúsculas. Teste em `test_overlays_evaluate_with_window_meta`.
 - **Novo widget:** registre em [`bar/widgets.luau`](config/zenith/bar/widgets.luau) (`id`, `module`, posição/vaga padrão, `deps`; `page`/`keywords` opcionais) e crie `bar/<id>.luau` usando `bar/common` (id raiz `zenith_<id>_widget`). Sidebar, busca, card na aba Clusters e cartão de estilo/ações saem **sozinhos** do registro; sem `settings/pages/<id>.luau` o widget ganha a página genérica (`C.auto_page`). Defaults em `config.json` e testes (`tests/test_bar_widgets.py` + `test_widget_*` em `crates/zenith-runtime/src/tests.rs`).
 - **Nova página de configurações:** uma entrada em `Registry.general` ([`settings/registry.luau`](config/zenith/settings/registry.luau)) com `id`, `module`, `prefixes` (chaves restauradas por "Restaurar página" e contadas como modificadas), `exclude_prefixes` (chaves excluídas de restauração e do selo de modificado, ex.: serviços de clima e monitor em Sistema) e `keywords` (busca). A página é importada sob demanda e isolada por `pcall` (erro vira `C.error_page`). Páginas nunca importam `settings/init` nem desenham `TextInput` à mão (`C.text_field`).
-- **Widget personalizado:** `Widgets.add_custom()` cria `custom_<n>` em `bar.custom_widgets` (opções em `bar.custom_<n>.*`: `command`, `interval_s`, `icon`, `label`, `show_label`, `show_icon`, `max_chars`). Um módulo (`bar/custom`) serve todas as instâncias: `render_at` passa o id como 2º argumento. `Widgets.all()` = fixos + personalizados (use-o, não `Widgets.list`, onde instâncias importam). A página `settings/pages/custom.luau` inclui catálogo de modelos prontos (uptime, IP público, VPN, temperatura da CPU, kernel, clima) quando nenhuma instância estiver selecionada.
+- **Widget personalizado:** `Widgets.add_custom()` cria `custom_<n>` em `bar.custom_widgets` (opções em `bar.custom_<n>.*`: `command`, `interval_s`, `icon`, `label`, `show_label`, `show_icon`, `max_chars`). Um módulo (`bar/custom`) serve todas as instâncias: `render_at` passa o id como 2º argumento. `Widgets.all()` = fixos + personalizados (use-o, não `Widgets.list`, onde instâncias importam). A página `settings/pages/custom.luau` (vinculada à categoria `custom` em `Registry.general`) inclui catálogo de modelos prontos (uptime, IP público, VPN, temperatura da CPU, kernel, clima) quando nenhuma instância estiver selecionada.
 - **Quadro de alocação:** `C.drag_board()` (aba Clusters) — grade por linha (`align_items = "stretch"`) alinha as 3 seções por vaga; fichas com `drag_id`, feedback de inserção via `hover_border_color` / `hover_background` e `on_drop` chamando `Widgets.place(id, seção, vaga, antes_de?)` (inserir antes da ficha-alvo; guarda contra auto-soltura); soltura em vaga vazia insere no fim e em "Ocultos" desabilita.
 - **Opções comuns a todo widget** (aplicadas por `Common.frame`, editadas no cartão `C.widget_options` anexado por `C.page` ao fim de toda página de widget): `bar.<id>.style.background` = `auto|on|off`, `bar.<id>.style.tooltip` (ativo apenas quando `bar.tooltips = true`; default global `bar.tooltips = false` via `Common.tooltip`), `bar.<id>.actions.{click,right_click,middle_click}` = `default|none|<ação de core/actions>|custom` (+ `<gatilho>_command` → `cmd:`). `bar.<id>.order` ordena widgets que dividem a vaga (`Widgets.move`, setas na aba Clusters).
 - **Reatividade fina:** cada widget declara `deps` em `bar/widgets.luau`; `Registry.render_at` só reconstrói o nó quando a assinatura (versão do Store, saída, props, resultado dos serviços) muda. Novo widget sem `deps` é sempre reavaliado — declare-as.
-- **Página de configurações:** só a *ausência* de `settings/pages/<id>` vira `C.auto_page`; módulo com erro (ou que não retorna função) vira `C.error_page`. `Registry` acrescenta prefixos fora de `bar.<id>` editados na página do widget (`EXTRA_PREFIXES`: clipboard → `overlays.clipboard`, notificações → `notifications.daemon`/`notifications.toasts`, energia → `overlays.power`, telemetria → `services.systemMonitor`, clima → `services.weather*`). Toda página/aba tem seus controles acionados um a um por `test_every_settings_control_runs_without_breaking_the_menu`.
+- **Página de configurações:** só a *ausência* de `settings/pages/<id>` vira `C.auto_page`; módulo com erro (ou que não retorna função) vira `C.error_page`. `Registry` acrescenta prefixos fora de `bar.<id>` editados na página do widget (`EXTRA_PREFIXES`: clipboard → `overlays.clipboard`, notificações → `notifications.daemon`/`notifications.toasts`, energia → `overlays.power`, telemetria → `services.systemMonitor`, clima → `services.weather*`, entre outros). Toda página/aba tem seus controles acionados um a um por `test_every_settings_control_runs_without_breaking_the_menu` e auditados estaticamente em 7 eixos por `tests/test_settings_controls_exhaustive.py`.
 - **Chaves específicas de widgets:** `bar.brightness.min_brightness` (piso de segurança 0–30%, default 5; impede scroll de zerar o backlight), `bar.network.show_signal` (booleano; exibe % do sinal Wi-Fi no widget).
 - **Barra por monitor:** cada saída tem sua árvore (`bar`, `bar@<saída>`), avaliada com `Zenith.current_output()` dela; `Services.Workspaces()` traz `monitor` e `visible` (o visível naquela saída). `bar.workspaces.per_monitor` filtra.
 - **Vagas vazias:** não desenham nada; entre vagas com widget visível há respiro extra (`module_gap` + 4, caixa `<cluster>_slot_gap_<n>`); seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
@@ -208,7 +211,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Dados nunca em `cmd:` (shell):** `cmd:` roda `sh -c` quando há metacaracteres. Texto/URL/classe de janela/ID vindos de fora usam `copy:<texto>` (`wl-copy --` por argv) e `open:<alvo>` (`xdg-open` por argv) — `spawner::data_action_argv` — ou `Zenith.spawn(prog, {args})`. Quando o shell é o objetivo (rodar no terminal o comando digitado), cite com `Strings.shell_quote`. `copy:`/`open:` contam em `actionable_indices` (seleção do Launcher) como `cmd:`. `cmd:`/`copy:`/`open:` são inertes em `new_isolated()` (`spawn_enabled = false`). Guarda: `test_data_never_concatenated_into_shell_copy_open`.
 - **Imagens (`ImageService`):** raster é reduzido ao tamanho da caixa no decode (`fit_to_target`; o renderer só estica) e o cache é limitado por bytes (32 MB) e entradas (128). Renderers pedem a imagem no tamanho **final** da caixa (sem a mola): tamanho que muda a cada frame re-rasteriza SVG por frame.
 - **Mola de abertura do popup:** `zenith_render::spring_rect` — uma transformação em torno da raiz para todas as caixas (nunca escalar cada caixa no próprio centro).
-- **Opções do Hyprland em runtime & página Hyprland (estilo HyprMod):** `Services.HyprKeyword(chave, valor)` aplica via socket (`hl.config` no 0.57); `Services.HyprGetOption(chave)` lê via `j/getoption`; `Services.HyprSaveOverrides(mapa)` persiste atomicamente em `~/.config/hypr/zenith-overrides.lua` (compatível com NixOS/Home Manager read-only via `pcall(dofile, ...)`); `Services.HyprOverridesWired()` detecta se `hyprland.lua` já o carrega; `Services.HyprReload()` recarrega o compositor. `HyprKeyword`/`HyprSaveOverrides`/`HyprReload` ficam em `MUTATING_ACTIONS` (inertes em `new_isolated()`). Página: `settings/pages/hyprland.luau` + `core/hypr_apply.luau`.
+- **Opções do Hyprland em runtime & página Hyprland (estilo HyprMod):** `Services.HyprKeyword(chave, valor)` aplica via socket (`hl.config` no 0.57; `animations:speed` traduz para `hl.animation` no nó `global`); `Services.HyprGetOption(chave)` lê via `j/getoption`; `Services.HyprSaveOverrides(mapa)` persiste atomicamente em `~/.config/hypr/zenith-overrides.lua` (compatível com NixOS/Home Manager read-only via `pcall(dofile, ...)`); `Services.HyprOverridesWired()` detecta se `hyprland.lua` já o carrega; `Services.HyprReload()` recarrega o compositor. `HyprKeyword`/`HyprSaveOverrides`/`HyprReload` ficam em `MUTATING_ACTIONS` (inertes em `new_isolated()`). Página: `settings/pages/hyprland.luau` + `core/hypr_apply.luau`.
 - **Texto dinâmico sem dança:** número que muda (sinais `Cpu`/`Memory`, %, relógio) declara `width_template = "100%"`/`"00:00"` no `Text` — largura reservada pelo modelo; sem isso a pílula/cápsula muda de largura a cada tick. `apply_layout_animations` não anima variações ≤ `SNAP_PX` (2 px).
 - **Smoke de uso diário:** `just smoke` (sway headless + D-Bus isolados; todo overlay, notificação real, serviços nativos, log sem ERROR/panic). Rode antes de deploy de mudança de engine.
 - **Filhos opcionais:** `children = { if c then A else nil, B }` é válido: o parser (`ordered_child_tables`) percorre os índices em ordem e pula buracos (antes `sequence_values` parava no 1º `nil` e descartava B).
@@ -248,6 +251,10 @@ python3 tests/test_overlays_calendar_network.py
 python3 tests/test_theme_tokens.py
 python3 tests/test_overlay_item_title_corner.py
 python3 tests/test_system_page_groups.py
+python3 tests/test_settings_controls_exhaustive.py
+python3 tests/test_visual_settings.py
+python3 tests/test_design_showcase.py
+python3 tests/test_hypr_anim_and_wallpaper_path.py
 ```
 
 ### 5.2. Suite Completa do Workspace Rust (Via Nix Develop)

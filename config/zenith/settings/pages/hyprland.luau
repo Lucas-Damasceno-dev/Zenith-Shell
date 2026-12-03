@@ -472,6 +472,9 @@ local function HyprlandPage()
                 hypr_toggle("toggle_hypr_animations_enabled", "hyprland.animations.enabled", true, "󰑮", "Animações", nil),
                 hypr_toggle("toggle_hypr_misc_vfr", "hyprland.misc.vfr", true, "󱎫", "Taxa Variável (VFR)", "Economiza bateria/CPU"),
             }),
+            C.row({
+                hypr_stepper("stepper_hypr_anim_speed", "hyprland.animations.speed", "Velocidade da animação", "󰑮", 1.0, 0.2, 3.0, 0.1, { 0.5, 1.0, 1.5, 2.0 }, function(v) return string.format("%.1fx", v) end),
+            }),
             Zenith.Text({ text = "Curvas Bézier", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
             hypr_bezier_chips(),
             Zenith.Text({ text = "VRR (Adaptive Sync)", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted }),
