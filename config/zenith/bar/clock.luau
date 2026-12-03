@@ -81,13 +81,7 @@ end
 local function Clock(props: ClockWidgetProps?)
     local enabled = Store.get("bar.clock.enabled", true)
     if not enabled then
-        return Zenith.Box({
-            id = "zenith_clock_widget",
-            direction = "row",
-            width = 0,
-            height = 0,
-            children = {},
-        })
+        return Common.hidden("zenith_clock_widget")
     end
 
     local is_compact = Common.style(props)

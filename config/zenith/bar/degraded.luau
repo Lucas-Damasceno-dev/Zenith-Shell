@@ -75,6 +75,8 @@ local function Degraded(props: any?)
         table.insert(children, Zenith.Text({
             id = "degraded_widget_count",
             text = tostring(total_issues),
+            width_template = "00",
+            font_family = Theme.mono,
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = Theme.warning,

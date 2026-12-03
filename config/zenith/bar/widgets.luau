@@ -300,6 +300,8 @@ local function call_service(name: string): any
         return math.floor(os.time() / 20)
     elseif name == "tick:30s" then
         return math.floor(os.time() / 30)
+    elseif name == "Disk" then
+        return Common.service("Disk", tostring(Store.get("bar.disk.mount", "/")))
     end
     return Common.service(name)
 end

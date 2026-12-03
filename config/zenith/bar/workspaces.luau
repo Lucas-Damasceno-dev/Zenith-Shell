@@ -183,6 +183,7 @@ local function Workspaces(props: any?)
         if show_window_count and ws.windows > 0 then
             table.insert(btn_children, Zenith.Text({
                 text = tostring(ws.windows),
+                width_template = "0",
                 font_size = Theme.font.caption,
                 font_family = Theme.mono,
                 color = if is_active then Theme.primary else Theme.text_muted,

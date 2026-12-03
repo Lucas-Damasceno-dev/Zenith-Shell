@@ -283,6 +283,7 @@
       "enabled": true,
       "fixed_count": 5,
       "hide_empty": false,
+      "icons": {},
       "per_monitor": true,
       "position": "left",
       "scroll_empty": false,

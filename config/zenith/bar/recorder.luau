@@ -18,9 +18,18 @@ local function build_record_action(): string
         return "record:toggle"
     end
 
+    local home = if type((Zenith :: any).env) == "function" then (Zenith :: any).env("HOME") else nil
     local dir = raw_dir
     if dir == "" then
         dir = "/tmp"
+    elseif type(home) == "string" and home ~= "" then
+        if dir == "~" or dir == "$HOME" then
+            dir = home
+        elseif string.sub(dir, 1, 2) == "~/" then
+            dir = home .. "/" .. string.sub(dir, 3)
+        elseif string.sub(dir, 1, 6) == "$HOME/" then
+            dir = home .. "/" .. string.sub(dir, 7)
+        end
     elseif string.sub(dir, 1, 2) == "~/" then
         dir = "$HOME/" .. string.sub(dir, 3)
     elseif dir == "~" then
@@ -29,7 +38,14 @@ local function build_record_action(): string
     if #dir > 1 and string.sub(dir, -1) == "/" then
         dir = string.sub(dir, 1, -2)
     end
-    local safe_dir = string.gsub(dir, '"', '\\"')
+    local quoted_dir: string
+    if dir == "$HOME" then
+        quoted_dir = '"$HOME"'
+    elseif string.sub(dir, 1, 6) == "$HOME/" then
+        quoted_dir = '"$HOME"/' .. Strings.shell_quote(string.sub(dir, 7))
+    else
+        quoted_dir = Strings.shell_quote(dir)
+    end
 
     local parts: { string } = { "wf-recorder" }
     if audio then
@@ -41,7 +57,7 @@ local function build_record_action(): string
     if mode == "region" then
         table.insert(parts, '-g "$(slurp)"')
     end
-    table.insert(parts, "-f " .. Strings.shell_quote(safe_dir) .. "/zenith-record-$(date +%s).mp4")
+    table.insert(parts, "-f " .. quoted_dir .. "/zenith-record-$(date +%s).mp4")
 
     return "cmd:" .. table.concat(parts, " ")
 end

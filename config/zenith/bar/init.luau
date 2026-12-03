@@ -68,7 +68,7 @@ local function build_inner(props: { preset_id: string?, scale: number? }?)
     -- Guias de vaga (•—•) só na barra sem nenhum widget habilitado (clean slate): numa barra
     -- configurada, vaga vazia não desenha nada (os guias viravam ruído visual entre os widgets)
     local show_slot_guides = true
-    for _, def in ipairs(Widgets.list) do
+    for _, def in ipairs(Widgets.all()) do
         if (Widgets.placement(def)) then
             show_slot_guides = false
             break

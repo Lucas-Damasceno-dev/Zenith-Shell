@@ -61,9 +61,17 @@ local function Network(props: any?)
         }),
     }
     if label then
+        local has_signal_text = show_signal and connected and kind == "wifi"
+        local is_numeric_label = has_signal_text or (label_mode == "ip" and connected and ip ~= "")
+        local width_tpl: string? = if not has_signal_text then nil
+            elseif label_mode == "none" then "100%"
+            elseif label_mode == "ip" then Strings.truncate((if connected and ip ~= "" then ip else name) .. " 100%", max_chars)
+            else Strings.truncate(name .. " 100%", max_chars)
         table.insert(children, Zenith.Text({
             id = "network_widget_text",
             text = Strings.truncate(label, max_chars),
+            width_template = width_tpl,
+            font_family = if is_numeric_label then Theme.mono else nil,
             font_size = Common.text_size(compact),
             font_weight = "bold",
             color = if connected then Theme.text else Theme.text_muted,

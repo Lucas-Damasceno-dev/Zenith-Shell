@@ -87,7 +87,7 @@ local function Window(props: any?)
 
     return Common.frame("zenith_window_widget", props, {
         children = children,
-        tooltip = if is_empty then nil else string.format("%s\nClasse: %s\n• Clique: Exposé\n• Botão Direito: Alternar Janela Flutuante\n• Botão Meio: Fechar Janela", title, class),
+        tooltip = if is_empty then nil else string.format("%s\nClasse: %s\n• Clique: Exposé\n• Botão Direito: Alternar Janela Flutuante\n• Rolagem: Alternar janela", title, class),
         on_click = "popup:toggle:Expose",
         on_right_click = "dispatch:togglefloating",
         on_scroll_up = function()

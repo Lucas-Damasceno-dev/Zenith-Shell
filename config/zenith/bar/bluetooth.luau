@@ -73,9 +73,13 @@ local function Bluetooth(props: any?)
     }
 
     if format ~= "icon" and connected and type(snap.device_name) == "string" then
+        local has_battery_text = format == "name_battery" and active_battery ~= nil and active_battery > 0
         local label_text: string
-        if format == "name_battery" and active_battery ~= nil and active_battery > 0 then
-            label_text = string.format("%s (%d%%)", Strings.truncate(snap.device_name, 12), active_battery)
+        local width_tpl: string? = nil
+        if has_battery_text and active_battery ~= nil then
+            local truncated_name = Strings.truncate(snap.device_name, 12)
+            label_text = string.format("%s (%d%%)", truncated_name, active_battery)
+            width_tpl = string.format("%s (100%%)", truncated_name)
         else
             label_text = Strings.truncate(snap.device_name, 16)
         end
@@ -83,6 +87,8 @@ local function Bluetooth(props: any?)
         table.insert(children, Zenith.Text({
             id = "bluetooth_widget_text",
             text = label_text,
+            width_template = width_tpl,
+            font_family = if has_battery_text then Theme.mono else nil,
             font_size = Common.text_size(compact),
             font_weight = "medium",
             color = if low_battery then Theme.warning else Theme.text,
