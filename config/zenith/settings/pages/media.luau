@@ -41,9 +41,6 @@ local function MediaPage()
         }),
         C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_media_open_popup", "󰝚", "Abrir Mídia", function()
-                    Zenith.action("popup:toggle:Media")
-                end, true),
                 C.button("btn_media_play_pause", "󰐎", "Play / Pausar", function()
                     Zenith.action("media:play_pause")
                 end),

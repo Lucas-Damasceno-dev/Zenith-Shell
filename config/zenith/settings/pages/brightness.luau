@@ -32,14 +32,11 @@ local function BrightnessPage()
             C.overlay_preview("preview_overlay_osd", "OSD"),
         }),
         C.section("Ações Rápidas", "", {
-            C.grid({
-                C.button("btn_brightness_test_osd", "󰃠", "Testar OSD", function()
-                    Zenith.action("popup:toggle:OSD")
-                end, true),
+            C.row({
                 C.confirm_button("btn_brightness_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.brightness")
                 end),
-            }, 2),
+            }),
         }),
     })
 end

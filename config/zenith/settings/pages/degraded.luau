@@ -30,8 +30,10 @@ local function DegradedPage()
                     Store.set("ephemeral:system.last_failed_check", 0)
                 end),
                 C.confirm_button("btn_degraded_reset", "󰦛", "Redefinir", function()
-                    Store.reset("bar.degraded")
-                    Store.reset("system.degraded")
+                    Store.batch("Redefinir Estado do Sistema", function()
+                        Store.reset("bar.degraded")
+                        Store.reset("system.degraded")
+                    end)
                 end),
             }, 2),
         }),

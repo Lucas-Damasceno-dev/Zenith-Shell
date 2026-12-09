@@ -84,7 +84,7 @@ class TestHyprAnimAndWallpaperPath(unittest.TestCase):
         agents = AGENTS_MD.read_text(encoding="utf-8")
 
         pages = sorted(p.stem for p in PAGES_DIR.glob("*.luau"))
-        self.assertEqual(len(pages), 38)
+        self.assertEqual(len(pages), 39)
 
         catalog_entries = re.findall(r"store_key\s*=", HYPR_APPLY_LUAU.read_text(encoding="utf-8"))
         self.assertEqual(len(catalog_entries), 53)
@@ -92,8 +92,8 @@ class TestHyprAnimAndWallpaperPath(unittest.TestCase):
         reg_src = REGISTRY_LUAU.read_text(encoding="utf-8")
         self.assertIn('id = "custom"', reg_src)
 
-        # AGENTS.md sincronizado com 38 páginas, 53 opções HyprApply, custom, design-showcase e test_settings_controls_exhaustive
-        self.assertIn("38 páginas dedicadas", agents)
+        # AGENTS.md sincronizado com 39 páginas, 53 opções HyprApply, custom, design-showcase e test_settings_controls_exhaustive
+        self.assertIn("39 páginas dedicadas", agents)
         for page in pages:
             self.assertIn(page, agents, f"Página '{page}' ausente da lista em AGENTS.md")
         self.assertIn("53 opções", agents)
@@ -104,7 +104,7 @@ class TestHyprAnimAndWallpaperPath(unittest.TestCase):
         # README.md sincronizado com docs atuais e sem referências a docs removidos
         self.assertIn("docs/CONCAVE_BEZEL_SPEC.md", readme)
         self.assertIn("docs/design-showcase/", readme)
-        self.assertIn("38 páginas", readme)
+        self.assertIn("39 páginas", readme)
         self.assertIn("test_settings_controls_exhaustive.py", readme)
         for removed in (
             "ROADMAP.md",

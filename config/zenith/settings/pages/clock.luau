@@ -41,14 +41,11 @@ local function ClockPage()
         }),
     }))
     table.insert(children, C.section("Ações Rápidas", "", {
-        C.grid({
-            C.button("btn_clock_open_calendar", "󰃭", "Abrir Calendário", function()
-                Zenith.action("popup:toggle:Calendar")
-            end, true),
+        C.row({
             C.confirm_button("btn_clock_reset", "󰦛", "Redefinir", function()
                 Store.reset("bar.clock")
             end),
-        }, 2),
+        }),
     }))
     return C.page("settings_page_clock", "Hora e Data", "", children)
 end

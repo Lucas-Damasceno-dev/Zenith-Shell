@@ -31,14 +31,15 @@ function Geometry.calculate(outputs: { any }?, scale: number?): WindowGeometry
     end
 
     local is_compact = w < 900
-    local sb = if is_compact then 180 else 220
+    -- Inclui o rail lateral (+26) para que sidebar_width seja a largura real do wrapper
+    local sb = if is_compact then 206 else 246
+    -- Padding horizontal do conteúdo (compacto: 14+14=28; normal: 18+18=36) + respiro da rolagem/borda (12)
+    local content_width = if is_compact then w - sb - 28 - 12 else w - sb - 48
     return {
         width = w,
         height = h,
         sidebar_width = sb,
-        -- divisória (1) + padding do conteúdo (16+16) + respiro da rolagem (15): antes "- 80" deixava
-        -- ~47 px vazios só à direita (seções desalinhadas da área)
-        content_width = w - sb - 48,
+        content_width = content_width,
         is_compact = is_compact,
     }
 end

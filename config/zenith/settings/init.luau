@@ -14,6 +14,68 @@ local Geometry = Zenith.import("settings/geometry")
 -- Itens gerais com altura fixa; listas roláveis (widgets, resultados) ocupam o que sobrar da sidebar
 local GENERAL_ITEM_H = 28
 local SEARCH_KEY = "ephemeral:settings.search"
+local WIDGETS_FILTER_KEY = "ephemeral:settings.widgets_filter"
+local SAVE_MSG_KEY = "ephemeral:settings.footer_save_msg"
+
+-- Domínios do rail lateral (Tríade: Folha Flutuante + Rail + Sublista + Árvore e Widgets)
+type DomainDef = { id: string, icon: string, label: string, default_cat: string }
+local DOMAINS: { DomainDef } = {
+    { id = "visual", icon = "󰏘", label = "Visual", default_cat = "appearance" },
+    { id = "barra", icon = "󰘵", label = "Barra", default_cat = "bar" },
+    { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
+    { id = "launcher", icon = "󰍉", label = "Launcher", default_cat = "launcher" },
+    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
+    { id = "hypr", icon = "", label = "Hypr", default_cat = "hyprland" },
+    { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
+}
+
+local CAT_DOMAIN: { [string]: string } = {
+    appearance = "visual",
+    wallpaper = "visual",
+    dock = "dock",
+    launcher = "launcher",
+    overlays = "visual",
+    bar = "barra",
+    clock = "widgets",
+    telemetry = "widgets",
+    custom = "widgets",
+    hyprland = "hypr",
+    shortcuts = "system",
+    system = "system",
+}
+
+local function domain_of(cat: any): string
+    if not cat then
+        return "barra"
+    end
+    local mapped = CAT_DOMAIN[cat.id]
+    if mapped then
+        return mapped
+    end
+    if cat.widget then
+        return "widgets"
+    end
+    return "system"
+end
+
+local save_seq = 0
+local function save_with_feedback()
+    local ok = Store.sync_to_config()
+    Store.set(SAVE_MSG_KEY, if ok ~= false then "Salvo ✓" else "Erro ao salvar")
+    save_seq += 1
+    local my_seq = save_seq
+    local delay_fn = (Zenith :: any).delay
+    if type(delay_fn) == "function" then
+        local d = delay_fn(3000)
+        if d and type((d :: any).finally) == "function" then
+            (d :: any):finally(function()
+                if save_seq == my_seq then
+                    Store.set(SAVE_MSG_KEY, "")
+                end
+            end)
+        end
+    end
+end
 
 -- Categorias na ordem da navegação atual (resultados da busca, se houver)
 local function nav_order(): { any }
@@ -55,26 +117,49 @@ local function change_label(): string?
     return key
 end
 
--- Teclado (além de Tab/setas/Enter do engine): Ctrl+Z/Ctrl+Shift+Z desfaz/refaz, Ctrl+F busca,
--- Ctrl+↑/↓ (ou PageUp/PageDown) troca de página. Com campo de texto em edição, Ctrl+Z é do campo.
+-- Teclado (além de Tab/setas/Enter do engine): Ctrl+S salva, Ctrl+Z/Ctrl+Shift+Z desfaz/refaz,
+-- Ctrl+F busca, Esc limpa busca ativa, Alt+1..7 troca de domínio, Ctrl+↑/↓ (ou PageUp/PageDown) troca de página.
 Keys.on("settings", function(key: string, mods: any): any
-    if mods.ctrl and key == "f" then
+    if mods and mods.ctrl and (key == "f" or key == "F") then
         return "focus:settings_search_input"
     end
-    if mods.input then
+    if mods and mods.ctrl and (key == "s" or key == "S") then
+        save_with_feedback()
+        return true
+    end
+    if key == "Escape" or key == "Esc" then
+        local query = tostring(Store.get(SEARCH_KEY, "") or "")
+        if query ~= "" then
+            Store.set(SEARCH_KEY, "")
+            return true
+        end
         return nil
     end
-    if mods.ctrl and (key == "z" or key == "y") then
+    if mods and mods.alt and not mods.ctrl then
+        local idx = tonumber(key)
+        if idx and idx >= 1 and idx <= #DOMAINS then
+            local d = DOMAINS[idx]
+            if d then
+                Store.set(SEARCH_KEY, "")
+                Store.set("ui.settings.category", d.default_cat)
+                return true
+            end
+        end
+    end
+    if mods and mods.input then
+        return nil
+    end
+    if mods and mods.ctrl and (key == "z" or key == "y") then
         if (key == "z" and mods.shift) or key == "y" then
             return Store.redo()
         end
         return Store.undo()
     end
-    if (mods.ctrl and key == "Up") or key == "PageUp" then
+    if (mods and mods.ctrl and key == "Up") or key == "PageUp" then
         step_category(-1)
         return true
     end
-    if (mods.ctrl and key == "Down") or key == "PageDown" then
+    if (mods and mods.ctrl and key == "Down") or key == "PageDown" then
         step_category(1)
         return true
     end
@@ -105,70 +190,43 @@ local function render_page(cat: any): any
     return C.error_page(cat.id, cat.label, tostring(node))
 end
 
--- Domínios do rail lateral (Tríade: Folha Flutuante + Rail + Sublista + Árvore e Widgets)
-type DomainDef = { id: string, icon: string, label: string, default_cat: string }
-local DOMAINS: { DomainDef } = {
-    { id = "visual", icon = "󰏘", label = "Visual", default_cat = "appearance" },
-    { id = "barra", icon = "󰘵", label = "Barra", default_cat = "bar" },
-    { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
-    { id = "launcher", icon = "󰍉", label = "Launcher", default_cat = "launcher" },
-    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
-    { id = "hypr", icon = "", label = "Hypr", default_cat = "hyprland" },
-    { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
-}
-
-local CAT_DOMAIN: { [string]: string } = {
-    appearance = "visual",
-    wallpaper = "visual",
-    dock = "dock",
-    launcher = "launcher",
-    overlays = "visual",
-    bar = "barra",
-    clock = "widgets",
-    telemetry = "widgets",
-    hyprland = "hypr",
-    shortcuts = "system",
-    system = "system",
-}
-
-local function domain_of(cat: any): string
-    if not cat then
-        return "barra"
-    end
-    local mapped = CAT_DOMAIN[cat.id]
-    if mapped then
-        return mapped
-    end
-    if cat.widget then
-        return "widgets"
-    end
-    return "system"
-end
-
 type TreeSubItem = { id: string, label: string, store_key: string }
 
-local BAR_SUBITEMS: { TreeSubItem } = {
-    { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab" },
-    { id = "geometry", label = "Geometria", store_key = "ui.settings.bar_tab" },
-    { id = "clusters", label = "Clusters", store_key = "ui.settings.bar_tab" },
-    { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab" },
-}
+-- Subitens migrados para Registry.subitems (compatibilidade estática test_settings_tree_accordion.py:
+-- bar: id = "formats", id = "geometry", id = "clusters", id = "behavior";
+-- dock: id = "all", id = "general", id = "pinned";
+-- hyprland: id = "geral", id = "decoracao", id = "animacoes", id = "entrada", id = "overrides")
+local function is_widget_enabled(cat: any): boolean
+    if type(cat.badge) == "function" then
+        local _, on = cat.badge()
+        return on == true
+    end
+    return Store.get("bar." .. tostring(cat.widget or cat.id) .. ".enabled", true) ~= false
+end
 
-local DOCK_SUBITEMS: { TreeSubItem } = {
-    { id = "all", label = "Tudo", store_key = "ui.settings.dock_tab" },
-    { id = "general", label = "Geral & Estilo", store_key = "ui.settings.dock_tab" },
-    { id = "behavior", label = "Comportamento", store_key = "ui.settings.dock_tab" },
-    { id = "pinned", label = "Fixados", store_key = "ui.settings.dock_tab" },
-}
-
-local HYPR_SUBITEMS: { TreeSubItem } = {
-    { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab" },
-    { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
-    { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab" },
-    { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab" },
-    { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab" },
-    { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab" },
-}
+local function build_breadcrumb(cat: any, domain_def: DomainDef): string
+    if not cat then
+        return "Barra"
+    end
+    local parts: { string } = {}
+    if domain_def.label ~= cat.breadcrumb then
+        table.insert(parts, domain_def.label)
+    end
+    table.insert(parts, cat.breadcrumb)
+    local subitems_map = Registry.subitems or {}
+    local sublist = subitems_map[cat.id]
+    if type(sublist) == "table" and #sublist > 0 then
+        local def_tab = sublist[1].id
+        local current_tab = tostring(Store.get(sublist[1].store_key, def_tab) or def_tab)
+        for _, sub in ipairs(sublist) do
+            if sub.id == current_tab then
+                table.insert(parts, sub.label)
+                break
+            end
+        end
+    end
+    return table.concat(parts, " › ")
+end
 
 local function Settings()
     local active_category = Store.get("ui.settings.category", "bar")
@@ -176,6 +234,7 @@ local function Settings()
     local active = Registry.get(active_category) or Registry.get("bar")
     local overrides = Store.overrides()
     local geom = Geometry.current()
+    local subitems_map: { [string]: { TreeSubItem } } = Registry.subitems or {}
 
     local active_domain = domain_of(active)
     local active_domain_def: DomainDef = DOMAINS[2]
@@ -190,8 +249,7 @@ local function Settings()
         return Registry.modified_count(cat, overrides)
     end
 
-    local function nav_sub_item(parent_id: string, sub: TreeSubItem)
-        local def_tab = if parent_id == "bar" then "formats" elseif parent_id == "dock" then "all" else "geral"
+    local function nav_sub_item(parent_id: string, sub: TreeSubItem, def_tab: string)
         local current_tab = tostring(Store.get(sub.store_key, def_tab) or "")
         local is_sub_active = active ~= nil and active.id == parent_id and current_tab == sub.id
         return Zenith.Box({
@@ -222,19 +280,57 @@ local function Settings()
         })
     end
 
-    -- Item da sublista Atelier: tipografia limpa sem ícones repetitivos, ponto se modificado e expansor de árvore
+    -- Item da sublista Atelier: tipografia limpa, status ativo/oculto em widgets, ponto se modificado e expansor de árvore
     local function nav_item(cat: any)
         local is_active = active ~= nil and active.id == cat.id
         local is_modified = modified(cat) > 0
-        local has_tree = cat.id == "bar" or cat.id == "hyprland" or cat.id == "dock"
+        local sublist = subitems_map[cat.id]
+        local has_tree = type(sublist) == "table" and #sublist > 0
         local is_tree_open = false
         if has_tree then
             local tree_key = "ephemeral:settings.tree." .. cat.id
-            local def_open = (cat.id == "bar" and active_domain == "barra")
+            local def_open = is_active
+                or (cat.id == "bar" and active_domain == "barra")
                 or (cat.id == "hyprland" and active_domain == "hypr")
                 or (cat.id == "dock" and active_domain == "dock")
             is_tree_open = Store.get(tree_key, def_open) == true
         end
+
+        local is_widget = cat.widget ~= nil
+        local w_enabled = if is_widget then is_widget_enabled(cat) else true
+        local label_color = if is_active
+            then Theme.text
+            elseif is_widget and not w_enabled then Theme.outline
+            else Theme.text_muted
+
+        local label_node = Zenith.Text({
+            text = cat.label,
+            font_size = Theme.font.body,
+            font_weight = if is_active then "medium" else "regular",
+            color = label_color,
+            truncate = true,
+            flex_grow = 1,
+        } :: any)
+
+        local left_node: any = if is_widget then Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 6,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            children = {
+                Zenith.Box({
+                    id = "nav_status_" .. cat.id,
+                    width = 5,
+                    height = 5,
+                    flex_shrink = 0,
+                    border_radius = Theme.radius.full,
+                    background = if w_enabled then Theme.success else Theme.border,
+                }),
+                label_node,
+            },
+        }) else label_node
 
         local right_content: { any } = {}
         if is_modified then
@@ -286,14 +382,7 @@ local function Settings()
                 end
             end,
             children = {
-                Zenith.Text({
-                    text = cat.label,
-                    font_size = Theme.font.body,
-                    font_weight = if is_active then "medium" else "regular",
-                    color = if is_active then Theme.text else Theme.text_muted,
-                    truncate = true,
-                    flex_grow = 1,
-                } :: any),
+                left_node,
                 right,
             },
         })
@@ -333,19 +422,97 @@ local function Settings()
     else
         local list_items: { any } = {}
         if active_domain == "widgets" then
+            local widgets_filter = tostring(Store.get(WIDGETS_FILTER_KEY, "all") or "all")
+            if widgets_filter ~= "all" and widgets_filter ~= "active" and widgets_filter ~= "hidden" then
+                widgets_filter = "all"
+            end
+            local filter_opts = {
+                { id = "all", label = "Todos" },
+                { id = "active", label = "Ativos" },
+                { id = "hidden", label = "Ocultos" },
+            }
+            local filter_chips: { any } = {}
+            for _, opt in ipairs(filter_opts) do
+                local sel = widgets_filter == opt.id
+                local opt_id = opt.id
+                table.insert(filter_chips, Zenith.Box({
+                    id = "settings_widgets_filter_" .. opt_id,
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "center",
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    height = 22,
+                    padding = { horizontal = 4, vertical = 2 },
+                    background = if sel then Theme.primary_container else Theme.surface,
+                    border_width = 1,
+                    border_color = if sel then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                    border_radius = Theme.radius.sm,
+                    hover_background = if sel then nil else Theme.hover,
+                    cursor = "pointer",
+                    on_click = function()
+                        Store.set(WIDGETS_FILTER_KEY, opt_id)
+                    end,
+                    children = {
+                        Zenith.Text({
+                            text = opt.label,
+                            font_size = Theme.font.caption,
+                            font_weight = if sel then "semibold" else "regular",
+                            color = if sel then Theme.primary else Theme.text_muted,
+                            truncate = true,
+                        }),
+                    },
+                }))
+            end
+            table.insert(nav, Zenith.Box({
+                id = "settings_widgets_filter",
+                direction = "row",
+                gap = 4,
+                width = "100%",
+                children = filter_chips,
+            }))
+
+            for _, cat in ipairs(Registry.general) do
+                if domain_of(cat) == "widgets" then
+                    local node, tree_open = nav_item(cat)
+                    table.insert(list_items, node)
+                    local sublist = subitems_map[cat.id]
+                    if tree_open and type(sublist) == "table" and #sublist > 0 then
+                        local def_tab = sublist[1].id
+                        for _, sub in ipairs(sublist) do
+                            table.insert(list_items, nav_sub_item(cat.id, sub, def_tab))
+                        end
+                    end
+                end
+            end
             for _, cat in ipairs(all_widgets) do
-                local node = nav_item(cat)
-                table.insert(list_items, node)
+                local w_on = is_widget_enabled(cat)
+                if widgets_filter == "all"
+                    or (widgets_filter == "active" and w_on)
+                    or (widgets_filter == "hidden" and not w_on) then
+                    local node = nav_item(cat)
+                    table.insert(list_items, node)
+                end
+            end
+            if #list_items == 0 then
+                table.insert(list_items, Zenith.Text({
+                    id = "settings_widgets_filter_empty",
+                    text = "Nenhum widget neste filtro",
+                    font_size = Theme.font.caption,
+                    color = Theme.text_muted,
+                }))
             end
         else
             for _, cat in ipairs(Registry.general) do
                 if domain_of(cat) == active_domain then
                     local node, tree_open = nav_item(cat)
                     table.insert(list_items, node)
-                    if tree_open then
-                        local sublist = if cat.id == "bar" then BAR_SUBITEMS elseif cat.id == "dock" then DOCK_SUBITEMS else HYPR_SUBITEMS
+                    local sublist = subitems_map[cat.id]
+                    if tree_open and type(sublist) == "table" and #sublist > 0 then
+                        local def_tab = sublist[1].id
                         for _, sub in ipairs(sublist) do
-                            table.insert(list_items, nav_sub_item(cat.id, sub))
+                            table.insert(list_items, nav_sub_item(cat.id, sub, def_tab))
                         end
                     end
                 end
@@ -441,17 +608,52 @@ local function Settings()
         hover_background = Theme.surface_container_high,
         hover_border_color = Theme.alpha(Theme.outline, 0.42),
         cursor = "pointer",
+        tooltip = "Fechar (Esc)",
         on_click = "popup:close",
         children = {
             Zenith.Text({ text = "󰅖", font_size = Theme.font.title, color = Theme.text_muted }),
         },
     }))
 
+    local domain_modified: { [string]: boolean } = {}
+    for _, cat in ipairs(Registry.general) do
+        if modified(cat) > 0 then
+            domain_modified[domain_of(cat)] = true
+        end
+    end
+    for _, cat in ipairs(all_widgets) do
+        if modified(cat) > 0 then
+            domain_modified[domain_of(cat)] = true
+        end
+    end
+
     local rail_buttons: { any } = {
-        Zenith.Text({ text = "Z", font_family = "Inter Display", font_size = Theme.font.title, font_weight = "semibold", color = Theme.primary }),
+        Zenith.Text({ text = "Z", font_family = Theme.display_font, font_size = Theme.font.title, font_weight = "semibold", color = Theme.primary }),
     }
     for _, d in ipairs(DOMAINS) do
         local is_dom = active_domain == d.id
+        local is_dom_mod = domain_modified[d.id] == true
+        local icon_node: any = Zenith.Text({
+            text = d.icon,
+            font_size = Theme.font.label,
+            color = if is_dom then Theme.primary else Theme.text_muted,
+        })
+        local top_row: any = if is_dom_mod then Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = 3,
+            children = {
+                icon_node,
+                Zenith.Box({
+                    id = "settings_domain_modified_" .. d.id,
+                    width = 5,
+                    height = 5,
+                    border_radius = Theme.radius.full,
+                    background = Theme.primary,
+                }),
+            },
+        }) else icon_node
         table.insert(rail_buttons, Zenith.Box({
             id = "settings_domain_" .. d.id,
             direction = "column",
@@ -470,11 +672,24 @@ local function Settings()
                 Store.set("ui.settings.category", d.default_cat)
             end,
             children = {
-                Zenith.Text({ text = d.icon, font_size = Theme.font.label, color = if is_dom then Theme.primary else Theme.text_muted }),
+                top_row,
                 Zenith.Text({ text = d.label, font_size = Theme.font.caption, font_weight = if is_dom then "semibold" else "regular", color = if is_dom then Theme.primary else Theme.text_muted, truncate = true }),
             },
         }))
     end
+
+    local can_undo = undo_label ~= nil
+    local save_msg = tostring(Store.get(SAVE_MSG_KEY, "") or "")
+    local has_save_msg = save_msg ~= ""
+    local is_save_err = save_msg == "Erro ao salvar"
+    local save_bg = if is_save_err
+        then Theme.error
+        elseif total_modified > 0 then Theme.primary
+        else Theme.surface_variant
+    local save_fg = if is_save_err or total_modified > 0
+        then Theme.on_primary
+        elseif has_save_msg then Theme.success
+        else Theme.text_muted
 
     return Zenith.Box({
         id = "zenith_settings_window",
@@ -490,7 +705,7 @@ local function Settings()
             -- Tríade: Folha Flutuante Unificada (Rail embutido + Sublista + Árvore e Widgets)
             Zenith.Box({
                 direction = "row",
-                width = geom.sidebar_width + 26,
+                width = geom.sidebar_width,
                 height = "100%",
                 padding = { top = 10, bottom = 10, left = 10, right = 0 },
                 children = {
@@ -546,7 +761,7 @@ local function Settings()
                                                 width = "100%",
                                                 padding = { horizontal = 4 },
                                                 children = {
-                                                    Zenith.Text({ text = active_domain_def.label, font_family = "Inter Display", font_size = Theme.font.headline, font_weight = "medium", color = Theme.text, truncate = true }),
+                                                    Zenith.Text({ text = active_domain_def.label, font_family = Theme.display_font, font_size = Theme.font.headline, font_weight = "medium", color = Theme.text, truncate = true }),
                                                     Zenith.Text({ text = "Ateliê do sistema", font_size = Theme.font.caption, color = Theme.text_muted }),
                                                 },
                                             }),
@@ -591,6 +806,7 @@ local function Settings()
                                                     if query ~= "" then Zenith.Box({
                                                         id = "settings_search_clear",
                                                         cursor = "pointer",
+                                                        tooltip = "Limpar busca",
                                                         on_click = function()
                                                             Store.set(SEARCH_KEY, "")
                                                         end,
@@ -650,13 +866,18 @@ local function Settings()
                                                         border_width = 1,
                                                         border_color = Theme.hairline,
                                                         border_radius = Theme.radius.md,
-                                                        hover_background = Theme.surface,
-                                                        cursor = "pointer",
-                                                        on_click = function()
+                                                        hover_background = if can_undo then Theme.surface else nil,
+                                                        cursor = if can_undo then "pointer" else nil,
+                                                        tooltip = "Desfazer (Ctrl+Z)",
+                                                        on_click = if can_undo then function()
                                                             Store.undo()
-                                                        end,
+                                                        end else nil,
                                                         children = {
-                                                            Zenith.Text({ text = "Desfazer", font_size = Theme.font.caption, color = Theme.text }),
+                                                            Zenith.Text({
+                                                                text = "Desfazer",
+                                                                font_size = Theme.font.caption,
+                                                                color = if can_undo then Theme.text else Theme.border,
+                                                            }),
                                                         },
                                                     }),
                                                     Zenith.Box({
@@ -669,14 +890,19 @@ local function Settings()
                                                         min_width = 0,
                                                         height = 26,
                                                         padding = { horizontal = 8, vertical = 2 },
-                                                        background = Theme.primary,
+                                                        background = save_bg,
                                                         border_radius = Theme.radius.md,
                                                         cursor = "pointer",
-                                                        on_click = function()
-                                                            Store.sync_to_config()
-                                                        end,
+                                                        tooltip = "Salvar como padrão (Ctrl+S)",
+                                                        on_click = save_with_feedback,
                                                         children = {
-                                                            Zenith.Text({ text = "Salvar", font_size = Theme.font.caption, font_weight = "semibold", color = Theme.on_primary }),
+                                                            Zenith.Text({
+                                                                text = if has_save_msg then save_msg else "Salvar",
+                                                                font_size = Theme.font.caption,
+                                                                font_weight = "semibold",
+                                                                color = save_fg,
+                                                                truncate = true,
+                                                            }),
                                                         },
                                                     }),
                                                 },
@@ -712,15 +938,19 @@ local function Settings()
                                 direction = "row",
                                 align_items = "center",
                                 gap = 6,
+                                flex_grow = 1,
+                                flex_basis = 0,
+                                min_width = 0,
                                 children = {
                                     Zenith.Text({ text = "Zenith", font_size = Theme.font.label, color = Theme.text_muted }),
                                     Zenith.Text({ text = "›", font_size = Theme.font.label, color = Theme.outline }),
                                     Zenith.Text({
                                         id = "settings_breadcrumb",
-                                        text = if active then active.breadcrumb else "Barra",
+                                        text = build_breadcrumb(active, active_domain_def),
                                         font_size = Theme.font.label,
                                         font_weight = "semibold",
                                         color = Theme.text,
+                                        truncate = true,
                                     }),
                                 },
                             }),

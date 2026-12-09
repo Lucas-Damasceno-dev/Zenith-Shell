@@ -228,10 +228,13 @@ local function SystemPage()
     -- Chaves agrupadas por seção (em ordem alfabética) com subtítulo legível e contagem
     for _, sec in ipairs(group_names) do
         local group_keys = groups[sec]
+        local section = sec
         table.insert(rows, Zenith.Box({
             id = "system_group_" .. sec,
             direction = "row",
             align_items = "center",
+            justify_content = "space_between",
+            gap = Theme.space.sm,
             width = "100%",
             padding = { top = Theme.space.sm, bottom = Theme.space.xxs },
             children = {
@@ -241,7 +244,15 @@ local function SystemPage()
                     font_size = Theme.font.label,
                     font_weight = "bold",
                     color = Theme.primary,
+                    truncate = true,
                 }),
+                C.confirm_button("btn_system_reset_section_" .. sec, "󰑓", "Restaurar seção", function()
+                    Store.set("ephemeral:settings.sync_msg", "")
+                    Store.set("ephemeral:system.sync_result", "")
+                    Store.batch("Restaurar " .. section, function()
+                        Store.reset(section)
+                    end)
+                end),
             },
         }))
         for _, k in ipairs(group_keys) do
@@ -293,7 +304,7 @@ local function SystemPage()
     -- Páginas com alterações (atalho para cada uma)
     local pages: { any } = {}
     for _, cat in ipairs(Registry.all()) do
-        local n = Store.modified_count(cat.prefixes, flat)
+        local n = Registry.modified_count(cat, flat)
         if n > 0 then
             table.insert(pages, C.button("btn_system_goto_" .. cat.id, cat.icon, string.format("%s (%d)", cat.label, n), function()
                 Store.set("ui.settings.category", cat.id)
@@ -336,7 +347,7 @@ local function SystemPage()
             for _, k in ipairs(keys) do
                 sections[string.match(k, "^[^%.]+") or k] = true
             end
-            Store.batch("Descartar tudo", function()
+            Store.batch("Descartar alterações", function()
                 for section in pairs(sections) do
                     Store.reset(section)
                 end

@@ -28,7 +28,7 @@ local function OverviewPage()
                 C.button("btn_overview_open_switcher", "󰖲", "Workspaces", function()
                     Zenith.action("popup:toggle:WorkspaceSwitcher")
                 end),
-                C.button("btn_overview_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_overview_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.overview")
                 end),
             }, 2),

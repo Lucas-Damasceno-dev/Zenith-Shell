@@ -228,25 +228,7 @@ local function BarPage()
             table.insert(if p.status == "construction" then experimental else normative, preset_card(p))
         end
         local cols = if C.content_width() >= 700 then 2 else 1
-        local is_active_experimental = active_def and active_def.status == "construction"
-        local show_exp = Store.get("ui.settings.bar.show_experimental", false) == true
-        local exp_open = is_active_experimental or show_exp
-        local exp_btn = if exp_open then
-            C.button("btn_toggle_experimental", "󰅃", "Ocultar", function()
-                Store.set("ui.settings.bar.show_experimental", false)
-            end)
-        else
-            C.button("btn_toggle_experimental", "󰅀", string.format("Mostrar (%d)", #experimental), function()
-                Store.set("ui.settings.bar.show_experimental", true)
-            end)
-
-        -- Formato ativo experimental: seção sempre aberta, sem botão de recolher
-        local exp_children: { any } = if is_active_experimental then {} else { C.row({ exp_btn }) }
-        if exp_open then
-            table.insert(exp_children, C.grid(experimental, cols))
-        end
-
-        return {
+        local sections: { any } = {
             Zenith.Box({
                 id = "bar_active_showcase",
                 direction = "row",
@@ -276,8 +258,30 @@ local function BarPage()
             C.section("Catálogo de Formatos", "", {
                 C.grid(normative, cols),
             }),
-            C.section("Experimentais", "Formas côncavas em evolução.", exp_children),
         }
+
+        if #experimental > 0 then
+            local is_active_experimental = active_def and active_def.status == "construction"
+            local show_exp = Store.get("ui.settings.bar.show_experimental", false) == true
+            local exp_open = is_active_experimental or show_exp
+            local exp_btn = if exp_open then
+                C.button("btn_toggle_experimental", "󰅃", "Ocultar", function()
+                    Store.set("ui.settings.bar.show_experimental", false)
+                end)
+            else
+                C.button("btn_toggle_experimental", "󰅀", string.format("Mostrar (%d)", #experimental), function()
+                    Store.set("ui.settings.bar.show_experimental", true)
+                end)
+
+            -- Formato ativo experimental: seção sempre aberta, sem botão de recolher
+            local exp_children: { any } = if is_active_experimental then {} else { C.row({ exp_btn }) }
+            if exp_open then
+                table.insert(exp_children, C.grid(experimental, cols))
+            end
+            table.insert(sections, C.section("Experimentais", "Formas côncavas em evolução.", exp_children))
+        end
+
+        return sections
     end
 
     local function render_tab_geometry()

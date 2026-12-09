@@ -2091,6 +2091,7 @@ fn test_all_concave_bar_presets_eval() {
                 end
                 Store.set("launcher.max_results", 2)
                 Store.set("launcher.sort_mode", "frequent")
+                Store.set("launcher.show_results_when_empty", true)
                 Store.set("ui.launcher.counts.{}", 3)
                 local win = (function() {} end)()
                 local first = find_id(win, "launcher_item_1")
@@ -2104,6 +2105,65 @@ fn test_all_concave_bar_presets_eval() {
             .eval()
             .expect("launcher");
         assert_eq!(summary, "launch:zed --new %U|launch:alpha|true|true|Utilitário", "{}", summary);
+    }
+
+    #[test]
+    fn test_launcher_hides_results_when_query_empty_by_default() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let src = std::fs::read_to_string(format!("{}/../../config/zenith/overlays/Launcher.luau", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                Zenith.Services.Clients = function() return {{}} end
+                Zenith.Services.Launcher = function(q, limit)
+                    return {{
+                        {{ name = "Firefox", exec = "firefox", categories = {{ "Network" }} }},
+                    }}
+                end
+                Store.set("launcher.show_results_when_empty", false)
+                Store.set("search_query", "")
+                local win_empty = (function() {} end)()
+                local empty_state = table.concat({{
+                    tostring(win_empty.height),
+                    tostring(find_id(win_empty, "launcher_search_input") ~= nil),
+                    tostring(find_id(win_empty, "launcher_apps_scroll") == nil),
+                    tostring(find_id(win_empty, "launcher_footer") == nil),
+                }}, ":")
+                Store.set("search_query", "fire")
+                local win_query = (function() {} end)()
+                local query_state = table.concat({{
+                    tostring(win_query.height),
+                    tostring(find_id(win_query, "launcher_apps_scroll") ~= nil),
+                    tostring(find_id(win_query, "launcher_footer") ~= nil),
+                }}, ":")
+                return empty_state .. "|" .. query_state"#,
+                WIDGET_MOCKS, TREE_PROBE, src, src
+            ))
+            .eval()
+            .expect("launcher empty/query");
+        assert_eq!(summary, "78:true:true:true|580:true:true", "{}", summary);
+    }
+
+    #[test]
+    fn test_widget_app_launcher() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let summary: String = runtime
+            .lua
+            .load(format!(
+                r#"{}{}
+                local AppLauncher = Zenith.import("bar/app_launcher")
+                local node = AppLauncher({{}})
+                local icon = find_id(node, "app_launcher_widget_icon")
+                local enabled_info = table.concat({{ node.id, tostring(node.on_click), tostring(icon ~= nil and icon.text ~= "") }}, ":")
+                Store.set("bar.app_launcher.enabled", false)
+                local hidden = AppLauncher({{}})
+                return enabled_info .. "|" .. tostring(hidden.width)"#,
+                WIDGET_MOCKS, TREE_PROBE
+            ))
+            .eval()
+            .expect("app_launcher widget");
+        assert_eq!(summary, "zenith_app_launcher_widget:popup:toggle:Launcher:true|0", "{}", summary);
     }
 
     #[test]
@@ -3250,30 +3310,30 @@ fn test_all_concave_bar_presets_eval() {
         let script = r#"
             local Geometry = Zenith.import("settings/geometry")
 
-            -- Sem outputs (fallback): 1040x660, sidebar 220, content 772
+            -- Sem outputs (fallback): 1040x660, sidebar 246 (com rail), content 746
             local fallback = Geometry.calculate({})
             assert(fallback.width == 1040, "Fallback width must be 1040, got " .. tostring(fallback.width))
             assert(fallback.height == 660, "Fallback height must be 660, got " .. tostring(fallback.height))
-            assert(fallback.sidebar_width == 220, "Fallback sidebar must be 220, got " .. tostring(fallback.sidebar_width))
-            assert(fallback.content_width == 772, "Fallback content width must be 772, got " .. tostring(fallback.content_width))
+            assert(fallback.sidebar_width == 246, "Fallback sidebar must be 246, got " .. tostring(fallback.sidebar_width))
+            assert(fallback.content_width == 746, "Fallback content width must be 746, got " .. tostring(fallback.content_width))
             assert(fallback.is_compact == false, "Fallback must not be compact")
 
             -- Monitor compacto 800x600 (scale 1.0):
-            -- width = 736, height = 528, sidebar = 180, content = 476
+            -- width = 736, height = 528, sidebar = 206, content = 490
             local small = Geometry.calculate({ { width = 800, height = 600, focused = true } }, 1.0)
             assert(small.width == 736, "Small output width must be 736, got " .. tostring(small.width))
             assert(small.height == 528, "Small output height must be 528, got " .. tostring(small.height))
-            assert(small.sidebar_width == 180, "Small output sidebar must be 180, got " .. tostring(small.sidebar_width))
-            assert(small.content_width == 508, "Small output content width must be 508, got " .. tostring(small.content_width))
+            assert(small.sidebar_width == 206, "Small output sidebar must be 206, got " .. tostring(small.sidebar_width))
+            assert(small.content_width == 490, "Small output content width must be 490, got " .. tostring(small.content_width))
             assert(small.is_compact == true, "Small output must be compact (<900)")
 
             -- Monitor 1280x720 com scale 1.5:
-            -- width = 785, height = 480, sidebar = 180, content = 525
+            -- width = 785, height = 480, sidebar = 206, content = 539
             local scaled = Geometry.calculate({ { width = 1280, height = 720, focused = true } }, 1.5)
             assert(scaled.width == 785, "Scaled width must be 785, got " .. tostring(scaled.width))
             assert(scaled.height == 480, "Scaled height must be 480, got " .. tostring(scaled.height))
-            assert(scaled.sidebar_width == 180, "Scaled sidebar must be 180, got " .. tostring(scaled.sidebar_width))
-            assert(scaled.content_width == 557, "Scaled content width must be 557, got " .. tostring(scaled.content_width))
+            assert(scaled.sidebar_width == 206, "Scaled sidebar must be 206, got " .. tostring(scaled.sidebar_width))
+            assert(scaled.content_width == 539, "Scaled content width must be 539, got " .. tostring(scaled.content_width))
             assert(scaled.is_compact == true, "Scaled output must be compact (<900)")
 
             return true

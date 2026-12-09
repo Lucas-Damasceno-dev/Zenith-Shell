@@ -218,6 +218,7 @@ local Theme: any = {
     space = SPACE,
     control = CONTROL,
     mono = MONO,
+    display_font = "Inter Display",
     is_dark = true,
     accent_fallback = false,
 }
@@ -241,6 +242,10 @@ function Theme.refresh()
         Theme[key] = palette[key]
     end
     Theme.is_dark = dark
+
+    local font_ui = Store.get("appearance.fontUI", "Inter")
+    local font_str = if type(font_ui) == "string" and font_ui ~= "" then font_ui else "Inter"
+    Theme.display_font = if font_str == "Inter" then "Inter Display" else font_str
 
     local accent_name: string? = nil
     -- appearance.accentColor: "auto" segue a paleta; nome (ACCENTS) ou hex sobrescreve o destaque

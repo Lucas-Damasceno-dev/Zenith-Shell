@@ -35,7 +35,7 @@ local function TaskbarPage()
                 C.button("btn_taskbar_open_switcher", "󰖲", "Workspaces", function()
                     Zenith.action("popup:toggle:WorkspaceSwitcher")
                 end),
-                C.button("btn_taskbar_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_taskbar_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.taskbar")
                 end),
             }, 2),

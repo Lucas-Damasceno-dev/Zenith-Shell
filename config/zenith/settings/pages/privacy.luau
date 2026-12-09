@@ -27,7 +27,7 @@ local function PrivacyPage()
                 C.button("btn_privacy_recording_hud", "󰑋", "HUD de Gravação", function()
                     Zenith.action("popup:toggle:RecordingHud")
                 end),
-                C.button("btn_privacy_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_privacy_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.privacy")
                 end),
             }, 2),

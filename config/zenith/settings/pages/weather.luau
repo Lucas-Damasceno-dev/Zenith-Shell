@@ -30,21 +30,18 @@ local function WeatherPage()
                 { value = "popup:toggle:Weather", label = "Abrir Clima" },
                 { value = "none", label = "Nenhuma" },
             }),
-            C.row({
-                C.button("btn_open_weather_popup", "󰖐", "Abrir Clima", function()
-                    Zenith.action("popup:toggle:Weather")
-                end),
-            }),
         }),
         C.section("Ações rápidas", "", {
             C.grid({
                 C.button("btn_weather_refresh", "󰖐", "Atualizar", function()
                     Zenith.action("weather:refresh")
                 end),
-                C.button("btn_weather_reset", "󰦨", "Redefinir", function()
-                    Store.reset("bar.weather")
-                    Store.reset("services.weatherCity")
-                    Store.reset("services.weatherUnits")
+                C.confirm_button("btn_weather_reset", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir Clima", function()
+                        Store.reset("bar.weather")
+                        Store.reset("services.weatherCity")
+                        Store.reset("services.weatherUnits")
+                    end)
                 end),
             }, 2),
         }),

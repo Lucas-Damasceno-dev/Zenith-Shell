@@ -26,19 +26,18 @@ local function NotificationsPage()
         }),
         C.section("Ações rápidas", "", {
             C.grid({
-                C.button("btn_notif_open", "󰂚", "Abrir Central", function()
-                    Zenith.action("popup:toggle:Notifications")
-                end),
                 C.button("btn_notif_toggle_dnd", "󰂛", "Não Perturbe", function()
                     Zenith.action("notification:toggle_dnd")
                 end),
                 C.button("btn_notif_clear", "󰎟", "Limpar Histórico", function()
                     Zenith.action("notification:clear_history")
                 end),
-                C.button("btn_notif_reset", "󰦨", "Redefinir", function()
-                    Store.reset("bar.notifications")
-                    Store.reset("notifications.daemon")
-                    Store.reset("notifications.toasts")
+                C.confirm_button("btn_notif_reset", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir Notificações", function()
+                        Store.reset("bar.notifications")
+                        Store.reset("notifications.daemon")
+                        Store.reset("notifications.toasts")
+                    end)
                 end),
             }, 2),
         }),

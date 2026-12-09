@@ -25,9 +25,6 @@ local function BluetoothPage()
         }),
         C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_bluetooth_open_overlay", "󰂯", "Dispositivos", function()
-                    Zenith.action("popup:toggle:Bluetooth")
-                end, true),
                 C.button("btn_bluetooth_toggle", "󰂲", "Alternar", function()
                     Zenith.action("bluetooth:toggle")
                 end),

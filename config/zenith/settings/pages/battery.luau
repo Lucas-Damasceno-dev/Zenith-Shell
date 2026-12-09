@@ -31,14 +31,11 @@ local function BatteryPage()
             }),
         }),
         C.section("Ações Rápidas", "", {
-            C.grid({
-                C.button("btn_battery_open_overlay", "󰁹", "Detalhes", function()
-                    Zenith.action("popup:toggle:Battery")
-                end, true),
+            C.row({
                 C.confirm_button("btn_battery_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.battery")
                 end),
-            }, 2),
+            }),
         }),
     })
 end

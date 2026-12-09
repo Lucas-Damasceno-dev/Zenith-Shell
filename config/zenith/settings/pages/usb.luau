@@ -24,15 +24,14 @@ local function USBPage()
             }),
         }),
         C.section("Ações rápidas", "", {
-            C.grid({
-                C.button("btn_usb_open", "󱊞", "Abrir USB", function()
-                    Zenith.action("popup:toggle:USB")
+            C.row({
+                C.confirm_button("btn_usb_reset", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir USB", function()
+                        Store.reset("bar.usb")
+                        Store.reset("overlays.usb")
+                    end)
                 end),
-                C.button("btn_usb_reset", "󰦨", "Redefinir", function()
-                    Store.reset("bar.usb")
-                    Store.reset("overlays.usb")
-                end),
-            }, 2),
+            }),
         }),
     })
 end

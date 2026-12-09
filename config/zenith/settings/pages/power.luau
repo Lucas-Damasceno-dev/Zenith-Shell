@@ -38,15 +38,14 @@ local function PowerPage()
             end),
         }),
         C.section("Ações rápidas", "", {
-            C.grid({
-                C.button("btn_power_open_menu", "󰐥", "Abrir Energia", function()
-                    Zenith.action("popup:toggle:Power")
+            C.row({
+                C.confirm_button("btn_power_reset_options", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir Menu de Energia", function()
+                        Store.reset("bar.power")
+                        Store.reset("overlays.power")
+                    end)
                 end),
-                C.button("btn_power_reset_options", "󰦨", "Redefinir", function()
-                    Store.reset("bar.power")
-                    Store.reset("overlays.power")
-                end),
-            }, 2),
+            }),
         }),
     })
 end

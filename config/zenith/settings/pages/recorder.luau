@@ -40,10 +40,7 @@ local function RecorderPage()
                 C.button("btn_recorder_toggle", "󰑋", "Gravar / Parar", function()
                     Zenith.action("record:toggle")
                 end),
-                C.button("btn_recorder_open_hud", "󰹑", "Abrir HUD", function()
-                    Zenith.action("popup:toggle:RecordingHud")
-                end),
-                C.button("btn_recorder_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_recorder_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.recorder")
                 end),
             }, 2),

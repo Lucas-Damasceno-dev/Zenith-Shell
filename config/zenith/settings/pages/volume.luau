@@ -38,13 +38,10 @@ local function VolumePage()
         }),
         C.section("Ações rápidas", "", {
             C.grid({
-                C.button("btn_volume_open_mixer", "󰕾", "Abrir Mixer", function()
-                    Zenith.action("popup:toggle:Audio")
-                end),
                 C.button("btn_volume_toggle_mute", "󰝟", "Alternar Mudo", function()
                     Zenith.action("audio:toggle_mute")
                 end),
-                C.button("btn_volume_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_volume_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.volume")
                 end),
             }, 2),

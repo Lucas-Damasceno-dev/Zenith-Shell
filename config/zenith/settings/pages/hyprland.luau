@@ -361,8 +361,10 @@ local function HyprlandPage()
                 hypr_stepper("stepper_hypr_border_size", "hyprland.general.border_size", "Borda (px)", "󰒃", 2, 0, 8, 1, { 0, 1, 2, 4 }),
                 hypr_toggle("toggle_hypr_resize_on_border", "hyprland.general.resize_on_border", true, "󰩨", "Redimensionar na borda", nil),
             }),
-            C.row({
-                hypr_toggle("toggle_hypr_allow_tearing", "hyprland.general.allow_tearing", false, "󰹑", "Permitir tearing", "Menor latência (requer GPU)"),
+            C.accordion("hypr_acc_geral_advanced", "Opções avançadas", "Tearing e latência reduzida", false, {
+                C.row({
+                    hypr_toggle("toggle_hypr_allow_tearing", "hyprland.general.allow_tearing", false, "󰹑", "Permitir tearing", "Menor latência (requer GPU)"),
+                }),
             }),
         }))
 
@@ -412,9 +414,11 @@ local function HyprlandPage()
                 hypr_stepper("stepper_hypr_blur_passes", "hyprland.decoration.blur.passes", "Passes", "󰂵", 2, 1, 6, 1, { 1, 2, 3, 4 }),
                 hypr_stepper("stepper_hypr_blur_vibrancy", "hyprland.decoration.blur.vibrancy", "Vivacidade", "󰏘", 0.15, 0.0, 1.0, 0.05, { 0.0, 0.15, 0.30, 0.50 }, function(v) return string.format("%.2f", v) end),
             }),
-            C.row({
-                hypr_toggle("toggle_hypr_blur_xray", "hyprland.decoration.blur.xray", false, "󰈈", "Modo Raio-X", "Vê wallpaper em flutuantes"),
-                hypr_toggle("toggle_hypr_blur_new_opt", "hyprland.decoration.blur.new_optimizations", true, "󰓅", "Otimizações de shader", nil),
+            C.accordion("hypr_acc_blur_advanced", "Opções avançadas de Blur", "Modo Raio-X e otimizações de shader", false, {
+                C.row({
+                    hypr_toggle("toggle_hypr_blur_xray", "hyprland.decoration.blur.xray", false, "󰈈", "Modo Raio-X", "Vê wallpaper em flutuantes"),
+                    hypr_toggle("toggle_hypr_blur_new_opt", "hyprland.decoration.blur.new_optimizations", true, "󰓅", "Otimizações de shader", nil),
+                }),
             }),
         }))
 
@@ -485,7 +489,7 @@ local function HyprlandPage()
             }),
         }))
 
-        table.insert(tab_content, C.section("Sistema & DPMS", "", {
+        table.insert(tab_content, C.accordion("hypr_acc_misc_dpms", "Sistema & DPMS", "Logo, splash, despertar da tela e foco", false, {
             C.row({
                 hypr_toggle("toggle_hypr_disable_logo", "hyprland.misc.disable_hyprland_logo", true, "󰊠", "Ocultar logo", nil),
                 hypr_toggle("toggle_hypr_disable_splash", "hyprland.misc.disable_splash_rendering", true, "󰏘", "Ocultar splash", nil),
@@ -562,7 +566,7 @@ local function HyprlandPage()
         }))
 
     elseif active_tab == "regras" then
-        table.insert(tab_content, C.section("XWayland & Debug", "", {
+        table.insert(tab_content, C.accordion("hypr_acc_xwayland_debug", "XWayland & Debug", "Escala zero e logs de depuração", false, {
             C.row({
                 hypr_toggle("toggle_hypr_xwayland_zero_scaling", "hyprland.xwayland.force_zero_scaling", true, "󰖲", "Escala zero XWayland", "Evita borrões em apps X11"),
                 hypr_toggle("toggle_hypr_debug_disable_logs", "hyprland.debug.disable_logs", true, "󰋼", "Desativar logs de debug", nil),

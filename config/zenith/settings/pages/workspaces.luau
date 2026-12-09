@@ -6,6 +6,28 @@ local Store = Zenith.import("core/store")
 local Common = Zenith.import("bar/common")
 local C = Zenith.import("settings/components")
 
+local WS_ICON_PRESETS: { [string]: { [string]: string } } = {
+    default = {
+        ["1"] = "󰞷", ["2"] = "󰈹", ["3"] = "󰨞", ["4"] = "󰉋", ["5"] = "󰍡",
+        ["6"] = "󰝚", ["7"] = "󰇮", ["8"] = "󰓓", ["9"] = "󰒓", ["10"] = "󰖲",
+    },
+    dev = {
+        ["1"] = "󰞷", ["2"] = "󰖟", ["3"] = "󰅩", ["4"] = "󰉋", ["5"] = "󰭹",
+        ["6"] = "󰎆", ["7"] = "󰇮", ["8"] = "󰊗", ["9"] = "󰒓", ["10"] = "󰖲",
+    },
+    numbers = {
+        ["1"] = "󰎤", ["2"] = "󰎧", ["3"] = "󰎪", ["4"] = "󰎭", ["5"] = "󰎱",
+        ["6"] = "󰎳", ["7"] = "󰎶", ["8"] = "󰎹", ["9"] = "󰎼", ["10"] = "󰿩",
+    },
+}
+
+local function apply_icons_preset(label: string, preset: { [string]: string })
+    Store.batch("Ícones: " .. label, function()
+        Store.reset("bar.workspaces.icons")
+        Store.set("bar.workspaces.icons", table.clone(preset))
+    end)
+end
+
 local function preview_subtitle(mode: string, fixed_count: number): string
     if mode == "fixed" then
         return string.format("Fixo • %d %s", fixed_count, if fixed_count == 1 then "vaga" else "vagas")
@@ -25,6 +47,7 @@ end
 
 local function WorkspacesPage()
     local mode = Store.get("bar.workspaces.count_mode", "fixed")
+    local style = tostring(Store.get("bar.workspaces.style", "pills"))
     local fixed_count = math.max(1, math.min(10, tonumber(Store.get("bar.workspaces.fixed_count", 5)) or 5))
     local subtitle = preview_subtitle(mode, fixed_count)
     local preview_banner = C.preview("workspaces_showcase_banner", "workspaces")
@@ -51,6 +74,27 @@ local function WorkspacesPage()
         }))
     end
 
+    local icon_fields: { any } = {}
+    for i = 1, 5 do
+        local idx_str = tostring(i)
+        local def_icon = WS_ICON_PRESETS.default[idx_str] or "󰖲"
+        table.insert(icon_fields, C.text_field(
+            "input_ws_icon_" .. idx_str,
+            "bar.workspaces.icons." .. idx_str,
+            def_icon,
+            def_icon,
+            "WS " .. idx_str,
+            def_icon,
+            function(text: string)
+                if text == "" then
+                    Store.reset("bar.workspaces.icons." .. idx_str)
+                else
+                    Store.set("bar.workspaces.icons." .. idx_str, text)
+                end
+            end
+        ))
+    end
+
     return C.page("settings_page_workspaces", "Workspaces", "", {
         preview_banner,
         C.section("Menu ao clicar", "", {
@@ -65,6 +109,23 @@ local function WorkspacesPage()
                 { value = "roman", label = "Romanos", hint = "I II III" },
                 { value = "icons", label = "Ícones" },
             }),
+        }),
+        C.accordion("ws_acc_custom_icons", "Ícones personalizados", "Presets e edição rápida para estilo Ícones", style == "icons", {
+            C.grid({
+                C.button("btn_ws_icons_preset_default", "󰞷", "Padrão", function()
+                    apply_icons_preset("Padrão", WS_ICON_PRESETS.default)
+                end),
+                C.button("btn_ws_icons_preset_dev", "󰅩", "Dev / Web / Term", function()
+                    apply_icons_preset("Dev / Web / Term", WS_ICON_PRESETS.dev)
+                end),
+                C.button("btn_ws_icons_preset_numbers", "󰎤", "Números circulares", function()
+                    apply_icons_preset("Números circulares", WS_ICON_PRESETS.numbers)
+                end),
+                C.button("btn_ws_icons_clear", "󰑓", "Limpar ícones", function()
+                    Store.reset("bar.workspaces.icons")
+                end),
+            }, 2),
+            C.grid(icon_fields, 5),
         }),
         C.section("Quantidade", "", count_children),
         C.section("Comportamento", "", {
@@ -84,7 +145,7 @@ local function WorkspacesPage()
             C.grid({
                 C.button("btn_ws_open_switcher", "󰖲", "Workspaces", "popup:toggle:WorkspaceSwitcher"),
                 C.button("btn_ws_open_expose", "󱂬", "Exposé", "popup:toggle:Expose"),
-                C.button("btn_ws_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_ws_reset", "󰦨", "Redefinir", function()
                     Store.reset("bar.workspaces")
                 end),
             }, 2),

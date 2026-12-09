@@ -75,10 +75,12 @@ local function UtilityPage()
                 C.button("btn_util_screenshot", "󰹑", "Capturar Área", function()
                     Zenith.action("screenshot:area")
                 end),
-                C.button("btn_util_reset", "󰦨", "Redefinir", function()
-                    Store.reset("overlays.utility")
-                    Store.reset("bar.utility")
-                    Store.reset("bar.recorder.fps")
+                C.confirm_button("btn_util_reset", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir Utilidades", function()
+                        Store.reset("overlays.utility")
+                        Store.reset("bar.utility")
+                        Store.reset("bar.recorder.fps")
+                    end)
                 end),
             }, 2),
         }),

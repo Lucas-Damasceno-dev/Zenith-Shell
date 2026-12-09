@@ -91,15 +91,14 @@ local function ClipboardPage()
         }),
         C.section("Histórico", "", mgmt_children),
         C.section("Ações Rápidas", "", {
-            C.grid({
-                C.button("btn_clipboard_open_overlay", "󰅌", "Abrir Histórico", function()
-                    Zenith.action("popup:toggle:Clipboard")
-                end, true),
+            C.row({
                 C.confirm_button("btn_clipboard_reset", "󰦛", "Redefinir", function()
-                    Store.reset("bar.clipboard")
-                    Store.reset("overlays.clipboard")
+                    Store.batch("Redefinir Área de Transferência", function()
+                        Store.reset("bar.clipboard")
+                        Store.reset("overlays.clipboard")
+                    end)
                 end),
-            }, 2),
+            }),
         }),
     })
 end

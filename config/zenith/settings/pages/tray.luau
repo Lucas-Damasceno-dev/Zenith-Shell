@@ -23,7 +23,7 @@ local function TrayPage()
         }),
         C.section("Ações rápidas", "", {
             C.row({
-                C.button("btn_tray_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_tray_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.tray")
                 end),
             }),

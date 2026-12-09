@@ -29,9 +29,6 @@ local function NetworkPage()
         }),
         C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_network_open_overlay", "󰤨", "Redes & Wi-Fi", function()
-                    Zenith.action("popup:toggle:Network")
-                end, true),
                 C.button("btn_network_toggle_wifi", "󰤮", "Alternar Wi-Fi", function()
                     Zenith.action("wifi:toggle")
                 end),

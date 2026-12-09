@@ -23,6 +23,12 @@ export type Category = {
     badge: (() -> (string, boolean))?, -- selo da sidebar (texto, destacado)
 }
 
+export type SubItem = {
+    id: string,
+    label: string,
+    store_key: string,
+}
+
 local Registry = {}
 
 local function enabled_badge(key: string, default_on: boolean): () -> (string, boolean)
@@ -79,9 +85,6 @@ Registry.general = {
         keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
 } :: { Category }
 
--- Ids que já têm item geral: todos os widgets residem em Registry.widgets()
-local PRIMARY_WIDGETS = {}
-
 -- Metadados de widgets promovidos ao domínio de Widgets com página dedicada:
 -- id = "clock", widget = "clock", module = "settings/pages/clock", "Hora e Data"
 -- id = "telemetry", widget = "telemetry", module = "settings/pages/telemetry", "Telemetria"
@@ -116,6 +119,7 @@ local EXTRA_PREFIXES: { [string]: { string } } = {
 
 -- Palavras-chave adicionais para widgets da barra (enriquecimento sem tocar em bar/widgets)
 local EXTRA_KEYWORDS: { [string]: string } = {
+    app_launcher = "iniciar pesquisa atalho icone ícone menu",
     network = "senha password ssid nmtui ip conexao roteador cabo ethernet wifi wi-fi rj45",
     bluetooth = "headset fone fones fone de ouvido parear pareamento bluetoothctl headphone caixa de som speaker",
     volume = "mute mudo microfone som audio áudio mixer alto-falante headphone caixa de som speaker",
@@ -141,30 +145,59 @@ local EXTRA_KEYWORDS: { [string]: string } = {
 function Registry.widgets(): { Category }
     local out: { Category } = {}
     for _, def in ipairs(Widgets.all()) do
-        if not PRIMARY_WIDGETS[def.id] then
-            local dedicated = DEDICATED_WIDGET_CONFIG[def.id]
-            local extra_kw = EXTRA_KEYWORDS[def.id] or (if dedicated then dedicated.keywords else nil)
-            local kw = if extra_kw then (def.keywords or "") .. " " .. extra_kw else def.keywords
-            local prefixes = if def.custom then {}
-                elseif dedicated then dedicated.prefixes
-                else { "bar." .. def.id, table.unpack(EXTRA_PREFIXES[def.id] or {}) }
-            local mod = if dedicated then dedicated.module else (def.page or ("settings/pages/" .. def.id))
-            table.insert(out, {
-                id = def.id,
-                icon = def.icon,
-                label = def.label,
-                breadcrumb = def.label,
-                module = mod,
-                widget = def.id,
-                -- Personalizado: as opções só existem em overrides (restaurar apagaria o comando)
-                prefixes = prefixes,
-                keywords = kw,
-                badge = enabled_badge("bar." .. def.id .. ".enabled", def.default_enabled ~= false),
-            })
-        end
+        local dedicated = DEDICATED_WIDGET_CONFIG[def.id]
+        local extra_kw = EXTRA_KEYWORDS[def.id] or (if dedicated then dedicated.keywords else nil)
+        local kw = if extra_kw then (def.keywords or "") .. " " .. extra_kw else def.keywords
+        local prefixes = if def.custom then {}
+            elseif dedicated then dedicated.prefixes
+            else { "bar." .. def.id, table.unpack(EXTRA_PREFIXES[def.id] or {}) }
+        local mod = if dedicated then dedicated.module else (def.page or ("settings/pages/" .. def.id))
+        table.insert(out, {
+            id = def.id,
+            icon = def.icon,
+            label = def.label,
+            breadcrumb = def.label,
+            module = mod,
+            widget = def.id,
+            -- Personalizado: as opções só existem em overrides (restaurar apagaria o comando)
+            prefixes = prefixes,
+            keywords = kw,
+            badge = enabled_badge("bar." .. def.id .. ".enabled", def.default_enabled ~= false),
+        })
     end
     return out
 end
+
+-- Subitens da navegação em árvore centralizados por categoria (fonte única para settings/init)
+Registry.subitems = {
+    bar = {
+        { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab" },
+        { id = "geometry", label = "Geometria", store_key = "ui.settings.bar_tab" },
+        { id = "clusters", label = "Clusters", store_key = "ui.settings.bar_tab" },
+        { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab" },
+    },
+    dock = {
+        { id = "all", label = "Tudo", store_key = "ui.settings.dock_tab" },
+        { id = "general", label = "Geral & Estilo", store_key = "ui.settings.dock_tab" },
+        { id = "behavior", label = "Comportamento", store_key = "ui.settings.dock_tab" },
+        { id = "pinned", label = "Fixados", store_key = "ui.settings.dock_tab" },
+    },
+    hyprland = {
+        { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab" },
+        { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
+        { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab" },
+        { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab" },
+        { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab" },
+        { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab" },
+    },
+    overlays = {
+        { id = "all", label = "Todos", store_key = "ephemeral:settings.overlays_group" },
+        { id = "daily", label = "Diários", store_key = "ephemeral:settings.overlays_group" },
+        { id = "hardware", label = "Hardware", store_key = "ephemeral:settings.overlays_group" },
+        { id = "productivity", label = "IA & Prod.", store_key = "ephemeral:settings.overlays_group" },
+        { id = "windows", label = "Janelas", store_key = "ephemeral:settings.overlays_group" },
+    },
+} :: { [string]: { SubItem } }
 
 function Registry.all(): { Category }
     local out = table.clone(Registry.general)
@@ -274,21 +307,23 @@ function Registry.modified_count(c: Category, flat: { [string]: any }?): number
     return n
 end
 
--- Restaura a página: desfaz os overrides de todos os prefixos (volta ao config.json)
+-- Restaura a página: desfaz os overrides de todos os prefixos (volta ao config.json) em 1 passo
 function Registry.reset(c: Category)
-    local excludes = c.exclude_prefixes
-    if excludes and #excludes > 0 then
-        local o = Store.overrides()
-        for path in pairs(o) do
-            if Registry.matches_key(c, path) then
-                Store.reset(path)
+    Store.batch("Restaurar " .. c.label, function()
+        local excludes = c.exclude_prefixes
+        if excludes and #excludes > 0 then
+            local o = Store.overrides()
+            for path in pairs(o) do
+                if Registry.matches_key(c, path) then
+                    Store.reset(path)
+                end
+            end
+        else
+            for _, p in ipairs(c.prefixes) do
+                Store.reset(p)
             end
         end
-    else
-        for _, p in ipairs(c.prefixes) do
-            Store.reset(p)
-        end
-    end
+    end)
 end
 
 return Registry

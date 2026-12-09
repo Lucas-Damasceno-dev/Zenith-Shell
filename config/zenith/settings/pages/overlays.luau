@@ -211,7 +211,7 @@ local function OverlaysPage()
                 { value = "rhythmbox", label = "Rhythmbox" },
             }),
         }))
-        table.insert(children, C.section("Menu de Energia", "", {
+        local power_children: { any } = {
             C.overlay_preview("preview_overlay_power", "Power"),
             C.row({
                 C.toggle("toggle_power_confirm", "overlays.power.confirm", true, "󰀦", "Confirmar ações", "Pede 2º clique"),
@@ -221,11 +221,21 @@ local function OverlaysPage()
                 { value = "command", label = "󰌾  Comando externo" },
                 { value = "zenith", label = "󰍁  Tela da Zenith" },
             }),
-            if Store.get("overlays.power.lock_mode", "command") == "zenith" then C.row({
+        }
+        if Store.get("overlays.power.lock_mode", "command") ~= "zenith" then
+            table.insert(power_children, C.row({
+                C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
+            }))
+        end
+        table.insert(children, C.section("Menu de Energia", "", power_children))
+        table.insert(children, C.section("Tela de Bloqueio (LockScreen)", "", {
+            C.overlay_preview("preview_lockscreen", "LockScreen"),
+            C.row({
+                C.text_field("input_lock_user_label", "overlays.lock.user_label", "Sessão bloqueada", "", "Rótulo do usuário", "Sessão bloqueada"),
+            }),
+            C.row({
                 C.toggle("toggle_lock_show_date", "overlays.lock.show_date", true, "󰃭", "Data na tela de bloqueio", nil),
                 C.toggle("toggle_lock_show_hint", "overlays.lock.show_hint", true, "󰌌", "Dica de teclas", "Enter desbloqueia · Esc limpa"),
-            }) else C.row({
-                C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
             }),
         }))
     end
@@ -444,6 +454,21 @@ local function OverlaysPage()
                     Zenith.action("popup:toggle:Scratchpad")
                 end),
             }),
+            C.row({
+                C.stepper(
+                    "stepper_scratchpad_max_items",
+                    "Itens visíveis",
+                    "󰖯",
+                    tonumber(Store.get("overlays.scratchpad.max_items", 8)) or 8,
+                    3,
+                    15,
+                    1,
+                    { 5, 8, 12 },
+                    function(v: number)
+                        Store.set("overlays.scratchpad.max_items", v)
+                    end
+                ),
+            }),
         }))
         table.insert(children, C.section("Layout de Janelas", "", {
             C.overlay_preview("preview_overlay_window_layout", "WindowLayout"),
@@ -467,6 +492,46 @@ local function OverlaysPage()
                 C.button("btn_open_cheatsheet", "󰌌", "Abrir CheatSheet", function()
                     Zenith.action("popup:toggle:CheatSheet")
                 end),
+            }),
+        }))
+        table.insert(children, C.section("Moldura de Tela (ScreenFrame)", "", {
+            C.overlay_preview("preview_screenframe", "ScreenFrame"),
+            Zenith.Box({
+                id = "card_screenframe_info",
+                direction = "row",
+                align_items = "center",
+                gap = Theme.space.sm,
+                width = "100%",
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+                background = Theme.surface_container_low,
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Text({ text = "󰍹", font_size = Theme.font.title, color = Theme.primary }),
+                    Zenith.Box({
+                        direction = "column",
+                        gap = Theme.space.xxs,
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({
+                                text = "Moldura perimetral automática",
+                                font_size = Theme.font.label,
+                                font_weight = "semibold",
+                                color = Theme.text,
+                                truncate = true,
+                            }),
+                            Zenith.Text({
+                                text = "Ativa automaticamente nos formatos côncavos com trilhos (bezel_rails) configurados em Barra › Formatos.",
+                                font_size = Theme.font.caption,
+                                color = Theme.text_muted,
+                                wrap = true,
+                            }),
+                        },
+                    }),
+                },
             }),
         }))
     end

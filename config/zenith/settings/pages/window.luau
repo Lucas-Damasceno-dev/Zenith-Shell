@@ -41,7 +41,7 @@ local function WindowPage()
                 C.button("btn_window_open_expose", "󱂬", "Exposé", function()
                     Zenith.action("popup:toggle:Expose")
                 end),
-                C.button("btn_window_reset", "󰦨", "Redefinir", function()
+                C.confirm_button("btn_window_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.window")
                 end),
             }, 2),

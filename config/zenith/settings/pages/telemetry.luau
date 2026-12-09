@@ -42,15 +42,14 @@ local function TelemetryPage()
             C.row({
                 C.text_field("input_telemetry_system_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Comando do monitor", "foot -e btop"),
             }),
-            C.grid({
-                C.button("btn_telemetry_open_monitor", "󰍛", "Abrir Monitor do Sistema", function()
-                    Zenith.action("popup:toggle:SystemMonitor")
+            C.row({
+                C.confirm_button("btn_telemetry_reset", "󰦛", "Redefinir", function()
+                    Store.batch("Redefinir Telemetria", function()
+                        Store.reset("bar.telemetry")
+                        Store.reset("services.systemMonitor")
+                    end)
                 end),
-                C.button("btn_telemetry_reset", "󰦨", "Redefinir", function()
-                    Store.reset("bar.telemetry")
-                    Store.reset("services.systemMonitor")
-                end),
-            }, 2),
+            }),
         }),
     })
 end

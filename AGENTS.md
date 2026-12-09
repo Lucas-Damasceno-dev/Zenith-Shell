@@ -62,10 +62,10 @@ config/zenith/
 │   ├── widgets.luau        # Registro: id, módulo, vaga padrão e `deps` (serviços); render memoizado por assinatura
 │   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
 │   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
-│   └── <id>.luau           # clock, telemetry, workspaces, window, volume, network, battery, media, tray,
+│   └── <id>.luau           # app_launcher, clock, telemetry, workspaces, window, volume, network, battery, media, tray,
 │                           # bluetooth, brightness, keyboard, notifications, power, weather, clipboard,
 │                           # recorder, caffeine, disk, control_center, usb, overview, privacy, pomodoro,
-│                           # taskbar, kdeconnect, utility, degraded (28 widgets; pomodoro/taskbar com
+│                           # taskbar, kdeconnect, utility, degraded (29 widgets; pomodoro/taskbar com
 │                           # `default_enabled = false`, como os FeatureFlags da Quickshell)
 │
 ├── core/
@@ -130,7 +130,7 @@ config/zenith/
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # icon_button, inline_row, accordion, text_field, action_field, color_picker,
     │                       # confirm_button, placement_card, drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # 38 páginas dedicadas: appearance, bar, battery, bluetooth, brightness, caffeine,
+    └── pages/              # 39 páginas dedicadas: app_launcher, appearance, bar, battery, bluetooth, brightness, caffeine,
                             # clipboard, clock, control_center, custom, degraded, disk, dock, hyprland,
                             # kdeconnect, keyboard, launcher, media, network, notifications, overlays, overview,
                             # pomodoro, power, privacy, recorder, shortcuts, system, taskbar, telemetry, tray,

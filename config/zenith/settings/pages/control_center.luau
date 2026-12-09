@@ -18,14 +18,11 @@ local function ControlCenterPage()
             }),
         }),
         C.section("Ações Rápidas", "", {
-            C.grid({
-                C.button("btn_control_center_open", "󰕮", "Abrir Central de Controle", function()
-                    Zenith.action("popup:toggle:ControlCenter")
-                end, true),
+            C.row({
                 C.confirm_button("btn_control_center_reset", "󰦛", "Redefinir", function()
                     Store.reset("bar.control_center")
                 end),
-            }, 2),
+            }),
         }),
     })
 end
