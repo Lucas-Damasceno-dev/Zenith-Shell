@@ -136,6 +136,9 @@ local function LauncherPage()
                 C.toggle("toggle_launcher_show_preview", "launcher.show_preview", true, "󰹑", "Painel de prévia", "Alt+P"),
                 C.toggle("toggle_launcher_show_mode_bar", "launcher.show_mode_bar", true, "󰀻", "Barra de modos", "Alt+M"),
             }),
+            C.row({
+                C.toggle("toggle_launcher_show_results_when_empty", "launcher.show_results_when_empty", false, "󰍉", "Mostrar resultados ao abrir", "Exibir apps antes de digitar"),
+            }),
         }),
         C.section("Lista", "", {
             C.grid({

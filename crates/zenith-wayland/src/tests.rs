@@ -290,19 +290,12 @@ use super::*;
 
     #[test]
     fn test_autohide_reveal_configured_synchronization() {
-        // Assert that unhiding bar immediately commits target exclusive_zone and draws buffer
-        // so window resizing and bar appearance happen strictly in the same frame.
-        let mut is_hidden = true;
-        let should_hide = false;
-        let target_bar_h = 36;
-        let mut committed_ez = 0;
-
-        if !should_hide && is_hidden {
-            is_hidden = false;
-            committed_ez = target_bar_h;
-        }
-        assert!(!is_hidden, "bar must be unhidden immediately");
-        assert_eq!(committed_ez, target_bar_h, "bar must commit full exclusive_zone immediately on reveal");
+        // Quando oculto, libera exclusive_zone (0); quando visível (inclusive ao revelar via mouse
+        // em auto-hide), reserva a altura nominal para redimensionar as janelas dinamicamente.
+        assert_eq!(WaylandApp::eval_effective_exclusive_zone(true, true, true, 36), 0);
+        assert_eq!(WaylandApp::eval_effective_exclusive_zone(true, false, true, 36), 36);
+        assert_eq!(WaylandApp::eval_effective_exclusive_zone(false, false, true, 36), 36);
+        assert_eq!(WaylandApp::eval_effective_exclusive_zone(false, false, false, 36), 0);
     }
 
     #[test]
@@ -648,6 +641,175 @@ use super::*;
         assert_eq!(clamp_delay(5000), 3000);
     }
 
+    fn mk_test_client(
+        workspace_id: i32,
+        workspace_name: &str,
+        floating: bool,
+        fullscreen: bool,
+        hidden: bool,
+        at: (i32, i32),
+        size: (i32, i32),
+    ) -> zenith_services::ClientItem {
+        zenith_services::ClientItem {
+            address: "0x1".into(),
+            title: "win".into(),
+            class: "foot".into(),
+            initial_class: "foot".into(),
+            workspace_id,
+            workspace_name: workspace_name.into(),
+            floating,
+            fullscreen,
+            hidden,
+            monitor: 0,
+            pid: 1000,
+            at,
+            size,
+        }
+    }
+
+    #[test]
+    fn test_unified_autohide_empty_workspace_keeps_bar_and_dock_visible() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        let clients: Vec<zenith_services::ClientItem> = vec![];
+
+        assert!(!eval_edge_window_collision(&clients, 1, mon, AutoHideEdge::Top, 36, 8));
+        assert!(!eval_edge_window_collision(&clients, 1, mon, AutoHideEdge::Bottom, 58, 8));
+        assert!(!eval_edge_window_collision(&clients, 1, mon, AutoHideEdge::from(DockEdge::Left), 58, 8));
+        assert!(!eval_edge_window_collision(&clients, 1, mon, AutoHideEdge::from(DockEdge::Right), 58, 8));
+
+        let now = std::time::Instant::now();
+        let delay = std::time::Duration::from_millis(350);
+        for mode in ["smart", "intellihide", "dodge", ""] {
+            assert!(!WaylandApp::eval_should_autohide(true, false, None, delay, now, mode, false));
+        }
+    }
+
+    #[test]
+    fn test_unified_autohide_tiled_window_hides_both_and_hover_reveals() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        let tiled = vec![mk_test_client(1, "1", false, false, false, (12, 50), (1896, 1018))];
+
+        let bar_hit = eval_edge_window_collision(&tiled, 1, mon, AutoHideEdge::Top, 36, 8);
+        let dock_hit = eval_edge_window_collision(&tiled, 1, mon, AutoHideEdge::from(DockEdge::Bottom), 58, 8);
+        assert!(bar_hit, "janela tiled deve ocultar a barra");
+        assert!(dock_hit, "janela tiled deve ocultar a dock");
+
+        let now = std::time::Instant::now();
+        let delay = std::time::Duration::from_millis(350);
+        // Sem hover: barra e dock escondem em qualquer modo inteligente
+        for mode in ["smart", "intellihide", "dodge"] {
+            assert!(WaylandApp::eval_should_autohide(true, false, None, delay, now, mode, bar_hit));
+            assert!(WaylandApp::eval_should_autohide(true, false, None, delay, now, mode, dock_hit));
+            // Com hover na borda: barra e dock aparecem
+            assert!(!WaylandApp::eval_should_autohide(true, true, None, delay, now, mode, bar_hit));
+            assert!(!WaylandApp::eval_should_autohide(true, true, None, delay, now, mode, dock_hit));
+        }
+    }
+
+    #[test]
+    fn test_unified_autohide_center_floating_keeps_both_visible() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        // Centro da tela: y=[260..760], x=[460..1460], longe de barra (reach=60) e dock (reach=82)
+        let center = vec![mk_test_client(1, "1", true, false, false, (460, 260), (1000, 500))];
+
+        assert!(!eval_edge_window_collision(&center, 1, mon, AutoHideEdge::Top, 36, 8));
+        assert!(!eval_edge_window_collision(&center, 1, mon, AutoHideEdge::from(DockEdge::Bottom), 58, 8));
+        assert!(!eval_edge_window_collision(&center, 1, mon, AutoHideEdge::from(DockEdge::Left), 58, 8));
+        assert!(!eval_edge_window_collision(&center, 1, mon, AutoHideEdge::from(DockEdge::Right), 58, 8));
+    }
+
+    #[test]
+    fn test_unified_autohide_top_floating_hides_only_top_bar() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        let top_win = vec![mk_test_client(1, "1", true, false, false, (300, 10), (500, 200))];
+
+        assert!(eval_edge_window_collision(&top_win, 1, mon, AutoHideEdge::Top, 36, 8));
+        assert!(!eval_edge_window_collision(&top_win, 1, mon, AutoHideEdge::from(DockEdge::Bottom), 58, 8));
+    }
+
+    #[test]
+    fn test_unified_autohide_bottom_floating_hides_only_bottom_dock() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        let bottom_win = vec![mk_test_client(1, "1", true, false, false, (300, 880), (500, 180))];
+
+        assert!(!eval_edge_window_collision(&bottom_win, 1, mon, AutoHideEdge::Top, 36, 8));
+        assert!(eval_edge_window_collision(&bottom_win, 1, mon, AutoHideEdge::from(DockEdge::Bottom), 58, 8));
+    }
+
+    #[test]
+    fn test_unified_autohide_ignores_other_workspace_hidden_and_special() {
+        use crate::autohide::{eval_edge_window_collision, AutoHideEdge};
+
+        let mon = (0, 0, 1920, 1080);
+        let ignored = vec![
+            mk_test_client(2, "2", false, true, false, (0, 0), (1920, 1080)),
+            mk_test_client(1, "1", false, false, true, (0, 0), (1920, 1080)),
+            mk_test_client(1, "special:magic", false, false, false, (0, 0), (1920, 1080)),
+            mk_test_client(-99, "1", false, false, false, (0, 0), (1920, 1080)),
+        ];
+
+        assert!(!eval_edge_window_collision(&ignored, 1, mon, AutoHideEdge::Top, 36, 8));
+        assert!(!eval_edge_window_collision(&ignored, 1, mon, AutoHideEdge::Bottom, 58, 8));
+    }
+
+    #[test]
+    fn test_unified_autohide_fullscreen_edges_boundaries_and_multimonitor() {
+        use crate::autohide::{eval_edge_window_collision, resolve_active_ws, AutoHideEdge};
+
+        let mon1 = (0, 0, 1920, 1080);
+        let mon2 = (1920, 0, 1920, 1080);
+
+        // Fullscreen no workspace ativo oculta barra e dock em qualquer borda
+        let fs = vec![mk_test_client(1, "1", true, true, false, (0, 0), (1920, 1080))];
+        assert!(eval_edge_window_collision(&fs, 1, mon1, AutoHideEdge::Top, 36, 8));
+        assert!(eval_edge_window_collision(&fs, 1, mon1, AutoHideEdge::Bottom, 58, 8));
+
+        // Borda exata (reach = 36 + 8 + 16 = 60 no topo; 1080 - (58 + 8 + 16) = 998 no rodapé)
+        let boundary_outside = vec![mk_test_client(1, "1", true, false, false, (200, 60), (400, 938))];
+        assert!(!eval_edge_window_collision(&boundary_outside, 1, mon1, AutoHideEdge::Top, 36, 8));
+        assert!(!eval_edge_window_collision(&boundary_outside, 1, mon1, AutoHideEdge::Bottom, 58, 8));
+
+        // Laterais Left / Right e mapeamento de Anchor da barra
+        assert_eq!(AutoHideEdge::from_bar_anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT), AutoHideEdge::Top);
+        assert_eq!(AutoHideEdge::from_bar_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT), AutoHideEdge::Bottom);
+        let left_win = vec![mk_test_client(1, "1", true, false, false, (10, 200), (200, 300))];
+        assert!(eval_edge_window_collision(&left_win, 1, mon1, AutoHideEdge::from(DockEdge::Left), 58, 8));
+        assert!(!eval_edge_window_collision(&left_win, 1, mon1, AutoHideEdge::from(DockEdge::Right), 58, 8));
+        let right_win = vec![mk_test_client(1, "1", true, false, false, (1700, 200), (200, 300))];
+        assert!(eval_edge_window_collision(&right_win, 1, mon1, AutoHideEdge::from(DockEdge::Right), 58, 8));
+        assert!(!eval_edge_window_collision(&right_win, 1, mon1, AutoHideEdge::from(DockEdge::Left), 58, 8));
+
+        // Multi-monitor: janela no monitor 2 não colide com monitor 1, mas colide com monitor 2
+        let mon2_tiled = vec![mk_test_client(1, "1", false, false, false, (1930, 50), (1900, 1000))];
+        assert!(!eval_edge_window_collision(&mon2_tiled, 1, mon1, AutoHideEdge::Top, 36, 8));
+        assert!(eval_edge_window_collision(&mon2_tiled, 1, mon2, AutoHideEdge::Top, 36, 8));
+
+        // resolve_active_ws prioriza visible_by_monitor sobre ws.active global
+        let mut visible = std::collections::HashMap::new();
+        visible.insert("DP-1".into(), 2);
+        visible.insert("HDMI-A-1".into(), 6);
+        let snap = zenith_services::WorkspacesSnapshot {
+            active: 6,
+            workspaces: vec![
+                zenith_services::WorkspaceItem { id: 2, name: "2".into(), monitor: "DP-1".into(), active: false, urgent: false, windows: 1 },
+                zenith_services::WorkspaceItem { id: 6, name: "6".into(), monitor: "HDMI-A-1".into(), active: true, urgent: false, windows: 0 },
+            ],
+            visible_by_monitor: visible,
+        };
+        assert_eq!(resolve_active_ws(&snap, "DP-1"), 2);
+        assert_eq!(resolve_active_ws(&snap, "HDMI-A-1"), 6);
+    }
+
     #[test]
     fn test_dock_edge_geometry_follows_position() {
         assert_eq!(DockEdge::parse(None), DockEdge::Bottom);
@@ -877,4 +1039,38 @@ use super::*;
         let act_closing = WaylandApp::plan_popup_redraw(true, true, &mut pending, &mut needs_redraw, &mut needs_reload, true);
         assert_eq!(act_closing, PopupDrawAction::DrawOnly);
         assert!(!needs_reload);
+    }
+
+    #[test]
+    fn test_popup_surface_size_grows_when_launcher_search_expands() {
+        let mut engine = crate::headless::HeadlessEngine::new().unwrap();
+        let _ = engine.runtime.storage.set("launcher.show_results_when_empty", serde_json::Value::Bool(false));
+        let _ = engine.runtime.storage.set("launcher.show_preview", serde_json::Value::Bool(false));
+        engine.runtime.set_search_query("");
+
+        engine.open_popup("Launcher").unwrap();
+        let initial_ui = &engine.popup.as_ref().unwrap().root_ui;
+        let (init_w, init_h, init_scale) = WaylandApp::compute_popup_surface_size(initial_ui);
+        assert_eq!((init_w, init_h, init_scale), (664, 108, 1.0));
+
+        // Digitar no campo de busca expande o Launcher mesmo com ui_scale inalterado
+        let launcher_path = zenith_core::paths::find_overlay_script("Launcher").unwrap();
+        let launcher_script = std::fs::read_to_string(&launcher_path).unwrap();
+        engine.runtime.set_search_query("foot");
+        let expanded_ui = engine.runtime.eval_ui_for_tree("popup_Launcher", &launcher_script).unwrap();
+        let (exp_w, exp_h, exp_scale) = WaylandApp::compute_popup_surface_size(&expanded_ui);
+        assert_eq!(exp_scale, init_scale);
+        assert_eq!((exp_w, exp_h), (664, 610));
+        assert!(exp_h > init_h, "altura da superfície deve acompanhar expansão do Launcher");
+
+        // Com prévia lateral ativa, largura também cresce
+        engine.runtime.eval_code(r#"Zenith.import("core/store").set("launcher.show_preview", true)"#).unwrap();
+        let preview_ui = engine.runtime.eval_ui_for_tree("popup_Launcher", &launcher_script).unwrap();
+        let (prev_w, prev_h, _) = WaylandApp::compute_popup_surface_size(&preview_ui);
+        assert_eq!((prev_w, prev_h), (1016, 610));
+
+        // Limpar busca encolhe de volta para a barra compacta
+        engine.runtime.set_search_query("");
+        let collapsed_ui = engine.runtime.eval_ui_for_tree("popup_Launcher", &launcher_script).unwrap();
+        assert_eq!(WaylandApp::compute_popup_surface_size(&collapsed_ui), (664, 108, 1.0));
     }

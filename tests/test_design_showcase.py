@@ -20,6 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SHOWCASE = ROOT / "docs" / "design-showcase"
 WIDGETS_LUAU = ROOT / "config" / "zenith" / "bar" / "widgets.luau"
+# Widgets adicionados após o catálogo de 28 widgets do showcase (docs/design-showcase/ está fora do escopo Luau)
+SHOWCASE_EXEMPT_WIDGETS = {"app_launcher"}
 
 REQUIRED_FILES = [
     SHOWCASE / "index.html",
@@ -82,7 +84,11 @@ def main() -> int:
     assert proc.returncode == 0, f"Falha ao carregar dados no Node: {proc.stderr}"
     summary = json.loads(proc.stdout)
 
-    expected_widgets = extract_luau_widget_ids()
+    all_luau_widgets = extract_luau_widget_ids()
+    assert SHOWCASE_EXEMPT_WIDGETS.issubset(set(all_luau_widgets)), (
+        f"Widgets isentos ausentes de bar/widgets.luau: {SHOWCASE_EXEMPT_WIDGETS - set(all_luau_widgets)}"
+    )
+    expected_widgets = [w for w in all_luau_widgets if w not in SHOWCASE_EXEMPT_WIDGETS]
     got_widgets = [w["id"] for w in summary["widgets"]]
     assert set(got_widgets) == set(expected_widgets), (
         f"Widgets divergentes: faltando={set(expected_widgets) - set(got_widgets)}, "

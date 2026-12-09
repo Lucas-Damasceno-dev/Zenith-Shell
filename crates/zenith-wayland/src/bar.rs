@@ -3,26 +3,34 @@
 use super::*;
 
 impl WaylandApp {
-    /// Returns the target bar height from runtime storage schema (supporting compact mode and geometry tokens).
-    /// Computes the active Wayland exclusive zone based on auto-hide, window collision, and user preference.
+    /// Calcula a exclusive_zone efetiva de forma pura: 0 quando oculto ou desativado;
+    /// reserva `target_height` quando visível (inclusive ao revelar via mouse em auto-hide)
+    /// para redimensionar as janelas dinamicamente.
+    pub fn eval_effective_exclusive_zone(
+        _autohide: bool,
+        is_hidden: bool,
+        exclusive_setting: bool,
+        target_height: u32,
+    ) -> i32 {
+        if is_hidden || !exclusive_setting {
+            0
+        } else {
+            target_height as i32
+        }
+    }
+
+    /// Computes the active Wayland exclusive zone based on auto-hide and user preference.
     pub fn compute_effective_exclusive_zone(&self) -> i32 {
         let exclusive_setting = self.runtime.storage.get("bar.exclusive_zone")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
 
-        if !exclusive_setting {
-            return 0;
-        }
-
-        let target_bar_h = self.get_bar_height() as i32;
-
-        // In auto-hide, when the bar is hidden, release exclusive zone (0) so windows expand to 100% screen
-        if self.bar_hidden {
-            return 0;
-        }
-
-        // When the bar is visible (at rest or revealed via hover), reserve exclusive zone dynamically
-        target_bar_h
+        Self::eval_effective_exclusive_zone(
+            self.bar_autohide,
+            self.bar_hidden,
+            exclusive_setting,
+            self.get_bar_height(),
+        )
     }
 
     pub fn get_bar_height(&self) -> u32 {
@@ -93,7 +101,7 @@ impl WaylandApp {
         );
 
         let initial_anchor = self.get_bar_anchor();
-        let initial_ez = self.height as i32;
+        let initial_ez = self.compute_effective_exclusive_zone();
         layer_surface.set_anchor(initial_anchor);
         layer_surface.set_size(0, self.height);
         layer_surface.set_exclusive_zone(initial_ez);

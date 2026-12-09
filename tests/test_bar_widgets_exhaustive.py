@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Exhaustive deterministic audit suite for all Zenith Status Bar widgets (6 axes).
 
-Validates across all 33 Luau files in config/zenith/bar/ (28 widgets + init, widgets,
+Validates across all 34 Luau files in config/zenith/bar/ (29 widgets + init, widgets,
 common, formats, custom), config/zenith/config.json, overlays/, and Rust engine handlers:
   1. Reactivity (`deps` in bar/widgets.luau matches read services in bar/<id>.luau,
      plus Disk mount forwarding and custom widget slot-guide detection).
   2. Anti-dance layout (`width_template`) and tabular numerals (`Theme.mono`) on
      dynamic numeric displays across bar widgets.
   3. Coherence between `Store.get` keys in bar/*.luau and `config/zenith/config.json`
-     (including 28/28 widget entries and strict recursive alphabetical JSON sorting).
+     (including 29/29 widget entries and strict recursive alphabetical JSON sorting).
   4. Safe clicks (no unconfirmed destructive actions), valid engine action strings/prefixes,
      `Common.frame("zenith_<id>_widget", ...)` / hidden contract, and honest tooltips.
-  5. Hygiene & Design System (`--!strict` across all 33 files, zero hex literals, zero
+  5. Hygiene & Design System (`--!strict` across all 34 files, zero hex literals, zero
      literal `font_size`, zero literal `border_radius` in widgets, zero forbidden CLIs,
      zero `os.execute`/`io.popen`, zero `~/` in `Zenith.spawn`, zero `MediaPosition`
      in the bar, safe `recorder.luau` `$HOME` quoting, and async promise error resets).
@@ -221,9 +221,9 @@ class TestBarWidgetsExhaustive(unittest.TestCase):
         cls.prefixes, cls.exact_actions, cls.media_cmds, cls.overlays = extract_engine_action_rules()
 
     def test_axis1_registry_parity_and_deps_reactivity(self) -> None:
-        """All 28 widgets must be registered 1:1 with deps covering every read service."""
-        self.assertEqual(len(self.bar_files), 33, f"Expected 33 files in bar/, got {len(self.bar_files)}")
-        self.assertEqual(len(self.widget_files), 28, f"Expected 28 widget files, got {len(self.widget_files)}")
+        """All 29 widgets must be registered 1:1 with deps covering every read service."""
+        self.assertEqual(len(self.bar_files), 34, f"Expected 34 files in bar/, got {len(self.bar_files)}")
+        self.assertEqual(len(self.widget_files), 29, f"Expected 29 widget files, got {len(self.widget_files)}")
 
         file_ids = {f.stem for f in self.widget_files}
         reg_ids = set(self.registry.keys())
@@ -409,7 +409,7 @@ class TestBarWidgetsExhaustive(unittest.TestCase):
         self.assertNotIn("Botão Meio", window_code)
 
     def test_axis5_hygiene_and_design_system(self) -> None:
-        """All 33 bar files must follow --!strict, Design System tokens, safe spawn, and zero MediaPosition."""
+        """All 34 bar files must follow --!strict, Design System tokens, safe spawn, and zero MediaPosition."""
         for path in self.bar_files:
             raw = path.read_text(encoding="utf-8")
             self.assertTrue(raw.startswith("--!strict"), f"bar/{path.name} must start with --!strict")

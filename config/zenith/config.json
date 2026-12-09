@@ -8,10 +8,16 @@
     "uiScale": 1
   },
   "bar": {
+    "app_launcher": {
+      "enabled": true,
+      "icon": "",
+      "position": "left",
+      "slot": 1
+    },
     "autoHide": true,
     "autoHideDelayMs": 250,
     "autohide_block_fullscreen": false,
-    "autohide_mode": "always",
+    "autohide_mode": "smart",
     "battery": {
       "enabled": true,
       "hide_when_absent": true,
@@ -149,7 +155,7 @@
     "monitor_mode": "all",
     "network": {
       "enabled": true,
-      "label_mode": "name",
+      "label_mode": "none",
       "max_chars": 16,
       "position": "right",
       "show_signal": false,
@@ -162,7 +168,7 @@
       "show_count": true,
       "slot": 1
     },
-    "opacity": 1.0,
+    "opacity": 1,
     "overview": {
       "enabled": true,
       "position": "left",
@@ -201,7 +207,7 @@
     },
     "styling_scope": {
       "asymmetric_left_bg": false,
-      "auto_width_center": true,
+      "auto_width_center": false,
       "autohide": false,
       "compact_mode": true,
       "hide_center": false,
@@ -310,16 +316,16 @@
     "multi_window_indicator": "dots",
     "pinned": [
       {
-        "class": "foot",
-        "exec": "foot",
-        "icon": "foot",
-        "name": "Terminal"
-      },
-      {
         "class": "brave-browser",
         "exec": "brave",
         "icon": "brave-browser",
         "name": "Navegador"
+      },
+      {
+        "class": "footclient",
+        "exec": "footclient",
+        "icon": "foot",
+        "name": "Foot Client"
       }
     ],
     "position": "bottom",
@@ -434,6 +440,7 @@
     "show_categories": true,
     "show_mode_bar": false,
     "show_preview": false,
+    "show_results_when_empty": false,
     "sort_mode": "frequent",
     "tab_behavior": "categories",
     "view_mode": "compact",

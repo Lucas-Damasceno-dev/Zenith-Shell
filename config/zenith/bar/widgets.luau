@@ -38,7 +38,8 @@ local Registry = {}
 -- Centro: media, notifications, clock, pomodoro, weather, utility
 -- Direita: privacy, kdeconnect, tray, usb, clipboard, telemetry, disk, network, volume, battery, brightness, bluetooth, keyboard, degraded, recorder, caffeine, control_center, power
 Registry.list = {
-    -- Esquerda: Workspaces & Janelas
+    -- Esquerda: Launcher, Workspaces & Janelas
+    { id = "app_launcher", label = "Launcher", icon = "󰍉", default_position = "left", default_slot = 1, default_enabled = true, module = "bar/app_launcher", deps = {}, keywords = "launcher iniciar menu apps aplicativos buscar" },
     { id = "workspaces", label = "Workspaces", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/workspaces", deps = { "Workspaces" }, keywords = "área de trabalho desktop espaços hyprland quickshell" },
     { id = "overview", label = "Visão Geral", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/overview", deps = { "Workspaces", "Clients" }, keywords = "overview visão geral expose janelas tarefas switcher quickshell" },
     { id = "window", label = "Janela Ativa", icon = "󰖯", default_position = "left", default_slot = 2, module = "bar/window", deps = { "ActiveWindow" }, keywords = "janela título app ativo foco focused app quickshell" },

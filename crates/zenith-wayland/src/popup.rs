@@ -69,15 +69,14 @@ impl WaylandApp {
         let mut root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
         let t_eval = t_start.elapsed();
 
+        let (mut width, mut height, mut ui_scale) = Self::compute_popup_surface_size(&root_ui);
         let mut anchor = Anchor::TOP | Anchor::RIGHT;
-        let (mut width, mut height) = (340u32, 380u32);
         let (mut margin_top, mut margin_right, mut margin_bottom, mut margin_left) = (48, 14, 0, 0);
         let mut layer_level = Layer::Overlay;
         let mut kb_mode = if is_lock { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
         let mut exclusive = -1;
         let mut focus_input = None;
         let mut auto_close_ms = None;
-        let mut ui_scale = 1.0f32;
         let anchor_box = self.popup_anchor_box.take();
 
         if let Some(meta) = root_ui.window_meta().cloned() {
@@ -94,9 +93,6 @@ impl WaylandApp {
             margin_right = meta.margin_right;
             margin_bottom = meta.margin_bottom;
             margin_left = meta.margin_left;
-
-            if let Some(w) = meta.width { width = w; }
-            if let Some(h) = meta.height { height = h; }
 
             if let Some(ref l) = meta.layer {
                 layer_level = match l.to_lowercase().as_str() {
@@ -120,7 +116,6 @@ impl WaylandApp {
             }
             focus_input = meta.focus;
             auto_close_ms = meta.auto_close_ms;
-            ui_scale = meta.ui_scale.unwrap_or(1.0);
         }
         self.popup_deadline = auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64));
 
@@ -129,6 +124,7 @@ impl WaylandApp {
         if is_fullscreen {
             width = self.screen_width.max(1366);
             height = self.screen_height.max(768);
+            ui_scale = 1.0;
             self.runtime.set_current_output_geometry("default", width, height);
         }
         if let Some(ref input_id) = focus_input {
@@ -140,36 +136,13 @@ impl WaylandApp {
         if is_fullscreen || (focus_input.is_some() && !focus_known) {
             // Reavalia com geometria/foco atualizados (o primeiro frame já sai correto).
             root_ui = self.runtime.eval_ui_for_tree(&tree_id, &content)?;
-        }
-
-        // Ensure layer surface is large enough to contain root window + drop shadows
-        if !is_fullscreen {
-            match &root_ui {
-                UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
-                    if let Some(dim) = style.width {
-                        if let zenith_layout::ExpandedDimension::Length(w) = dim.expand() {
-                            width = width.max(w.ceil() as u32 + 24);
-                        }
-                    }
-                    if let Some(dim) = style.height {
-                        if let zenith_layout::ExpandedDimension::Length(h) = dim.expand() {
-                            height = height.max(h.ceil() as u32 + 30);
-                        }
-                    }
-                }
-                _ => {}
+            if !is_fullscreen {
+                (width, height, ui_scale) = Self::compute_popup_surface_size(&root_ui);
             }
         }
 
         if is_lock {
             self.runtime.set_search_query("");
-        }
-        // Escala de UI: a superfície cresce; o layout continua em px lógicos (caixas escaladas no draw)
-        if is_fullscreen {
-            ui_scale = 1.0;
-        } else if (ui_scale - 1.0).abs() > f32::EPSILON {
-            width = (width as f32 * ui_scale).ceil() as u32;
-            height = (height as f32 * ui_scale).ceil() as u32;
         }
 
         // Posiciona popups de barra imediatamente abaixo (ou acima) do widget clicado
@@ -265,6 +238,41 @@ impl WaylandApp {
         Ok(())
     }
 
+    /// Calcula o tamanho da superfície layer-shell (com margem de sombra e `ui_scale`) a partir do `UiNode` raiz.
+    pub(crate) fn compute_popup_surface_size(root_ui: &UiNode) -> (u32, u32, f32) {
+        let (mut width, mut height) = (340u32, 380u32);
+        let mut ui_scale = 1.0f32;
+        if let Some(meta) = root_ui.window_meta() {
+            if let Some(w) = meta.width {
+                width = w;
+            }
+            if let Some(h) = meta.height {
+                height = h;
+            }
+            ui_scale = meta.ui_scale.unwrap_or(1.0);
+        }
+        match root_ui {
+            UiNode::Box { style, .. } | UiNode::Window { style, .. } => {
+                if let Some(dim) = style.width {
+                    if let zenith_layout::ExpandedDimension::Length(w) = dim.expand() {
+                        width = width.max(w.ceil() as u32 + 24);
+                    }
+                }
+                if let Some(dim) = style.height {
+                    if let zenith_layout::ExpandedDimension::Length(h) = dim.expand() {
+                        height = height.max(h.ceil() as u32 + 30);
+                    }
+                }
+            }
+            _ => {}
+        }
+        if (ui_scale - 1.0).abs() > f32::EPSILON {
+            width = (width as f32 * ui_scale).ceil() as u32;
+            height = (height as f32 * ui_scale).ceil() as u32;
+        }
+        (width, height, ui_scale)
+    }
+
     /// Índices (em `boxes`) das linhas executáveis do Launcher (`launch:`/`cmd:`/`focus:`/`copy:`/`open:`), na ordem de
     /// `selected_index` (Enter, setas e rolagem até a seleção usam a mesma contagem)
     pub(crate) fn actionable_indices(boxes: &[zenith_layout::ComputedBox]) -> Vec<usize> {
@@ -296,19 +304,28 @@ impl WaylandApp {
         let mut root_ui = self.runtime.eval_ui_for_tree(&format!("popup_{}", id), &script)?;
         // Cada container rolável mantém o próprio deslocamento (por scroll_id ou pela ordem)
         zenith_layout::restore_scroll_offsets(&mut root_ui, &saved_offsets);
-        let new_scale = root_ui.window_meta().and_then(|m| m.ui_scale).unwrap_or(1.0);
-        let new_size = root_ui.window_meta().and_then(|m| Some((m.width?, m.height?)));
+        let is_fullscreen = id.eq_ignore_ascii_case("lock")
+            || id.eq_ignore_ascii_case("lockscreen")
+            || root_ui.window_meta().is_some_and(|m| {
+                m.anchor_top && m.anchor_bottom && m.anchor_left && m.anchor_right
+            });
+        let (target_w, target_h, new_scale) = if is_fullscreen {
+            let cur = self.popup.as_ref().map(|p| (p.width, p.height)).unwrap_or((0, 0));
+            (cur.0, cur.1, 1.0)
+        } else {
+            Self::compute_popup_surface_size(&root_ui)
+        };
 
         if let Some(ref mut popup) = self.popup {
-            // Escala de UI mudou com o overlay aberto: a superfície acompanha (configure atualiza o tamanho)
-            if (new_scale - popup.ui_scale).abs() > f32::EPSILON {
+            // Escala ou dimensões da janela mudaram (ex.: Launcher expandindo ao digitar na busca)
+            let scale_changed = (new_scale - popup.ui_scale).abs() > f32::EPSILON;
+            let size_changed = !is_fullscreen && (target_w != popup.width || target_h != popup.height);
+            if scale_changed || size_changed {
                 popup.ui_scale = new_scale;
                 popup.computed_boxes.clear();
                 popup.damage_ring.reset();
-                if let Some((w, h)) = new_size {
-                    popup.surface.set_size((w as f32 * new_scale).ceil() as u32, (h as f32 * new_scale).ceil() as u32);
-                    popup.surface.commit();
-                }
+                popup.surface.set_size(target_w, target_h);
+                popup.surface.commit();
             }
             popup.root_ui = root_ui;
         }

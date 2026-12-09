@@ -50,8 +50,8 @@ class TestR11ConfigKeys(unittest.TestCase):
             "bar.recorder.fps": 0,
             "bar.recorder.mode": "fullscreen",
             "dock.pinned": [
-                {"class": "foot", "exec": "foot", "icon": "foot", "name": "Terminal"},
                 {"class": "brave-browser", "exec": "brave", "icon": "brave-browser", "name": "Navegador"},
+                {"class": "footclient", "exec": "footclient", "icon": "foot", "name": "Foot Client"},
             ],
             "overlays.clipboard.max_items": 8,
             "overlays.clipboard.width": 400,

@@ -35,15 +35,7 @@ impl WaylandApp {
 
     /// Returns the dock auto-hide delay duration from storage or default 350ms, clamped to 0..=3000ms.
     pub fn get_dock_autohide_delay(&self) -> std::time::Duration {
-        let ms = self.runtime.storage.get("dock.autohide_delay_ms")
-            .and_then(|v| {
-                v.as_u64()
-                    .or_else(|| v.as_f64().map(|f| f.round() as u64))
-                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
-            })
-            .unwrap_or(350)
-            .clamp(0, 3000);
-        std::time::Duration::from_millis(ms)
+        super::autohide::read_autohide_delay_ms(&self.runtime.storage, "dock.autohide_delay_ms", 350)
     }
 
     /// Parses a hex color string (`#rrggbb` or `#rrggbbaa`) and sets alpha to `target_alpha`.
@@ -101,7 +93,7 @@ impl WaylandApp {
         self.dock_magnification.config.update_clamped(scale, radius);
     }
 
-    /// Evaluates whether any window on the active workspace collides with the bottom dock area.
+    /// Evaluates whether any window on the active workspace collides with the dock area.
     pub fn has_dock_window_collision(&self) -> bool {
         let monitors = zenith_services::HyprlandService::monitors();
         let dock_mon = self.dock_placement.0.as_deref();
@@ -109,59 +101,8 @@ impl WaylandApp {
             .and_then(|name| monitors.iter().find(|m| m.name == name))
             .or_else(|| monitors.iter().find(|m| m.focused))
             .or_else(|| monitors.first());
-        let (mon_x, mon_y, mon_w, mon_h) = if let Some(m) = mon {
-            (m.x, m.y, m.width as i32, m.height as i32)
-        } else {
-            (0, 0, self.screen_width as i32, self.screen_height as i32)
-        };
-
-        let ws = zenith_services::HyprlandService::workspaces_snapshot();
-        let active_ws = mon
-            .and_then(|m| ws.workspaces.iter().find(|w| (w.monitor == m.name || m.name.is_empty() || m.name == "default") && w.active).map(|w| w.id))
-            .unwrap_or(ws.active);
-        let clients = zenith_services::HyprlandService::clients_snapshot();
-
-        let dock_h = self.get_dock_height() as i32;
-        let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        let edge = self.dock_edge();
-        let reach = dock_h + gaps + 16;
-        let dock_top = mon_h.saturating_sub(reach);
-
-        for c in clients {
-            if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
-                continue;
-            }
-            if c.workspace_id != active_ws {
-                continue;
-            }
-            if c.fullscreen {
-                return true;
-            }
-            let win_top = c.at.1 - mon_y;
-            let win_bottom = win_top + c.size.1;
-            let win_left = c.at.0 - mon_x;
-            let win_right = win_left + c.size.0;
-            let overlap_x = win_left < mon_w && win_right > 0;
-
-            if !overlap_x {
-                continue;
-            }
-
-            // Janelas em modo tile (!c.floating) no workspace ativo sempre ocupam a base quando a dock recolhe
-            if !c.floating {
-                return true;
-            }
-
-            let hits = match edge {
-                DockEdge::Bottom => win_bottom >= dock_top && win_top < mon_h,
-                DockEdge::Left => win_left < reach && win_bottom > 0 && win_top < mon_h,
-                DockEdge::Right => win_right > mon_w - reach && win_bottom > 0 && win_top < mon_h,
-            };
-            if hits {
-                return true;
-            }
-        }
-        false
+        let edge = super::autohide::AutoHideEdge::from(self.dock_edge());
+        self.has_edge_window_collision(mon, "", edge, self.get_dock_height() as i32)
     }
 
     /// Pure evaluation function for whether dock should hide given its parameters.
@@ -174,34 +115,24 @@ impl WaylandApp {
         mode: &str,
         has_collision: bool,
     ) -> bool {
-        if !dock_autohide {
-            return false;
-        }
-        if dock_hovered {
-            return false;
-        }
-        if let Some(leave_time) = dock_last_leave {
-            if now.duration_since(leave_time) < delay {
-                return false;
-            }
-        }
-        if mode.eq_ignore_ascii_case("always") {
-            true
-        } else {
-            has_collision
-        }
+        Self::eval_should_autohide(
+            dock_autohide,
+            dock_hovered,
+            dock_last_leave,
+            delay,
+            now,
+            mode,
+            has_collision,
+        )
     }
 
     /// Evaluates whether the dock should automatically hide based on overlapping windows or strict mode.
     pub fn should_dock_hide(&self) -> bool {
         let mode = self.runtime.storage.get("dock.autohide_mode")
-            .and_then(|v| match v {
-                serde_json::Value::String(ref s) => Some(s.clone()),
-                _ => None,
-            })
+            .and_then(|v| v.as_str().map(str::to_string))
             .unwrap_or_else(|| "intellihide".to_string());
 
-        Self::eval_should_dock_hide(
+        Self::eval_should_autohide(
             self.dock_autohide,
             self.dock_hovered,
             self.dock_last_leave,
@@ -234,17 +165,22 @@ impl WaylandApp {
         let should_hide = self.should_dock_hide();
         let autohide = self.dock_autohide;
         let is_hidden = self.dock_hidden;
+        let visible_ez = Self::eval_effective_exclusive_zone(autohide, false, true, target_dock_h);
 
         if !autohide {
             self.dock_last_leave = None;
-            if is_hidden || self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h) {
+            if is_hidden
+                || self.dock_applied_exclusive_zone != visible_ez
+                || self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h)
+            {
                 self.dock_hidden = false;
+                self.dock_applied_exclusive_zone = visible_ez;
                 if let Some(ref mut dock) = self.dock {
                     Self::set_dock_thickness(dock, edge, target_dock_h);
                     dock.computed_boxes.clear();
                     dock.damage_ring.reset();
                     dock.surface.set_margin(0, 0, 0, 0);
-                    dock.surface.set_exclusive_zone(target_dock_h as i32);
+                    dock.surface.set_exclusive_zone(visible_ez);
                     dock.surface.wl_surface().set_input_region(None);
                     dock.surface.commit();
                 }
@@ -255,6 +191,7 @@ impl WaylandApp {
 
         if should_hide && !is_hidden {
             self.dock_hidden = true;
+            self.dock_applied_exclusive_zone = 0;
             if let Some(ref mut dock) = self.dock {
                 Self::set_dock_thickness(dock, edge, 16);
                 dock.computed_boxes.clear();
@@ -263,7 +200,7 @@ impl WaylandApp {
                 dock.surface.set_exclusive_zone(0);
 
                 let region = self.compositor_state.wl_compositor().create_region(&self.qh, ());
-                let len = dock.width.max(dock.height).max(self.screen_width).max(self.screen_height).max(1920) as i32;
+                let len = dock.width.max(dock.height).max(self.screen_width).max(self.screen_height).max(3840) as i32;
                 let (rx, ry, rw, rh) = edge.reveal_strip(len);
                 region.add(rx, ry, rw, rh);
                 dock.surface.wl_surface().set_input_region(Some(&region));
@@ -273,24 +210,30 @@ impl WaylandApp {
             self.draw_dock()?;
         } else if !should_hide && is_hidden {
             self.dock_hidden = false;
+            self.dock_applied_exclusive_zone = visible_ez;
             if let Some(ref mut dock) = self.dock {
                 Self::set_dock_thickness(dock, edge, target_dock_h);
                 dock.computed_boxes.clear();
                 dock.damage_ring.reset();
                 dock.surface.set_margin(0, 0, 0, 0);
-                // Reserva exclusive_zone dinamicamente para redimensionar as janelas tile ao revelar a dock
-                dock.surface.set_exclusive_zone(target_dock_h as i32);
+                // Reserva exclusive_zone na revelação para redimensionar as janelas dinamicamente
+                dock.surface.set_exclusive_zone(visible_ez);
                 dock.surface.wl_surface().set_input_region(None);
                 dock.surface.commit();
             }
             self.draw_dock()?;
-        } else if !should_hide && !is_hidden && self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h) {
+        } else if !should_hide
+            && !is_hidden
+            && (self.dock_applied_exclusive_zone != visible_ez
+                || self.dock.as_ref().is_some_and(|d| Self::dock_thickness(d, edge) != target_dock_h))
+        {
+            self.dock_applied_exclusive_zone = visible_ez;
             if let Some(ref mut dock) = self.dock {
                 Self::set_dock_thickness(dock, edge, target_dock_h);
                 dock.computed_boxes.clear();
                 dock.damage_ring.reset();
                 dock.surface.set_margin(0, 0, 0, 0);
-                dock.surface.set_exclusive_zone(target_dock_h as i32);
+                dock.surface.set_exclusive_zone(visible_ez);
                 dock.surface.wl_surface().set_input_region(None);
                 dock.surface.commit();
             }
@@ -340,11 +283,14 @@ impl WaylandApp {
             output.as_ref(),
         );
 
+        let initial_ez = Self::eval_effective_exclusive_zone(autohide, false, true, thickness);
+        self.dock_applied_exclusive_zone = initial_ez;
+
         layer_surface.set_anchor(edge.anchor());
         layer_surface.set_margin(0, 0, margin_bottom, 0);
         let (width, height) = edge.size(thickness);
         layer_surface.set_size(width, height);
-        layer_surface.set_exclusive_zone(thickness as i32);
+        layer_surface.set_exclusive_zone(initial_ez);
         layer_surface.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer_surface.commit();
 
@@ -581,6 +527,10 @@ impl WaylandApp {
 
     /// Destroys the persistent dock layer surface.
     pub fn destroy_dock(&mut self) {
+        self.dock_hidden = false;
+        self.dock_hovered = false;
+        self.dock_last_leave = None;
+        self.dock_applied_exclusive_zone = 0;
         if let Some(mut dock) = self.dock.take() {
             self.release_egl_surface(&mut dock.egl_surface);
             drop(dock);

@@ -230,6 +230,71 @@ def test_qs_parity_widgets():
     print("  ✓ Todos os widgets de paridade Quickshell verificados com sucesso.\n")
 
 
+def test_ux_v2_shell_improvements():
+    print("[10/10] Melhorias UX v2 (autohide smart, network ícone, app_launcher, launcher minimalista)...")
+    cfg = json.loads(read("config.json"))
+    bar = cfg["bar"]
+    launcher_cfg = cfg["launcher"]
+
+    # 1. Auto-hide da barra em modo smart
+    assert bar.get("autohide_mode") == "smart", f"bar.autohide_mode deve ser 'smart', obtido {bar.get('autohide_mode')!r}"
+
+    # 2. Rede sem texto por padrão (apenas ícone) e nenhum preset em formats.luau sobrescrevendo label_mode
+    net_cfg = bar["network"]
+    assert net_cfg.get("label_mode") == "none", f"bar.network.label_mode deve ser 'none', obtido {net_cfg.get('label_mode')!r}"
+    assert net_cfg.get("show_signal") is False, "bar.network.show_signal deve ser false"
+    formats_src = read("bar/formats.luau")
+    assert "label_mode" not in formats_src, "bar/formats.luau não deve sobrescrever bar.network.label_mode"
+
+    # 3. Widget app_launcher no topo-esquerdo (1º item de Registry.list, left slot 1)
+    reg_src = read("bar/widgets.luau")
+    m_list = re.search(r"Registry\.list\s*=\s*\{([\s\S]+?)\n\}", reg_src)
+    assert m_list, "Registry.list não encontrado em bar/widgets.luau"
+    first_id = re.search(r'\bid\s*=\s*"([^"]+)"', m_list.group(1))
+    assert first_id and first_id.group(1) == "app_launcher", (
+        f"app_launcher deve ser o primeiro item de Registry.list, obtido {first_id.group(1) if first_id else None!r}"
+    )
+    assert re.search(
+        r'id = "app_launcher"[^\n]*default_position = "left"[^\n]*default_slot = 1[^\n]*default_enabled = true[^\n]*module = "bar/app_launcher"[^\n]*deps = \{\s*\}',
+        reg_src,
+    ), "app_launcher deve estar em left slot 1 com deps = {} e default_enabled = true"
+
+    al_src = read("bar/app_launcher.luau")
+    assert al_src.startswith("--!strict"), "bar/app_launcher.luau sem --!strict"
+    assert '"zenith_app_launcher_widget"' in al_src
+    assert 'Store.get("bar.app_launcher.enabled"' in al_src
+    assert 'Common.hidden("zenith_app_launcher_widget")' in al_src
+    assert 'Store.get("bar.app_launcher.icon", "")' in al_src
+    assert "Common.icon_size(compact)" in al_src
+    assert "Common.icon_color()" in al_src
+    assert 'on_click = "popup:toggle:Launcher"' in al_src
+    assert "Launcher de Aplicativos" in al_src
+    assert re.search(r"^return AppLauncher\s*$", al_src, re.M), "bar/app_launcher.luau deve exportar AppLauncher"
+
+    al_cfg = bar.get("app_launcher", {})
+    assert al_cfg == {"enabled": True, "icon": "", "position": "left", "slot": 1}, (
+        f"bar.app_launcher divergente em config.json: {al_cfg!r}"
+    )
+
+    # 4. Launcher minimalista quando pesquisa está vazia
+    assert launcher_cfg.get("show_results_when_empty") is False, (
+        "launcher.show_results_when_empty deve ser false em config.json"
+    )
+    launcher_src = read("overlays/Launcher.luau")
+    assert 'Store.get("launcher.show_results_when_empty", false) == true' in launcher_src
+    assert "local has_query = #query > 0" in launcher_src
+    assert "local show_results = is_prev or has_query or cfg.show_results_when_empty" in launcher_src
+    assert "if not show_results then" in launcher_src
+    assert "if not is_prev and show_results then" in launcher_src
+    assert "if show_results and show_preview then" in launcher_src
+    assert "local win_h = if show_results then base_h else 78" in launcher_src
+
+    launcher_page_src = read("settings/pages/launcher.luau")
+    assert '"toggle_launcher_show_results_when_empty"' in launcher_page_src
+    assert '"launcher.show_results_when_empty"' in launcher_page_src
+    print("  ✓ Todas as 4 melhorias UX v2 verificadas.\n")
+
+
 def main():
     print("=" * 60)
     print("ZENITH SHELL — WIDGETS DA BARRA (FAST-PATH)")
@@ -243,6 +308,7 @@ def main():
     test_slot_boundary_gap()
     test_small_widgets_new_options()
     test_qs_parity_widgets()
+    test_ux_v2_shell_improvements()
     print("ALL BAR WIDGET TESTS PASSED (Exit Code 0)")
 
 

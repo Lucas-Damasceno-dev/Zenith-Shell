@@ -1,67 +1,160 @@
-//! Auto-ocultar da barra: colisão com janelas, hover e visibilidade.
+//! Auto-ocultar da barra e utilitários compartilhados com a dock: colisão com janelas, hover e visibilidade.
 
 use super::*;
 
-impl WaylandApp {
-    /// Evaluates whether any window on a specific output collides with the top bar area.
-    pub fn has_bar_window_collision_for_output(&self, output_name: &str) -> bool {
-        let monitors = zenith_services::HyprlandService::monitors();
-        let mon = monitors.iter().find(|m| m.name == output_name || output_name.is_empty() || output_name == "default");
-        let (mon_x, mon_y, mon_w) = if let Some(m) = mon {
-            (m.x, m.y, m.width as i32)
-        } else {
-            (0, 0, self.screen_width as i32)
-        };
+/// Borda da tela usada para calcular colisão de auto-ocultar (barra ou dock).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoHideEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
 
-        let ws = zenith_services::HyprlandService::workspaces_snapshot();
-        let active_ws = ws
-            .workspaces
-            .iter()
-            .find(|w| (w.monitor == output_name || output_name == "default") && w.active)
-            .map(|w| w.id)
-            .unwrap_or(ws.active);
-        let clients = zenith_services::HyprlandService::clients_snapshot();
-        let bar_height = self.get_bar_height() as i32;
-        let gaps = zenith_services::HyprlandService::gaps_out() as i32;
-        let bar_threshold_top = bar_height + gaps + 16;
-        let mon_h = mon.map(|m| m.height as i32).unwrap_or(self.screen_height as i32);
-        let is_bottom = self.get_bar_anchor().contains(Anchor::BOTTOM);
-        let bar_threshold_bottom = mon_h - (bar_height + gaps + 16);
-
-        for c in clients {
-            if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") {
-                continue;
-            }
-            if c.workspace_id != active_ws {
-                continue;
-            }
-            if c.fullscreen {
-                return true;
-            }
-            let win_top = c.at.1 - mon_y;
-            let win_bottom = win_top + c.size.1;
-            let win_left = c.at.0 - mon_x;
-            let win_right = win_left + c.size.0;
-            let overlap_x = win_left < mon_w && win_right > 0;
-
-            if !overlap_x {
-                continue;
-            }
-
-            if is_bottom {
-                if win_bottom > bar_threshold_bottom && win_top < mon_h {
-                    return true;
-                }
-            } else {
-                if win_top < bar_threshold_top && win_bottom > 0 {
-                    return true;
-                }
-            }
+impl From<DockEdge> for AutoHideEdge {
+    fn from(edge: DockEdge) -> Self {
+        match edge {
+            DockEdge::Bottom => Self::Bottom,
+            DockEdge::Left => Self::Left,
+            DockEdge::Right => Self::Right,
         }
-        false
+    }
+}
+
+impl AutoHideEdge {
+    /// Mapeia a âncora da barra para a borda correspondente.
+    pub fn from_bar_anchor(anchor: Anchor) -> Self {
+        if anchor.contains(Anchor::BOTTOM) && !anchor.contains(Anchor::TOP) {
+            Self::Bottom
+        } else if anchor.contains(Anchor::LEFT) && !anchor.contains(Anchor::RIGHT) {
+            Self::Left
+        } else if anchor.contains(Anchor::RIGHT) && !anchor.contains(Anchor::LEFT) {
+            Self::Right
+        } else {
+            Self::Top
+        }
+    }
+}
+
+/// Resolve o workspace ativo/visível de um monitor a partir do snapshot do compositor.
+pub(crate) fn resolve_active_ws(ws: &zenith_services::WorkspacesSnapshot, mon_name: &str) -> i32 {
+    ws.visible_by_monitor
+        .get(mon_name)
+        .copied()
+        .or_else(|| {
+            ws.workspaces
+                .iter()
+                .find(|w| (w.monitor == mon_name || mon_name.is_empty() || mon_name == "default") && w.active)
+                .map(|w| w.id)
+        })
+        .unwrap_or(ws.active)
+}
+
+/// Lê e normaliza o delay de auto-hide em milissegundos (0..=3000 ms).
+pub(crate) fn read_autohide_delay_ms(
+    storage: &zenith_runtime::storage::StorageEngine,
+    key: &str,
+    default_ms: u64,
+) -> std::time::Duration {
+    let ms = storage
+        .get(key)
+        .and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_f64().map(|f| f.round().max(0.0) as u64))
+                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        })
+        .unwrap_or(default_ms)
+        .clamp(0, 3000);
+    std::time::Duration::from_millis(ms)
+}
+
+/// Avalia de forma pura se alguma janela em `clients` colide com a borda `edge` no monitor `(mon_x, mon_y, mon_w, mon_h)`.
+pub fn eval_edge_window_collision(
+    clients: &[zenith_services::ClientItem],
+    active_ws: i32,
+    monitor: (i32, i32, i32, i32),
+    edge: AutoHideEdge,
+    thickness: i32,
+    gaps: i32,
+) -> bool {
+    let (mon_x, mon_y, mon_w, mon_h) = monitor;
+    let reach = thickness + gaps + 16;
+
+    for c in clients {
+        if c.hidden || c.workspace_id < 0 || c.workspace_name.starts_with("special") || c.workspace_id != active_ws {
+            continue;
+        }
+        if c.fullscreen {
+            return true;
+        }
+        let win_left = c.at.0 - mon_x;
+        let win_right = win_left + c.size.0;
+        let win_top = c.at.1 - mon_y;
+        let win_bottom = win_top + c.size.1;
+        if !(win_left < mon_w && win_right > 0 && win_top < mon_h && win_bottom > 0) {
+            continue;
+        }
+        if !c.floating {
+            return true;
+        }
+        let hits = match edge {
+            AutoHideEdge::Top => win_top < reach && win_bottom > 0,
+            AutoHideEdge::Bottom => win_bottom > mon_h - reach && win_top < mon_h,
+            AutoHideEdge::Left => win_left < reach && win_right > 0,
+            AutoHideEdge::Right => win_right > mon_w - reach && win_left < mon_w,
+        };
+        if hits {
+            return true;
+        }
+    }
+    false
+}
+
+impl WaylandApp {
+    /// Avalia colisão de janela contra uma borda específica de um monitor (compartilhado entre barra e dock).
+    pub(crate) fn has_edge_window_collision(
+        &self,
+        mon: Option<&zenith_services::MonitorItem>,
+        fallback_name: &str,
+        edge: AutoHideEdge,
+        thickness: i32,
+    ) -> bool {
+        let (mon_x, mon_y, mon_w, mon_h, mon_name) = if let Some(m) = mon {
+            (m.x, m.y, m.width as i32, m.height as i32, m.name.as_str())
+        } else {
+            (0, 0, self.screen_width as i32, self.screen_height as i32, fallback_name)
+        };
+        let ws = zenith_services::HyprlandService::workspaces_snapshot();
+        let active_ws = resolve_active_ws(&ws, mon_name);
+        let clients = zenith_services::HyprlandService::clients_snapshot();
+        let gaps = zenith_services::HyprlandService::gaps_out() as i32;
+
+        eval_edge_window_collision(
+            &clients,
+            active_ws,
+            (mon_x, mon_y, mon_w, mon_h),
+            edge,
+            thickness,
+            gaps,
+        )
     }
 
-    /// Evaluates whether any window on the active workspace collides with the top bar area.
+    /// Evaluates whether any window on a specific output collides with the bar area.
+    pub fn has_bar_window_collision_for_output(&self, output_name: &str) -> bool {
+        let monitors = zenith_services::HyprlandService::monitors();
+        let mon = monitors
+            .iter()
+            .find(|m| m.name == output_name)
+            .or_else(|| {
+                (output_name.is_empty() || output_name == "default")
+                    .then(|| monitors.iter().find(|m| m.focused).or_else(|| monitors.first()))
+                    .flatten()
+            });
+        let edge = AutoHideEdge::from_bar_anchor(self.get_bar_anchor());
+        self.has_edge_window_collision(mon, output_name, edge, self.get_bar_height() as i32)
+    }
+
+    /// Evaluates whether any window on the active workspace collides with the bar area.
     pub fn has_bar_window_collision(&self) -> bool {
         if self.bars.is_empty() {
             return self.has_bar_window_collision_for_output("");
@@ -71,13 +164,35 @@ impl WaylandApp {
 
     /// Returns the auto-hide delay duration from storage or default 450ms.
     pub fn get_autohide_delay(&self) -> std::time::Duration {
-        let ms = self.runtime.storage.get("bar.autoHideDelayMs")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(450);
-        std::time::Duration::from_millis(ms)
+        read_autohide_delay_ms(&self.runtime.storage, "bar.autoHideDelayMs", 450)
     }
 
-    /// Evaluates whether the top bar should automatically hide based on overlapping windows or strict mode.
+    /// Avaliação pura compartilhada entre barra e dock: decide se a superfície deve ocultar.
+    pub fn eval_should_autohide(
+        autohide_enabled: bool,
+        hovered: bool,
+        last_leave: Option<std::time::Instant>,
+        delay: std::time::Duration,
+        now: std::time::Instant,
+        mode: &str,
+        has_collision: bool,
+    ) -> bool {
+        if !autohide_enabled || hovered {
+            return false;
+        }
+        if let Some(leave_time) = last_leave {
+            if now.duration_since(leave_time) < delay {
+                return false;
+            }
+        }
+        if mode.trim().eq_ignore_ascii_case("always") {
+            true
+        } else {
+            has_collision
+        }
+    }
+
+    /// Evaluates whether the bar should automatically hide based on overlapping windows or strict mode.
     pub fn should_bar_hide(&self) -> bool {
         if !self.bar_autohide {
             return false;
@@ -100,24 +215,20 @@ impl WaylandApp {
                 return false;
             }
         }
-        if let Some(leave_time) = self.bar_last_leave {
-            if leave_time.elapsed() < self.get_autohide_delay() {
-                return false;
-            }
-        }
 
         let mode = self.runtime.storage.get("bar.autohide_mode")
-            .and_then(|v| match v {
-                serde_json::Value::String(ref s) => Some(s.clone()),
-                _ => None,
-            })
+            .and_then(|v| v.as_str().map(str::to_string))
             .unwrap_or_else(|| "smart".to_string());
 
-        if mode.eq_ignore_ascii_case("always") {
-            true
-        } else {
-            self.has_bar_window_collision()
-        }
+        Self::eval_should_autohide(
+            self.bar_autohide,
+            self.bar_hovered,
+            self.bar_last_leave,
+            self.get_autohide_delay(),
+            std::time::Instant::now(),
+            &mode,
+            self.has_bar_window_collision(),
+        )
     }
 
     /// Helper to reset hover tracking state and arm leave timestamps.
@@ -175,11 +286,11 @@ impl WaylandApp {
         let exclusive_setting = self.runtime.storage.get("bar.exclusive_zone")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
-        let visible_ez = if exclusive_setting { target_bar_h as i32 } else { 0 };
+        let visible_ez = Self::eval_effective_exclusive_zone(autohide, false, exclusive_setting, target_bar_h);
 
         if !autohide {
             self.bar_last_leave = None;
-            if is_hidden || self.bars.iter().any(|b| b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
+            if is_hidden || self.bars.iter().any(|b| b.is_hidden || b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
                 self.bar_hidden = false;
                 for bar in &mut self.bars {
                     bar.is_hidden = false;
@@ -217,7 +328,7 @@ impl WaylandApp {
 
                 let region = self.compositor_state.wl_compositor().create_region(&self.qh, ());
                 let reg_y = if is_bottom { 12 - trigger_h } else { 0 };
-                region.add(0, reg_y, bar.width.max(self.screen_width).max(1920) as i32, trigger_h);
+                region.add(0, reg_y, bar.width.max(self.screen_width).max(3840) as i32, trigger_h);
                 bar.surface.wl_surface().set_input_region(Some(&region));
                 region.destroy();
                 bar.surface.commit();
@@ -233,15 +344,16 @@ impl WaylandApp {
                 bar.computed_boxes.clear();
                 bar.damage_ring.reset();
                 bar.surface.set_size(0, target_bar_h);
-                // Reserva exclusive_zone imediatamente na revelação para sincronizar o redimensionamento da janela com a barra
+                // Reserva exclusive_zone na revelação para redimensionar as janelas dinamicamente
                 bar.surface.set_exclusive_zone(visible_ez);
                 bar.surface.wl_surface().set_input_region(None);
                 bar.surface.commit();
             }
             self.draw()?;
             return Ok(true);
-        } else if !should_hide && !is_hidden && self.bars.iter().any(|b| b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
+        } else if !should_hide && !is_hidden && self.bars.iter().any(|b| b.is_hidden || b.height != target_bar_h || b.applied_exclusive_zone != visible_ez) {
             for bar in &mut self.bars {
+                bar.is_hidden = false;
                 bar.height = target_bar_h;
                 bar.applied_exclusive_zone = visible_ez;
                 bar.computed_boxes.clear();

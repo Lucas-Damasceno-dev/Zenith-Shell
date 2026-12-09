@@ -1019,14 +1019,35 @@ fn spawn_event_listener(
                         info!("Connected to Hyprland event stream: {}", event_sock.display());
                         backoff = Duration::from_millis(50);
 
+                        // Timeout curto para detectar movimentação/redimensionamento de janelas floating
+                        // (Hyprland não emite evento no socket2 ao arrastar ou redimensionar janelas float).
+                        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+
                         // Resynchronize state upon fresh connection
                         resync_hyprland_state(&cmd_sock, &state);
 
-                        let reader = BufReader::new(stream);
-                        for line in reader.lines() {
-                            match line {
-                                Ok(line) => {
-                                    handle_event_line(&line, &cmd_sock, &state);
+                        let mut reader = BufReader::new(stream);
+                        let mut line = String::new();
+                        loop {
+                            line.clear();
+                            match reader.read_line(&mut line) {
+                                Ok(0) => {
+                                    warn!("Hyprland event socket closed (EOF)");
+                                    break;
+                                }
+                                Ok(_) => {
+                                    let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+                                    handle_event_line(trimmed, &cmd_sock, &state);
+                                }
+                                Err(e)
+                                    if e.kind() == std::io::ErrorKind::WouldBlock
+                                        || e.kind() == std::io::ErrorKind::TimedOut =>
+                                {
+                                    if has_floating_client(&state)
+                                        && resync_clients_if_geometry_changed(&cmd_sock, &state)
+                                    {
+                                        notify_change();
+                                    }
                                 }
                                 Err(e) => {
                                     warn!("Hyprland event socket read error: {}", e);
@@ -1400,6 +1421,41 @@ fn resync_clients(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) {
         let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
         w.clients = clients;
     }
+}
+
+/// Retorna `true` se existir ao menos uma janela floating visível no snapshot atual.
+fn has_floating_client(state: &Arc<RwLock<HyprlandState>>) -> bool {
+    let r = state.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    r.clients.iter().any(|c| c.floating && !c.hidden)
+}
+
+/// Compara apenas os campos relevantes para colisão de auto-hide/layout entre dois snapshots de clientes.
+pub(crate) fn clients_geometry_changed(prev: &[ClientItem], next: &[ClientItem]) -> bool {
+    if prev.len() != next.len() {
+        return true;
+    }
+    prev.iter().zip(next.iter()).any(|(a, b)| {
+        a.address != b.address
+            || a.workspace_id != b.workspace_id
+            || a.at != b.at
+            || a.size != b.size
+            || a.floating != b.floating
+            || a.hidden != b.hidden
+            || a.fullscreen != b.fullscreen
+    })
+}
+
+/// Atualiza `clients` via `j/clients` e retorna `true` apenas se a geometria/estado mudou.
+fn resync_clients_if_geometry_changed(cmd_sock: &Path, state: &Arc<RwLock<HyprlandState>>) -> bool {
+    if let Ok(resp) = send_socket_command(cmd_sock, "j/clients") {
+        let clients = parse_clients_json(&resp);
+        let mut w = state.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if clients_geometry_changed(&w.clients, &clients) {
+            w.clients = clients;
+            return true;
+        }
+    }
+    false
 }
 
 /// Re-query workspaces list via command socket to synchronize window counts and list.
@@ -1889,5 +1945,33 @@ mod tests {
         assert!(HyprlandService::is_overrides_wired_in(&hypr_lua));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_clients_geometry_changed_detects_floating_move_and_resize() {
+        let base = ClientItem {
+            address: "0xabc".to_string(),
+            class: "foot".to_string(),
+            initial_class: "foot".to_string(),
+            title: "Terminal".to_string(),
+            workspace_id: 1,
+            workspace_name: "1".to_string(),
+            monitor: 0,
+            pid: 1234,
+            floating: true,
+            hidden: false,
+            fullscreen: false,
+            at: (300, 200),
+            size: (600, 400),
+        };
+        assert!(!clients_geometry_changed(&[base.clone()], &[base.clone()]));
+
+        let mut moved_to_bar = base.clone();
+        moved_to_bar.at = (300, 0);
+        assert!(clients_geometry_changed(&[base.clone()], &[moved_to_bar]));
+
+        let mut resized_to_dock = base.clone();
+        resized_to_dock.size = (600, 560);
+        assert!(clients_geometry_changed(&[base], &[resized_to_dock]));
     }
 }

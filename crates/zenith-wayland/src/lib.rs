@@ -433,6 +433,7 @@ pub struct WaylandApp {
     pub dock_autohide: bool,
     pub dock_hovered: bool,
     pub dock_hidden: bool,
+    pub dock_applied_exclusive_zone: i32,
     pub dock_last_leave: Option<std::time::Instant>,
     /// Saída e borda com que a superfície atual do dock foi criada (mudou → recria)
     pub dock_placement: (Option<String>, DockEdge),
@@ -615,6 +616,7 @@ impl WaylandApp {
             dock_autohide: false,
             dock_hovered: false,
             dock_hidden: false,
+            dock_applied_exclusive_zone: 0,
             dock_last_leave: None,
             dock_placement: (None, DockEdge::Bottom),
             bar_autohide: false,
