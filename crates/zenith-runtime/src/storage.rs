@@ -471,6 +471,17 @@ impl StorageEngine {
         self.cache.read().unwrap_or_else(PoisonError::into_inner).get(key).cloned()
     }
 
+    /// Retorna o valor original declarado no `config.json` para `key` (ignora overrides de runtime).
+    pub fn get_default(&self, key: &str) -> Option<JsonValue> {
+        let key = Self::canonical_key(key);
+        if Self::is_ephemeral_key(key) {
+            return None;
+        }
+        let parts = split_path(key);
+        let cfg = self.config_root.read().unwrap_or_else(PoisonError::into_inner);
+        tree_get(&cfg, &parts).cloned()
+    }
+
     /// Define um override (objeto sobre objeto faz merge profundo) e persiste com debounce de 100ms.
     pub fn set(&self, key: &str, val: JsonValue) -> Result<(), std::io::Error> {
         let key = Self::canonical_key(key);
@@ -793,6 +804,17 @@ pub fn setup_storage_bindings(
         }
     })?;
     storage_table.set("get", get_fn)?;
+
+    // Zenith.Storage.get_default(key)
+    let eng_def = Arc::clone(&engine);
+    let get_default_fn = lua.create_function(move |lua, key: String| {
+        if let Some(json_val) = eng_def.get_default(&key) {
+            json_to_lua(lua, &json_val)
+        } else {
+            Ok(LuaValue::Nil)
+        }
+    })?;
+    storage_table.set("get_default", get_default_fn)?;
 
     // Zenith.Storage.set(key, val)
     let eng_set = Arc::clone(&engine);
@@ -1258,5 +1280,50 @@ mod tests {
         assert!(engine.has("bar.poison_test_key"));
         assert!(engine.remove("bar.poison_test_key").unwrap());
         assert!(!engine.has("bar.poison_test_key"));
+    }
+
+    #[test]
+    fn test_get_default_returns_config_value_before_and_after_set() -> Result<(), LuaError> {
+        let cfg = serde_json::json!({
+            "bar": { "geometry": { "height": 36 }, "format_preset": "compact" },
+            "appearance": { "darkMode": true }
+        });
+        let (engine, _config_file, dir) = isolated_with_config("get_default", cfg);
+
+        assert_eq!(engine.get_default("bar.geometry.height"), Some(JsonValue::from(36)));
+        assert_eq!(engine.get_default("barHeight"), Some(JsonValue::from(36)));
+        assert_eq!(engine.get_default("appearance.darkMode"), Some(JsonValue::Bool(true)));
+        assert_eq!(engine.get_default("bar.nonexistent"), None);
+
+        engine.set("bar.geometry.height", JsonValue::from(48)).unwrap();
+        engine.set("appearance.darkMode", JsonValue::Bool(false)).unwrap();
+        engine.set("bar.runtime_only", JsonValue::from("abc")).unwrap();
+
+        assert_eq!(engine.get("bar.geometry.height"), Some(JsonValue::from(48)));
+        assert_eq!(engine.get_default("bar.geometry.height"), Some(JsonValue::from(36)));
+        assert_eq!(engine.get_default("appearance.darkMode"), Some(JsonValue::Bool(true)));
+        assert_eq!(engine.get_default("bar.runtime_only"), None);
+
+        let lua = Lua::new();
+        let zenith_tbl = lua.create_table()?;
+        setup_storage_bindings(&lua, &zenith_tbl, Arc::new(engine))?;
+        lua.globals().set("Zenith", zenith_tbl)?;
+
+        let out: String = lua
+            .load(
+                r#"
+            local S = Zenith.Storage
+            local before = tostring(S.get("bar.geometry.height")) .. ":" .. tostring(S.get_default("bar.geometry.height"))
+            S.set("bar.geometry.height", 52)
+            local after = tostring(S.get("bar.geometry.height")) .. ":" .. tostring(S.get_default("bar.geometry.height"))
+            local missing = tostring(S.get_default("bar.runtime_only")) .. ":" .. tostring(S.get_default("missing.key"))
+            return before .. "|" .. after .. "|" .. missing
+        "#,
+            )
+            .eval()?;
+        assert_eq!(out, "48:36|52:36|nil:nil");
+
+        let _ = fs::remove_dir_all(dir);
+        Ok(())
     }
 }

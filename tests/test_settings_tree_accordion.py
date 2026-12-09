@@ -75,22 +75,33 @@ class TestSettingsTreeAccordion(unittest.TestCase):
         self.assertIn("height = 32", self.init_src)
 
     def test_init_tree_subtopics(self):
-        """Tree navigation subtopics for Barra and Hyprland."""
+        """Tree navigation subtopics defined in Registry.subitems and consumed by init.luau."""
         self.assertIn('"nav_sub_" .. parent_id .. "_" .. sub.id', self.init_src)
         self.assertIn('"nav_item_" .. cat.id', self.init_src)
+        self.assertIn("Registry.subitems", self.init_src)
+        self.assertIn("subitems_map[cat.id]", self.init_src)
 
-        # Barra subtopics
-        for tab in ["formats", "geometry", "clusters", "behavior"]:
-            self.assertIn(f'id = "{tab}"', self.init_src)
+        m_sub = re.search(
+            r"Registry\.subitems\s*=\s*\{([\s\S]+?)\n\}\s*::\s*\{\s*\[string\]:\s*\{\s*SubItem\s*\}\s*\}",
+            self.registry_src,
+        )
+        self.assertIsNotNone(m_sub, "Registry.subitems table missing in registry.luau")
+        sub_block = m_sub.group(1)
 
-        # Hypr subtopics
-        for tab in ["geral", "decoracao", "animacoes", "entrada", "overrides"]:
-            self.assertIn(f'id = "{tab}"', self.init_src)
+        expected = {
+            "bar": ["formats", "geometry", "clusters", "behavior"],
+            "hyprland": ["geral", "decoracao", "animacoes", "entrada", "regras", "overrides"],
+            "dock": ["all", "general", "behavior", "pinned"],
+        }
+        for parent, tabs in expected.items():
+            m_parent = re.search(rf"{parent}\s*=\s*\{{([\s\S]+?)\n    \}}", sub_block)
+            self.assertIsNotNone(m_parent, f"Registry.subitems missing '{parent}'")
+            p_body = m_parent.group(1)
+            for tab in tabs:
+                self.assertIn(f'id = "{tab}"', p_body)
 
         # Tree toggle ephemeral keys and arrow glyphs (dynamic per cat.id: bar, dock, hyprland)
         self.assertIn('"ephemeral:settings.tree." .. cat.id', self.init_src)
-        for dtab in ["all", "general", "behavior", "pinned"]:
-            self.assertIn(f'id = "{dtab}"', self.init_src)
         self.assertIn("▾", self.init_src)
         self.assertIn("▸", self.init_src)
 

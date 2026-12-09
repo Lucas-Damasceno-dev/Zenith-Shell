@@ -19,6 +19,7 @@ WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ZENITH_DIR = os.path.join(WORKSPACE_ROOT, "config", "zenith")
 HYPR_APPLY_PATH = os.path.join(ZENITH_DIR, "core", "hypr_apply.luau")
 HYPR_PAGE_PATH = os.path.join(ZENITH_DIR, "settings", "pages", "hyprland.luau")
+HYPR_PAGE_DIR = os.path.join(ZENITH_DIR, "settings", "pages", "hyprland")
 REGISTRY_PATH = os.path.join(ZENITH_DIR, "settings", "registry.luau")
 ZENITH_D_PATH = os.path.join(ZENITH_DIR, "zenith.d.luau")
 CONFIG_PATH = os.path.join(ZENITH_DIR, "config.json")
@@ -29,26 +30,39 @@ def read_file(path: str) -> str:
         return f.read()
 
 
+def read_hypr_page_files() -> list[tuple[str, str]]:
+    files = [("settings/pages/hyprland.luau", read_file(HYPR_PAGE_PATH))]
+    if os.path.isdir(HYPR_PAGE_DIR):
+        for fname in sorted(os.listdir(HYPR_PAGE_DIR)):
+            if fname.endswith(".luau"):
+                files.append(
+                    (f"settings/pages/hyprland/{fname}", read_file(os.path.join(HYPR_PAGE_DIR, fname)))
+                )
+    return files
+
+
 class TestHyprlandSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.hypr_apply_src = read_file(HYPR_APPLY_PATH)
-        cls.hypr_page_src = read_file(HYPR_PAGE_PATH)
+        cls.hypr_page_files = read_hypr_page_files()
+        cls.hypr_page_src = "\n".join(src for _, src in cls.hypr_page_files)
         cls.registry_src = read_file(REGISTRY_PATH)
         cls.zenith_d_src = read_file(ZENITH_D_PATH)
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             cls.config = json.load(f)
 
     def test_strict_mode(self):
-        """1. Ambos os arquivos Luau devem iniciar com diretiva --!strict."""
+        """1. Todos os arquivos Luau do módulo devem iniciar com diretiva --!strict."""
         self.assertTrue(
             self.hypr_apply_src.startswith("--!strict"),
             "core/hypr_apply.luau deve iniciar com --!strict",
         )
-        self.assertTrue(
-            self.hypr_page_src.startswith("--!strict"),
-            "settings/pages/hyprland.luau deve iniciar com --!strict",
-        )
+        for name, src in self.hypr_page_files:
+            self.assertTrue(
+                src.startswith("--!strict"),
+                f"{name} deve iniciar com --!strict",
+            )
 
     def test_design_system_and_security_hygiene(self):
         """2. Zero cores hex, zero Theme.border em controles/cartões, zero chamadas shell/spawn/hyprctl."""
@@ -61,10 +75,7 @@ class TestHyprlandSettings(unittest.TestCase):
             re.compile(r"\bZenith\.spawn\b"),
         ]
 
-        for name, src in [
-            ("core/hypr_apply.luau", self.hypr_apply_src),
-            ("settings/pages/hyprland.luau", self.hypr_page_src),
-        ]:
+        for name, src in [("core/hypr_apply.luau", self.hypr_apply_src), *self.hypr_page_files]:
             hex_matches = hex_pattern.findall(src)
             self.assertEqual(
                 hex_matches,
@@ -88,16 +99,17 @@ class TestHyprlandSettings(unittest.TestCase):
                 )
 
         # Regras de arquitetura das páginas de settings
-        self.assertNotIn(
-            'Zenith.import("settings/init")',
-            self.hypr_page_src,
-            "Página de configurações não pode importar settings/init (evita ciclo)",
-        )
-        self.assertNotIn(
-            "Zenith.TextInput(",
-            self.hypr_page_src,
-            "Campos de texto devem utilizar C.text_field em vez de TextInput cru",
-        )
+        for name, src in self.hypr_page_files:
+            self.assertNotIn(
+                'Zenith.import("settings/init")',
+                src,
+                f"{name}: página de configurações não pode importar settings/init (evita ciclo)",
+            )
+            self.assertNotIn(
+                "Zenith.TextInput(",
+                src,
+                f"{name}: campos de texto devem utilizar C.text_field em vez de TextInput cru",
+            )
 
     def test_catalog_keys_exist_in_config(self):
         """3. Todas as chaves hyprland.* em HyprApply.CATALOG devem existir em config.json."""

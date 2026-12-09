@@ -72,11 +72,16 @@ def test_components():
     hub = read("settings/init.luau")
     assert '"ephemeral:settings.search"' in hub, "busca deve ser efêmera"
     assert "settings_search_input" in hub and "settings_reset_page_btn" in hub, "hub sem busca ou restaurar página"
-    # Nenhuma página importa o hub (evita ciclo) e nenhuma desenha controle à mão fora dos componentes
-    for name in os.listdir(os.path.join(CONFIG_DIR, "settings", "pages")):
-        src = read(f"settings/pages/{name}")
-        assert 'Zenith.import("settings/init")' not in src, f"{name} não pode importar o hub"
-        assert "Zenith.TextInput(" not in src, f"{name}: campos de texto via C.text_field"
+    # Nenhuma página (ou submódulo) importa o hub (evita ciclo) e nenhuma desenha controle à mão fora dos componentes
+    pages_root = os.path.join(CONFIG_DIR, "settings", "pages")
+    for dirpath, _dirnames, filenames in os.walk(pages_root):
+        for name in sorted(filenames):
+            if not name.endswith(".luau"):
+                continue
+            rel_path = os.path.relpath(os.path.join(dirpath, name), CONFIG_DIR)
+            src = read(rel_path)
+            assert 'Zenith.import("settings/init")' not in src, f"{rel_path} não pode importar o hub"
+            assert "Zenith.TextInput(" not in src, f"{rel_path}: campos de texto via C.text_field"
     print("  ✓ Componentes modulares presentes; páginas sem TextInput à mão.\n")
 
 

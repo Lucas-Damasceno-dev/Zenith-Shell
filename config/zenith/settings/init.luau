@@ -190,7 +190,28 @@ local function render_page(cat: any): any
     return C.error_page(cat.id, cat.label, tostring(node))
 end
 
-type TreeSubItem = { id: string, label: string, store_key: string }
+type TreeSubItem = { id: string, label: string, store_key: string, keywords: string? }
+
+local DEFAULT_SUBTAB: { [string]: string } = {
+    bar = "formats",
+    hyprland = "geral",
+    dock = "all",
+    overlays = "all",
+    appearance = "all",
+    wallpaper = "all",
+    system = "all",
+}
+
+local function default_subtab_for(cat_id: string, sublist: { TreeSubItem }?): string
+    local mapped = DEFAULT_SUBTAB[cat_id]
+    if mapped then
+        return mapped
+    end
+    if type(sublist) == "table" and #sublist > 0 then
+        return sublist[1].id
+    end
+    return "all"
+end
 
 -- Subitens migrados para Registry.subitems (compatibilidade estática test_settings_tree_accordion.py:
 -- bar: id = "formats", id = "geometry", id = "clusters", id = "behavior";
@@ -216,7 +237,7 @@ local function build_breadcrumb(cat: any, domain_def: DomainDef): string
     local subitems_map = Registry.subitems or {}
     local sublist = subitems_map[cat.id]
     if type(sublist) == "table" and #sublist > 0 then
-        local def_tab = sublist[1].id
+        local def_tab = default_subtab_for(cat.id, sublist)
         local current_tab = tostring(Store.get(sublist[1].store_key, def_tab) or def_tab)
         for _, sub in ipairs(sublist) do
             if sub.id == current_tab then
@@ -249,8 +270,24 @@ local function Settings()
         return Registry.modified_count(cat, overrides)
     end
 
-    local function nav_sub_item(parent_id: string, sub: TreeSubItem, def_tab: string)
-        local current_tab = tostring(Store.get(sub.store_key, def_tab) or "")
+    local function select_deep_result(res: any, clear_search: boolean)
+        if not res or not res.category then
+            return
+        end
+        local cat = res.category
+        Store.set("ui.settings.category", cat.id)
+        if res.subitem then
+            Store.set("ephemeral:settings.tree." .. cat.id, true)
+            Store.set(res.subitem.store_key, res.subitem.id)
+        end
+        if clear_search then
+            Store.set(SEARCH_KEY, "")
+        end
+    end
+
+    local function nav_sub_item(parent_id: string, sub: TreeSubItem, def_tab: string?)
+        local fallback_tab = def_tab or default_subtab_for(parent_id, nil)
+        local current_tab = tostring(Store.get(sub.store_key, fallback_tab) or fallback_tab)
         local is_sub_active = active ~= nil and active.id == parent_id and current_tab == sub.id
         return Zenith.Box({
             id = "nav_sub_" .. parent_id .. "_" .. sub.id,
@@ -293,6 +330,8 @@ local function Settings()
                 or (cat.id == "bar" and active_domain == "barra")
                 or (cat.id == "hyprland" and active_domain == "hypr")
                 or (cat.id == "dock" and active_domain == "dock")
+                or (cat.id == "appearance" and active_domain == "visual")
+                or (cat.id == "system" and active_domain == "system")
             is_tree_open = Store.get(tree_key, def_open) == true
         end
 
@@ -389,6 +428,39 @@ local function Settings()
         return node, has_tree and is_tree_open
     end
 
+    local function nav_search_subitem(cat: any, sub: TreeSubItem)
+        local current_tab = tostring(Store.get(sub.store_key, default_subtab_for(cat.id, nil)) or "")
+        local is_sub_active = active ~= nil and active.id == cat.id and current_tab == sub.id
+        return Zenith.Box({
+            id = "nav_search_" .. cat.id .. "_" .. sub.id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "space_between",
+            width = "100%",
+            height = GENERAL_ITEM_H,
+            flex_shrink = 0,
+            padding = { horizontal = 9, vertical = 2 },
+            background = if is_sub_active then Theme.primary_container else "transparent",
+            border_width = 0,
+            border_radius = Theme.radius.md,
+            hover_background = if is_sub_active then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = function()
+                select_deep_result({ category = cat, subitem = sub }, false)
+            end,
+            children = {
+                Zenith.Text({
+                    text = cat.label .. " › " .. sub.label,
+                    font_size = Theme.font.body,
+                    font_weight = if is_sub_active then "medium" else "regular",
+                    color = if is_sub_active then Theme.text else Theme.text_muted,
+                    truncate = true,
+                    flex_grow = 1,
+                } :: any),
+            },
+        })
+    end
+
     local function group_label(text: string)
         return Zenith.Text({ text = text, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text_muted })
     end
@@ -398,10 +470,14 @@ local function Settings()
     local nav: { any } = {}
     if query ~= "" then
         local results: { any } = {}
-        local found = Registry.search(query)
-        for _, cat in ipairs(found) do
-            local node = nav_item(cat)
-            table.insert(results, node)
+        local found = Registry.search_deep(query)
+        for _, res in ipairs(found) do
+            if res.subitem then
+                table.insert(results, nav_search_subitem(res.category, res.subitem))
+            else
+                local node = nav_item(res.category)
+                table.insert(results, node)
+            end
         end
         if #results == 0 then
             table.insert(results, Zenith.Text({ id = "settings_search_empty", text = "Sem resultados para \"" .. query .. "\"", font_size = Theme.font.label, color = Theme.text_muted }))
@@ -479,7 +555,7 @@ local function Settings()
                     table.insert(list_items, node)
                     local sublist = subitems_map[cat.id]
                     if tree_open and type(sublist) == "table" and #sublist > 0 then
-                        local def_tab = sublist[1].id
+                        local def_tab = default_subtab_for(cat.id, sublist)
                         for _, sub in ipairs(sublist) do
                             table.insert(list_items, nav_sub_item(cat.id, sub, def_tab))
                         end
@@ -510,7 +586,7 @@ local function Settings()
                     table.insert(list_items, node)
                     local sublist = subitems_map[cat.id]
                     if tree_open and type(sublist) == "table" and #sublist > 0 then
-                        local def_tab = sublist[1].id
+                        local def_tab = default_subtab_for(cat.id, sublist)
                         for _, sub in ipairs(sublist) do
                             table.insert(list_items, nav_sub_item(cat.id, sub, def_tab))
                         end
@@ -796,10 +872,9 @@ local function Settings()
                                                         end,
                                                         on_submit = function(text: string)
                                                             local q = if text ~= "" then text else tostring(Store.get(SEARCH_KEY, "") or "")
-                                                            local first = Registry.search(q)[1]
+                                                            local first = Registry.search_deep(q)[1]
                                                             if first then
-                                                                Store.set("ui.settings.category", first.id)
-                                                                Store.set(SEARCH_KEY, "")
+                                                                select_deep_result(first, true)
                                                             end
                                                         end,
                                                     } :: any),

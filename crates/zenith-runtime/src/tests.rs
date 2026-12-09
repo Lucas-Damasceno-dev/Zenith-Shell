@@ -1510,7 +1510,7 @@ fn test_all_concave_bar_presets_eval() {
             .unwrap();
         assert_eq!(
             settings_check,
-            "Amostra ao vivo • Custom|Amostra ao vivo|Amostra ao vivo • Dinâmico • 3 ativos|Amostra ao vivo • Fixo • 7 vagas|true|true|true|true|true"
+            "Prévia • Custom|Prévia|Prévia • Dinâmico • 3 ativos|Prévia • Fixo • 7 vagas|true|true|true|true|true"
         );
 
         // 6. WorkspaceSwitcher: filtra id < 0, ordena por id e aumenta altura com > 6 workspaces

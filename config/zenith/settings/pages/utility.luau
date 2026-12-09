@@ -66,9 +66,6 @@ local function UtilityPage()
         }),
         C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_open_utility_overlay", "󰚩", "Abrir Utilidades", function()
-                    Zenith.action("popup:toggle:Utility")
-                end),
                 C.button("btn_open_recording_hud", "󰑋", "HUD de Gravação", function()
                     Zenith.action("popup:toggle:RecordingHud")
                 end),

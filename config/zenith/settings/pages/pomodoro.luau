@@ -45,9 +45,6 @@ local function PomodoroPage()
                     Store.set("services.pomodoro.remaining", dur * 60)
                     PomoEngine.reset(false)
                 end),
-                C.button("btn_pomodoro_calendar", "󰃶", "Calendário", function()
-                    Zenith.action("popup:toggle:Calendar")
-                end),
                 C.confirm_button("btn_pomodoro_reset_options", "󰦛", "Redefinir", function()
                     Store.batch("Redefinir Pomodoro", function()
                         Store.reset("bar.pomodoro")

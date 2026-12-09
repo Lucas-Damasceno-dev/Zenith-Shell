@@ -28,7 +28,7 @@ Verifies parity across:
    - Workspace Switcher (popup:toggle:WorkspaceSwitcher)
 4. Integration in weather.luau, window.luau, shortcuts.luau, and registry.luau:
    - weather.luau exposes bar.weather.click_action and popup:toggle:Weather
-   - window.luau exposes popup:toggle:WindowLayout
+   - window.luau exposes C.overlay_preview("preview_window_layout", "WindowLayout")
    - shortcuts.luau exposes popup:toggle:CheatSheet
    - registry.luau registers EXTRA_PREFIXES and EXTRA_KEYWORDS for newly mapped widgets.
 """
@@ -102,7 +102,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('"overlays.utility.color_format"', content)
         self.assertIn('"overlays.utility.ocr_lang"', content)
         self.assertIn('"overlays.utility.lens_provider"', content)
-        self.assertIn('"popup:toggle:Utility"', content)
+        self.assertIn('C.overlay_preview("preview_utility", "Utility")', content)
         self.assertIn('"popup:toggle:RecordingHud"', content)
 
     def test_pomodoro_page_contents(self):
@@ -115,7 +115,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('"services.pomodoro.break_duration_min"', content)
         self.assertIn('"services.pomodoro.running"', content)
         self.assertIn('"services.pomodoro.remaining"', content)
-        self.assertIn('"popup:toggle:Calendar"', content)
+        self.assertIn('C.overlay_preview("preview_calendar_pomodoro", "Calendar")', content)
 
     def test_kdeconnect_page_contents(self):
         """KDE Connect settings page must cover disconnect hiding and remote actions."""
@@ -123,7 +123,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('C.preview("kdeconnect_showcase_banner", "kdeconnect")', content)
         self.assertIn('C.enable_card("kdeconnect"', content)
         self.assertIn('"bar.kdeconnect.hide_when_disconnected"', content)
-        self.assertIn('"popup:toggle:Phone"', content)
+        self.assertIn('C.overlay_preview("preview_phone", "Phone")', content)
         self.assertIn('"--ring"', content)
         self.assertIn('"--ping"', content)
         self.assertIn('"--refresh"', content)
@@ -134,7 +134,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('C.preview("privacy_showcase_banner", "privacy")', content)
         self.assertIn('C.enable_card("privacy"', content)
         self.assertIn('"bar.privacy.always_show"', content)
-        self.assertIn('"popup:toggle:Audio"', content)
+        self.assertIn('C.overlay_preview("preview_audio_privacy", "Audio")', content)
 
     def test_degraded_page_contents(self):
         """Degraded settings page must cover always_show, force simulation, and errorlog shortcut."""
@@ -143,7 +143,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('C.enable_card("degraded"', content)
         self.assertIn('"bar.degraded.always_show"', content)
         self.assertIn('"system.degraded"', content)
-        self.assertIn('"popup:toggle:ErrorLog"', content)
+        self.assertIn('C.overlay_preview("preview_errorlog", "ErrorLog")', content)
         self.assertIn('"popup:toggle:SystemMonitor"', content)
 
     def test_taskbar_page_contents(self):
@@ -152,7 +152,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('C.preview("taskbar_showcase_banner", "taskbar")', content)
         self.assertIn('C.enable_card("taskbar"', content)
         self.assertIn('"bar.taskbar.max_items"', content)
-        self.assertIn('"popup:toggle:Expose"', content)
+        self.assertIn('C.overlay_preview("preview_expose_taskbar", "Expose")', content)
 
     def test_overview_page_contents(self):
         """Overview settings page must cover show_label and expose/launcher shortcuts."""
@@ -160,7 +160,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('C.preview("overview_showcase_banner", "overview")', content)
         self.assertIn('C.enable_card("overview"', content)
         self.assertIn('"bar.overview.show_label"', content)
-        self.assertIn('"popup:toggle:Expose"', content)
+        self.assertIn('C.overlay_preview("preview_expose_overview", "Expose")', content)
         self.assertIn('"popup:toggle:Launcher"', content)
 
     def test_overlays_page_expanded_parity(self):
@@ -189,7 +189,7 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('"popup:toggle:Weather"', weather_content)
 
         window_content = (PAGES_DIR / "window.luau").read_text(encoding="utf-8")
-        self.assertIn('"popup:toggle:WindowLayout"', window_content)
+        self.assertIn('C.overlay_preview("preview_window_layout", "WindowLayout")', window_content)
 
         shortcuts_content = (PAGES_DIR / "shortcuts.luau").read_text(encoding="utf-8")
         self.assertIn('"popup:toggle:CheatSheet"', shortcuts_content)

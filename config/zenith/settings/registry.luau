@@ -27,6 +27,14 @@ export type SubItem = {
     id: string,
     label: string,
     store_key: string,
+    keywords: string?,
+}
+
+export type TreeSubItem = SubItem
+
+export type DeepSearchResult = {
+    category: Category,
+    subitem: TreeSubItem?,
 }
 
 local Registry = {}
@@ -170,32 +178,51 @@ end
 
 -- Subitens da navegação em árvore centralizados por categoria (fonte única para settings/init)
 Registry.subitems = {
+    appearance = {
+        { id = "all", label = "Tudo", store_key = "ephemeral:settings.appearance_tab" },
+        { id = "theme", label = "Tema & Cores", store_key = "ephemeral:settings.appearance_tab", keywords = "tema cor paleta matugen catppuccin escuro claro destaque accent" },
+        { id = "typography", label = "Tipografia", store_key = "ephemeral:settings.appearance_tab", keywords = "fonte tipografia fontUI inter mono" },
+        { id = "scale", label = "Escala & Tokens", store_key = "ephemeral:settings.appearance_tab", keywords = "escala zoom dpi tokens paleta" },
+    },
     bar = {
-        { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab" },
-        { id = "geometry", label = "Geometria", store_key = "ui.settings.bar_tab" },
-        { id = "clusters", label = "Clusters", store_key = "ui.settings.bar_tab" },
-        { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab" },
+        { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab", keywords = "formato formatos preset presets notch ilha barra estilo caelestia quickshell" },
+        { id = "geometry", label = "Geometria", store_key = "ui.settings.bar_tab", keywords = "altura margem opacidade raio borda tamanho padding" },
+        { id = "clusters", label = "Clusters", store_key = "ui.settings.bar_tab", keywords = "vagas arrastar ordem posicoes widgets" },
+        { id = "behavior", label = "Comportamento", store_key = "ui.settings.bar_tab", keywords = "autohide ocultar camada monitor dicas tooltip" },
     },
     dock = {
         { id = "all", label = "Tudo", store_key = "ui.settings.dock_tab" },
-        { id = "general", label = "Geral & Estilo", store_key = "ui.settings.dock_tab" },
-        { id = "behavior", label = "Comportamento", store_key = "ui.settings.dock_tab" },
-        { id = "pinned", label = "Fixados", store_key = "ui.settings.dock_tab" },
+        { id = "general", label = "Geral & Estilo", store_key = "ui.settings.dock_tab", keywords = "geral estilo posicao monitor tamanho icones opacidade borda" },
+        { id = "behavior", label = "Comportamento", store_key = "ui.settings.dock_tab", keywords = "autohide ocultar intellihide atraso ampliacao" },
+        { id = "pinned", label = "Fixados", store_key = "ui.settings.dock_tab", keywords = "fixados apps aplicativos" },
+    },
+    wallpaper = {
+        { id = "all", label = "Tudo", store_key = "ephemeral:settings.wallpaper_tab" },
+        { id = "gallery", label = "Galeria", store_key = "ephemeral:settings.wallpaper_tab", keywords = "galeria fotos imagens miniaturas random" },
+        { id = "matugen", label = "Matugen M3", store_key = "ephemeral:settings.wallpaper_tab", keywords = "matugen esquema tema cores m3" },
+        { id = "paths", label = "Caminhos & Cache", store_key = "ephemeral:settings.wallpaper_tab", keywords = "pasta diretorio script cache miniaturas" },
     },
     hyprland = {
-        { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab" },
-        { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab" },
-        { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab" },
-        { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab" },
-        { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab" },
-        { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab" },
+        { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab", keywords = "geral gaps layout dwindle master monitor vrr vfr" },
+        { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab", keywords = "blur sombra shadow rounding borda" },
+        { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab", keywords = "animacao animacoes bezier speed velocidade" },
+        { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab", keywords = "teclado mouse touchpad input" },
+        { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab", keywords = "regras binds atalhos windowrule" },
+        { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab", keywords = "overrides modificadas diff reset config" },
     },
     overlays = {
         { id = "all", label = "Todos", store_key = "ephemeral:settings.overlays_group" },
-        { id = "daily", label = "Diários", store_key = "ephemeral:settings.overlays_group" },
-        { id = "hardware", label = "Hardware", store_key = "ephemeral:settings.overlays_group" },
-        { id = "productivity", label = "IA & Prod.", store_key = "ephemeral:settings.overlays_group" },
-        { id = "windows", label = "Janelas", store_key = "ephemeral:settings.overlays_group" },
+        { id = "daily", label = "Diários", store_key = "ephemeral:settings.overlays_group", keywords = "diarios osd toast notificacao calendario media energia" },
+        { id = "hardware", label = "Hardware", store_key = "ephemeral:settings.overlays_group", keywords = "hardware audio volume brilho rede bluetooth bateria usb" },
+        { id = "productivity", label = "IA & Prod.", store_key = "ephemeral:settings.overlays_group", keywords = "ia aichat gemini tradutor translator utilidades utility gravador cheatsheet" },
+        { id = "windows", label = "Janelas", store_key = "ephemeral:settings.overlays_group", keywords = "janelas expose scratchpad workspaces layout monitor desktop canvas" },
+    },
+    system = {
+        { id = "all", label = "Tudo", store_key = "ephemeral:settings.system_tab" },
+        { id = "session", label = "Sessão & Backup", store_key = "ephemeral:settings.system_tab", keywords = "salvar sincronizar restaurar backup config" },
+        { id = "profiles", label = "Perfis", store_key = "ephemeral:settings.system_tab", keywords = "perfil perfis exportar importar" },
+        { id = "overrides", label = "Modificadas", store_key = "ephemeral:settings.system_tab", keywords = "overrides modificadas diff padrao" },
+        { id = "services", label = "Serviços & Manutenção", store_key = "ephemeral:settings.system_tab", keywords = "servicos comandos manutencao nixos" },
     },
 } :: { [string]: { SubItem } }
 
@@ -235,12 +262,7 @@ function Registry.normalize(s: string): string
     return lower
 end
 
-function Registry.matches(c: Category, query: string): boolean
-    local q = Registry.normalize(query)
-    if q == "" then
-        return true
-    end
-    local hay = Registry.normalize(c.label .. " " .. c.id .. " " .. c.breadcrumb .. " " .. (c.keywords or ""))
+local function words_match(hay: string, q: string): boolean
     for word in string.gmatch(q, "%S+") do
         if not string.find(hay, word, 1, true) then
             return false
@@ -249,11 +271,50 @@ function Registry.matches(c: Category, query: string): boolean
     return true
 end
 
+function Registry.matches(c: Category, query: string): boolean
+    local q = Registry.normalize(query)
+    if q == "" then
+        return true
+    end
+    local hay = Registry.normalize(c.label .. " " .. c.id .. " " .. c.breadcrumb .. " " .. (c.keywords or ""))
+    return words_match(hay, q)
+end
+
 function Registry.search(query: string): { Category }
     local out: { Category } = {}
     for _, c in ipairs(Registry.all()) do
         if Registry.matches(c, query) then
             table.insert(out, c)
+        end
+    end
+    return out
+end
+
+-- Busca profunda: verifica subitens da árvore antes de cair na categoria inteira
+function Registry.search_deep(query: string): { DeepSearchResult }
+    local out: { DeepSearchResult } = {}
+    local q = Registry.normalize(query)
+    local has_terms = string.match(q, "%S") ~= nil
+    for _, cat in ipairs(Registry.all()) do
+        local matched_sub = false
+        if has_terms then
+            local subs = Registry.subitems[cat.id]
+            if type(subs) == "table" then
+                for _, sub in ipairs(subs) do
+                    if sub.id ~= "all" then
+                        local sub_hay = Registry.normalize(
+                            sub.label .. " " .. (sub.keywords or "") .. " " .. cat.label .. " " .. cat.id
+                        )
+                        if words_match(sub_hay, q) then
+                            table.insert(out, { category = cat, subitem = sub })
+                            matched_sub = true
+                        end
+                    end
+                end
+            end
+        end
+        if not matched_sub and Registry.matches(cat, query) then
+            table.insert(out, { category = cat, subitem = nil })
         end
     end
     return out

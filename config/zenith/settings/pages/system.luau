@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Strings = Zenith.import("core/strings")
 local C = Zenith.import("settings/components")
 
 local SECTION_NAMES: { [string]: string } = {
@@ -17,6 +18,56 @@ local SECTION_NAMES: { [string]: string } = {
     services = "Serviços",
 }
 
+local VISUAL_ROOTS = { "appearance", "wallpaper", "overlays", "notifications" }
+local BAR_GLOBAL_EXACT = {
+    "bar.format_preset",
+    "bar.geometry",
+    "bar.position",
+    "bar.layer",
+    "bar.opacity",
+    "bar.styling_scope",
+    "bar.exclusive_zone",
+    "bar.monitor_mode",
+    "bar.icon_tint",
+    "bar.tooltips",
+    "bar.trigger_height",
+}
+local BAR_GLOBAL_GLOBS = {
+    "bar.autoHide",
+    "bar.autohide",
+    "bar.cluster_",
+    "bar.border_",
+}
+
+local function matches_prefix(k: string, prefix: string): boolean
+    return k == prefix or string.sub(k, 1, #prefix + 1) == prefix .. "."
+end
+
+local function key_domain(k: string): string
+    for _, root in ipairs(VISUAL_ROOTS) do
+        if matches_prefix(k, root) then
+            return "visual"
+        end
+    end
+    for _, p in ipairs(BAR_GLOBAL_EXACT) do
+        if matches_prefix(k, p) then
+            return "barra"
+        end
+    end
+    for _, p in ipairs(BAR_GLOBAL_GLOBS) do
+        if string.sub(k, 1, #p) == p then
+            return "barra"
+        end
+    end
+    if matches_prefix(k, "bar") then
+        return "widgets"
+    end
+    if matches_prefix(k, "hyprland") then
+        return "hypr"
+    end
+    return "system"
+end
+
 local function section_title(sec: string): string
     local name = SECTION_NAMES[sec]
     if name then
@@ -28,12 +79,25 @@ local function section_title(sec: string): string
     return string.upper(string.sub(sec, 1, 1)) .. string.sub(sec, 2)
 end
 
-local function value_text(v: any): string
+local function value_text(v: any, max_chars: number?): string
+    if v == nil then
+        return "—"
+    end
     if type(v) == "table" then
-        return string.format("[%d itens]", #v)
+        if #v > 0 then
+            return string.format("[%d itens]", #v)
+        end
+        local count = 0
+        for _ in pairs(v) do
+            count += 1
+        end
+        return if count > 0 then string.format("{%d chaves}", count) else "[0 itens]"
     end
     local s = tostring(v)
-    return if #s > 34 then string.sub(s, 1, 33) .. "…" else s
+    if s == "" then
+        return '""'
+    end
+    return Strings.truncate(s, max_chars or 18)
 end
 
 local resolved_state_dir: string? = nil
@@ -204,6 +268,15 @@ end
 local function SystemPage()
     -- Importado aqui: settings/registry importa as páginas indiretamente via settings/init
     local Registry = Zenith.import("settings/registry")
+    local tab = tostring(Store.get("ephemeral:settings.system_tab", "all") or "all")
+    if tab ~= "session" and tab ~= "profiles" and tab ~= "overrides" and tab ~= "services" then
+        tab = "all"
+    end
+    local show_session = tab == "all" or tab == "session"
+    local show_profiles = tab == "all" or tab == "profiles"
+    local show_overrides = tab == "all" or tab == "overrides"
+    local show_services = tab == "all" or tab == "services"
+
     local flat = Store.overrides()
     local keys: { string } = {}
     for k in pairs(flat) do
@@ -211,9 +284,17 @@ local function SystemPage()
     end
     table.sort(keys)
 
+    local diff_domain = tostring(Store.get("ephemeral:settings.system_diff_domain", "all") or "all")
+    local filtered_keys: { string } = {}
+    for _, k in ipairs(keys) do
+        if diff_domain == "all" or key_domain(k) == diff_domain then
+            table.insert(filtered_keys, k)
+        end
+    end
+
     local groups: { [string]: { string } } = {}
     local group_names: { string } = {}
-    for _, k in ipairs(keys) do
+    for _, k in ipairs(filtered_keys) do
         local sec = string.match(k, "^[^%.]+") or k
         if not groups[sec] then
             groups[sec] = {}
@@ -223,7 +304,16 @@ local function SystemPage()
     end
     table.sort(group_names)
 
-    local rows: { any } = {}
+    local rows: { any } = {
+        C.chips("chip_system_diff_domain_", "ephemeral:settings.system_diff_domain", "all", {
+            { value = "all", label = "Todos" },
+            { value = "visual", label = "Visual" },
+            { value = "barra", label = "Barra" },
+            { value = "widgets", label = "Widgets" },
+            { value = "hypr", label = "Hypr" },
+            { value = "system", label = "Sistema" },
+        }),
+    }
     local row_index = 0
     -- Chaves agrupadas por seção (em ordem alfabética) com subtítulo legível e contagem
     for _, sec in ipairs(group_names) do
@@ -250,7 +340,13 @@ local function SystemPage()
                     Store.set("ephemeral:settings.sync_msg", "")
                     Store.set("ephemeral:system.sync_result", "")
                     Store.batch("Restaurar " .. section, function()
-                        Store.reset(section)
+                        if diff_domain == "all" then
+                            Store.reset(section)
+                        else
+                            for _, gk in ipairs(group_keys) do
+                                Store.reset(gk)
+                            end
+                        end
                     end)
                 end),
             },
@@ -258,6 +354,10 @@ local function SystemPage()
         for _, k in ipairs(group_keys) do
             row_index += 1
             local idx = row_index
+            local def_val = Store.default_of(k)
+            local cur_val = flat[k]
+            local diff_text = value_text(def_val, 16) .. " → " .. value_text(cur_val, 18)
+            local diff_full = value_text(def_val, 120) .. " → " .. value_text(cur_val, 120)
             table.insert(rows, Zenith.Box({
                 id = "system_override_row_" .. tostring(idx),
                 direction = "row",
@@ -274,7 +374,26 @@ local function SystemPage()
                     Zenith.Box({ direction = "row", flex_grow = 1, flex_basis = 0, min_width = 0, children = {
                         Zenith.Text({ text = k, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                     } }),
-                    Zenith.Text({ text = value_text(flat[k]), font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
+                    Zenith.Box({
+                        id = "system_override_diff_box_" .. tostring(idx),
+                        direction = "row",
+                        align_items = "center",
+                        flex_shrink = 1,
+                        min_width = 0,
+                        max_width = 280,
+                        tooltip = diff_full,
+                        children = {
+                            Zenith.Text({
+                                id = "system_override_diff_" .. tostring(idx),
+                                text = diff_text,
+                                font_size = Theme.font.caption,
+                                font_family = Theme.mono,
+                                font_weight = "bold",
+                                color = Theme.text,
+                                truncate = true,
+                            }),
+                        },
+                    }),
                     Zenith.Box({
                         id = "btn_system_reset_key_" .. tostring(idx),
                         direction = "row",
@@ -299,6 +418,8 @@ local function SystemPage()
     end
     if #keys == 0 then
         table.insert(rows, Zenith.Text({ id = "system_no_overrides", text = "Nenhuma alteração.", font_size = Theme.font.label, color = Theme.text_muted, truncate = true }))
+    elseif #filtered_keys == 0 then
+        table.insert(rows, Zenith.Text({ id = "system_no_overrides_filtered", text = "Nenhuma alteração neste domínio.", font_size = Theme.font.label, color = Theme.text_muted, truncate = true }))
     end
 
     -- Páginas com alterações (atalho para cada uma)
@@ -516,58 +637,116 @@ local function SystemPage()
         }
     )
 
-    local page_children: { any } = {
-        env_card,
-        -- Cartão de Diagnóstico Rápido
-        Zenith.Box({
-            direction = "column",
-            gap = Theme.space.sm,
-            width = "100%",
-            padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
-            background = Theme.surface_container_low,
+    local function make_tab_button(tab_id: string, label: string, icon: string)
+        local is_current = tab == tab_id
+        return Zenith.Box({
+            id = "tab_btn_system_" .. tab_id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = Theme.space.xs,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = Theme.control.height,
+            background = if is_current then Theme.primary_container else "transparent",
+            gradient = if is_current then Theme.gradient("soft") else nil,
             border_width = 1,
-            border_color = Theme.hairline,
-            border_radius = Theme.radius.lg,
+            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
+            border_radius = Theme.radius.md,
+            hover_background = if is_current then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ephemeral:settings.system_tab", tab_id)
+            end,
             children = {
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    justify_content = "space_between",
-                    gap = Theme.space.sm,
-                    width = "100%",
-                    children = {
-                        Zenith.Box({
-                            direction = "row",
-                            align_items = "center",
-                            gap = Theme.space.sm,
-                            flex_grow = 1,
-                            flex_basis = 0,
-                            min_width = 0,
-                            children = {
-                                Zenith.Text({ text = "󰒓", font_size = Theme.font.headline, color = Theme.primary }),
-                                Zenith.Box({
-                                    direction = "column",
-                                    flex_grow = 1,
-                                    children = {
-                                        Zenith.Text({ text = "Diagnóstico", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                                        Zenith.Text({
-                                            text = string.format("Overrides: %d  •  Perfis: %d  •  %s", #keys, #Store.profiles(), if #keys == 0 then "Sincronizado ✓" else "Em runtime"),
-                                            font_size = Theme.font.caption,
-                                            color = if #keys == 0 then Theme.text_muted else Theme.primary,
-                                            truncate = true,
-                                        }),
-                                    },
-                                }),
-                            },
-                        }),
-                    },
-                }),
+                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
             },
-        }),
-        C.section(string.format("Sessão (%d)", #keys), "Salvar grava no config.json.", overview),
-        C.section("Perfis", "", profile_rows),
-        C.section("Opções Modificadas", "", rows),
-        C.section("Comandos & Serviços", "", {
+        })
+    end
+
+    local tab_bar = Zenith.Box({
+        id = "system_tab_bar",
+        direction = "row",
+        gap = Theme.space.xs,
+        width = "100%",
+        max_width = C.content_width(),
+        padding = Theme.space.xxs,
+        background = Theme.surface_variant,
+        border_radius = Theme.radius.lg,
+        children = {
+            make_tab_button("all", "Tudo", "󰕮"),
+            make_tab_button("session", "Sessão", "󰆓"),
+            make_tab_button("profiles", "Perfis", "󰉖"),
+            make_tab_button("overrides", "Alterações", "󰑓"),
+            make_tab_button("services", "Serviços", "󰒓"),
+        },
+    })
+
+    local diag_card = Zenith.Box({
+        direction = "column",
+        gap = Theme.space.sm,
+        width = "100%",
+        padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
+        background = Theme.surface_container_low,
+        border_width = 1,
+        border_color = Theme.hairline,
+        border_radius = Theme.radius.lg,
+        children = {
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                gap = Theme.space.sm,
+                width = "100%",
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Theme.space.sm,
+                        flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
+                        children = {
+                            Zenith.Text({ text = "󰒓", font_size = Theme.font.headline, color = Theme.primary }),
+                            Zenith.Box({
+                                direction = "column",
+                                flex_grow = 1,
+                                children = {
+                                    Zenith.Text({ text = "Diagnóstico", font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
+                                    Zenith.Text({
+                                        text = string.format("Overrides: %d  •  Perfis: %d  •  %s", #keys, #Store.profiles(), if #keys == 0 then "Sincronizado ✓" else "Em runtime"),
+                                        font_size = Theme.font.caption,
+                                        color = if #keys == 0 then Theme.text_muted else Theme.primary,
+                                        truncate = true,
+                                    }),
+                                },
+                            }),
+                        },
+                    }),
+                },
+            }),
+        },
+    })
+
+    local page_children: { any } = { tab_bar }
+
+    if tab == "all" then
+        table.insert(page_children, env_card)
+        table.insert(page_children, diag_card)
+    end
+    if show_session then
+        table.insert(page_children, C.section(string.format("Sessão (%d)", #keys), "Salvar grava no config.json.", overview))
+    end
+    if show_profiles then
+        table.insert(page_children, C.section("Perfis", "", profile_rows))
+    end
+    if show_overrides then
+        table.insert(page_children, C.section("Opções Modificadas", "", rows))
+    end
+    if show_services then
+        table.insert(page_children, C.section("Comandos & Serviços", "", {
             C.row({
                 C.text_field("input_services_monitor", "services.systemMonitor", "foot -e btop", "󰍛", "Monitor", "foot -e btop"),
                 C.text_field("input_services_network", "services.networkSettings", "foot -e nmtui", "󰤨", "Rede", "foot -e nmtui"),
@@ -576,20 +755,18 @@ local function SystemPage()
                 C.text_field("input_services_bluetooth", "services.bluetoothSettings", "foot -e bluetoothctl", "󰂯", "Bluetooth", "foot -e bluetoothctl"),
                 C.text_field("input_services_weather_city", "services.weatherCity", "", "󰖐", "Cidade do clima", "vazio = por IP"),
             }),
-        }),
-    }
-
-    if distro.is_nixos then
-        table.insert(page_children, nixos_section)
+        }))
+        if distro.is_nixos then
+            table.insert(page_children, nixos_section)
+        end
+        table.insert(page_children, C.section("Manutenção", "", {
+            C.row({
+                C.button("btn_system_open_errorlog", "󰀦", "Log de Erros", function()
+                    Zenith.action("popup:toggle:ErrorLog")
+                end),
+            }),
+        }))
     end
-
-    table.insert(page_children, C.section("Manutenção", "", {
-        C.row({
-            C.button("btn_system_open_errorlog", "󰀦", "Log de Erros", function()
-                Zenith.action("popup:toggle:ErrorLog")
-            end),
-        }),
-    }))
 
     return C.page("settings_page_system", "Sistema", "Sessão, perfis e serviços.", page_children)
 end

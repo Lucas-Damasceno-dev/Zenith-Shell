@@ -19,9 +19,6 @@ local function KdeConnectPage()
         }),
         C.section("Ações", "", {
             C.grid({
-                C.button("btn_kdeconnect_open_phone", "󰄡", "Abrir Telefone", function()
-                    Zenith.action("popup:toggle:Phone")
-                end, true),
                 C.button("btn_kdeconnect_ring", "󰂚", "Tocar Celular", function()
                     Zenith.spawn("kdeconnect-cli", { "--ring" })
                 end),

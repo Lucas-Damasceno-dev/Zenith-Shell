@@ -16,11 +16,6 @@ local function PrivacyPage()
             C.row({
                 C.toggle("toggle_privacy_always_show", "bar.privacy.always_show", false, "󰍬", "Exibir sempre", "Mostra mesmo sem capturas"),
             }),
-            C.row({
-                C.button("btn_privacy_audio", "󰍬", "Mixer de Áudio", function()
-                    Zenith.action("popup:toggle:Audio")
-                end),
-            }),
         }),
         C.section("Ações rápidas", "", {
             C.grid({

@@ -19,9 +19,6 @@ local function OverviewPage()
         }),
         C.section("Ações", "", {
             C.grid({
-                C.button("btn_overview_open_expose", "󱂬", "Exposé", function()
-                    Zenith.action("popup:toggle:Expose")
-                end),
                 C.button("btn_overview_open_launcher", "󰍉", "Launcher", function()
                     Zenith.action("popup:toggle:Launcher")
                 end),

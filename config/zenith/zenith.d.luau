@@ -464,6 +464,7 @@ type ZenithStatic = {
     },
     Storage: {
         get: (key: string, defaultValue: any?) -> any,
+        get_default: (key: string) -> any,
         set: (key: string, value: any) -> (),
         has: (key: string) -> boolean,
         remove: (key: string) -> (),

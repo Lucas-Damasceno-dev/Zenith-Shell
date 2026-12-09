@@ -33,17 +33,26 @@ class TestSettingsPagesGeneral(unittest.TestCase):
         self.assertTrue(path.is_file(), f"Missing page: {path}")
         return path.read_text(encoding="utf-8")
 
+    def _read_page_files(self, name: str) -> list[tuple[str, str]]:
+        files = [(name, self._read(name))]
+        if name == "hyprland.luau":
+            subdir = PAGES_DIR / "hyprland"
+            if subdir.is_dir():
+                for sub in sorted(subdir.glob("*.luau")):
+                    files.append((f"hyprland/{sub.name}", sub.read_text(encoding="utf-8")))
+        return files
+
     def test_all_target_pages_strict_and_clean(self):
         hex_pat = re.compile(r'["\']#[0-9a-fA-F]{3,8}["\']')
         border_pat = re.compile(r"border_color\s*=.*?\bTheme\.border\b")
         for name in TARGET_PAGES:
-            src = self._read(name)
-            self.assertTrue(src.startswith("--!strict"), f"{name} must start with --!strict")
-            self.assertNotIn('Zenith.import("settings/init")', src, f"{name} must not import settings/init")
-            self.assertNotIn("Zenith.TextInput(", src, f"{name} must use C.text_field instead of raw TextInput")
-            self.assertEqual(hex_pat.findall(src), [], f"{name} contains hardcoded hex colors")
-            if name != "system.luau":
-                self.assertEqual(border_pat.findall(src), [], f"{name} uses forbidden Theme.border in border_color")
+            for rel, src in self._read_page_files(name):
+                self.assertTrue(src.startswith("--!strict"), f"{rel} must start with --!strict")
+                self.assertNotIn('Zenith.import("settings/init")', src, f"{rel} must not import settings/init")
+                self.assertNotIn("Zenith.TextInput(", src, f"{rel} must use C.text_field instead of raw TextInput")
+                self.assertEqual(hex_pat.findall(src), [], f"{rel} contains hardcoded hex colors")
+                if name != "system.luau":
+                    self.assertEqual(border_pat.findall(src), [], f"{rel} uses forbidden Theme.border in border_color")
 
     def test_bar_omits_experimental_section_when_empty(self):
         src = self._read("bar.luau")
@@ -90,7 +99,7 @@ class TestSettingsPagesGeneral(unittest.TestCase):
         self.assertIn('"card_screenframe_info"', src)
 
     def test_hyprland_uses_accordions_for_secondary_sections(self):
-        src = self._read("hyprland.luau")
+        src = "\n".join(text for _, text in self._read_page_files("hyprland.luau"))
         acc_matches = re.findall(r'C\.accordion\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"[^"]*"\s*,\s*false\s*,', src)
         self.assertGreaterEqual(
             len(acc_matches),

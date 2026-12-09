@@ -682,12 +682,13 @@ class TestSettingsControlsExhaustive(unittest.TestCase):
             rel = self._rel(f)
             stem = f.stem
             is_page = "/pages/" in rel
+            page_stem = f.parent.name if f.parent.parent == SETTINGS_DIR / "pages" else stem
 
-            if is_page and stem in self.reg_categories:
-                prefixes = self.reg_categories[stem]["prefixes"]
-                excludes = self.reg_categories[stem]["exclude_prefixes"]
-            elif is_page and stem in self.widget_ids:
-                prefixes = [f"bar.{stem}"] + self.extra_prefixes.get(stem, [])
+            if is_page and page_stem in self.reg_categories:
+                prefixes = self.reg_categories[page_stem]["prefixes"]
+                excludes = self.reg_categories[page_stem]["exclude_prefixes"]
+            elif is_page and page_stem in self.widget_ids:
+                prefixes = [f"bar.{page_stem}"] + self.extra_prefixes.get(page_stem, [])
                 excludes = []
             else:
                 prefixes, excludes = [], []

@@ -45,10 +45,9 @@ class TestHyprAnimAndWallpaperPath(unittest.TestCase):
         )
 
     def test_hyprland_page_restores_stepper_hypr_anim_speed(self) -> None:
-        src = HYPR_PAGE_LUAU.read_text(encoding="utf-8")
-        anim_tab = re.search(r'elseif\s+active_tab\s*==\s*"animacoes"\s+then([\s\S]+?)elseif\s+active_tab\s*==', src)
-        self.assertIsNotNone(anim_tab, "Aba 'animacoes' não encontrada em pages/hyprland.luau")
-        body = anim_tab.group(1)
+        anim_page = PAGES_DIR / "hyprland" / "animacoes.luau"
+        self.assertTrue(anim_page.is_file(), "Submódulo pages/hyprland/animacoes.luau não encontrado")
+        body = anim_page.read_text(encoding="utf-8")
 
         m = re.search(
             r'hypr_stepper\(\s*"stepper_hypr_anim_speed"\s*,\s*"hyprland\.animations\.speed"\s*,'

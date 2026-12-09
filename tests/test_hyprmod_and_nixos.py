@@ -21,6 +21,7 @@ ZENITH_D_PATH = os.path.join(ZENITH_DIR, "zenith.d.luau")
 CONFIG_PATH = os.path.join(ZENITH_DIR, "config.json")
 HYPR_APPLY_PATH = os.path.join(ZENITH_DIR, "core", "hypr_apply.luau")
 HYPR_PAGE_PATH = os.path.join(ZENITH_DIR, "settings", "pages", "hyprland.luau")
+HYPR_PAGE_DIR = os.path.join(ZENITH_DIR, "settings", "pages", "hyprland")
 SYSTEM_PAGE_PATH = os.path.join(ZENITH_DIR, "settings", "pages", "system.luau")
 
 
@@ -29,12 +30,25 @@ def read_file(path: str) -> str:
         return f.read()
 
 
+def read_hypr_page_files() -> list[tuple[str, str]]:
+    files = [("settings/pages/hyprland.luau", read_file(HYPR_PAGE_PATH))]
+    if os.path.isdir(HYPR_PAGE_DIR):
+        for fname in sorted(os.listdir(HYPR_PAGE_DIR)):
+            if fname.endswith(".luau"):
+                files.append(
+                    (f"settings/pages/hyprland/{fname}", read_file(os.path.join(HYPR_PAGE_DIR, fname)))
+                )
+    return files
+
+
 class TestHyprModAndNixOS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.zenith_d = read_file(ZENITH_D_PATH)
         cls.hypr_apply = read_file(HYPR_APPLY_PATH)
-        cls.hypr_page = read_file(HYPR_PAGE_PATH)
+        cls.hypr_page_orch = read_file(HYPR_PAGE_PATH)
+        cls.hypr_page_files = read_hypr_page_files()
+        cls.hypr_page = "\n".join(src for _, src in cls.hypr_page_files)
         cls.system_page = read_file(SYSTEM_PAGE_PATH)
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             cls.config = json.load(f)
@@ -97,10 +111,10 @@ class TestHyprModAndNixOS(unittest.TestCase):
         self.assertIn("force_zero_scaling", hypr_cfg["xwayland"])
 
     def test_hyprland_page_hyprmod_features(self):
-        """5. settings/pages/hyprland.luau deve ter aba regras, seletor Bézier e banner multi-compositor."""
-        # Aba regras declarada na tab_bar
-        self.assertIn('"regras"', self.hypr_page)
-        self.assertIn('active_tab == "regras"', self.hypr_page)
+        """5. settings/pages/hyprland.luau e submódulos devem ter aba regras, seletor Bézier e banner multi-compositor."""
+        # Aba regras declarada na tab_bar e roteada para o submódulo dedicado
+        self.assertIn('"regras"', self.hypr_page_orch)
+        self.assertIn('settings/pages/hyprland/regras', self.hypr_page_orch)
 
         # Seletor Bézier
         self.assertIn("chip_hypr_bezier_", self.hypr_page)

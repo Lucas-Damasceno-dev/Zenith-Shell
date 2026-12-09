@@ -20,9 +20,6 @@ local function DegradedPage()
         }),
         C.section("Ações Rápidas", "", {
             C.grid({
-                C.button("btn_degraded_open_errorlog", "󰀦", "Log de Erros", function()
-                    Zenith.action("popup:toggle:ErrorLog")
-                end, true),
                 C.button("btn_degraded_open_sysmon", "󰍛", "Abrir Monitor do Sistema", function()
                     Zenith.action("popup:toggle:SystemMonitor")
                 end),

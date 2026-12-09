@@ -45,6 +45,17 @@ function Store.get(key: string, default_val: any): any
     return val
 end
 
+function Store.default_of(key: string): any
+    local s = storage()
+    if s and type(s.get_default) == "function" then
+        local ok, res = pcall(s.get_default, key)
+        if ok then
+            return res
+        end
+    end
+    return nil
+end
+
 local function is_related(listener_key: string, changed_key: string): boolean
     if listener_key == changed_key then
         return true

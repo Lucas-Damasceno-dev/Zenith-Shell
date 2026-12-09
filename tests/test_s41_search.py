@@ -55,11 +55,16 @@ class TestS41SearchKeywords(unittest.TestCase):
                       "modified() deve chamar Registry.modified_count")
 
     def test_init_search_on_submit_navigates_and_clears(self):
-        # on_submit deve navegar para first.id e limpar SEARCH_KEY
+        # on_submit deve navegar para o primeiro resultado (Registry.search_deep) e limpar SEARCH_KEY
         self.assertRegex(
             self.init_src,
-            r'on_submit\s*=\s*function\([^)]*\)[\s\S]*?Registry\.search[\s\S]*?Store\.set\("ui\.settings\.category",\s*first\.id\)[\s\S]*?Store\.set\(SEARCH_KEY,\s*""\)',
+            r'on_submit\s*=\s*function\([^)]*\)[\s\S]*?Registry\.search_deep[\s\S]*?select_deep_result\(first,\s*true\)',
             "on_submit do campo de busca deve selecionar o primeiro resultado e limpar a busca"
+        )
+        self.assertRegex(
+            self.init_src,
+            r'local function select_deep_result[\s\S]*?Store\.set\("ui\.settings\.category",\s*cat\.id\)[\s\S]*?Store\.set\(SEARCH_KEY,\s*""\)',
+            "select_deep_result deve navegar para a categoria e limpar SEARCH_KEY"
         )
 
     def test_search_terms_simulation(self):

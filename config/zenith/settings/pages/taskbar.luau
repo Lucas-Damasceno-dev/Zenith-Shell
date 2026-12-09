@@ -21,11 +21,6 @@ local function TaskbarPage()
                 { value = 10, label = "10" },
                 { value = 12, label = "12" },
             }),
-            C.row({
-                C.button("btn_taskbar_open_expose", "󱂬", "Abrir Exposé", function()
-                    Zenith.action("popup:toggle:Expose")
-                end),
-            }),
         }),
         C.section("Ações rápidas", "", {
             C.grid({

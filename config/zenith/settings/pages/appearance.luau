@@ -201,6 +201,16 @@ local function accent_chip(value: string, label: string, color: string?, selecte
 end
 
 local function AppearancePage()
+    local tab = tostring(Store.get("ephemeral:settings.appearance_tab", "all") or "all")
+    local show_theme = tab == "all" or tab == "theme"
+    local show_typography = tab == "all" or tab == "typography"
+    local show_scale = tab == "all" or tab == "scale"
+    if not show_theme and not show_typography and not show_scale then
+        show_theme = true
+        show_typography = true
+        show_scale = true
+    end
+
     local dark = Store.get("appearance.darkMode", true) ~= false
     local palette = Store.get("appearance.palette", "matugen")
     local accent = Store.get("appearance.accentColor", "auto")
@@ -254,9 +264,56 @@ local function AppearancePage()
         then "Fallback vibrante"
         else "Nativa"
 
-    return C.page("page_appearance_settings", "Aparência", "Tema, tipografia e escala.", {
+    local function make_tab_button(tab_id: string, label: string, icon: string)
+        local is_current = tab == tab_id
+        return Zenith.Box({
+            id = "tab_btn_appearance_" .. tab_id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = Theme.space.xs,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            height = Theme.control.height,
+            padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
+            background = if is_current then Theme.primary_container else "transparent",
+            gradient = if is_current then Theme.gradient("soft") else nil,
+            border_width = 1,
+            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
+            border_radius = Theme.radius.md,
+            inner_highlight = if is_current then Theme.specular else nil,
+            hover_background = if is_current then nil else Theme.hover,
+            cursor = "pointer",
+            on_click = function()
+                Store.set("ephemeral:settings.appearance_tab", tab_id)
+            end,
+            children = {
+                Zenith.Text({ text = icon, font_size = Theme.font.body, color = if is_current then Theme.primary else Theme.text_muted }),
+                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
+            },
+        })
+    end
+
+    local sections: { any } = {
+        Zenith.Box({
+            id = "appearance_tab_bar",
+            direction = "row",
+            gap = Theme.space.xs,
+            width = "100%",
+            max_width = C.content_width(),
+            children = {
+                make_tab_button("all", "Tudo", "󰕮"),
+                make_tab_button("theme", "Tema & Cores", "󰏘"),
+                make_tab_button("typography", "Tipografia", "󰛖"),
+                make_tab_button("scale", "Escala & Tokens", "󰍹"),
+            },
+        }),
+    }
+
+    if show_theme then
         -- Cartão de Resumo Visual & Ações Rápidas + Contraste Real + Paleta em uso
-        C.section("Tema Ativo", string.format("%s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
+        table.insert(sections, C.section("Tema Ativo", string.format("%s • %s", if dark then "Escuro" else "Claro", theme_source_label), {
             Zenith.Box({
                 direction = "column",
                 gap = Theme.space.sm,
@@ -355,12 +412,12 @@ local function AppearancePage()
                 },
             }),
             Zenith.Box({ id = "appearance_swatches", direction = "column", width = "100%", padding = { top = Theme.space.xs }, children = { C.grid(swatches, 3) } }),
-        }),
-        C.inline_row("Modo", nil, C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
+        }))
+        table.insert(sections, C.inline_row("Modo", nil, C.chips("chip_appearance_mode_", "appearance.darkMode", true, {
             { value = true, label = "󰖔  Escuro" },
             { value = false, label = "󰖨  Claro" },
-        })),
-        Zenith.Box({
+        })))
+        table.insert(sections, Zenith.Box({
             direction = "column",
             gap = Theme.space.xs,
             width = "100%",
@@ -398,8 +455,8 @@ local function AppearancePage()
                 }),
                 C.color_picker("appearance_accent_picker", "appearance.accentColor", "auto", { swatches = false }),
             },
-        }),
-        Zenith.Box({
+        }))
+        table.insert(sections, Zenith.Box({
             id = "appearance_palette_source",
             direction = "column",
             gap = Theme.space.xs,
@@ -425,8 +482,11 @@ local function AppearancePage()
                     { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
                 }),
             },
-        }),
-        C.section("Tipografia", "", {
+        }))
+    end
+
+    if show_typography then
+        table.insert(sections, C.section("Tipografia", "", {
             C.row({
                 C.text_field("input_appearance_font_ui", "appearance.fontUI", "Inter", "󰛖", "Fonte", "Inter"),
             }),
@@ -478,19 +538,24 @@ local function AppearancePage()
                 color = Theme.text_muted,
                 wrap = true,
             }),
-        }),
-        C.section("Escala", "", {
+        }))
+    end
+
+    if show_scale then
+        table.insert(sections, C.section("Escala", "", {
             C.row({
                 C.slider("slider_appearance_font_scale", "appearance.fontSizeScale", 1.0, 0.75, 1.5, 0.05, "󰛖", "Texto da barra (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
                 C.slider("slider_appearance_ui_scale", "appearance.uiScale", 1.0, 0.75, 1.5, 0.05, "󰍹", "Interface (%)",
                     function(v: number) return string.format("%d%%", math.floor(v * 100 + 0.5)) end),
             }),
-        }),
-        C.accordion("appearance_palette_tokens", "Tokens da paleta", "17 papéis", false, {
+        }))
+        table.insert(sections, C.accordion("appearance_palette_tokens", "Tokens da paleta", "17 papéis", false, {
             C.grid(token_rows, 2),
-        }),
-    })
+        }))
+    end
+
+    return C.page("page_appearance_settings", "Aparência", "Tema, tipografia e escala.", sections)
 end
 
 return AppearancePage

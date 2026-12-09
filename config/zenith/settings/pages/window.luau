@@ -29,13 +29,6 @@ local function WindowPage()
                 { value = "", label = "Ocultar" },
             }),
         }),
-        C.section("Layout de Janelas", "", {
-            C.row({
-                C.button("btn_window_open_layout", "󰖯", "Abrir Layouts", function()
-                    Zenith.action("popup:toggle:WindowLayout")
-                end),
-            }),
-        }),
         C.section("Ações rápidas", "", {
             C.grid({
                 C.button("btn_window_open_expose", "󱂬", "Exposé", function()

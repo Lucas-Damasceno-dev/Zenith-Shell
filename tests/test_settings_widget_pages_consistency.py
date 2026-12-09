@@ -8,8 +8,7 @@ Enforces across all widget pages in config/zenith/settings/pages/*.luau
      must wrap all of its Store.reset(...) calls inside Store.batch(label, fn).
   3. No C.grid(..., 2) left with fewer than 2 items after cleanup.
   4. No redundant C.button calling Zenith.action("popup:toggle:<Overlay>") when the
-     page already declares C.overlay_preview(..., "<Overlay>"), except entries
-     explicitly required by tests/test_qs_parity_settings.py.
+     page already declares C.overlay_preview(..., "<Overlay>") (zero exceptions).
 """
 
 from __future__ import annotations
@@ -70,18 +69,8 @@ EXPECTED_WIDGET_PAGES = frozenset(
     }
 )
 
-# Kept intentionally because tests/test_qs_parity_settings.py asserts literal
-# "popup:toggle:<Overlay>" strings in these page files.
-QS_PARITY_ALLOWED_OVERLAY_BUTTONS: dict[tuple[str, str], str] = {
-    ("degraded", "btn_degraded_open_errorlog"): "ErrorLog",
-    ("kdeconnect", "btn_kdeconnect_open_phone"): "Phone",
-    ("overview", "btn_overview_open_expose"): "Expose",
-    ("pomodoro", "btn_pomodoro_calendar"): "Calendar",
-    ("privacy", "btn_privacy_audio"): "Audio",
-    ("taskbar", "btn_taskbar_open_expose"): "Expose",
-    ("utility", "btn_open_utility_overlay"): "Utility",
-    ("window", "btn_window_open_layout"): "WindowLayout",
-}
+# Zero exceptions allowed: C.overlay_preview is the canonical live control for each page's overlay.
+QS_PARITY_ALLOWED_OVERLAY_BUTTONS: dict[tuple[str, str], str] = {}
 
 
 def strip_luau_comments(src: str) -> str:
@@ -378,6 +367,23 @@ class TestSettingsWidgetPagesConsistency(unittest.TestCase):
         """
         errs3 = validate_widget_page_source("x", partial_batch_sample)
         self.assertTrue(any("outside Store.batch() scope" in e for e in errs3), errs3)
+
+    def test_no_allowed_overlay_button_exceptions_and_rejects_redundant_button(self):
+        self.assertEqual(QS_PARITY_ALLOWED_OVERLAY_BUTTONS, {})
+        redundant_sample = """
+        local function Page()
+            return C.page("id", "T", "", {
+                C.section("Menu ao clicar", "", {
+                    C.overlay_preview("preview_foo", "Foo"),
+                }),
+                C.button("btn_x_foo", "󰀦", "Abrir Foo", function()
+                    Zenith.action("popup:toggle:Foo")
+                end),
+            })
+        end
+        """
+        errs = validate_widget_page_source("x", redundant_sample)
+        self.assertTrue(any("redundant C.button" in e for e in errs), errs)
 
 
 if __name__ == "__main__":
