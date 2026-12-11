@@ -17,31 +17,37 @@ local SEARCH_KEY = "ephemeral:settings.search"
 local WIDGETS_FILTER_KEY = "ephemeral:settings.widgets_filter"
 local SAVE_MSG_KEY = "ephemeral:settings.footer_save_msg"
 
--- Domínios do rail lateral (Tríade: Folha Flutuante + Rail + Sublista + Árvore e Widgets)
-type DomainDef = { id: string, icon: string, label: string, default_cat: string }
+-- Domínios do rail lateral (Tríade: Folha Flutuante + 6 Domínios + Sublista + Árvore e Widgets)
+type DomainDef = { id: string, icon: string, label: string, rail_label: string?, default_cat: string }
 local DOMAINS: { DomainDef } = {
-    { id = "visual", icon = "󰏘", label = "Visual", default_cat = "appearance" },
-    { id = "barra", icon = "󰘵", label = "Barra", default_cat = "bar" },
+    { id = "visual", icon = "󰏘", label = "Visual", default_cat = "home" },
+    { id = "barra", icon = "󰘵", label = "Barra & Dock", rail_label = "Barra", default_cat = "bar" },
+    { id = "paineis", icon = "󰕮", label = "Painéis & Tela", rail_label = "Painéis", default_cat = "desktop" },
     { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
-    { id = "launcher", icon = "󰍉", label = "Launcher", default_cat = "launcher" },
-    { id = "dock", icon = "󱂬", label = "Dock", default_cat = "dock" },
-    { id = "hypr", icon = "", label = "Hypr", default_cat = "hyprland" },
+    { id = "hypr", icon = "", label = "Hyprland", rail_label = "Hypr", default_cat = "hyprland" },
     { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
 }
 
 local CAT_DOMAIN: { [string]: string } = {
+    home = "visual",
     appearance = "visual",
     wallpaper = "visual",
-    dock = "dock",
-    launcher = "launcher",
-    overlays = "visual",
     bar = "barra",
-    clock = "widgets",
-    telemetry = "widgets",
+    dynamic_island = "barra",
+    dock = "barra",
+    launcher = "barra",
+    desktop = "paineis",
+    panels = "paineis",
+    bubbles = "paineis",
+    tools = "paineis",
+    shortcuts = "paineis",
     custom = "widgets",
     hyprland = "hypr",
-    shortcuts = "system",
     system = "system",
+}
+
+local CATEGORY_ALIASES: { [string]: string } = {
+    overlays = "bubbles",
 }
 
 local function domain_of(cat: any): string
@@ -118,7 +124,7 @@ local function change_label(): string?
 end
 
 -- Teclado (além de Tab/setas/Enter do engine): Ctrl+S salva, Ctrl+Z/Ctrl+Shift+Z desfaz/refaz,
--- Ctrl+F busca, Esc limpa busca ativa, Alt+1..7 troca de domínio, Ctrl+↑/↓ (ou PageUp/PageDown) troca de página.
+-- Ctrl+F busca, Esc limpa busca ativa, Alt+1..6 troca de domínio, Ctrl+↑/↓ (ou PageUp/PageDown) troca de página.
 Keys.on("settings", function(key: string, mods: any): any
     if mods and mods.ctrl and (key == "f" or key == "F") then
         return "focus:settings_search_input"
@@ -196,7 +202,6 @@ local DEFAULT_SUBTAB: { [string]: string } = {
     bar = "formats",
     hyprland = "geral",
     dock = "all",
-    overlays = "all",
     appearance = "all",
     wallpaper = "all",
     system = "all",
@@ -250,15 +255,16 @@ local function build_breadcrumb(cat: any, domain_def: DomainDef): string
 end
 
 local function Settings()
-    local active_category = Store.get("ui.settings.category", "bar")
+    local raw_category = Store.get("ui.settings.category", "home")
+    local active_category = CATEGORY_ALIASES[raw_category] or raw_category
     local query = tostring(Store.get(SEARCH_KEY, "") or "")
-    local active = Registry.get(active_category) or Registry.get("bar")
+    local active = Registry.get(active_category) or Registry.get("home") or Registry.get("bar")
     local overrides = Store.overrides()
     local geom = Geometry.current()
     local subitems_map: { [string]: { TreeSubItem } } = Registry.subitems or {}
 
     local active_domain = domain_of(active)
-    local active_domain_def: DomainDef = DOMAINS[2]
+    local active_domain_def: DomainDef = DOMAINS[1]
     for _, d in ipairs(DOMAINS) do
         if d.id == active_domain then
             active_domain_def = d
@@ -329,7 +335,6 @@ local function Settings()
             local def_open = is_active
                 or (cat.id == "bar" and active_domain == "barra")
                 or (cat.id == "hyprland" and active_domain == "hypr")
-                or (cat.id == "dock" and active_domain == "dock")
                 or (cat.id == "appearance" and active_domain == "visual")
                 or (cat.id == "system" and active_domain == "system")
             is_tree_open = Store.get(tree_key, def_open) == true
@@ -749,7 +754,7 @@ local function Settings()
             end,
             children = {
                 top_row,
-                Zenith.Text({ text = d.label, font_size = Theme.font.caption, font_weight = if is_dom then "semibold" else "regular", color = if is_dom then Theme.primary else Theme.text_muted, truncate = true }),
+                Zenith.Text({ text = d.rail_label or d.label, font_size = Theme.font.caption, font_weight = if is_dom then "semibold" else "regular", color = if is_dom then Theme.primary else Theme.text_muted, truncate = true }),
             },
         }))
     end
@@ -796,7 +801,7 @@ local function Settings()
                         border_radius = Theme.radius.lg,
                         overflow = "hidden",
                         children = {
-                            -- Rail de 7 domínios
+                            -- Rail de 6 domínios
                             Zenith.Box({
                                 id = "settings_domain_rail",
                                 direction = "column",
@@ -913,6 +918,9 @@ local function Settings()
                                                 hover_background = Theme.hover,
                                                 cursor = "pointer",
                                                 on_click = function()
+                                                    Store.set(SEARCH_KEY, "")
+                                                    Store.set("ephemeral:settings.tree.system", true)
+                                                    Store.set("ephemeral:settings.system_tab", "overrides")
                                                     Store.set("ui.settings.category", "system")
                                                 end,
                                                 children = {

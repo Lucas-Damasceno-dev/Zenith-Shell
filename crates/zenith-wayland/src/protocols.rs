@@ -157,6 +157,14 @@ impl Dispatch<WpFractionalScaleV1, crate::fractional_scale::SurfaceData> for Way
                     }
                 }
             }
+            if let Some(ref mut desktop) = state.desktop {
+                if let Some(ref mut tracker) = desktop.scale_tracker {
+                    if tracker.surface_id == surf_id {
+                        tracker.scale_factor = factor;
+                        info!("Desktop '{}' fractional scale updated to {:.2}x", desktop.id, factor);
+                    }
+                }
+            }
             if let Some(ref mut dock) = state.dock {
                 if let Some(ref mut tracker) = dock.scale_tracker {
                     if tracker.surface_id == surf_id {

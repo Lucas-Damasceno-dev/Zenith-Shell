@@ -63,11 +63,11 @@ class TestSettingsTreeAccordion(unittest.TestCase):
         self.assertIn("function Registry.widgets()", self.registry_src)
 
     def test_init_seven_domain_rail(self):
-        """Rail must expose 7 domains at the same level: visual, barra, dock, launcher, widgets, hypr, system."""
+        """Rail must expose 6 balanced domains: visual, barra, paineis, widgets, hypr, system."""
         self.assertTrue(self.init_src.startswith("--!strict"))
         self.assertIn('id = "settings_domain_rail"', self.init_src)
         self.assertIn('"settings_domain_" .. d.id', self.init_src)
-        for dom in ["visual", "barra", "dock", "launcher", "widgets", "hypr", "system"]:
+        for dom in ["visual", "barra", "paineis", "widgets", "hypr", "system"]:
             self.assertIn(f'id = "{dom}"', self.init_src)
 
         # Check rail button dimensions

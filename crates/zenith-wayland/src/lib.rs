@@ -10,6 +10,7 @@ pub mod monitor;
 mod actions;
 mod autohide;
 mod bar;
+mod desktop;
 mod dock;
 mod draw;
 mod focus;
@@ -406,6 +407,7 @@ impl Drop for BarInstance {
 pub enum TooltipSurface {
     Popup,
     Osd,
+    Desktop,
     Dock,
     Bar(usize),
 }
@@ -429,6 +431,7 @@ pub struct WaylandApp {
     /// Bounds `(x, y, w, h)` of the bar widget that triggered the next popup.
     pub popup_anchor_box: Option<(f32, f32, f32, f32)>,
     pub osd: Option<PopupWindow>,
+    pub desktop: Option<PopupWindow>,
     pub dock: Option<PopupWindow>,
     pub dock_autohide: bool,
     pub dock_hovered: bool,
@@ -488,6 +491,7 @@ pub struct WaylandApp {
     pub needs_redraw_popup: bool,
     pub popup_needs_reload: bool,
     pub needs_redraw_osd: bool,
+    pub needs_redraw_desktop: bool,
     pub needs_redraw_dock: bool,
     pub dock_magnification: zenith_core::MagnificationModel,
     pub dock_spring_tracker: zenith_core::MagnificationSpringTracker,
@@ -612,6 +616,7 @@ impl WaylandApp {
             popup: None,
             popup_anchor_box: None,
             osd: None,
+            desktop: None,
             dock: None,
             dock_autohide: false,
             dock_hovered: false,
@@ -664,6 +669,7 @@ impl WaylandApp {
             needs_redraw_popup: false,
             popup_needs_reload: false,
             needs_redraw_osd: false,
+            needs_redraw_desktop: false,
             needs_redraw_dock: false,
             dock_magnification: zenith_core::MagnificationModel::new(zenith_core::MagnificationConfig::default()),
             dock_spring_tracker: zenith_core::MagnificationSpringTracker::new(16),
@@ -734,8 +740,10 @@ impl WaylandApp {
             Some(bar.surface.wl_surface().clone())
         } else if let Some(ref popup) = self.popup {
             Some(popup.surface.wl_surface().clone())
+        } else if let Some(ref dock) = self.dock {
+            Some(dock.surface.wl_surface().clone())
         } else {
-            self.dock.as_ref().map(|dock| dock.surface.wl_surface().clone())
+            self.desktop.as_ref().map(|desktop| desktop.surface.wl_surface().clone())
         };
 
         let ok = if let Some(surf) = surface {
@@ -781,6 +789,47 @@ impl WaylandApp {
         self.idle_manager.should_pause_animations() || self.monitor_manager.should_pause_rendering()
     }
 
+    /// Pure helper checking `appearance.reduced_motion` or `appearance.low_power` in `StorageEngine`.
+    #[inline]
+    pub fn is_reduced_motion_in_storage(storage: &zenith_runtime::storage::StorageEngine) -> bool {
+        matches!(storage.get("appearance.reduced_motion"), Some(serde_json::Value::Bool(true)))
+            || matches!(storage.get("appearance.low_power"), Some(serde_json::Value::Bool(true)))
+    }
+
+    /// Returns `true` when `appearance.reduced_motion` or `appearance.low_power` is enabled in storage.
+    #[inline]
+    pub fn is_reduced_motion(&self) -> bool {
+        Self::is_reduced_motion_in_storage(&self.runtime.storage)
+    }
+
+    /// Builds an entry spring (`0.0 -> 1.0`), already settled at `1.0` when `reduced_motion` is true.
+    #[inline]
+    pub fn build_entry_spring(reduced_motion: bool) -> zenith_core::SpringAnimation {
+        let initial = if reduced_motion { 1.0 } else { 0.0 };
+        let mut anim = zenith_core::SpringAnimation::new(initial, 1.0);
+        anim.config.stiffness = 580.0;
+        anim.config.damping = 36.0;
+        anim.config.precision = 0.005;
+        anim
+    }
+
+    /// Configures a smooth exit spring (`1.0 -> 0.0`) on an overlay window.
+    #[inline]
+    pub(crate) fn configure_exit_spring(spring: &mut Option<zenith_core::SpringAnimation>) {
+        if let Some(ref mut anim) = spring {
+            anim.target = 0.0;
+            anim.config.stiffness = 700.0;
+            anim.config.damping = 40.0;
+            anim.config.precision = 0.01;
+        } else {
+            let mut anim = zenith_core::SpringAnimation::new(1.0, 0.0);
+            anim.config.stiffness = 700.0;
+            anim.config.damping = 40.0;
+            anim.config.precision = 0.01;
+            *spring = Some(anim);
+        }
+    }
+
     /// Desvincula o contexto EGL (se a superfície existir) e a libera antes de dropar a `WlSurface`.
     pub(crate) fn release_egl_surface(&self, egl_surface: &mut Option<crate::egl::EglSurface>) {
         if egl_surface.is_some() {
@@ -804,6 +853,7 @@ impl WaylandApp {
         let bars_changed = self.bars.iter().any(|b| b.configured && changed(&b.computed_boxes, b.surface.wl_surface()));
         let popup_changed = self.popup.as_ref().is_some_and(|p| p.configured && !p.closing && changed(&p.computed_boxes, p.surface.wl_surface()));
         let osd_changed = self.osd.as_ref().is_some_and(|o| o.configured && !o.closing && changed(&o.computed_boxes, o.surface.wl_surface()));
+        let desktop_changed = self.desktop.as_ref().is_some_and(|d| d.configured && !d.closing && changed(&d.computed_boxes, d.surface.wl_surface()));
         let dock_changed = self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface()));
 
         if bars_changed {
@@ -814,6 +864,9 @@ impl WaylandApp {
         }
         if osd_changed {
             self.request_redraw_osd_only();
+        }
+        if desktop_changed {
+            self.request_redraw_desktop_only();
         }
         if dock_changed {
             self.request_redraw_dock_only();
@@ -863,6 +916,9 @@ impl WaylandApp {
         if self.osd.as_ref().is_some_and(|o| o.configured && !o.closing && changed(&o.computed_boxes, o.surface.wl_surface())) {
             self.request_redraw_osd_only();
         }
+        if self.desktop.as_ref().is_some_and(|d| d.configured && !d.closing && changed(&d.computed_boxes, d.surface.wl_surface())) {
+            self.request_redraw_desktop_only();
+        }
         if self.dock.as_ref().is_some_and(|d| changed(&d.computed_boxes, d.surface.wl_surface())) {
             self.request_redraw_dock_only();
         }
@@ -887,6 +943,7 @@ impl WaylandApp {
                 let needs_draw = match surface {
                     TooltipSurface::Popup => self.popup.as_ref().and_then(|p| p.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
                     TooltipSurface::Osd => self.osd.as_ref().and_then(|o| o.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
+                    TooltipSurface::Desktop => self.desktop.as_ref().and_then(|d| d.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
                     TooltipSurface::Dock => self.dock.as_ref().and_then(|d| d.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
                     TooltipSurface::Bar(bar_idx) => self.bars.get(bar_idx).and_then(|bar| bar.computed_boxes.get(box_idx)).is_some_and(|b| b.tooltip.is_some() && !b.tooltip_active),
                 };
@@ -901,6 +958,7 @@ impl WaylandApp {
                     let _ = self.request_redraw_popup_only();
                 }
                 TooltipSurface::Osd => self.request_redraw_osd_only(),
+                TooltipSurface::Desktop => self.request_redraw_desktop_only(),
                 TooltipSurface::Dock => self.request_redraw_dock_only(),
                 TooltipSurface::Bar(_) => self.request_redraw_bars_only(),
             }
@@ -1018,53 +1076,61 @@ impl WaylandApp {
             let id = p.id.clone();
             let _ = self.reload_popup(&id);
         }
+        if self.desktop.as_ref().is_some_and(|d| !d.closing) {
+            let _ = self.reload_desktop();
+        }
         self.runtime.mark_tree_dirty("bar");
         let _ = self.draw();
         let _ = self.request_redraw();
     }
 
-    pub fn reload_active_trees(&mut self) {
-        self.runtime.clear_module_cache();
-        let _ = self.reload_bar();
+    fn read_cached_overlay_script(&self, cache_key: &str) -> Option<String> {
+        let cached_path = self.overlay_path_cache.get(cache_key)?;
+        std::fs::read_to_string(cached_path).ok()
+    }
 
-        // Reload open popup if active
-        if let Some(ref popup) = self.popup {
-            let popup_id = popup.id.clone();
-            if let Some(cached_path) = self.overlay_path_cache.get(&popup_id) {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut p) = self.popup {
-                        p.script = new_content;
-                    }
+    fn reload_active_overlays(&mut self) {
+        if let Some(popup_id) = self.popup.as_ref().map(|p| p.id.clone()) {
+            if let Some(new_content) = self.read_cached_overlay_script(&popup_id) {
+                if let Some(ref mut p) = self.popup {
+                    p.script = new_content;
                 }
             }
             let _ = self.reload_popup(&popup_id);
         }
 
-        // Reload OSD/Toast if active
-        if let Some(ref osd) = self.osd {
-            let osd_id = osd.id.clone();
-            if let Some(cached_path) = self.overlay_path_cache.get(&osd_id) {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut o) = self.osd {
-                        o.script = new_content;
-                    }
+        if let Some(osd_id) = self.osd.as_ref().map(|o| o.id.clone()) {
+            if let Some(new_content) = self.read_cached_overlay_script(&osd_id) {
+                if let Some(ref mut o) = self.osd {
+                    o.script = new_content;
                 }
             }
             let _ = self.reload_osd();
         }
 
-        // Reload dock if active
+        if let Some(desktop_id) = self.desktop.as_ref().map(|d| d.id.clone()) {
+            if let Some(new_content) = self.read_cached_overlay_script(&desktop_id) {
+                if let Some(ref mut d) = self.desktop {
+                    d.script = new_content;
+                }
+            }
+            let _ = self.reload_desktop();
+        }
+
         if self.dock.is_some() {
-            if let Some(cached_path) = self.overlay_path_cache.get("dock") {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut d) = self.dock {
-                        d.script = new_content;
-                    }
+            if let Some(new_content) = self.read_cached_overlay_script("dock") {
+                if let Some(ref mut d) = self.dock {
+                    d.script = new_content;
                 }
             }
             let _ = self.reload_dock();
         }
+    }
 
+    pub fn reload_active_trees(&mut self) {
+        self.runtime.clear_module_cache();
+        let _ = self.reload_bar();
+        self.reload_active_overlays();
         let _ = self.request_redraw();
     }
 
@@ -1079,41 +1145,7 @@ impl WaylandApp {
             return Err(e);
         }
 
-        if let Some(ref popup) = self.popup {
-            let popup_id = popup.id.clone();
-            if let Some(cached_path) = self.overlay_path_cache.get(&popup_id) {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut p) = self.popup {
-                        p.script = new_content;
-                    }
-                }
-            }
-            let _ = self.reload_popup(&popup_id);
-        }
-
-        if let Some(ref osd) = self.osd {
-            let osd_id = osd.id.clone();
-            if let Some(cached_path) = self.overlay_path_cache.get(&osd_id) {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut o) = self.osd {
-                        o.script = new_content;
-                    }
-                }
-            }
-            let _ = self.reload_osd();
-        }
-
-        if self.dock.is_some() {
-            if let Some(cached_path) = self.overlay_path_cache.get("dock") {
-                if let Ok(new_content) = std::fs::read_to_string(cached_path) {
-                    if let Some(ref mut d) = self.dock {
-                        d.script = new_content;
-                    }
-                }
-            }
-            let _ = self.reload_dock();
-        }
-
+        self.reload_active_overlays();
         let _ = self.request_redraw();
         Ok(())
     }

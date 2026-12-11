@@ -126,12 +126,11 @@ def test_bar_settings_pure_cluster_allocation():
     with open(page_bar_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Bar tabs must strictly be 4 (formats, geometry, clusters, behavior)
-    assert 'make_tab_button("formats"' in content, "Missing Formatos tab"
-    assert 'make_tab_button("geometry"' in content, "Missing Geometria tab"
-    assert 'make_tab_button("clusters"' in content, "Missing Clusters tab"
-    assert 'make_tab_button("behavior"' in content, "Missing Comportamento tab"
-    assert 'make_tab_button("clock"' not in content, "Bar settings must NOT contain clock as sub-tab"
+    # Bar tabs must strictly be 4 (formats, geometry, clusters, behavior) via render_tab_* + Registry.subitems.bar
+    for tab_id in ("formats", "geometry", "clusters", "behavior"):
+        assert f"render_tab_{tab_id}()" in content, f"Missing render_tab_{tab_id}() tab handler"
+    assert "render_tab_clock" not in content, "Bar settings must NOT contain clock as sub-tab"
+    assert "make_tab_button" not in content, "Duplicate inline tab bar must be removed"
 
     # Bar cluster allocation controls: 3 sections & 3 vagas
     # Ids renderizados (card_clusters_clock_widget, btn_clock_pos_*, btn_clock_slot_*, btn_goto_clock_settings)

@@ -27,6 +27,7 @@ export type WindowOpts = {
     side: string?, -- nil (centro) | "left" | "right"
     width: number,
     height: number,
+    layer: string?,
     keyboard: string?,
     auto_close_ms: number?,
     gap: number?,
@@ -153,6 +154,11 @@ end
 
 function Overlay.window(opts: WindowOpts, children: { any })
     local is_preview = preview_depth > 0
+    local low_power = Store.get("appearance.low_power", false) == true
+    local glass_opacity = if low_power
+        then 1.0
+        else math.max(0.2, math.min(1.0, tonumber(Store.get("appearance.glass_opacity", 0.78)) or 0.78))
+    local border_opacity = math.max(0.0, math.min(1.0, tonumber(Store.get("appearance.border_opacity", 0.35)) or 0.35))
     local card = Zenith.Box({
         direction = "column",
         gap = 10,
@@ -161,14 +167,13 @@ function Overlay.window(opts: WindowOpts, children: { any })
         max_width = if is_preview then "100%" else nil,
         overflow = if is_preview then "hidden" else nil,
         padding = 14,
-        -- Vidro da Quickshell (ColorScheme.glassPopup): surfaceContainerHigh translúcido; o Hyprland
-        -- desfoca o fundo (layerrule blur em zenith-popup-*). Borda = outlineVariant.
-        background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80),
-        -- Vidro iluminado de cima (o blur vem do Hyprland); borda = aro de luz do destaque, bem sutil
+        -- Vidro configurável por appearance.glass_opacity (sólido quando appearance.low_power == true)
+        background = Theme.alpha(Theme.surface_container_high, glass_opacity),
+        -- Vidro iluminado de cima (o blur vem do Hyprland); borda configurável por appearance.border_opacity
         gradient = Theme.gradient("glass"),
         inner_highlight = Theme.specular,
         border_width = 1,
-        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
+        border_color = Theme.alpha(Theme.primary, border_opacity),
         border_radius = Theme.radius.popup,
         children = children,
     })
@@ -189,7 +194,7 @@ function Overlay.window(opts: WindowOpts, children: { any })
         margins = margin,
         width = opts.width,
         height = opts.height,
-        layer = "overlay",
+        layer = (opts.layer or "overlay") :: any,
         keyboard = (opts.keyboard or "on_demand") :: any,
         auto_close_ms = opts.auto_close_ms,
         focus = opts.focus,

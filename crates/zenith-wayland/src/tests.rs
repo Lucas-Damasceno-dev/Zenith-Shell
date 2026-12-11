@@ -1074,3 +1074,102 @@ use super::*;
         let collapsed_ui = engine.runtime.eval_ui_for_tree("popup_Launcher", &launcher_script).unwrap();
         assert_eq!(WaylandApp::compute_popup_surface_size(&collapsed_ui), (664, 108, 1.0));
     }
+
+    #[test]
+    fn test_is_desktop_overlay_variations_and_negatives() {
+        for valid in [
+            "DesktopCanvas",
+            "desktopcanvas",
+            "DESKTOPCANVAS",
+            "desktop_canvas",
+            "Desktop_Canvas",
+            "DESKTOP_CANVAS",
+        ] {
+            assert!(WaylandApp::is_desktop_overlay(valid), "{valid} deve rotear para self.desktop");
+        }
+        for invalid in ["Launcher", "Settings", "Audio", "OSD", "Toast", "Dock", "desktop", ""] {
+            assert!(!WaylandApp::is_desktop_overlay(invalid), "{invalid} não deve rotear para self.desktop");
+        }
+    }
+
+    #[test]
+    fn test_desktop_layer_and_keyboard_defaults_and_overrides() {
+        assert_eq!(WaylandApp::resolve_desktop_layer(None), Layer::Bottom);
+        assert_eq!(WaylandApp::resolve_desktop_layer(Some("bottom")), Layer::Bottom);
+        assert_eq!(WaylandApp::resolve_desktop_layer(Some("BACKGROUND")), Layer::Background);
+        assert_eq!(WaylandApp::resolve_desktop_layer(Some("top")), Layer::Top);
+        assert_eq!(WaylandApp::resolve_desktop_layer(Some("overlay")), Layer::Overlay);
+
+        assert_eq!(WaylandApp::resolve_desktop_keyboard(None), KeyboardInteractivity::None);
+        assert_eq!(WaylandApp::resolve_desktop_keyboard(Some("none")), KeyboardInteractivity::None);
+        assert_eq!(WaylandApp::resolve_desktop_keyboard(Some("on_demand")), KeyboardInteractivity::OnDemand);
+        assert_eq!(WaylandApp::resolve_desktop_keyboard(Some("EXCLUSIVE")), KeyboardInteractivity::Exclusive);
+    }
+
+    #[test]
+    fn test_desktop_persists_independently_from_popup_and_toggles() {
+        let mut engine = crate::headless::HeadlessEngine::new().expect("HeadlessEngine init");
+        engine.runtime.set_current_output_geometry("eDP-1", 1920, 1080);
+
+        engine.open_popup("DesktopCanvas").expect("open DesktopCanvas");
+        assert_eq!(engine.desktop.as_ref().map(|d| d.id.as_str()), Some("DesktopCanvas"));
+        assert!(engine.popup.is_none(), "DesktopCanvas não deve ocupar self.popup");
+
+        // Abrir Launcher e Settings em popup não fecha nem substitui self.desktop
+        engine.open_popup("Launcher").expect("open Launcher");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Launcher"));
+        assert_eq!(engine.desktop.as_ref().map(|d| d.id.as_str()), Some("DesktopCanvas"));
+
+        engine.open_popup("Settings").expect("open Settings");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Settings"));
+        assert_eq!(engine.desktop.as_ref().map(|d| d.id.as_str()), Some("DesktopCanvas"));
+
+        // close_popup() fecha apenas self.popup
+        engine.close_popup();
+        assert!(engine.popup.is_none());
+        assert_eq!(engine.desktop.as_ref().map(|d| d.id.as_str()), Some("DesktopCanvas"));
+
+        // toggle_popup("DesktopCanvas") alterna apenas self.desktop mantendo Launcher aberto
+        engine.open_popup("Launcher").expect("reopen Launcher");
+        engine.toggle_popup("DesktopCanvas");
+        assert!(engine.desktop.is_none(), "toggle_popup deve fechar desktop aberto");
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Launcher"));
+
+        engine.toggle_popup("desktop_canvas");
+        assert_eq!(engine.desktop.as_ref().map(|d| d.id.as_str()), Some("DesktopCanvas"));
+        assert_eq!(engine.popup.as_ref().map(|p| p.id.as_str()), Some("Launcher"));
+    }
+
+    #[test]
+    fn test_reduced_motion_and_low_power_flags_and_instant_spring() {
+        let runtime = zenith_runtime::LuauRuntime::new_isolated().expect("LuauRuntime init");
+        let storage = &runtime.storage;
+
+        // Ambos ausentes / false -> movimento normal (spring inicia em 0.0 sem assentar)
+        let _ = storage.set("appearance.reduced_motion", serde_json::Value::Bool(false));
+        let _ = storage.set("appearance.low_power", serde_json::Value::Bool(false));
+        assert!(!WaylandApp::is_reduced_motion_in_storage(storage));
+        let normal = WaylandApp::build_entry_spring(WaylandApp::is_reduced_motion_in_storage(storage));
+        assert_eq!(normal.current, 0.0);
+        assert_eq!(normal.target, 1.0);
+        assert!(!normal.is_settled());
+
+        // reduced_motion = true -> spring nasce estabilizada em 1.0
+        let _ = storage.set("appearance.reduced_motion", serde_json::Value::Bool(true));
+        let _ = storage.set("appearance.low_power", serde_json::Value::Bool(false));
+        assert!(WaylandApp::is_reduced_motion_in_storage(storage));
+        let instant_rm = WaylandApp::build_entry_spring(WaylandApp::is_reduced_motion_in_storage(storage));
+        assert_eq!(instant_rm.current, 1.0);
+        assert_eq!(instant_rm.target, 1.0);
+        assert_eq!(instant_rm.velocity, 0.0);
+        assert!(instant_rm.is_settled());
+
+        // low_power = true -> spring nasce estabilizada em 1.0 mesmo com reduced_motion = false
+        let _ = storage.set("appearance.reduced_motion", serde_json::Value::Bool(false));
+        let _ = storage.set("appearance.low_power", serde_json::Value::Bool(true));
+        assert!(WaylandApp::is_reduced_motion_in_storage(storage));
+        let instant_lp = WaylandApp::build_entry_spring(WaylandApp::is_reduced_motion_in_storage(storage));
+        assert_eq!(instant_lp.current, 1.0);
+        assert_eq!(instant_lp.target, 1.0);
+        assert!(instant_lp.is_settled());
+    }

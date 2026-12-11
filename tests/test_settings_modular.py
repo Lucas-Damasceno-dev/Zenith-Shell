@@ -34,7 +34,7 @@ def test_registry_pages_exist():
     assert len(modules) >= 8, f"categorias gerais insuficientes: {modules}"
     for m in modules:
         assert os.path.isfile(os.path.join(CONFIG_DIR, m + ".luau")), f"Registro aponta para página inexistente: {m}"
-    for cat in ["appearance", "bar", "clock", "telemetry", "dock", "launcher", "overlays", "system"]:
+    for cat in ["home", "appearance", "bar", "wallpaper", "dynamic_island", "clock", "telemetry", "dock", "launcher", "desktop", "panels", "bubbles", "tools", "system"]:
         assert f'id = "{cat}"' in reg, f"Registro sem categoria {cat}"
     assert "prefixes = {" in reg, "Categorias devem declarar prefixes (restaurar página / modificado)"
     assert "function Registry.search" in reg and "function Registry.normalize" in reg, "Registro sem busca"
@@ -105,9 +105,10 @@ def test_overlay_keys_have_defaults():
         for k in keys:
             assert lookup(k) is not None, f"{k} (overlays/{name}) sem default em config.json"
             found += 1
-    page = read("settings/pages/overlays.luau")
+    split_pages = ["bubbles.luau", "clock.luau", "power.luau", "panels.luau", "desktop.luau", "dynamic_island.luau", "tools.luau"]
+    page = "\n".join(read(f"settings/pages/{p}") for p in split_pages)
     for k in ["overlays.osd.timeout_ms", "notifications.toast_timeout_ms", "overlays.calendar.week_start", "overlays.power.lock_command"]:
-        assert f'"{k}"' in page, f"página Overlays não expõe {k}"
+        assert f'"{k}"' in page, f"páginas de overlays/widgets não expõem {k}"
     print(f"  ✓ {found} leituras de opção com default declarativo.\n")
 
 
@@ -172,8 +173,11 @@ def test_pages_use_sliders():
     assert "C.color_picker(" in read("settings/pages/appearance.luau"), "Aparência sem destaque em hex"
     bar = read("settings/pages/bar.luau")
     assert 'C.slider("slider_bar_opacity"' in bar and "C.drag_board()" in bar and "Widgets.add_custom()" in bar
-    ovl = read("settings/pages/overlays.luau")
-    assert ovl.count("C.slider(") >= 3 and ovl.count("C.overlay_preview(") >= 4, "Overlays: sliders e prévias"
+    ovl = "\n".join(
+        read(f"settings/pages/{p}")
+        for p in ("bubbles.luau", "panels.luau", "desktop.luau", "dynamic_island.luau", "tools.luau")
+    )
+    assert ovl.count("C.slider(") >= 3 and ovl.count("C.overlay_preview(") >= 4, "Páginas de overlays: sliders e prévias"
     assert "Store.load_profile(" in read("settings/pages/system.luau"), "Sistema sem perfis"
     print("  ✓ Sliders, seletor de cor, quadro, prévias e perfis nas páginas.\n")
 

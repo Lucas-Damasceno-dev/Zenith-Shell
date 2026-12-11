@@ -7,6 +7,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local C = Zenith.import("settings/components")
+local HyprApply = Zenith.import("core/hypr_apply")
 
 -- Amostra: os papéis do tema em uso, como cartões rotulados com hex em Theme.mono
 local SWATCHES = {
@@ -203,12 +204,16 @@ end
 local function AppearancePage()
     local tab = tostring(Store.get("ephemeral:settings.appearance_tab", "all") or "all")
     local show_theme = tab == "all" or tab == "theme"
+    local show_surfaces = tab == "all" or tab == "surfaces"
     local show_typography = tab == "all" or tab == "typography"
     local show_scale = tab == "all" or tab == "scale"
-    if not show_theme and not show_typography and not show_scale then
+    local show_motion = tab == "all" or tab == "motion"
+    if not show_theme and not show_surfaces and not show_typography and not show_scale and not show_motion then
         show_theme = true
+        show_surfaces = true
         show_typography = true
         show_scale = true
+        show_motion = true
     end
 
     local dark = Store.get("appearance.darkMode", true) ~= false
@@ -264,52 +269,7 @@ local function AppearancePage()
         then "Fallback vibrante"
         else "Nativa"
 
-    local function make_tab_button(tab_id: string, label: string, icon: string)
-        local is_current = tab == tab_id
-        return Zenith.Box({
-            id = "tab_btn_appearance_" .. tab_id,
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            gap = Theme.space.xs,
-            flex_grow = 1,
-            flex_basis = 0,
-            min_width = 0,
-            height = Theme.control.height,
-            padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
-            background = if is_current then Theme.primary_container else "transparent",
-            gradient = if is_current then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
-            border_radius = Theme.radius.md,
-            inner_highlight = if is_current then Theme.specular else nil,
-            hover_background = if is_current then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = function()
-                Store.set("ephemeral:settings.appearance_tab", tab_id)
-            end,
-            children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.body, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
-            },
-        })
-    end
-
-    local sections: { any } = {
-        Zenith.Box({
-            id = "appearance_tab_bar",
-            direction = "row",
-            gap = Theme.space.xs,
-            width = "100%",
-            max_width = C.content_width(),
-            children = {
-                make_tab_button("all", "Tudo", "󰕮"),
-                make_tab_button("theme", "Tema & Cores", "󰏘"),
-                make_tab_button("typography", "Tipografia", "󰛖"),
-                make_tab_button("scale", "Escala & Tokens", "󰍹"),
-            },
-        }),
-    }
+    local sections: { any } = {}
 
     if show_theme then
         -- Cartão de Resumo Visual & Ações Rápidas + Contraste Real + Paleta em uso
@@ -485,6 +445,52 @@ local function AppearancePage()
         }))
     end
 
+    if show_surfaces then
+        local low_power_now = Store.get("appearance.low_power", false) == true
+        local glass_op = tonumber(Store.get("appearance.glass_opacity", 0.78)) or 0.78
+        local border_op = tonumber(Store.get("appearance.border_opacity", 0.35)) or 0.35
+        local effective_glass = if low_power_now then 1.0 else math.max(0.25, math.min(1.0, glass_op))
+        local effective_border = math.max(0.0, math.min(1.0, border_op))
+        local function fmt_pct(v: number): string
+            return string.format("%d%%", math.floor(v * 100 + 0.5))
+        end
+        table.insert(sections, C.section("Superfícies & Vidro", "Transparência e bordas dos overlays.", {
+            C.row({
+                C.slider("slider_appearance_glass_opacity", "appearance.glass_opacity", 0.78, 0.25, 1.0, 0.05, "󰂵", "Opacidade do vidro", fmt_pct),
+                C.slider("slider_appearance_border_opacity", "appearance.border_opacity", 0.35, 0.0, 1.0, 0.05, "󰹑", "Opacidade da borda", fmt_pct),
+            }),
+            Zenith.Box({
+                id = "appearance_surfaces_preview",
+                direction = "row",
+                align_items = "center",
+                justify_content = "space_between",
+                width = "100%",
+                padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
+                background = Theme.alpha(Theme.surface_container_high, effective_glass),
+                gradient = Theme.gradient("glass"),
+                inner_highlight = Theme.specular,
+                border_width = 1,
+                border_color = Theme.alpha(Theme.primary, effective_border),
+                border_radius = Theme.radius.md,
+                children = {
+                    Zenith.Text({
+                        text = if low_power_now then "Superfície sólida (Baixo Consumo ativo)" else "Prévia da superfície de vidro",
+                        font_size = Theme.font.label,
+                        font_weight = "medium",
+                        color = Theme.text,
+                        truncate = true,
+                    }),
+                    Zenith.Text({
+                        text = string.format("Vidro %d%% • Borda %d%%", math.floor(effective_glass * 100 + 0.5), math.floor(effective_border * 100 + 0.5)),
+                        font_family = Theme.mono,
+                        font_size = Theme.font.caption,
+                        color = Theme.primary,
+                    }),
+                },
+            }),
+        }))
+    end
+
     if show_typography then
         table.insert(sections, C.section("Tipografia", "", {
             C.row({
@@ -555,7 +561,19 @@ local function AppearancePage()
         }))
     end
 
-    return C.page("page_appearance_settings", "Aparência", "Tema, tipografia e escala.", sections)
+    if show_motion then
+        table.insert(sections, C.section("Movimento", "Transições e economia de GPU.", {
+            C.row({
+                C.toggle("toggle_appearance_reduced_motion", "appearance.reduced_motion", false, "󰑮", "Movimento reduzido", "Simplifica transições entre páginas"),
+                C.toggle("toggle_appearance_low_power", "appearance.low_power", false, "󰂏", "Modo Baixo Consumo", "Desativa transparência de vidro, animações e blur", function(nxt: boolean)
+                    Store.set("appearance.low_power", nxt)
+                    HyprApply.apply_low_power(nxt)
+                end),
+            }),
+        }))
+    end
+
+    return C.page("page_appearance_settings", "Aparência", "Tema, superfícies, tipografia e movimento.", sections)
 end
 
 return AppearancePage

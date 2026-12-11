@@ -462,7 +462,10 @@ local function open_wallpaper_folder()
     if wp_dir == "" then
         wp_dir = home .. "/.local/share/wallpapers"
     end
-    local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+    local term = tostring(Store.get("services.terminal", "") or "")
+    if term == "" then
+        term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+    end
     if term == "foot" then
         pcall(Zenith.spawn, "foot", { "--app-id", "floating-yazi", "-e", "yazi", wp_dir }, 3000)
     else

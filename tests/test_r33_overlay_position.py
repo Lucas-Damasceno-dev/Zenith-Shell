@@ -30,7 +30,7 @@ import unittest
 WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CONFIG_DIR = os.path.join(WORKSPACE_ROOT, "config", "zenith")
 OVERLAY_LUAU_PATH = os.path.join(CONFIG_DIR, "core", "overlay.luau")
-OVERLAYS_PAGE_PATH = os.path.join(CONFIG_DIR, "settings", "pages", "overlays.luau")
+OVERLAYS_PAGE_PATH = os.path.join(CONFIG_DIR, "settings", "pages", "panels.luau")
 WIDGETS_LUAU_PATH = os.path.join(CONFIG_DIR, "bar", "widgets.luau")
 
 

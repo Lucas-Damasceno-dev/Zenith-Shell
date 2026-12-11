@@ -88,13 +88,12 @@ class TestSettingsDeepSearchTree(unittest.TestCase):
 
     def test_existing_and_new_subitem_trees_and_keywords(self) -> None:
         expected_trees = {
-            "appearance": ("ephemeral:settings.appearance_tab", ["all", "theme", "typography", "scale"]),
+            "appearance": ("ephemeral:settings.appearance_tab", ["all", "theme", "surfaces", "typography", "scale", "motion"]),
             "wallpaper": ("ephemeral:settings.wallpaper_tab", ["all", "gallery", "matugen", "paths"]),
             "system": ("ephemeral:settings.system_tab", ["all", "session", "profiles", "overrides", "services"]),
             "bar": ("ui.settings.bar_tab", ["formats", "geometry", "clusters", "behavior"]),
             "dock": ("ui.settings.dock_tab", ["all", "general", "behavior", "pinned"]),
             "hyprland": ("ui.settings.hyprland_tab", ["geral", "decoracao", "animacoes", "entrada", "regras", "overrides"]),
-            "overlays": ("ephemeral:settings.overlays_group", ["all", "daily", "hardware", "productivity", "windows"]),
         }
         for cat_id, (store_key, ids) in expected_trees.items():
             self.assertIn(cat_id, self.subitems, f"Missing Registry.subitems entry '{cat_id}'")
@@ -210,7 +209,6 @@ class TestSettingsDeepSearchTree(unittest.TestCase):
             ("bar", "formats"),
             ("hyprland", "geral"),
             ("dock", "all"),
-            ("overlays", "all"),
             ("appearance", "all"),
             ("wallpaper", "all"),
             ("system", "all"),
@@ -228,16 +226,21 @@ class TestSettingsDeepSearchTree(unittest.TestCase):
     def test_appearance_page_subtab_filtering_and_tokens(self) -> None:
         self.assertIn('Store.get("ephemeral:settings.appearance_tab", "all")', self.app_src)
         self.assertIn('tab == "all" or tab == "theme"', self.app_src)
+        self.assertIn('tab == "all" or tab == "surfaces"', self.app_src)
         self.assertIn('tab == "all" or tab == "typography"', self.app_src)
         self.assertIn('tab == "all" or tab == "scale"', self.app_src)
+        self.assertIn('tab == "all" or tab == "motion"', self.app_src)
         self.assertIn("if show_theme then", self.app_src)
+        self.assertIn("if show_surfaces then", self.app_src)
         self.assertIn("if show_typography then", self.app_src)
         self.assertIn("if show_scale then", self.app_src)
-        self.assertIn('"tab_btn_appearance_" .. tab_id', self.app_src)
+        self.assertIn("if show_motion then", self.app_src)
+        # Duplicate inline tab bar removed (navigation controlled via Registry.subitems.appearance)
+        self.assertNotIn('"tab_btn_appearance_"', self.app_src)
         # Fallback if unknown tab value
-        self.assertIn("if not show_theme and not show_typography and not show_scale then", self.app_src)
+        self.assertIn("if not show_theme and not show_surfaces and not show_typography and not show_scale and not show_motion then", self.app_src)
         # Preserves existing required controls
-        for req in ("appearance_swatches", "appearance_palette_source", "appearance_palette_tokens", "slider_appearance_ui_scale"):
+        for req in ("appearance_swatches", "appearance_palette_source", "appearance_palette_tokens", "slider_appearance_ui_scale", "slider_appearance_glass_opacity", "toggle_appearance_reduced_motion"):
             self.assertIn(req, self.app_src)
 
     def test_wallpaper_page_subtab_filtering_and_tokens(self) -> None:
@@ -248,7 +251,8 @@ class TestSettingsDeepSearchTree(unittest.TestCase):
         self.assertIn("if show_gallery then", self.wp_src)
         self.assertIn("if show_matugen then", self.wp_src)
         self.assertIn("if show_paths then", self.wp_src)
-        self.assertIn('"tab_btn_wallpaper_" .. tab_id', self.wp_src)
+        # Duplicate inline tab bar removed (navigation controlled via Registry.subitems.wallpaper)
+        self.assertNotIn('"tab_btn_wallpaper_"', self.wp_src)
         self.assertIn("if not show_gallery and not show_matugen and not show_paths then", self.wp_src)
         # Preserves existing required controls
         for req in ("wallpaper_library_status", "preview_wallpaper_overlay", "chip_wallpaper_scheme_", "input_wallpaper_dir", "btn_gen_thumbs_settings"):

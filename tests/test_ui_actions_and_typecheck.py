@@ -70,12 +70,16 @@ class TestUIActionsExpansion(unittest.TestCase):
         )
 
     def test_overlay_page_trigger_buttons(self):
-        """Settings Overlays page must contain direct open buttons for all 8 overlays."""
+        """Split overlay pages & usb.luau must expose direct triggers for the overlays."""
+        pages_dir = OVERLAYS_PAGE.parent
+        combined = "\n".join(
+            (pages_dir / p).read_text(encoding="utf-8")
+            for p in ("panels.luau", "dynamic_island.luau", "tools.luau", "desktop.luau")
+        )
         expected_buttons = [
             ("btn_open_control_center", "popup:toggle:ControlCenter", "Abrir Central de Controle"),
             ("btn_open_dynamic_island", "popup:toggle:DynamicIsland", "Abrir Ilha Dinâmica"),
             ("btn_open_system_monitor", "popup:toggle:SystemMonitor", "Abrir Monitor do Sistema"),
-            ("btn_open_usb", "popup:toggle:USB", "Abrir Dispositivos USB"),
             ("btn_open_expose", "popup:toggle:Expose", "Abrir Exposé"),
             ("btn_open_scratchpad", "popup:toggle:Scratchpad", "Abrir Scratchpad"),
             ("btn_open_desktop_canvas", "popup:toggle:DesktopCanvas", "Abrir Área de Trabalho"),
@@ -83,13 +87,15 @@ class TestUIActionsExpansion(unittest.TestCase):
         ]
 
         for btn_id, action_name, label in expected_buttons:
-            self.assertIn(btn_id, self.overlays_src, f"Missing button id '{btn_id}' in overlays.luau")
-            self.assertIn(label, self.overlays_src, f"Missing button label '{label}' in overlays.luau")
+            self.assertIn(btn_id, combined, f"Missing button id '{btn_id}' across split overlay pages")
+            self.assertIn(label, combined, f"Missing button label '{label}' across split overlay pages")
             self.assertIn(
                 f'Zenith.action("{action_name}")',
-                self.overlays_src,
+                combined,
                 f"Missing Zenith.action invocation for '{action_name}'",
             )
+        usb_page = (pages_dir / "usb.luau").read_text(encoding="utf-8")
+        self.assertIn('C.overlay_preview("preview_usb", "USB")', usb_page)
 
     def test_usb_overlay_typing_and_store(self):
         """USB overlay must define strict Device type and read overlays.usb.show_size."""

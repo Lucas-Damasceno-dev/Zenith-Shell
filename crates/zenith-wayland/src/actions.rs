@@ -154,6 +154,9 @@ impl WaylandApp {
             if self.dock.is_some() {
                 let _ = self.reload_dock();
             }
+            if self.desktop.is_some() {
+                let _ = self.reload_desktop();
+            }
             self.runtime.mark_tree_dirty("bar");
             let _ = self.draw();
             let _ = self.request_redraw();

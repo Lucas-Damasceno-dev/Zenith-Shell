@@ -198,8 +198,8 @@ class TestSettingsSystemDiff(unittest.TestCase):
         self.assertIn('Store.get("ephemeral:settings.system_tab", "all")', self.system_src)
         for tab_id in ("all", "session", "profiles", "overrides", "services"):
             self.assertIn(f'"{tab_id}"', self.system_src)
-        self.assertIn('"tab_btn_system_" .. tab_id', self.system_src)
-        self.assertIn('Store.set("ephemeral:settings.system_tab", tab_id)', self.system_src)
+        # Duplicate inline tab bar removed (navigation uses Registry.subitems.system in sidebar tree)
+        self.assertNotIn('"tab_btn_system_"', self.system_src)
 
         self.assertIn('show_session = tab == "all" or tab == "session"', self.system_src)
         self.assertIn('show_profiles = tab == "all" or tab == "profiles"', self.system_src)

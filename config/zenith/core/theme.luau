@@ -221,6 +221,10 @@ local Theme: any = {
     display_font = "Inter Display",
     is_dark = true,
     accent_fallback = false,
+    glass_opacity = 0.78,
+    border_opacity = 0.35,
+    reduced_motion = false,
+    low_power = false,
 }
 
 local ROLE_KEYS = {
@@ -290,6 +294,14 @@ function Theme.refresh()
     Theme.hairline = alpha(Theme.outline, if dark then 0.18 else 0.35)
     -- Risco especular de 1 px no topo de superfícies de vidro/cartões (luz física)
     Theme.specular = alpha(BUILTIN.light.specular_base, if dark then 0.14 else 0.72)
+    local low_power = Store.get("appearance.low_power", false) == true
+    local reduced_motion = Store.get("appearance.reduced_motion", false) == true
+    local raw_glass = tonumber(Store.get("appearance.glass_opacity", 0.78)) or 0.78
+    local raw_border = tonumber(Store.get("appearance.border_opacity", 0.35)) or 0.35
+    Theme.low_power = low_power
+    Theme.reduced_motion = reduced_motion
+    Theme.glass_opacity = if low_power then 1.0 else math.max(0.2, math.min(1.0, raw_glass))
+    Theme.border_opacity = math.max(0.0, math.min(1.0, raw_border))
     -- Anel de foco do teclado e cor primária para engine (dock/overlays): direto no Storage, sem notificar ouvintes
     local storage = (Zenith :: any).Storage
     if storage and type(storage.set) == "function" then
@@ -368,9 +380,17 @@ function Theme.gradient(kind: string): { from: string, to: string, angle: number
     elseif kind == "radial_ambient" then
         return Theme.radial_gradient(Theme.primary)
     else -- glass
+        if Theme.low_power then
+            return {
+                from = Theme.surface_container_high,
+                to = Theme.surface_container_low,
+                angle = 90,
+            }
+        end
+        local g_op = Theme.glass_opacity or (if dark then 0.72 else 0.86)
         return {
-            from = alpha(Theme.surface_container_high, if dark then 0.72 else 0.86),
-            to = alpha(Theme.surface_container_low, if dark then 0.62 else 0.80),
+            from = alpha(Theme.surface_container_high, math.min(1.0, g_op + 0.04)),
+            to = alpha(Theme.surface_container_low, math.max(0.2, g_op - 0.06)),
             angle = 90,
         }
     end
@@ -406,7 +426,8 @@ function Theme.saturation(color: string): number
 end
 
 function Theme.glass(opacity: number?): string
-    return alpha(Theme.surface, opacity or 0.75)
+    local op = if Theme.low_power then 1.0 else (opacity or Theme.glass_opacity or 0.78)
+    return alpha(Theme.surface, op)
 end
 
 export type Elevation = {

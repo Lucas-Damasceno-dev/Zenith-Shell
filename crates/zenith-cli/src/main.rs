@@ -347,6 +347,9 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                         if app.osd.as_ref().is_some_and(|o| !o.closing) {
                             let _ = app.reload_osd();
                         }
+                        if app.desktop.as_ref().is_some_and(|d| !d.closing) {
+                            let _ = app.reload_desktop();
+                        }
                         needs_redraw_cb.store(true, Ordering::Release);
                     }
                     app.sync_autohide_settings();
@@ -359,7 +362,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                         let _ = app.update_dock_visibility();
                     }
                     let visibility_changed = prev_bar_hidden != app.bar_hidden || prev_dock_hidden != app.dock_hidden;
-                    let has_visible = !app.bar_hidden || !app.dock_hidden || app.popup.is_some() || app.osd.is_some();
+                    let has_visible = !app.bar_hidden || !app.dock_hidden || app.popup.is_some() || app.osd.is_some() || app.desktop.is_some();
                     if (has_visible || visibility_changed) && !app.runtime.is_idle() {
                         needs_redraw_cb.store(true, Ordering::Release);
                     }
@@ -715,7 +718,8 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
         let any_frame_pending = app.bars.iter().any(|b| b.frame_callback_pending)
             || app.dock.as_ref().map(|d| d.frame_callback_pending).unwrap_or(false)
             || app.popup.as_ref().map(|p| p.frame_callback_pending).unwrap_or(false)
-            || app.osd.as_ref().map(|o| o.frame_callback_pending).unwrap_or(false);
+            || app.osd.as_ref().map(|o| o.frame_callback_pending).unwrap_or(false)
+            || app.desktop.as_ref().map(|d| d.frame_callback_pending).unwrap_or(false);
 
         let next_deadline = [app.popup_deadline, app.osd_deadline].into_iter().flatten().min();
 

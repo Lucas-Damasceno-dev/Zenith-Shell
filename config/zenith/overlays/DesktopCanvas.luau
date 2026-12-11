@@ -451,12 +451,15 @@ local function DesktopCanvasOverlay()
         items_h = items_h + NOTES_H
     end
 
+    local is_persistent = Store.get("overlays.desktop_canvas.persistent", true) ~= false
     local win_height = PAD_Y + TITLE_H + items_h + ((#body - 1) * GAP)
 
     return Overlay.window({
         side = "center",
         width = CANVAS_WIDTH,
         height = win_height,
+        layer = if is_persistent then "bottom" else "overlay",
+        keyboard = if is_persistent then "none" else "on_demand",
     }, body)
 end
 

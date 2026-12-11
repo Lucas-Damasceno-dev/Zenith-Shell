@@ -120,7 +120,10 @@ local function WallpaperPage()
         if wp_dir == "" then
             wp_dir = home .. "/.local/share/wallpapers"
         end
-        local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        local term = tostring(Store.get("services.terminal", "") or "")
+        if term == "" then
+            term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        end
         if term == "foot" then
             pcall(Zenith.spawn, "foot", { "--app-id", "floating-yazi", "-e", "yazi", wp_dir }, 3000)
         else
@@ -399,52 +402,7 @@ for _, p, f in imgs[:12]:
         script_placeholder = "Auto: …/" .. tail
     end
 
-    local function make_tab_button(tab_id: string, label: string, icon: string)
-        local is_current = tab == tab_id
-        return Zenith.Box({
-            id = "tab_btn_wallpaper_" .. tab_id,
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            gap = Theme.space.xs,
-            flex_grow = 1,
-            flex_basis = 0,
-            min_width = 0,
-            height = Theme.control.height,
-            padding = { horizontal = Theme.space.xs, vertical = Theme.space.xxs },
-            background = if is_current then Theme.primary_container else "transparent",
-            gradient = if is_current then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
-            border_radius = Theme.radius.md,
-            inner_highlight = if is_current then Theme.specular else nil,
-            hover_background = if is_current then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = function()
-                Store.set("ephemeral:settings.wallpaper_tab", tab_id)
-            end,
-            children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.body, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
-            },
-        })
-    end
-
-    local sections: { any } = {
-        Zenith.Box({
-            id = "wallpaper_tab_bar",
-            direction = "row",
-            gap = Theme.space.xs,
-            width = "100%",
-            max_width = C.content_width(),
-            children = {
-                make_tab_button("all", "Tudo", "󰕮"),
-                make_tab_button("gallery", "Galeria", "󰸉"),
-                make_tab_button("matugen", "Matugen M3", "󰏘"),
-                make_tab_button("paths", "Caminhos & Cache", "󰉋"),
-            },
-        }),
-    }
+    local sections: { any } = {}
 
     if show_gallery then
         table.insert(sections, C.section("Wallpapers", "", gallery_children))

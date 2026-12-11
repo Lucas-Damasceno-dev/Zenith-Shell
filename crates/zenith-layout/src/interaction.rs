@@ -152,6 +152,23 @@ pub fn apply_hover_animated(
     animating
 }
 
+/// Atualiza `hovered` e `hover_progress`; quando `reduced_motion` está ativo, assenta
+/// imediatamente (`0.0` ou `1.0`) no primeiro frame e retorna `false`.
+pub fn apply_hover_with_reduced_motion(
+    boxes: &mut [ComputedBox],
+    pointer: Option<(f32, f32)>,
+    state: &mut HoverAnimState,
+    now: std::time::Instant,
+    reduced_motion: bool,
+) -> bool {
+    if reduced_motion {
+        state.clear();
+        apply_hover(boxes, pointer);
+        return false;
+    }
+    apply_hover_animated(boxes, pointer, state, now)
+}
+
 /// Índice da caixa clicável mais ao topo sob `pointer` (respeitando `clip_rect`).
 pub fn press_target(boxes: &[ComputedBox], pointer: Option<(f32, f32)>) -> Option<usize> {
     let (px, py) = pointer?;

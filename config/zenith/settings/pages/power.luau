@@ -7,6 +7,27 @@ local C = Zenith.import("settings/components")
 
 local function PowerPage()
     local timeout_s = math.max(3, math.min(15, tonumber(Store.get("overlays.power.confirm_timeout_s", 5)) or 5))
+    local lock_mode = Store.get("overlays.power.lock_mode", "command")
+    local behavior_children: { any } = {
+        C.row({
+            C.toggle("toggle_power_confirm", "overlays.power.confirm", true, "󰀦", "Confirmar ações", "Pede 2º clique"),
+            C.toggle("toggle_power_profiles", "overlays.power.show_profiles", true, "󰾅", "Perfis de energia", nil),
+        }),
+        C.stepper("stepper_power_confirm_timeout", "Tempo de confirmação", "󱑂", timeout_s, 3, 15, 1, { 3, 5, 10 }, function(v)
+            Store.set("overlays.power.confirm_timeout_s", v)
+        end, function(v)
+            return string.format("%d s", v)
+        end),
+        C.chips("chip_power_lock_mode_", "overlays.power.lock_mode", "command", {
+            { value = "command", label = "󰌾  Comando externo" },
+            { value = "zenith", label = "󰍁  Tela da Zenith" },
+        }),
+    }
+    if lock_mode ~= "zenith" then
+        table.insert(behavior_children, C.row({
+            C.text_field("input_power_lock_command", "overlays.power.lock_command", "loginctl lock-session", "󰌾", "Comando de bloqueio", "loginctl lock-session"),
+        }))
+    end
 
     return C.page("settings_page_power", "Menu de energia", "", {
         C.preview("power_showcase_banner", "power"),
@@ -31,12 +52,8 @@ local function PowerPage()
             C.row({
                 C.toggle("toggle_power_show_poweroff", "overlays.power.show_poweroff", true, "󰐥", "Desligar", nil),
             }),
-            C.stepper("stepper_power_confirm_timeout", "Tempo de confirmação", "󱑂", timeout_s, 3, 15, 1, { 3, 5, 10 }, function(v)
-                Store.set("overlays.power.confirm_timeout_s", v)
-            end, function(v)
-                return string.format("%d s", v)
-            end),
         }),
+        C.section("Confirmação e bloqueio", "", behavior_children),
         C.section("Ações rápidas", "", {
             C.row({
                 C.confirm_button("btn_power_reset_options", "󰦛", "Redefinir", function()

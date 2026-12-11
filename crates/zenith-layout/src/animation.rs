@@ -247,11 +247,63 @@ fn lerp_opt_color(from: Option<Color>, to: Option<Color>, t: f32) -> Option<Colo
 /// Mudança puramente geométrica de até `SNAP_PX` em x/y/largura/altura não anima (encaixa direto).
 pub const SNAP_PX: f32 = 2.0;
 
+/// Retorna a duração efetiva da transição (`0.0` quando `reduced_motion` está ativo).
+#[inline]
+pub const fn transition_secs(reduced_motion: bool) -> f32 {
+    if reduced_motion {
+        0.0
+    } else {
+        TRANSITION_SECS
+    }
+}
+
+/// Progresso efetivo da mola (`1.0` imediato quando `reduced_motion` está ativo).
+#[inline]
+pub fn effective_spring_progress(elapsed: f32, reduced_motion: bool) -> f32 {
+    if reduced_motion {
+        1.0
+    } else {
+        spring_progress(elapsed)
+    }
+}
+
 pub fn apply_layout_animations(
     boxes: &mut [ComputedBox],
     state: &mut std::collections::HashMap<u64, LayoutAnim>,
     now: std::time::Instant,
 ) -> bool {
+    apply_layout_animations_with_reduced_motion(boxes, state, now, false)
+}
+
+/// Versão de `apply_layout_animations` com suporte a `reduced_motion`: quando `true`,
+/// assenta todas as caixas imediatamente no estado alvo no primeiro frame e retorna `false`.
+pub fn apply_layout_animations_with_reduced_motion(
+    boxes: &mut [ComputedBox],
+    state: &mut std::collections::HashMap<u64, LayoutAnim>,
+    now: std::time::Instant,
+    reduced_motion: bool,
+) -> bool {
+    if reduced_motion {
+        let mut seen: Vec<u64> = Vec::new();
+        for b in boxes.iter() {
+            let Some((key, _, scroll_y)) = b.anim else { continue };
+            seen.push(key);
+            let target = [b.x, b.y + scroll_y, b.width, b.height];
+            let target_bg = Some(b.background_color);
+            state.insert(
+                key,
+                LayoutAnim {
+                    from: target,
+                    to: target,
+                    from_bg: target_bg,
+                    to_bg: target_bg,
+                    start: now,
+                },
+            );
+        }
+        state.retain(|k, _| seen.contains(k));
+        return false;
+    }
     let settled = now - std::time::Duration::from_secs_f32(TRANSITION_SECS);
     let lerp = |a: [f32; 4], b: [f32; 4], p: f32| -> [f32; 4] {
         [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p, a[2] + (b[2] - a[2]) * p, a[3] + (b[3] - a[3]) * p]
@@ -338,5 +390,17 @@ pub fn apply_transitions(boxes: &mut [ComputedBox], progress: impl Fn(u32, u64) 
             }
         }
     }
+}
+
+/// Versão de `apply_transitions` com suporte a `reduced_motion`: quando `true`, pula a animação.
+pub fn apply_transitions_with_reduced_motion(
+    boxes: &mut [ComputedBox],
+    reduced_motion: bool,
+    progress: impl Fn(u32, u64) -> f32,
+) {
+    if reduced_motion {
+        return;
+    }
+    apply_transitions(boxes, progress);
 }
 

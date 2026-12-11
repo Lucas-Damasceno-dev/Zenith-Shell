@@ -78,25 +78,28 @@ class TestSettingsPagesGeneral(unittest.TestCase):
         self.assertIn('Store.batch("Restaurar " .. section', src)
 
     def test_overlays_covers_lockscreen_scratchpad_and_screenframe(self):
-        src = self._read("overlays.luau")
-        # LockScreen
-        self.assertIn('C.overlay_preview("preview_lockscreen", "LockScreen")', src)
-        self.assertIn('C.text_field("input_lock_user_label", "overlays.lock.user_label", "Sessão bloqueada", ""', src)
-        self.assertIn('"overlays.lock.show_date"', src)
-        self.assertIn('"overlays.lock.show_hint"', src)
-        self.assertEqual(src.count('"toggle_lock_show_date"'), 1)
-        self.assertEqual(src.count('"toggle_lock_show_hint"'), 1)
+        bubbles_src = self._read("bubbles.luau")
+        tools_src = self._read("tools.luau")
+        desktop_src = self._read("desktop.luau")
 
-        # Scratchpad max_items stepper (3..15, step 1, quick {5, 8, 12}, default 8)
+        # LockScreen (in bubbles.luau)
+        self.assertIn('C.overlay_preview("preview_lockscreen", "LockScreen")', bubbles_src)
+        self.assertIn('C.text_field("input_lock_user_label", "overlays.lock.user_label", "Sessão bloqueada", ""', bubbles_src)
+        self.assertIn('"overlays.lock.show_date"', bubbles_src)
+        self.assertIn('"overlays.lock.show_hint"', bubbles_src)
+        self.assertEqual(bubbles_src.count('"toggle_lock_show_date"'), 1)
+        self.assertEqual(bubbles_src.count('"toggle_lock_show_hint"'), 1)
+
+        # Scratchpad max_items stepper (3..15, step 1, quick {5, 8, 12}, default 8) (in tools.luau)
         self.assertRegex(
-            src,
+            tools_src,
             r'C\.stepper\(\s*"stepper_scratchpad_max_items"[\s\S]*?tonumber\(\s*Store\.get\(\s*"overlays\.scratchpad\.max_items"\s*,\s*8\s*\)\s*\)\s*or\s*8\s*,\s*3\s*,\s*15\s*,\s*1\s*,\s*\{\s*5\s*,\s*8\s*,\s*12\s*\}',
         )
-        self.assertIn('Store.set("overlays.scratchpad.max_items", v)', src)
+        self.assertIn('Store.set("overlays.scratchpad.max_items", v)', tools_src)
 
-        # ScreenFrame info card + overlay preview
-        self.assertIn('C.overlay_preview("preview_screenframe", "ScreenFrame")', src)
-        self.assertIn('"card_screenframe_info"', src)
+        # ScreenFrame info card + overlay preview (in desktop.luau)
+        self.assertIn('C.overlay_preview("preview_screenframe", "ScreenFrame")', desktop_src)
+        self.assertIn('"card_screenframe_info"', desktop_src)
 
     def test_hyprland_uses_accordions_for_secondary_sections(self):
         src = "\n".join(text for _, text in self._read_page_files("hyprland.luau"))

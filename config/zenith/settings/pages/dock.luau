@@ -113,35 +113,6 @@ local function DockPage()
         return opts
     end
 
-    local function make_tab_button(tab_id: string, label: string, icon: string)
-        local is_current = active_tab == tab_id
-        return Zenith.Box({
-            id = "tab_btn_dock_" .. tab_id,
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            gap = Theme.space.xs,
-            flex_grow = 1,
-            flex_basis = 0,
-            min_width = 0,
-            height = 32,
-            background = if is_current then Theme.primary_container else "transparent",
-            gradient = if is_current then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
-            border_radius = Theme.radius.md,
-            hover_background = if is_current then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = function()
-                Store.set("ui.settings.dock_tab", tab_id)
-            end,
-            children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
-            },
-        })
-    end
-
     local show_general = active_tab == "all" or active_tab == "general"
     local show_behavior = active_tab == "all" or active_tab == "behavior"
     local show_pinned = active_tab == "all" or active_tab == "pinned"
@@ -197,18 +168,6 @@ local function DockPage()
                             end),
                         },
                     }),
-                },
-            }),
-            Zenith.Box({
-                direction = "row",
-                gap = Theme.space.xs,
-                width = "100%",
-                padding = { top = Theme.space.xxs, bottom = Theme.space.xxs },
-                children = {
-                    make_tab_button("all", "Tudo", "󰕮"),
-                    make_tab_button("general", "Geral", "󱂬"),
-                    make_tab_button("behavior", "Comportamento", "󰘵"),
-                    make_tab_button("pinned", string.format("Fixados (%d)", total), "󰐃"),
                 },
             }),
             C.row({

@@ -17,7 +17,6 @@ EXPECTED_SUBMODULES = ("shared", *EXPECTED_TABS)
 
 EXPECTED_CONTROL_IDS = (
     "settings_page_hyprland",
-    "hyprland_tab_bar",
     "hypr_nixos_persistence_banner",
     "btn_copy_dofile_snippet",
     "hypr_compositor_readonly_banner",
@@ -123,7 +122,7 @@ class TestSettingsHyprlandSplit(unittest.TestCase):
             self.assertNotIn("Zenith.TextInput(", src)
 
         for tab in EXPECTED_TABS:
-            self.assertIn(f'id = "{tab}"', orch_src, f"Missing tab '{tab}' in orchestrator TABS")
+            self.assertIn(f"{tab} =", orch_src, f"Missing tab builder '{tab}' in orchestrator TAB_BUILDERS")
             self.assertIn(
                 f'Zenith.import("settings/pages/hyprland/{tab}")',
                 orch_src,
@@ -132,7 +131,7 @@ class TestSettingsHyprlandSplit(unittest.TestCase):
 
     def test_pages_dir_top_level_count_unchanged(self) -> None:
         top_pages = sorted(p.stem for p in PAGES_DIR.glob("*.luau"))
-        self.assertEqual(len(top_pages), 39, f"Expected 39 top-level pages, got {len(top_pages)}: {top_pages}")
+        self.assertEqual(len(top_pages), 45, f"Expected 45 top-level pages (39 base + home + 5 split overlay pages), got {len(top_pages)}: {top_pages}")
 
     def test_all_controls_and_keys_preserved_without_cross_file_duplication(self) -> None:
         sources = [HYPR_ORCH.read_text(encoding="utf-8")]
@@ -142,6 +141,9 @@ class TestSettingsHyprlandSplit(unittest.TestCase):
 
         for cid in EXPECTED_CONTROL_IDS:
             self.assertIn(f'"{cid}"', combined, f"Control ID '{cid}' lost during modularization")
+
+        # Duplicate inline tab bar removed (navigation uses Registry.subitems.hyprland in sidebar tree)
+        self.assertNotIn('"hyprland_tab_bar"', HYPR_ORCH.read_text(encoding="utf-8"))
 
         # Edge check: stepper_hypr_anim_speed contract preserved in animacoes.luau
         anim_src = (HYPR_DIR / "animacoes.luau").read_text(encoding="utf-8")

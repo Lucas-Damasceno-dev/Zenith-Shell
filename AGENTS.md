@@ -125,15 +125,15 @@ config/zenith/
 │   └── WindowLayout.luau   # Snap/zonas da janela ativa (metades, terços, cantos, PIP) + flutuar/fixar/monitor
 │
 └── settings/
-    ├── registry.luau       # FONTE ÚNICA da navegação: 10 categorias gerais (incl. custom) + uma por widget de bar/widgets
-    ├── init.luau           # Hub derivado do registro: busca, selo "modificado", restaurar página, pcall por página
+    ├── registry.luau       # FONTE ÚNICA da navegação: 15 categorias gerais em 6 domínios balanceados (visual, barra, paineis, widgets, hypr, system) + uma por widget de bar/widgets
+    ├── init.luau           # Hub derivado do registro: rail 6 domínios (Alt+1..6), árvore, busca profunda, rodapé "N ajustes" → Modificadas, selo "modificado", pcall por página
     ├── components.luau     # page, preview, section, row, grid, toggle, chips, stepper, slider, button,
     │                       # icon_button, inline_row, accordion, text_field, action_field, color_picker,
     │                       # confirm_button, placement_card, drag_board, overlay_preview, widget_options, auto_page, error_page
-    └── pages/              # 39 páginas dedicadas: app_launcher, appearance, bar, battery, bluetooth, brightness, caffeine,
-                            # clipboard, clock, control_center, custom, degraded, disk, dock, hyprland,
-                            # kdeconnect, keyboard, launcher, media, network, notifications, overlays, overview,
-                            # pomodoro, power, privacy, recorder, shortcuts, system, taskbar, telemetry, tray,
+    └── pages/              # 45 páginas dedicadas: app_launcher, appearance, bar, battery, bluetooth, brightness, bubbles, caffeine,
+                            # clipboard, clock, control_center, custom, degraded, desktop, disk, dock, dynamic_island, home, hyprland,
+                            # kdeconnect, keyboard, launcher, media, network, notifications, overlays (fallback), overview, panels,
+                            # pomodoro, power, privacy, recorder, shortcuts, system, taskbar, telemetry, tools, tray,
                             # usb, utility, volume, wallpaper, weather, window, workspaces
 ```
 

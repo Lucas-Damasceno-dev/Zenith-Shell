@@ -35,7 +35,10 @@ class TestR23NotificationsPreview(unittest.TestCase):
 
         self.overlay_src = read_file(NOTIF_OVERLAY_PATH)
         self.page_src = read_file(NOTIF_PAGE_PATH)
-        self.overlays_src = read_file(OVERLAYS_PAGE_PATH)
+        split_pages = ["dynamic_island.luau", "desktop.luau", "panels.luau", "bubbles.luau", "tools.luau"]
+        self.overlays_src = "\n".join(
+            read_file(os.path.join(CONFIG_DIR, "settings", "pages", p)) for p in split_pages
+        )
 
     def test_strict_mode_headers(self):
         """Arquivos modificados devem ter o cabeçalho --!strict."""
@@ -107,9 +110,9 @@ class TestR23NotificationsPreview(unittest.TestCase):
         self.assertIsNotNone(confirm_block, "Bloco de confirmação de limpeza deve estar sob guarda not is_preview")
 
     def test_overlays_page_untouched_and_exact_count(self):
-        """settings/pages/overlays.luau deve conter as prévias dos overlays (mínimo 4)."""
+        """Páginas fatiadas de overlays devem manter as prévias dos overlays (>= 4)."""
         count = self.overlays_src.count("C.overlay_preview(")
-        self.assertGreaterEqual(count, 4, f"overlays.luau deve conter prévias dos overlays, encontrado: {count}")
+        self.assertGreaterEqual(count, 4, f"Páginas fatiadas de overlays devem conter prévias, encontrado: {count}")
 
     def test_no_hardcoded_hex_colors(self):
         """Garante ausência de cores hexadecimais literais nos arquivos modificados."""

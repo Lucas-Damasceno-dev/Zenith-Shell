@@ -348,6 +348,10 @@ function Store.profiles(): { string }
     return {}
 end
 
+function Store.list_profiles(): { string }
+    return Store.profiles()
+end
+
 function Store.save_profile(name: string): (boolean, string?)
     local s = storage()
     if not (s and type(s.save_profile) == "function") then

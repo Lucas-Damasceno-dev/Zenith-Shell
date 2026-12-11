@@ -99,11 +99,15 @@ class TestS31PowerMenu(unittest.TestCase):
         self.assertIn("3, 15", self.page_src)
 
     def test_no_duplicated_controls_from_overlays_page(self):
-        """Keys already controlled in overlays.luau (confirm, lock_command, show_profiles) must not be duplicated as inputs."""
-        # overlays.luau controls overlays.power.confirm, overlays.power.lock_command, overlays.power.show_profiles
-        self.assertNotIn('C.toggle("toggle_power_confirm"', self.page_src)
-        self.assertNotIn('C.text_field("input_power_lock_command"', self.page_src)
-        self.assertNotIn('C.toggle("toggle_power_profiles"', self.page_src)
+        """Power controls (confirm, lock_command, show_profiles) are unified in power.luau and not duplicated in bubbles/overlays."""
+        self.assertIn('C.toggle("toggle_power_confirm"', self.page_src)
+        self.assertIn('C.text_field("input_power_lock_command"', self.page_src)
+        self.assertIn('C.toggle("toggle_power_profiles"', self.page_src)
+        for other_name in ("bubbles.luau", "overlays.luau"):
+            other_src = (ZENITH_DIR / "settings" / "pages" / other_name).read_text(encoding="utf-8")
+            self.assertNotIn("overlays.power.confirm", other_src)
+            self.assertNotIn("overlays.power.lock_command", other_src)
+            self.assertNotIn("overlays.power.show_profiles", other_src)
 
     def test_no_hardcoded_styling(self):
         """No raw hex colors (#123456) in Power.luau or power.luau."""

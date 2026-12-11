@@ -11,11 +11,20 @@ local C = Zenith.import("settings/components")
 local SECTION_NAMES: { [string]: string } = {
     appearance = "Aparência",
     bar = "Barra",
+    bubbles = "Bolhas & OSD",
+    desktop = "Área de Trabalho",
     dock = "Dock",
+    dynamic_island = "Ilha Dinâmica",
+    home = "Início",
+    hyprland = "Hyprland",
     launcher = "Launcher",
     notifications = "Notificações",
     overlays = "Overlays",
+    panels = "Painéis Laterais",
     services = "Serviços",
+    system = "Sistema",
+    tools = "Janelas & Ferramentas",
+    wallpaper = "Papel de Parede",
 }
 
 local VISUAL_ROOTS = { "appearance", "wallpaper", "overlays", "notifications" }
@@ -608,24 +617,40 @@ local function SystemPage()
         },
     })
 
+    local function spawn_in_terminal(args: { string }, app_id: string?)
+        local term = tostring(Store.get("services.terminal", "foot") or "foot")
+        if term == "" then
+            term = "foot"
+        end
+        if term == "foot" then
+            local full_args: { string } = { "--app-id", app_id or "floating-term" }
+            for _, a in ipairs(args) do
+                table.insert(full_args, a)
+            end
+            Zenith.spawn("foot", full_args)
+        else
+            Zenith.spawn(term, args)
+        end
+    end
+
     local nixos_actions: { any } = {
         C.button("btn_nixos_switch", "󰑐", "Rebuild Switch", function()
-            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nixos-rebuild", "switch", "--flake", distro.nixos_config_path })
+            spawn_in_terminal({ "-e", "sudo", "nixos-rebuild", "switch", "--flake", distro.nixos_config_path }, "floating-term")
         end, true),
         C.button("btn_nixos_test", "󰑮", "Rebuild Test", function()
-            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nixos-rebuild", "test", "--flake", distro.nixos_config_path })
+            spawn_in_terminal({ "-e", "sudo", "nixos-rebuild", "test", "--flake", distro.nixos_config_path }, "floating-term")
         end),
         C.button("btn_nixos_update_flake", "󰑓", "Atualizar Flake", function()
-            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nix", "flake", "update", "--flake", distro.nixos_config_path })
+            spawn_in_terminal({ "-e", "sudo", "nix", "flake", "update", "--flake", distro.nixos_config_path }, "floating-term")
         end),
         C.button("btn_nixos_gc", "󰩺", "Limpar Store (7d)", function()
-            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "sudo", "nix-collect-garbage", "--delete-older-than", "7d" })
+            spawn_in_terminal({ "-e", "sudo", "nix-collect-garbage", "--delete-older-than", "7d" }, "floating-term")
         end),
         C.button("btn_nixos_generations", "󰆓", "Gerações", function()
-            Zenith.spawn("foot", { "--app-id", "floating-term", "-e", "nixos-rebuild", "list-generations" })
+            spawn_in_terminal({ "-e", "nixos-rebuild", "list-generations" }, "floating-term")
         end),
         C.button("btn_nixos_open_dir", "󰉖", "Abrir /etc/nixos", function()
-            Zenith.spawn("foot", { "--app-id", "floating-yazi", "-e", "yazi", distro.nixos_config_path })
+            spawn_in_terminal({ "-e", "yazi", distro.nixos_config_path }, "floating-yazi")
         end),
     }
 
@@ -636,53 +661,6 @@ local function SystemPage()
             C.grid(nixos_actions, 3),
         }
     )
-
-    local function make_tab_button(tab_id: string, label: string, icon: string)
-        local is_current = tab == tab_id
-        return Zenith.Box({
-            id = "tab_btn_system_" .. tab_id,
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            gap = Theme.space.xs,
-            flex_grow = 1,
-            flex_basis = 0,
-            min_width = 0,
-            height = Theme.control.height,
-            background = if is_current then Theme.primary_container else "transparent",
-            gradient = if is_current then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
-            border_radius = Theme.radius.md,
-            hover_background = if is_current then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = function()
-                Store.set("ephemeral:settings.system_tab", tab_id)
-            end,
-            children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
-            },
-        })
-    end
-
-    local tab_bar = Zenith.Box({
-        id = "system_tab_bar",
-        direction = "row",
-        gap = Theme.space.xs,
-        width = "100%",
-        max_width = C.content_width(),
-        padding = Theme.space.xxs,
-        background = Theme.surface_variant,
-        border_radius = Theme.radius.lg,
-        children = {
-            make_tab_button("all", "Tudo", "󰕮"),
-            make_tab_button("session", "Sessão", "󰆓"),
-            make_tab_button("profiles", "Perfis", "󰉖"),
-            make_tab_button("overrides", "Alterações", "󰑓"),
-            make_tab_button("services", "Serviços", "󰒓"),
-        },
-    })
 
     local diag_card = Zenith.Box({
         direction = "column",
@@ -730,7 +708,7 @@ local function SystemPage()
         },
     })
 
-    local page_children: { any } = { tab_bar }
+    local page_children: { any } = {}
 
     if tab == "all" then
         table.insert(page_children, env_card)

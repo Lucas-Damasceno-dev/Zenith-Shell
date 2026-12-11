@@ -27,6 +27,9 @@ impl WaylandApp {
         if Self::is_osd_overlay(raw_id) {
             return self.open_osd(raw_id);
         }
+        if Self::is_desktop_overlay(raw_id) {
+            return self.open_desktop(raw_id);
+        }
 
         let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
         let id = canonical.as_str();
@@ -198,11 +201,7 @@ impl WaylandApp {
         let spring = if is_fullscreen {
             None
         } else {
-            let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
-            anim.config.stiffness = 580.0;
-            anim.config.damping = 36.0;
-            anim.config.precision = 0.005;
-            Some(anim)
+            Some(Self::build_entry_spring(self.is_reduced_motion()))
         };
 
         let scale_tracker = Some(self.fractional_scale_mgr.attach_surface(&self.qh, layer_surface.wl_surface()));
@@ -398,8 +397,13 @@ impl WaylandApp {
         }
     }
 
-    /// Closes the currently active popup window with smooth spring exit physics.
+    /// Closes the currently active popup window with smooth spring exit physics
+    /// (or immediately when `is_reduced_motion()` is active).
     pub fn close_popup(&mut self) {
+        if self.is_reduced_motion() {
+            self.destroy_popup_immediately();
+            return;
+        }
         self.remember_launcher_query();
         self.popup_deadline = None;
         if let Some(ref mut popup) = self.popup {
@@ -410,24 +414,14 @@ impl WaylandApp {
                 return;
             }
             popup.closing = true;
-            if let Some(ref mut anim) = popup.spring {
-                anim.target = 0.0;
-                anim.config.stiffness = 700.0;
-                anim.config.damping = 40.0;
-                anim.config.precision = 0.01;
-            } else {
-                let mut anim = zenith_core::SpringAnimation::new(1.0, 0.0);
-                anim.config.stiffness = 700.0;
-                anim.config.damping = 40.0;
-                anim.config.precision = 0.01;
-                popup.spring = Some(anim);
-            }
+            Self::configure_exit_spring(&mut popup.spring);
             popup.surface.wl_surface().frame(&self.qh, popup.surface.wl_surface().clone());
             let _ = self.draw_popup();
         }
     }
 
-    /// Toggles a popup window by id (routing `OSD`/`Toast` to `self.osd` and resolving `*Popup`/`*Menu` aliases).
+    /// Toggles a popup window by id (routing `OSD`/`Toast` to `self.osd`, `DesktopCanvas` to `self.desktop`,
+    /// and resolving `*Popup`/`*Menu` aliases).
     pub fn toggle_popup(&mut self, raw_id: &str) {
         if raw_id.eq_ignore_ascii_case("dock") {
             if self.dock.is_some() {
@@ -440,12 +434,16 @@ impl WaylandApp {
 
         if Self::is_osd_overlay(raw_id) {
             let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+            let reduced_motion = self.is_reduced_motion();
             if let Some(ref mut osd) = self.osd {
                 if osd.id.eq_ignore_ascii_case(&canonical) {
                     if osd.closing {
                         osd.closing = false;
                         if let Some(ref mut anim) = osd.spring {
                             anim.target = 1.0;
+                            if reduced_motion {
+                                anim.reset(1.0);
+                            }
                         }
                         let auto_close = osd.root_ui.window_meta().and_then(|m| m.auto_close_ms).unwrap_or(2500);
                         self.osd_deadline = Some(std::time::Instant::now() + std::time::Duration::from_millis(auto_close as u64));
@@ -463,15 +461,28 @@ impl WaylandApp {
             return;
         }
 
+        if Self::is_desktop_overlay(raw_id) {
+            self.toggle_desktop(raw_id);
+            return;
+        }
+
         let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
         let id = canonical.as_str();
+        if self.desktop.as_ref().is_some_and(|d| d.id.eq_ignore_ascii_case(id)) {
+            self.toggle_desktop(id);
+            return;
+        }
 
+        let reduced_motion = self.is_reduced_motion();
         if let Some(ref mut popup) = self.popup {
             if popup.id.eq_ignore_ascii_case(id) {
                 if popup.closing {
                     popup.closing = false;
                     if let Some(ref mut anim) = popup.spring {
                         anim.target = 1.0;
+                        if reduced_motion {
+                            anim.reset(1.0);
+                        }
                     }
                     popup.surface.wl_surface().frame(&self.qh, popup.surface.wl_surface().clone());
                     let _ = self.draw_popup();

@@ -9,6 +9,11 @@ pub(crate) enum PopupDrawAction {
     ReloadAndDraw,
 }
 
+struct PreparedOverlayFrame {
+    damage: Option<(i32, i32, i32, i32)>,
+    is_animating: bool,
+}
+
 impl WaylandApp {
     /// Decide a próxima ação de desenho/reload para o popup levando em conta `frame_callback_pending`
     /// e preservando `popup_needs_reload` quando um redesenho puramente visual ocorre no meio de um frame.
@@ -118,6 +123,22 @@ impl WaylandApp {
                     let _ = self.draw_osd();
                 } else {
                     self.needs_redraw_osd = true;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn request_redraw_desktop_only(&mut self) {
+        if self.should_pause_animations() {
+            return;
+        }
+        if let Some(ref mut desktop) = self.desktop {
+            if desktop.configured {
+                if !desktop.frame_callback_pending {
+                    desktop.frame_callback_pending = true;
+                    let _ = self.draw_desktop();
+                } else {
+                    self.needs_redraw_desktop = true;
                 }
             }
         }
@@ -233,6 +254,22 @@ impl WaylandApp {
             }
         }
 
+        if let Some(ref mut desktop) = self.desktop {
+            if desktop.configured {
+                if !desktop.frame_callback_pending {
+                    desktop.frame_callback_pending = true;
+                    self.needs_redraw_desktop = false;
+                    if !desktop.closing {
+                        let _ = self.reload_desktop();
+                    } else {
+                        let _ = self.draw_desktop();
+                    }
+                } else {
+                    self.needs_redraw_desktop = true;
+                }
+            }
+        }
+
         if let Some(ref mut dock) = self.dock {
             if dock.configured {
                 if !dock.frame_callback_pending {
@@ -265,6 +302,10 @@ impl WaylandApp {
             let _ = self.reload_osd();
             let _ = self.draw_osd();
         }
+        if self.desktop.is_some() {
+            let _ = self.reload_desktop();
+            let _ = self.draw_desktop();
+        }
         if self.dock.is_some() {
             let _ = self.update_dock_visibility();
             if !self.dock_hidden {
@@ -275,6 +316,7 @@ impl WaylandApp {
         self.needs_redraw_popup = false;
         self.popup_needs_reload = false;
         self.needs_redraw_osd = false;
+        self.needs_redraw_desktop = false;
         self.needs_redraw_dock = false;
         Ok(())
     }
@@ -489,6 +531,7 @@ impl WaylandApp {
         let hover_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
         let mut bars_animating = false;
         let tooltip_hover = self.tooltip_hover;
+        let reduced_motion = self.is_reduced_motion();
         for (bar_idx, bar) in self.bars.iter_mut().enumerate() {
             if !bar.configured {
                 bar.frame_callback_pending = false;
@@ -587,9 +630,9 @@ impl WaylandApp {
             }
             let pointer = (hover_surface.as_ref() == Some(bar.surface.wl_surface())).then_some(hover_pos);
             let now = std::time::Instant::now();
-            let hover_animating = zenith_layout::apply_hover_animated(&mut bar.scratch_boxes, pointer, &mut bar.hover_anims, now);
+            let hover_animating = zenith_layout::apply_hover_with_reduced_motion(&mut bar.scratch_boxes, pointer, &mut bar.hover_anims, now, reduced_motion);
             zenith_layout::apply_pressed(&mut bar.scratch_boxes, pointer, self.pointer_pressed);
-            let layout_animating = zenith_layout::apply_layout_animations(&mut bar.scratch_boxes, &mut bar.layout_anims, now) || hover_animating;
+            let layout_animating = zenith_layout::apply_layout_animations_with_reduced_motion(&mut bar.scratch_boxes, &mut bar.layout_anims, now, reduced_motion) || hover_animating;
             Self::apply_active_tooltip(tooltip_hover, TooltipSurface::Bar(bar_idx), &mut bar.scratch_boxes);
             bars_animating |= layout_animating;
             let damage = if layout_animating {
@@ -649,11 +692,149 @@ impl WaylandApp {
         Ok(())
     }
 
+    #[inline]
+    fn resolve_overlay_spring(win: &mut PopupWindow, reduced_motion: bool) -> (f32, bool) {
+        if let Some(ref mut s) = win.spring {
+            if reduced_motion && !s.is_settled() {
+                s.reset(s.target);
+            }
+            (s.current, !s.is_settled())
+        } else {
+            (1.0, false)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_overlay_frame(
+        win: &mut PopupWindow,
+        surface_kind: TooltipSurface,
+        font_system: &mut cosmic_text::FontSystem,
+        pointer: Option<(f32, f32)>,
+        pointer_pressed: bool,
+        tooltip_hover: Option<((TooltipSurface, usize), std::time::Instant)>,
+        focus_ring_color: Option<zenith_layout::Color>,
+        is_spring_animating: bool,
+        is_scroll_animating: bool,
+        reduced_motion: bool,
+    ) -> Option<PreparedOverlayFrame> {
+        let width = win.width.max(1);
+        let height = win.height.max(1);
+
+        if is_spring_animating && !is_scroll_animating && !win.computed_boxes.is_empty() {
+            return Some(PreparedOverlayFrame {
+                damage: Some((0, 0, width as i32, height as i32)),
+                is_animating: true,
+            });
+        }
+
+        let s = win.ui_scale.max(0.1);
+        win.layout_engine.compute_into(
+            &win.root_ui,
+            width as f32 / s,
+            height as f32 / s,
+            &mut win.scratch_boxes,
+            Some(font_system),
+        );
+        zenith_layout::scale_boxes(&mut win.scratch_boxes, s);
+
+        let now = std::time::Instant::now();
+        let transition_secs = zenith_layout::transition_secs(reduced_motion);
+        let settled = now - std::time::Duration::from_secs_f32(transition_secs);
+        for b in win.scratch_boxes.iter() {
+            if let Some((ord, key, _)) = b.transition {
+                match win.transitions.get(&ord) {
+                    Some((k, _)) if *k == key => {}
+                    _ => {
+                        win.transitions.insert(
+                            ord,
+                            (key, if win.transitions_primed && !reduced_motion { now } else { settled }),
+                        );
+                    }
+                }
+            }
+        }
+        win.transitions_primed = true;
+        let transitions = &win.transitions;
+        zenith_layout::apply_transitions_with_reduced_motion(&mut win.scratch_boxes, reduced_motion, |ord, key| {
+            match transitions.get(&ord) {
+                Some((k, start)) if *k == key => {
+                    zenith_layout::effective_spring_progress(start.elapsed().as_secs_f32(), reduced_motion)
+                }
+                _ => 1.0,
+            }
+        });
+        let mut transition_animating = !reduced_motion
+            && win
+                .transitions
+                .values()
+                .any(|(_, start)| start.elapsed().as_secs_f32() < transition_secs);
+
+        if let Some(ring) = focus_ring_color {
+            let focus = win
+                .focus_box
+                .filter(|i| win.scratch_boxes.get(*i).is_some_and(zenith_layout::is_focusable));
+            win.focus_box = focus;
+            zenith_layout::apply_focus(&mut win.scratch_boxes, focus, ring);
+            if let Some(ref d) = win.drag {
+                if d.active {
+                    if let Some(b) = win.scratch_boxes.get_mut(d.source) {
+                        b.opacity *= 0.45;
+                    }
+                }
+            }
+        }
+
+        let hover_animating = zenith_layout::apply_hover_with_reduced_motion(
+            &mut win.scratch_boxes,
+            pointer,
+            &mut win.hover_anims,
+            now,
+            reduced_motion,
+        );
+        zenith_layout::apply_pressed(&mut win.scratch_boxes, pointer, pointer_pressed);
+        transition_animating |= hover_animating
+            | zenith_layout::apply_layout_animations_with_reduced_motion(
+                &mut win.scratch_boxes,
+                &mut win.layout_anims,
+                now,
+                reduced_motion,
+            );
+        Self::apply_active_tooltip(tooltip_hover, surface_kind, &mut win.scratch_boxes);
+        let is_animating = is_spring_animating || is_scroll_animating || transition_animating;
+        let damage = if is_animating {
+            Some((0, 0, width as i32, height as i32))
+        } else {
+            Self::compute_damage_rect(&win.computed_boxes, &win.scratch_boxes, width, height)
+        };
+        if !is_animating && damage.is_none() && !win.computed_boxes.is_empty() {
+            win.frame_callback_pending = false;
+            return None;
+        }
+        std::mem::swap(&mut win.computed_boxes, &mut win.scratch_boxes);
+        Some(PreparedOverlayFrame { damage, is_animating })
+    }
+
     /// Draw the computed Luau layout for the open popup into the SHM or EGL buffer.
     pub fn draw_popup(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if self.monitor_manager.should_pause_rendering() {
             return Ok(());
         }
+        let reduced_motion = self.is_reduced_motion();
+        if reduced_motion && self.popup.as_ref().is_some_and(|p| p.closing) {
+            self.destroy_popup_immediately();
+            return Ok(());
+        }
+        let ring = self
+            .runtime
+            .storage
+            .get("ephemeral:theme.focus")
+            .and_then(|v| v.as_str().map(LuauRuntime::parse_color_str))
+            .unwrap_or(zenith_layout::Color::rgb(137, 180, 250));
+        let pointer_surf = self.pointer_surface.clone();
+        let pointer_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let pointer_pressed = self.pointer_pressed;
+        let tooltip_hover = self.tooltip_hover;
+        let is_scroll_animating = !self.gestures_manager.is_scroll_settled();
         let popup = match self.popup.as_mut() {
             Some(p) if p.configured => p,
             Some(p) => {
@@ -665,96 +846,27 @@ impl WaylandApp {
 
         let width = popup.width.max(1);
         let height = popup.height.max(1);
+        let (spring_val, is_spring_animating) = Self::resolve_overlay_spring(popup, reduced_motion);
 
-        let (spring_val, is_spring_animating) = if let Some(ref s) = popup.spring {
-            (s.current, !s.is_settled())
-        } else {
-            (1.0, false)
-        };
-        let is_scroll_animating = !self.gestures_manager.is_scroll_settled();
-        let is_animating = is_spring_animating || is_scroll_animating;
-
-        if popup.closing && (spring_val <= 0.04 || !is_animating) {
-            if let Some(mut p) = self.popup.take() {
-                self.release_egl_surface(&mut p.egl_surface);
-                let closed_id = p.id.clone();
-                drop(p);
-                self.runtime.unmount_tree(&format!("popup_{}", closed_id));
-            }
+        if popup.closing && (spring_val <= 0.04 || !is_spring_animating) {
+            self.destroy_popup_immediately();
             return Ok(());
         }
 
-        let mut transition_animating = false;
-        let damage = if is_spring_animating && !is_scroll_animating && !popup.computed_boxes.is_empty() {
-            Some((0, 0, width as i32, height as i32))
-        } else {
-            let s = popup.ui_scale.max(0.1);
-            popup.layout_engine.compute_into(
-                &popup.root_ui,
-                width as f32 / s,
-                height as f32 / s,
-                &mut popup.scratch_boxes,
-                Some(&mut self.font_system),
-            );
-            zenith_layout::scale_boxes(&mut popup.scratch_boxes, s);
-
-            // Transições: chave nova num container → mola de entrada; o 1º layout só registra
-            let now = std::time::Instant::now();
-            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
-            for b in popup.scratch_boxes.iter() {
-                if let Some((ord, key, _)) = b.transition {
-                    match popup.transitions.get(&ord) {
-                        Some((k, _)) if *k == key => {}
-                        _ => {
-                            popup.transitions.insert(ord, (key, if popup.transitions_primed { now } else { settled }));
-                        }
-                    }
-                }
-            }
-            popup.transitions_primed = true;
-            let transitions = &popup.transitions;
-            zenith_layout::apply_transitions(&mut popup.scratch_boxes, |ord, key| match transitions.get(&ord) {
-                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
-                _ => 1.0,
-            });
-            transition_animating = popup.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
-
-            // Foco de teclado (anel na cor de destaque publicada pelo tema) e origem do arraste esmaecida
-            let focus = popup.focus_box.filter(|i| popup.scratch_boxes.get(*i).is_some_and(zenith_layout::is_focusable));
-            popup.focus_box = focus;
-            let ring = self
-                .runtime
-                .storage
-                .get("ephemeral:theme.focus")
-                .and_then(|v| v.as_str().map(LuauRuntime::parse_color_str))
-                .unwrap_or(zenith_layout::Color::rgb(137, 180, 250));
-            zenith_layout::apply_focus(&mut popup.scratch_boxes, focus, ring);
-            if let Some(ref d) = popup.drag {
-                if d.active {
-                    if let Some(b) = popup.scratch_boxes.get_mut(d.source) {
-                        b.opacity *= 0.45;
-                    }
-                }
-            }
-
-            let pointer = (self.pointer_surface.as_ref() == Some(popup.surface.wl_surface()))
-                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-            let hover_animating = zenith_layout::apply_hover_animated(&mut popup.scratch_boxes, pointer, &mut popup.hover_anims, now);
-            zenith_layout::apply_pressed(&mut popup.scratch_boxes, pointer, self.pointer_pressed);
-            transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut popup.scratch_boxes, &mut popup.layout_anims, now);
-            Self::apply_active_tooltip(self.tooltip_hover, TooltipSurface::Popup, &mut popup.scratch_boxes);
-            let is_animating = is_animating || transition_animating;
-            let d = if is_animating {
-                Some((0, 0, width as i32, height as i32))
-            } else {
-                Self::compute_damage_rect(&popup.computed_boxes, &popup.scratch_boxes, width, height)
-            };
-            if !is_animating && d.is_none() && !popup.computed_boxes.is_empty() {
-                popup.frame_callback_pending = false;
-                return Ok(());
-            }
-            std::mem::swap(&mut popup.computed_boxes, &mut popup.scratch_boxes);
-            d
+        let pointer = (pointer_surf.as_ref() == Some(popup.surface.wl_surface())).then_some(pointer_pos);
+        let Some(PreparedOverlayFrame { damage, is_animating }) = Self::prepare_overlay_frame(
+            popup,
+            TooltipSurface::Popup,
+            &mut self.font_system,
+            pointer,
+            pointer_pressed,
+            tooltip_hover,
+            Some(ring),
+            is_spring_animating,
+            is_scroll_animating,
+            reduced_motion,
+        ) else {
+            return Ok(());
         };
 
         let scale_factor = popup.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
@@ -762,7 +874,6 @@ impl WaylandApp {
             tracker.apply_destination(width as i32, height as i32);
         }
 
-        let is_animating = is_animating || transition_animating;
         let wl_surf = popup.surface.wl_surface().clone();
         let egl_surf = &mut popup.egl_surface;
         let damage_ring = &mut popup.damage_ring;
@@ -801,6 +912,15 @@ impl WaylandApp {
         if self.monitor_manager.should_pause_rendering() {
             return Ok(());
         }
+        let reduced_motion = self.is_reduced_motion();
+        if reduced_motion && self.osd.as_ref().is_some_and(|o| o.closing) {
+            self.destroy_osd_immediately();
+            return Ok(());
+        }
+        let pointer_surf = self.pointer_surface.clone();
+        let pointer_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let pointer_pressed = self.pointer_pressed;
+        let tooltip_hover = self.tooltip_hover;
         let osd = match self.osd.as_mut() {
             Some(o) if o.configured => o,
             Some(o) => {
@@ -812,74 +932,27 @@ impl WaylandApp {
 
         let width = osd.width.max(1);
         let height = osd.height.max(1);
-
-        let (spring_val, is_spring_animating) = if let Some(ref s) = osd.spring {
-            (s.current, !s.is_settled())
-        } else {
-            (1.0, false)
-        };
+        let (spring_val, is_spring_animating) = Self::resolve_overlay_spring(osd, reduced_motion);
 
         if osd.closing && (spring_val <= 0.04 || !is_spring_animating) {
-            if let Some(mut o) = self.osd.take() {
-                self.release_egl_surface(&mut o.egl_surface);
-                drop(o);
-                self.runtime.unmount_tree("osd");
-            }
+            self.destroy_osd_immediately();
             return Ok(());
         }
 
-        let mut transition_animating = false;
-        let damage = if is_spring_animating && !osd.computed_boxes.is_empty() {
-            Some((0, 0, width as i32, height as i32))
-        } else {
-            let s = osd.ui_scale.max(0.1);
-            osd.layout_engine.compute_into(
-                &osd.root_ui,
-                width as f32 / s,
-                height as f32 / s,
-                &mut osd.scratch_boxes,
-                Some(&mut self.font_system),
-            );
-            zenith_layout::scale_boxes(&mut osd.scratch_boxes, s);
-
-            let now = std::time::Instant::now();
-            let settled = now - std::time::Duration::from_secs_f32(zenith_layout::TRANSITION_SECS);
-            for b in osd.scratch_boxes.iter() {
-                if let Some((ord, key, _)) = b.transition {
-                    match osd.transitions.get(&ord) {
-                        Some((k, _)) if *k == key => {}
-                        _ => {
-                            osd.transitions.insert(ord, (key, if osd.transitions_primed { now } else { settled }));
-                        }
-                    }
-                }
-            }
-            osd.transitions_primed = true;
-            let transitions = &osd.transitions;
-            zenith_layout::apply_transitions(&mut osd.scratch_boxes, |ord, key| match transitions.get(&ord) {
-                Some((k, start)) if *k == key => zenith_layout::spring_progress(start.elapsed().as_secs_f32()),
-                _ => 1.0,
-            });
-            transition_animating = osd.transitions.values().any(|(_, start)| start.elapsed().as_secs_f32() < zenith_layout::TRANSITION_SECS);
-
-            let pointer = (self.pointer_surface.as_ref() == Some(osd.surface.wl_surface()))
-                .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-            let hover_animating = zenith_layout::apply_hover_animated(&mut osd.scratch_boxes, pointer, &mut osd.hover_anims, now);
-            zenith_layout::apply_pressed(&mut osd.scratch_boxes, pointer, self.pointer_pressed);
-            transition_animating |= hover_animating | zenith_layout::apply_layout_animations(&mut osd.scratch_boxes, &mut osd.layout_anims, now);
-            Self::apply_active_tooltip(self.tooltip_hover, TooltipSurface::Osd, &mut osd.scratch_boxes);
-            let is_animating = is_spring_animating || transition_animating;
-            let d = if is_animating {
-                Some((0, 0, width as i32, height as i32))
-            } else {
-                Self::compute_damage_rect(&osd.computed_boxes, &osd.scratch_boxes, width, height)
-            };
-            if !is_animating && d.is_none() && !osd.computed_boxes.is_empty() {
-                osd.frame_callback_pending = false;
-                return Ok(());
-            }
-            std::mem::swap(&mut osd.computed_boxes, &mut osd.scratch_boxes);
-            d
+        let pointer = (pointer_surf.as_ref() == Some(osd.surface.wl_surface())).then_some(pointer_pos);
+        let Some(PreparedOverlayFrame { damage, is_animating }) = Self::prepare_overlay_frame(
+            osd,
+            TooltipSurface::Osd,
+            &mut self.font_system,
+            pointer,
+            pointer_pressed,
+            tooltip_hover,
+            None,
+            is_spring_animating,
+            false,
+            reduced_motion,
+        ) else {
+            return Ok(());
         };
 
         let scale_factor = osd.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
@@ -887,7 +960,6 @@ impl WaylandApp {
             tracker.apply_destination(width as i32, height as i32);
         }
 
-        let is_animating = is_spring_animating || transition_animating;
         let wl_surf = osd.surface.wl_surface().clone();
         let egl_surf = &mut osd.egl_surface;
         let damage_ring = &mut osd.damage_ring;
@@ -916,6 +988,92 @@ impl WaylandApp {
 
         if is_animating {
             osd.frame_callback_pending = true;
+        }
+
+        Ok(())
+    }
+
+    /// Draw the computed Luau layout for the persistent desktop surface into SHM or EGL buffer.
+    pub fn draw_desktop(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.monitor_manager.should_pause_rendering() {
+            return Ok(());
+        }
+        let reduced_motion = self.is_reduced_motion();
+        if reduced_motion && self.desktop.as_ref().is_some_and(|d| d.closing) {
+            self.destroy_desktop_immediately();
+            return Ok(());
+        }
+        let pointer_surf = self.pointer_surface.clone();
+        let pointer_pos = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let pointer_pressed = self.pointer_pressed;
+        let tooltip_hover = self.tooltip_hover;
+        let desktop = match self.desktop.as_mut() {
+            Some(d) if d.configured => d,
+            Some(d) => {
+                d.frame_callback_pending = false;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+
+        let width = desktop.width.max(1);
+        let height = desktop.height.max(1);
+        let (spring_val, is_spring_animating) = Self::resolve_overlay_spring(desktop, reduced_motion);
+
+        if desktop.closing && (spring_val <= 0.04 || !is_spring_animating) {
+            self.destroy_desktop_immediately();
+            return Ok(());
+        }
+
+        let pointer = (pointer_surf.as_ref() == Some(desktop.surface.wl_surface())).then_some(pointer_pos);
+        let Some(PreparedOverlayFrame { damage, is_animating }) = Self::prepare_overlay_frame(
+            desktop,
+            TooltipSurface::Desktop,
+            &mut self.font_system,
+            pointer,
+            pointer_pressed,
+            tooltip_hover,
+            None,
+            is_spring_animating,
+            false,
+            reduced_motion,
+        ) else {
+            return Ok(());
+        };
+
+        let scale_factor = desktop.scale_tracker.as_ref().map(|t| t.scale_factor).unwrap_or(1.0);
+        if let Some(ref tracker) = desktop.scale_tracker {
+            tracker.apply_destination(width as i32, height as i32);
+        }
+
+        let wl_surf = desktop.surface.wl_surface().clone();
+        let egl_surf = &mut desktop.egl_surface;
+        let damage_ring = &mut desktop.damage_ring;
+        let canvas_cache = &mut desktop.canvas_cache;
+        let attach_frame = is_animating || desktop.frame_callback_pending;
+
+        Self::render_surface_pipeline_helper(
+            &self.egl_context,
+            &mut self.gles_renderer,
+            &mut self.font_system,
+            &mut self.swash_cache,
+            &mut self.pool,
+            &self.qh,
+            &wl_surf,
+            egl_surf,
+            damage_ring,
+            canvas_cache,
+            &desktop.computed_boxes,
+            damage,
+            scale_factor,
+            width,
+            height,
+            spring_val,
+            attach_frame,
+        )?;
+
+        if is_animating {
+            desktop.frame_callback_pending = true;
         }
 
         Ok(())

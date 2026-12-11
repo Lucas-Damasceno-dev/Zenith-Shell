@@ -34,6 +34,15 @@ local function ClockPage()
             }),
         }))
     end
+    table.insert(children, C.section("Calendário", "", {
+        C.chips("chip_calendar_week_", "overlays.calendar.week_start", "sunday", {
+            { value = "sunday", label = "Domingo" },
+            { value = "monday", label = "Segunda" },
+        }),
+        C.row({
+            C.toggle("toggle_calendar_weekends", "overlays.calendar.dim_weekends", true, "󰃶", "Esmaecer fins de semana", nil),
+        }),
+    }))
     table.insert(children, C.section("Clique", "", {
         C.chips("chip_clock_action_", "bar.clock.click_action", "popup:toggle:Calendar", {
             { value = "popup:toggle:Calendar", label = "󰃭  Calendário", id = "btn_clock_action_calendar" },
@@ -43,7 +52,10 @@ local function ClockPage()
     table.insert(children, C.section("Ações Rápidas", "", {
         C.row({
             C.confirm_button("btn_clock_reset", "󰦛", "Redefinir", function()
-                Store.reset("bar.clock")
+                Store.batch("Redefinir Hora e Data", function()
+                    Store.reset("bar.clock")
+                    Store.reset("overlays.calendar")
+                end)
             end),
         }),
     }))

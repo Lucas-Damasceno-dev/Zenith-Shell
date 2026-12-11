@@ -24,10 +24,16 @@ export type Preset = {
 }
 
 export type PendingEntry = {
+    id: string?,
     store_key: string,
     hypr_key: string,
     label: string,
     value: string,
+}
+
+export type WindowRule = {
+    class: string,
+    rule: string,
 }
 
 export type BezierPreset = {
@@ -140,22 +146,142 @@ function HyprApply.format_value(kind: string, val: any): string
     end
 end
 
-function HyprApply.apply_option(store_key: string, val: any): boolean
-    local entry = find_entry(store_key)
-    if not entry then
-        return false
+local function call_hypr_keyword(key: string, val: string): boolean
+    local direct = (Zenith :: any).HyprKeyword
+    if type(direct) == "function" then
+        local ok, res = pcall(direct, key, val)
+        if ok and res ~= nil then
+            return res == true
+        end
+        return ok
     end
-    local formatted = HyprApply.format_value(entry.kind, val)
     local services = (Zenith :: any).Services
     local fn = if services then services.HyprKeyword or services.hypr_keyword else nil
     if type(fn) == "function" then
-        local ok, res = pcall(fn, entry.hypr_key, formatted)
+        local ok, res = pcall(fn, key, val)
         if ok and res ~= nil then
             return res == true
         end
         return ok
     end
     return false
+end
+
+local function trim_str(s: any): string
+    return (string.match(tostring(s or ""), "^%s*(.-)%s*$") or "")
+end
+
+function HyprApply.apply_low_power(enabled: boolean): boolean
+    local v = if enabled then "false" else "true"
+    local ok1 = call_hypr_keyword("animations:enabled", v)
+    local ok2 = call_hypr_keyword("decoration:blur:enabled", v)
+    return ok1 and ok2
+end
+
+function HyprApply.format_window_rule(class_pattern: string, rule_action: string): string
+    local cls = trim_str(class_pattern)
+    local act = trim_str(rule_action)
+    if string.sub(cls, 1, 6) == "class:" then
+        return act .. "," .. cls
+    end
+    if string.find(cls, "^", 1, true) or string.find(cls, "$", 1, true) then
+        return act .. ",class:" .. cls
+    end
+    return act .. ",class:^(" .. cls .. ")$"
+end
+
+function HyprApply.get_monitors(): { [string]: string }
+    local raw = Store.get("hyprland.monitors", nil)
+    local out: { [string]: string } = {}
+    if type(raw) == "table" then
+        for k, v in pairs(raw) do
+            if type(k) == "string" and k ~= "" and type(v) == "string" and v ~= "" then
+                out[k] = v
+            end
+        end
+    end
+    return out
+end
+
+function HyprApply.apply_monitor(name: string, spec: string): boolean
+    local mon = trim_str(name)
+    local s = trim_str(spec)
+    if mon == "" or s == "" then
+        return false
+    end
+    Store.set("hyprland.monitors." .. mon, s)
+    local ok = call_hypr_keyword("monitor", mon .. "," .. s)
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+    return ok
+end
+
+function HyprApply.reset_monitor(name: string)
+    local mon = trim_str(name)
+    if mon == "" then
+        return
+    end
+    Store.reset("hyprland.monitors." .. mon)
+    call_hypr_keyword("monitor", mon .. ",preferred,auto,1")
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+end
+
+function HyprApply.get_window_rules(): { WindowRule }
+    local raw = Store.get("hyprland.window_rules", nil)
+    local out: { WindowRule } = {}
+    if type(raw) == "table" then
+        for _, item in ipairs(raw) do
+            if type(item) == "table" then
+                local cls = trim_str(item.class)
+                local rule = trim_str(item.rule)
+                if cls ~= "" and rule ~= "" then
+                    table.insert(out, { class = cls, rule = rule })
+                end
+            end
+        end
+    end
+    return out
+end
+
+function HyprApply.add_window_rule(class_pattern: string, rule_action: string): boolean
+    local cls = trim_str(class_pattern)
+    local act = trim_str(rule_action)
+    if cls == "" or act == "" then
+        return false
+    end
+    local rules = HyprApply.get_window_rules()
+    table.insert(rules, { class = cls, rule = act })
+    Store.set("hyprland.window_rules", rules)
+    call_hypr_keyword("windowrulev2", HyprApply.format_window_rule(cls, act))
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+    return true
+end
+
+function HyprApply.remove_window_rule(index: number): boolean
+    local rules = HyprApply.get_window_rules()
+    if index < 1 or index > #rules then
+        return false
+    end
+    table.remove(rules, index)
+    Store.set("hyprland.window_rules", rules)
+    if Store.get("hyprland.auto_save", true) == true then
+        HyprApply.save_overrides()
+    end
+    return true
+end
+
+function HyprApply.apply_option(store_key: string, val: any): boolean
+    local entry = find_entry(store_key)
+    if not entry then
+        return false
+    end
+    local formatted = HyprApply.format_value(entry.kind, val)
+    return call_hypr_keyword(entry.hypr_key, formatted)
 end
 
 function HyprApply.set_and_apply(store_key: string, val: any)
@@ -173,11 +299,51 @@ function HyprApply.pending_entries(): { PendingEntry }
         local val = ov[entry.store_key]
         if val ~= nil and entry.store_key ~= "hyprland.auto_save" then
             table.insert(list, {
+                id = entry.hypr_key,
                 store_key = entry.store_key,
                 hypr_key = entry.hypr_key,
                 label = entry.label,
                 value = HyprApply.format_value(entry.kind, val),
             })
+        end
+    end
+    local mon_keys: { string } = {}
+    local mon_prefix = "hyprland.monitors."
+    for k in pairs(ov) do
+        if string.sub(k, 1, #mon_prefix) == mon_prefix then
+            table.insert(mon_keys, k)
+        end
+    end
+    table.sort(mon_keys)
+    for _, k in ipairs(mon_keys) do
+        local mon_name = string.sub(k, #mon_prefix + 1)
+        local spec = tostring(ov[k] or "")
+        if mon_name ~= "" and spec ~= "" then
+            table.insert(list, {
+                id = "monitor_" .. mon_name,
+                store_key = k,
+                hypr_key = "monitor",
+                label = "Monitor " .. mon_name,
+                value = mon_name .. "," .. spec,
+            })
+        end
+    end
+    local rules_ov = ov["hyprland.window_rules"]
+    if type(rules_ov) == "table" then
+        for i, item in ipairs(rules_ov) do
+            if type(item) == "table" then
+                local cls = trim_str(item.class)
+                local act = trim_str(item.rule)
+                if cls ~= "" and act ~= "" then
+                    table.insert(list, {
+                        id = "windowrulev2_" .. tostring(i),
+                        store_key = "hyprland.window_rules",
+                        hypr_key = "windowrulev2",
+                        label = "Regra: " .. cls,
+                        value = HyprApply.format_window_rule(cls, act),
+                    })
+                end
+            end
         end
     end
     return list
@@ -206,6 +372,16 @@ function HyprApply.apply_all(): number
     for _, entry in ipairs(HyprApply.CATALOG) do
         local val = Store.get(entry.store_key, entry.default)
         if HyprApply.apply_option(entry.store_key, val) then
+            count += 1
+        end
+    end
+    for mon_name, spec in pairs(HyprApply.get_monitors()) do
+        if call_hypr_keyword("monitor", mon_name .. "," .. spec) then
+            count += 1
+        end
+    end
+    for _, r in ipairs(HyprApply.get_window_rules()) do
+        if call_hypr_keyword("windowrulev2", HyprApply.format_window_rule(r.class, r.rule)) then
             count += 1
         end
     end

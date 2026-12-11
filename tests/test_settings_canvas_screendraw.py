@@ -61,27 +61,29 @@ class TestSettingsCanvasScreenDraw(unittest.TestCase):
         verify_sorted(self.cfg)
 
     def test_overlays_page_has_sections_and_previews(self):
-        """settings/pages/overlays.luau must include sections and previews for DesktopCanvas and ScreenDraw."""
+        """desktop.luau and tools.luau must include sections and previews for DesktopCanvas and ScreenDraw."""
+        pages_dir = OVERLAYS_PAGE.parent
+        combined = (pages_dir / "desktop.luau").read_text(encoding="utf-8") + "\n" + (pages_dir / "tools.luau").read_text(encoding="utf-8")
         # Previews
-        self.assertIn("preview_overlay_desktop_canvas", self.overlays_src)
-        self.assertIn('"DesktopCanvas"', self.overlays_src)
-        self.assertIn("preview_overlay_screen_draw", self.overlays_src)
-        self.assertIn('"ScreenDraw"', self.overlays_src)
+        self.assertIn("preview_overlay_desktop_canvas", combined)
+        self.assertIn('"DesktopCanvas"', combined)
+        self.assertIn("preview_overlay_screen_draw", combined)
+        self.assertIn('"ScreenDraw"', combined)
 
         # Section titles
-        self.assertIn("Área de Trabalho (Desktop Canvas)", self.overlays_src)
-        self.assertIn("Anotações na Tela (Screen Draw)", self.overlays_src)
+        self.assertIn("Área de Trabalho (Desktop Canvas)", combined)
+        self.assertIn("Anotações na Tela (Screen Draw)", combined)
 
         # Control IDs and store bindings
-        self.assertIn("toggle_canvas_clock", self.overlays_src)
-        self.assertIn("overlays.desktop_canvas.show_clock", self.overlays_src)
-        self.assertIn("toggle_canvas_weather", self.overlays_src)
-        self.assertIn("overlays.desktop_canvas.show_weather", self.overlays_src)
-        self.assertIn("toggle_canvas_notes", self.overlays_src)
-        self.assertIn("overlays.desktop_canvas.show_notes", self.overlays_src)
+        self.assertIn("toggle_canvas_clock", combined)
+        self.assertIn("overlays.desktop_canvas.show_clock", combined)
+        self.assertIn("toggle_canvas_weather", combined)
+        self.assertIn("overlays.desktop_canvas.show_weather", combined)
+        self.assertIn("toggle_canvas_notes", combined)
+        self.assertIn("overlays.desktop_canvas.show_notes", combined)
 
-        self.assertIn("field_screendraw_cmd", self.overlays_src)
-        self.assertIn("overlays.screen_draw.command", self.overlays_src)
+        self.assertIn("field_screendraw_cmd", combined)
+        self.assertIn("overlays.screen_draw.command", combined)
 
     def test_shortcuts_page_covers_screen_draw(self):
         """settings/pages/shortcuts.luau must document shortcuts for Screen Draw."""

@@ -196,11 +196,10 @@ class TestWave2SettingsBarPolish(unittest.TestCase):
         cls.src = read_file(os.path.join(ZENITH_DIR, "settings", "pages", "bar.luau"))
 
     def test_tab_button_aurora_soft(self):
-        self.assertIn('gradient = if is_current then Theme.gradient("soft") else nil', self.src)
-        self.assertIn(
-            'border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent"',
-            self.src,
-        )
+        # Inline duplicate tab bar removed in favor of Registry.subitems sidebar tree
+        self.assertNotIn("local function make_tab_button", self.src)
+        for tab_fn in ("render_tab_formats", "render_tab_geometry", "render_tab_clusters", "render_tab_behavior"):
+            self.assertIn(tab_fn, self.src)
 
     def test_live_preview_container_hairline_and_bounds(self):
         preview_match = re.search(r'id\s*=\s*"bar_live_preview_container",[\s\S]*?children\s*=', self.src)

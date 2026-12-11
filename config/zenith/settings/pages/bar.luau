@@ -99,35 +99,6 @@ local function BarPage()
     local active_tab = Store.get("ui.settings.bar_tab", "formats")
     local position = Store.get("bar.position", "top")
 
-    local function make_tab_button(tab_id: string, label: string, icon: string)
-        local is_current = active_tab == tab_id
-        return Zenith.Box({
-            id = "tab_btn_" .. tab_id,
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            gap = 6,
-            flex_grow = 1,
-            flex_basis = 0,
-            min_width = 0,
-            height = 32,
-            background = if is_current then Theme.primary_container else "transparent",
-            gradient = if is_current then Theme.gradient("soft") else nil,
-            border_width = 1,
-            border_color = if is_current then Theme.alpha(Theme.primary, 0.48) else "transparent",
-            border_radius = Theme.radius.md,
-            hover_background = if is_current then nil else Theme.hover,
-            cursor = "pointer",
-            on_click = function()
-                Store.set("ui.settings.bar_tab", tab_id)
-            end,
-            children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.title, color = if is_current then Theme.primary else Theme.text_muted }),
-                Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = if is_current then "bold" else "medium", color = if is_current then Theme.primary else Theme.text, truncate = true }),
-            },
-        })
-    end
-
     -- Prévia: a barra de verdade em miniatura proporcional à tela (mesmos widgets e cores)
     local function live_preview()
         local screen = (Zenith :: any).Services and (Zenith :: any).Services.Screen and (Zenith :: any).Services.Screen()
@@ -500,21 +471,6 @@ local function BarPage()
 
     local children: { any } = {
         live_preview(),
-        Zenith.Box({
-            direction = "row",
-            gap = 4,
-            width = "100%",
-            max_width = C.content_width(),
-            padding = 3,
-            background = Theme.surface_variant,
-            border_radius = Theme.radius.lg,
-            children = {
-                make_tab_button("formats", "Formatos", "󰘵"),
-                make_tab_button("geometry", "Geometria", "󰆤"),
-                make_tab_button("clusters", "Clusters", "󰟀"),
-                make_tab_button("behavior", "Comportamento", "󱂬"),
-            },
-        }),
     }
     if warning_banner then
         table.insert(children, warning_banner)

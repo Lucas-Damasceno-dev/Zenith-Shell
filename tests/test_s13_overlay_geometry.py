@@ -87,11 +87,11 @@ def test_launcher_placement_and_engine_keys():
 
 
 def test_overlays_settings_page():
-    print("[3/4] Seção Geometria na página settings/pages/overlays.luau...")
-    page_src = read_file("config/zenith/settings/pages/overlays.luau")
+    print("[3/4] Seção Geometria na página settings/pages/panels.luau...")
+    page_src = read_file("config/zenith/settings/pages/panels.luau")
 
     # Seção Geometria presente
-    assert 'C.section("Geometria"' in page_src, "Seção 'Geometria' ausente na página Overlays"
+    assert 'C.section("Geometria"' in page_src, "Seção 'Geometria' ausente na página Painéis Laterais"
 
     # 2 Steppers para as chaves novas
     assert "stepper_overlays_gap" in page_src, "Stepper 'stepper_overlays_gap' ausente"
@@ -102,7 +102,7 @@ def test_overlays_settings_page():
     # Prévias dos overlays mantidas (mínimo 4)
     preview_count = page_src.count("C.overlay_preview(")
     assert preview_count >= 4, f"Esperado ao menos 4 C.overlay_preview, encontrado {preview_count}"
-    print("  ✓ Seção Geometria com 2 steppers e exatamente 4 prévias confirmadas.")
+    print("  ✓ Seção Geometria com 2 steppers e prévias confirmadas.")
 
 
 def test_scope_and_forbidden_edits():

@@ -155,6 +155,20 @@ impl CompositorHandler for WaylandApp {
                 return;
             }
         }
+        if let Some(ref mut desktop) = self.desktop {
+            if desktop.surface.wl_surface() == surface {
+                if let Some(ref mut tracker) = desktop.scale_tracker {
+                    if self.fractional_scale_mgr.manager.is_none() {
+                        tracker.scale_factor = factor;
+                    }
+                }
+                desktop.computed_boxes.clear();
+                desktop.damage_ring.reset();
+                self.needs_redraw_desktop = true;
+                let _ = self.request_redraw();
+                return;
+            }
+        }
         if let Some(ref mut dock) = self.dock {
             if dock.surface.wl_surface() == surface {
                 if let Some(ref mut tracker) = dock.scale_tracker {
@@ -196,24 +210,35 @@ impl CompositorHandler for WaylandApp {
             }
         }
 
+        let reduced_motion = self.is_reduced_motion();
+        let transition_secs = zenith_layout::transition_secs(reduced_motion);
+
         // Step active spring animations on popups
         if let Some(ref mut popup) = self.popup {
             if popup.surface.wl_surface() == surface {
                 popup.frame_callback_pending = false;
+                if reduced_motion && popup.closing {
+                    self.destroy_popup_immediately();
+                    return;
+                }
                 let mut should_draw = self.needs_redraw_popup;
                 let now = std::time::Instant::now();
                 let dt = popup.last_frame_instant.map(|prev| (now - prev).as_secs_f32()).unwrap_or(0.016).clamp(0.001, 0.05);
                 popup.last_frame_instant = Some(now);
 
                 if let Some(ref mut anim) = popup.spring {
-                    anim.step(dt);
-                    should_draw = true;
-                    if popup.closing && (anim.is_settled() || anim.current <= 0.04) {
-                        if let Some(mut p) = self.popup.take() {
-                            self.release_egl_surface(&mut p.egl_surface);
-                            self.runtime.unmount_tree(&format!("popup_{}", p.id));
+                    if reduced_motion {
+                        if !anim.is_settled() {
+                            anim.reset(anim.target);
+                            should_draw = true;
                         }
-                        return;
+                    } else {
+                        anim.step(dt);
+                        should_draw = true;
+                        if popup.closing && (anim.is_settled() || anim.current <= 0.04) {
+                            self.destroy_popup_immediately();
+                            return;
+                        }
                     }
                 }
                 if !self.gestures_manager.is_scroll_settled() {
@@ -221,11 +246,12 @@ impl CompositorHandler for WaylandApp {
                     zenith_layout::set_scroll_offset_in_tree(&mut popup.root_ui, new_scroll);
                     should_draw = true;
                 }
-                if popup.hover_anims.is_animating(now)
-                    || popup
-                        .layout_anims
-                        .values()
-                        .any(|a| now.saturating_duration_since(a.start).as_secs_f32() < zenith_layout::TRANSITION_SECS)
+                if !reduced_motion
+                    && (popup.hover_anims.is_animating(now)
+                        || popup
+                            .layout_anims
+                            .values()
+                            .any(|a| now.saturating_duration_since(a.start).as_secs_f32() < transition_secs))
                 {
                     should_draw = true;
                 }
@@ -252,23 +278,31 @@ impl CompositorHandler for WaylandApp {
         if let Some(ref mut osd) = self.osd {
             if osd.surface.wl_surface() == surface {
                 osd.frame_callback_pending = false;
+                if reduced_motion && osd.closing {
+                    self.destroy_osd_immediately();
+                    return;
+                }
                 let mut should_draw = self.needs_redraw_osd;
                 let now = std::time::Instant::now();
                 let dt = osd.last_frame_instant.map(|prev| (now - prev).as_secs_f32()).unwrap_or(0.016).clamp(0.001, 0.05);
                 osd.last_frame_instant = Some(now);
 
                 if let Some(ref mut anim) = osd.spring {
-                    anim.step(dt);
-                    should_draw = true;
-                    if osd.closing && (anim.is_settled() || anim.current <= 0.04) {
-                        if let Some(mut o) = self.osd.take() {
-                            self.release_egl_surface(&mut o.egl_surface);
-                            self.runtime.unmount_tree("osd");
+                    if reduced_motion {
+                        if !anim.is_settled() {
+                            anim.reset(anim.target);
+                            should_draw = true;
                         }
-                        return;
+                    } else {
+                        anim.step(dt);
+                        should_draw = true;
+                        if osd.closing && (anim.is_settled() || anim.current <= 0.04) {
+                            self.destroy_osd_immediately();
+                            return;
+                        }
                     }
                 }
-                if osd.hover_anims.is_animating(now) {
+                if !reduced_motion && osd.hover_anims.is_animating(now) {
                     should_draw = true;
                 }
                 if should_draw {
@@ -284,11 +318,61 @@ impl CompositorHandler for WaylandApp {
             }
         }
 
+        // Step active spring animations on persistent desktop surface (`wl_callback::Event::Done`)
+        if let Some(ref mut desktop) = self.desktop {
+            if desktop.surface.wl_surface() == surface {
+                desktop.frame_callback_pending = false;
+                if reduced_motion && desktop.closing {
+                    self.destroy_desktop_immediately();
+                    return;
+                }
+                let mut should_draw = self.needs_redraw_desktop;
+                let now = std::time::Instant::now();
+                let dt = desktop.last_frame_instant.map(|prev| (now - prev).as_secs_f32()).unwrap_or(0.016).clamp(0.001, 0.05);
+                desktop.last_frame_instant = Some(now);
+
+                if let Some(ref mut anim) = desktop.spring {
+                    if reduced_motion {
+                        if !anim.is_settled() {
+                            anim.reset(anim.target);
+                            should_draw = true;
+                        }
+                    } else {
+                        anim.step(dt);
+                        should_draw = true;
+                        if desktop.closing && (anim.is_settled() || anim.current <= 0.04) {
+                            self.destroy_desktop_immediately();
+                            return;
+                        }
+                    }
+                }
+                if !reduced_motion
+                    && (desktop.hover_anims.is_animating(now)
+                        || desktop
+                            .layout_anims
+                            .values()
+                            .any(|a| now.saturating_duration_since(a.start).as_secs_f32() < transition_secs))
+                {
+                    should_draw = true;
+                }
+                if should_draw {
+                    let needs_reload = self.needs_redraw_desktop && !desktop.closing;
+                    self.needs_redraw_desktop = false;
+                    if needs_reload {
+                        let _ = self.reload_desktop();
+                    } else {
+                        let _ = self.draw_desktop();
+                    }
+                }
+                return;
+            }
+        }
+
         // Active dock VSync sync
         if let Some(ref mut dock) = self.dock {
             if dock.surface.wl_surface() == surface {
                 dock.frame_callback_pending = false;
-                let hover_anim = dock.hover_anims.is_animating(std::time::Instant::now());
+                let hover_anim = !reduced_motion && dock.hover_anims.is_animating(std::time::Instant::now());
                 if self.needs_redraw_dock || hover_anim {
                     self.needs_redraw_dock = false;
                     let _ = self.update_dock_visibility();
@@ -303,7 +387,7 @@ impl CompositorHandler for WaylandApp {
         for bar in &mut self.bars {
             if bar.surface.wl_surface() == surface {
                 bar.frame_callback_pending = false;
-                if self.needs_redraw_bars || bar.hover_anims.is_animating(now_bar) {
+                if self.needs_redraw_bars || (!reduced_motion && bar.hover_anims.is_animating(now_bar)) {
                     self.needs_redraw_bars = false;
                     let _ = self.update_bar_visibility();
                     let _ = self.draw();
@@ -494,6 +578,16 @@ impl LayerShellHandler for WaylandApp {
             return;
         }
 
+        if self.desktop.as_ref().is_some_and(|d| d.surface.wl_surface() == layer.wl_surface()) {
+            if let Some(mut desktop) = self.desktop.take() {
+                info!("Layer surface closed by compositor: desktop '{}'", desktop.id);
+                self.release_egl_surface(&mut desktop.egl_surface);
+                drop(desktop);
+                self.runtime.unmount_tree("desktop");
+            }
+            return;
+        }
+
         if self.dock.as_ref().is_some_and(|d| d.surface.wl_surface() == layer.wl_surface()) {
             if let Some(mut dock) = self.dock.take() {
                 info!("Layer surface closed by compositor: dock");
@@ -575,6 +669,28 @@ impl LayerShellHandler for WaylandApp {
                 info!("OSD surface configured '{}': {}x{}", osd.id, osd.width, osd.height);
                 if let Err(e) = self.draw_osd() {
                     error!("Failed to render OSD buffer on configure: {}", e);
+                }
+                return;
+            }
+        }
+
+        if let Some(ref mut desktop) = self.desktop {
+            if desktop.surface.wl_surface() == layer.wl_surface() {
+                if new_width > 0 {
+                    desktop.width = new_width;
+                }
+                if new_height > 0 {
+                    desktop.height = new_height;
+                }
+                if let Some(ref mut egl_surf) = desktop.egl_surface {
+                    egl_surf.resize(desktop.width, desktop.height);
+                }
+                desktop.configured = true;
+                desktop.computed_boxes.clear();
+                desktop.damage_ring.reset();
+                info!("Desktop surface configured '{}': {}x{}", desktop.id, desktop.width, desktop.height);
+                if let Err(e) = self.draw_desktop() {
+                    error!("Failed to render desktop buffer on configure: {}", e);
                 }
                 return;
             }

@@ -1,10 +1,14 @@
 {
   "appearance": {
     "accentColor": "auto",
+    "border_opacity": 0.35,
     "darkMode": true,
     "fontSizeScale": 1,
     "fontUI": "Inter",
+    "glass_opacity": 0.78,
+    "low_power": false,
     "palette": "matugen",
+    "reduced_motion": false,
     "uiScale": 1
   },
   "bar": {
@@ -416,6 +420,8 @@
       "vfr": true,
       "vrr": 0
     },
+    "monitors": {},
+    "window_rules": [],
     "xwayland": {
       "force_zero_scaling": true
     }
@@ -475,10 +481,13 @@
       "show_brightness": true,
       "show_dark_mode": true,
       "show_dnd": true,
+      "show_game_mode": true,
+      "show_night_light": true,
       "show_volume": true,
       "show_wifi": true
     },
     "desktop_canvas": {
+      "persistent": true,
       "show_clock": true,
       "show_notes": true,
       "show_weather": true
@@ -561,6 +570,7 @@
       "work_duration_min": 25
     },
     "systemMonitor": "foot -e btop",
+    "terminal": "foot",
     "weatherCity": "",
     "weatherUnits": "metric"
   },

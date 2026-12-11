@@ -104,10 +104,7 @@ impl WaylandApp {
 
         info!("Created independent OSD layer surface for '{}' ({}x{})", id, width, height);
 
-        let mut anim = zenith_core::SpringAnimation::new(0.0, 1.0);
-        anim.config.stiffness = 580.0;
-        anim.config.damping = 36.0;
-        anim.config.precision = 0.005;
+        let anim = Self::build_entry_spring(self.is_reduced_motion());
 
         let scale_tracker = Some(self.fractional_scale_mgr.attach_surface(&self.qh, layer_surface.wl_surface()));
 
@@ -183,26 +180,20 @@ impl WaylandApp {
         }
     }
 
-    /// Closes the active OSD/Toast surface with smooth spring exit physics.
+    /// Closes the active OSD/Toast surface with smooth spring exit physics
+    /// (or immediately when `is_reduced_motion()` is active).
     pub fn close_osd(&mut self) {
+        if self.is_reduced_motion() {
+            self.destroy_osd_immediately();
+            return;
+        }
         self.osd_deadline = None;
         if let Some(ref mut osd) = self.osd {
             if osd.closing {
                 return;
             }
             osd.closing = true;
-            if let Some(ref mut anim) = osd.spring {
-                anim.target = 0.0;
-                anim.config.stiffness = 700.0;
-                anim.config.damping = 40.0;
-                anim.config.precision = 0.01;
-            } else {
-                let mut anim = zenith_core::SpringAnimation::new(1.0, 0.0);
-                anim.config.stiffness = 700.0;
-                anim.config.damping = 40.0;
-                anim.config.precision = 0.01;
-                osd.spring = Some(anim);
-            }
+            Self::configure_exit_spring(&mut osd.spring);
             osd.surface.wl_surface().frame(&self.qh, osd.surface.wl_surface().clone());
             let _ = self.draw_osd();
         }

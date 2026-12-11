@@ -87,12 +87,11 @@ class TestS43WidgetPreviews(unittest.TestCase):
             )
 
     def test_overlays_page_untouched(self):
-        """settings/pages/overlays.luau must maintain at least 4 C.overlay_preview calls."""
-        overlays_page = PAGES_DIR / "overlays.luau"
-        self.assertTrue(overlays_page.exists())
-        content = overlays_page.read_text(encoding="utf-8")
+        """Split overlay pages must maintain at least 4 C.overlay_preview calls."""
+        split_pages = ("dynamic_island.luau", "desktop.luau", "panels.luau", "bubbles.luau", "tools.luau")
+        content = "\n".join((PAGES_DIR / name).read_text(encoding="utf-8") for name in split_pages)
         count = content.count("C.overlay_preview(")
-        self.assertGreaterEqual(count, 4, f"overlays.luau must have at least 4 overlay previews, got {count}")
+        self.assertGreaterEqual(count, 4, f"Split overlay pages must have at least 4 overlay previews, got {count}")
 
     def test_no_hardcoded_hex_colors(self):
         """No raw hex colors (#123456) in modified settings pages."""

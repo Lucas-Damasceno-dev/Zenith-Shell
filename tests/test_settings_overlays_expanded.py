@@ -31,17 +31,22 @@ class TestSettingsOverlaysExpanded(unittest.TestCase):
         cls.registry_src = REGISTRY_FILE.read_text(encoding="utf-8")
 
     def test_overlays_page_has_sections_and_previews(self):
-        """Must include overlay_preview and sections for all 6 new overlays."""
+        """Split overlay pages and usb.luau must include overlay_preview and sections for expanded overlays."""
+        pages_dir = OVERLAYS_PAGE.parent
+        combined = "\n".join(
+            (pages_dir / name).read_text(encoding="utf-8")
+            for name in ("dynamic_island.luau", "panels.luau", "tools.luau", "usb.luau")
+        )
         expected_previews = [
             "preview_overlay_control_center",
             "preview_overlay_dynamic_island",
             "preview_overlay_system_monitor",
-            "preview_overlay_usb",
+            "preview_usb",
             "preview_overlay_expose",
             "preview_overlay_scratchpad",
         ]
         for prev in expected_previews:
-            self.assertIn(prev, self.overlays_src, f"Missing preview '{prev}' in overlays.luau")
+            self.assertIn(prev, combined, f"Missing preview '{prev}' across split overlay/widget pages")
 
         expected_sections = [
             "Central de Controle",
@@ -52,7 +57,7 @@ class TestSettingsOverlaysExpanded(unittest.TestCase):
             "Área Especial (Scratchpad)",
         ]
         for sec in expected_sections:
-            self.assertIn(sec, self.overlays_src, f"Missing section '{sec}' in overlays.luau")
+            self.assertIn(sec, combined, f"Missing section '{sec}' across split overlay/widget pages")
 
     def test_config_json_canonical_defaults(self):
         """config.json must declare canonical defaults for all expanded overlays."""

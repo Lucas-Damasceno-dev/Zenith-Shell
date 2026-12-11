@@ -147,8 +147,12 @@ local function ControlCenterOverlay()
     if Store.get("overlays.control_center.show_dnd", true) ~= false then
         table.insert(quick_buttons, btn_dnd)
     end
-    table.insert(quick_buttons, btn_night)
-    table.insert(quick_buttons, btn_game)
+    if Store.get("overlays.control_center.show_night_light", true) ~= false then
+        table.insert(quick_buttons, btn_night)
+    end
+    if Store.get("overlays.control_center.show_game_mode", true) ~= false then
+        table.insert(quick_buttons, btn_game)
+    end
 
     local quick_rows: { any } = {}
     for i = 1, #quick_buttons, 2 do

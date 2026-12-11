@@ -55,6 +55,77 @@ pub(crate) fn resolve_cursor_and_tooltip(
     (desired_shape, hovered_box_target)
 }
 
+fn drag_slider_in_boxes(
+    boxes: &mut [zenith_layout::ComputedBox],
+    dragging_id: &str,
+    px: f64,
+) -> Option<(f32, Option<Arc<str>>)> {
+    for b in boxes {
+        if let Some(ref mut sl) = b.slider {
+            let is_match = sl.id.as_deref() == Some(dragging_id)
+                || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
+            if is_match {
+                let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                let new_val = fraction * (sl.max - sl.min) + sl.min;
+                sl.value = new_val;
+                return Some((new_val, sl.on_change.clone()));
+            }
+        }
+    }
+    None
+}
+
+fn handle_overlay_axis(
+    win: &mut crate::PopupWindow,
+    px: f64,
+    py: f64,
+    is_up: bool,
+    fallback_first_scroll: bool,
+) -> (bool, Option<Arc<str>>) {
+    let s = win.ui_scale.max(0.1);
+    let delta = if is_up { -48.0 } else { 48.0 };
+    let mut handled_scroll = false;
+    let mut target_action: Option<Arc<str>> = None;
+
+    for idx in (0..win.computed_boxes.len()).rev() {
+        let b = &win.computed_boxes[idx];
+        if box_contains_point(b, px, py) {
+            if b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0 {
+                if let Some(nth) = zenith_layout::scroll_ordinal(&win.computed_boxes, idx) {
+                    let max = b.scroll_max / s;
+                    zenith_layout::scroll_nth_in_tree(&mut win.root_ui, nth, delta, max);
+                }
+                handled_scroll = true;
+                break;
+            }
+            let action_opt = if is_up { b.on_scroll_up.as_ref() } else { b.on_scroll_down.as_ref() };
+            if let Some(action) = action_opt {
+                target_action = Some(action.clone());
+                break;
+            }
+        }
+    }
+
+    if fallback_first_scroll && !handled_scroll && target_action.is_none() {
+        if let Some(idx) = win
+            .computed_boxes
+            .iter()
+            .position(|b| b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0)
+        {
+            if let Some(nth) = zenith_layout::scroll_ordinal(&win.computed_boxes, idx) {
+                let max = win.computed_boxes[idx].scroll_max / s;
+                handled_scroll = zenith_layout::scroll_nth_in_tree(&mut win.root_ui, nth, delta, max);
+            }
+        }
+    }
+
+    if handled_scroll {
+        win.computed_boxes.clear();
+    }
+    (handled_scroll, target_action)
+}
+
 fn measure_text_cursor_idx(
     buffer: &mut cosmic_text::Buffer,
     font_system: &mut cosmic_text::FontSystem,
@@ -115,6 +186,7 @@ impl PointerHandler for WaylandApp {
                     let is_dock = self.dock.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
                     let is_popup = self.popup.as_ref().is_some_and(|p| event.surface == *p.surface.wl_surface());
                     let is_osd = self.osd.as_ref().is_some_and(|o| event.surface == *o.surface.wl_surface());
+                    let is_desktop = self.desktop.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface());
                     let is_bar = self.bars.iter().any(|b| event.surface == *b.surface.wl_surface());
 
                     if is_dock {
@@ -155,6 +227,11 @@ impl PointerHandler for WaylandApp {
                         if let Some(ref osd) = self.osd {
                             (desired_shape, hovered_box_target) =
                                 resolve_cursor_and_tooltip(&osd.computed_boxes, px, py, TooltipSurface::Osd);
+                        }
+                    } else if is_desktop {
+                        if let Some(ref desktop) = self.desktop {
+                            (desired_shape, hovered_box_target) =
+                                resolve_cursor_and_tooltip(&desktop.computed_boxes, px, py, TooltipSurface::Desktop);
                         }
                     } else if is_dock {
                         if let Some(ref dock) = self.dock {
@@ -199,6 +276,7 @@ impl PointerHandler for WaylandApp {
 
                     let mut tooltip_popup = false;
                     let mut tooltip_osd = false;
+                    let mut tooltip_desktop = false;
                     let mut tooltip_dock = false;
                     let mut tooltip_bars = false;
                     if let Some(ref popup) = self.popup {
@@ -215,6 +293,15 @@ impl PointerHandler for WaylandApp {
                             let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Osd, idx));
                             if b.tooltip_active != should_be {
                                 tooltip_osd = true;
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(ref desktop) = self.desktop {
+                        for (idx, b) in desktop.computed_boxes.iter().enumerate() {
+                            let should_be = is_tooltip_active && b.tooltip.is_some() && hovered_box_target == Some((TooltipSurface::Desktop, idx));
+                            if b.tooltip_active != should_be {
+                                tooltip_desktop = true;
                                 break;
                             }
                         }
@@ -246,6 +333,9 @@ impl PointerHandler for WaylandApp {
                     }
                     if tooltip_osd {
                         self.request_redraw_osd_only();
+                    }
+                    if tooltip_desktop {
+                        self.request_redraw_desktop_only();
                     }
                     if tooltip_dock {
                         self.request_redraw_dock_only();
@@ -314,53 +404,26 @@ impl PointerHandler for WaylandApp {
                         // Drag active slider if one is being dragged
                         if let Some(ref dragging_id) = self.active_dragging_slider {
                             let (px, _) = self.pointer_pos;
-                            let mut updated_val = None;
-                            let mut change_cb = None;
-
-                            // Check popup
-                            if let Some(ref mut popup) = self.popup {
-                                for b in &mut popup.computed_boxes {
-                                    if let Some(ref mut sl) = b.slider {
-                                        let is_match = sl.id.as_deref() == Some(dragging_id)
-                                            || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
-                                        if is_match {
-                                            let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                            let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                            let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                            sl.value = new_val;
-                                            updated_val = Some(new_val);
-                                            change_cb = sl.on_change.clone();
-                                            break;
-                                        }
-                                    }
-                                }
+                            let mut hit = self
+                                .popup
+                                .as_mut()
+                                .and_then(|p| drag_slider_in_boxes(&mut p.computed_boxes, dragging_id, px));
+                            if hit.is_none() {
+                                hit = self
+                                    .desktop
+                                    .as_mut()
+                                    .and_then(|d| drag_slider_in_boxes(&mut d.computed_boxes, dragging_id, px));
                             }
-
-                            // Check bars
-                            if updated_val.is_none() {
+                            if hit.is_none() {
                                 for bar in &mut self.bars {
-                                    for b in &mut bar.computed_boxes {
-                                        if let Some(ref mut sl) = b.slider {
-                                            let is_match = sl.id.as_deref() == Some(dragging_id)
-                                                || (sl.id.is_none() && sl.on_change.as_deref() == Some(dragging_id));
-                                            if is_match {
-                                                let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
-                                                let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
-                                                let new_val = fraction * (sl.max - sl.min) + sl.min;
-                                                sl.value = new_val;
-                                                updated_val = Some(new_val);
-                                                change_cb = sl.on_change.clone();
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    if updated_val.is_some() {
+                                    hit = drag_slider_in_boxes(&mut bar.computed_boxes, dragging_id, px);
+                                    if hit.is_some() {
                                         break;
                                     }
                                 }
                             }
 
-                            if let Some(val) = updated_val {
+                            if let Some((val, change_cb)) = hit {
                                 if let Some(cb) = change_cb {
                                     let _ = self.runtime.trigger_callback_with_arg(&cb, &val.to_string());
                                 }
@@ -371,6 +434,9 @@ impl PointerHandler for WaylandApp {
                                     let id = p.id.clone();
                                     let _ = self.reload_popup(&id);
                                     let _ = self.draw_popup();
+                                }
+                                if self.desktop.is_some() {
+                                    let _ = self.reload_desktop();
                                 }
                                 let _ = self.draw();
                                 let _ = self.request_redraw();
@@ -420,6 +486,9 @@ impl PointerHandler for WaylandApp {
                             let _ = self.reload_popup(&id);
                             let _ = self.draw_popup();
                         }
+                        if self.desktop.is_some() {
+                            let _ = self.reload_desktop();
+                        }
                         let _ = self.draw();
                         let _ = self.request_redraw();
                     }
@@ -433,6 +502,7 @@ impl PointerHandler for WaylandApp {
                     self.tooltip_hover = None;
                     let cleared_popup = self.popup.as_ref().is_some_and(|p| p.computed_boxes.iter().any(|b| b.tooltip_active));
                     let cleared_osd = self.osd.as_ref().is_some_and(|o| o.computed_boxes.iter().any(|b| b.tooltip_active));
+                    let cleared_desktop = self.desktop.as_ref().is_some_and(|d| d.computed_boxes.iter().any(|b| b.tooltip_active));
                     let cleared_dock = self.dock.as_ref().is_some_and(|d| d.computed_boxes.iter().any(|b| b.tooltip_active));
                     let cleared_bars = self.bars.iter().any(|bar| bar.computed_boxes.iter().any(|b| b.tooltip_active));
                     if cleared_popup {
@@ -440,6 +510,9 @@ impl PointerHandler for WaylandApp {
                     }
                     if cleared_osd {
                         self.request_redraw_osd_only();
+                    }
+                    if cleared_desktop {
+                        self.request_redraw_desktop_only();
                     }
                     if cleared_dock {
                         self.request_redraw_dock_only();
@@ -700,6 +773,82 @@ impl PointerHandler for WaylandApp {
                         }
                     }
 
+                    // Check if click was on persistent desktop surface (stays open across popup toggles)
+                    if self.desktop.as_ref().is_some_and(|d| event.surface == *d.surface.wl_surface()) {
+                        let mut toggled_switch: Option<(bool, Option<Arc<str>>)> = None;
+                        let mut clicked_slider: Option<(f32, Option<String>, Option<Arc<str>>)> = None;
+                        if let Some(ref mut desktop) = self.desktop {
+                            for b in desktop.computed_boxes.iter_mut().rev() {
+                                if box_contains_point(b, px, py) {
+                                    if let Some(ref mut sw) = b.switch {
+                                        sw.checked = !sw.checked;
+                                        toggled_switch = Some((sw.checked, sw.on_toggle.clone()));
+                                        break;
+                                    }
+                                    if let Some(ref mut sl) = b.slider {
+                                        let rel_x = (px - b.x as f64).clamp(0.0, b.width as f64) as f32;
+                                        let fraction = if b.width > 0.0 { rel_x / b.width } else { 0.0 };
+                                        let new_val = fraction * (sl.max - sl.min) + sl.min;
+                                        sl.value = new_val;
+                                        clicked_slider = Some((new_val, sl.id.clone(), sl.on_change.clone()));
+                                        break;
+                                    }
+                                    let action_opt = if is_middle {
+                                        b.on_middle_click.as_ref()
+                                    } else if is_right {
+                                        b.on_right_click.as_ref()
+                                    } else {
+                                        b.on_click.as_ref()
+                                    };
+                                    if let Some(action) = action_opt {
+                                        target_action = Some(action.clone());
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        if let Some((checked, cb_opt)) = toggled_switch {
+                            if let Some(cb) = cb_opt {
+                                let _ = self.runtime.trigger_callback_with_arg(&cb, if checked { "true" } else { "false" });
+                            }
+                            let _ = self.reload_bar();
+                            let _ = self.reload_desktop();
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.draw();
+                            let _ = self.request_redraw();
+                            return;
+                        }
+
+                        if let Some((new_val, id_opt, cb_opt)) = clicked_slider {
+                            let slider_id = id_opt.or_else(|| cb_opt.as_ref().map(|s| s.to_string())).unwrap_or_else(|| "slider".to_string());
+                            self.active_dragging_slider = Some(slider_id);
+                            if let Some(cb) = cb_opt {
+                                let _ = self.runtime.trigger_callback_with_arg(&cb, &new_val.to_string());
+                            }
+                            let _ = self.reload_bar();
+                            let _ = self.reload_desktop();
+                            let _ = self.update_bar_visibility();
+                            let _ = self.update_dock_visibility();
+                            let _ = self.draw();
+                            let _ = self.request_redraw();
+                            return;
+                        }
+
+                        if let Some(action) = target_action {
+                            if action.as_ref() == "popup:close" || action.as_ref() == "close" || action.as_ref() == "action:close" {
+                                self.close_desktop();
+                            } else {
+                                self.execute_action(&action);
+                                let _ = self.update_bar_visibility();
+                                let _ = self.update_dock_visibility();
+                                let _ = self.request_redraw();
+                            }
+                        }
+                        return;
+                    }
+
                     // Check if click was on any status bar
                     for bar in &mut self.bars {
                         if event.surface == *bar.surface.wl_surface() {
@@ -792,55 +941,27 @@ impl PointerHandler for WaylandApp {
 
                     let (px, py) = self.pointer_pos;
                     let mut target_action: Option<Arc<str>> = None;
-                    let mut handled_scroll = false;
 
                     // Check popup window first
                     if let Some(ref mut popup) = self.popup {
                         if event.surface == *popup.surface.wl_surface() {
-                            let s = popup.ui_scale.max(0.1);
-                            let delta = if is_up { -48.0 } else { 48.0 };
-                            for idx in (0..popup.computed_boxes.len()).rev() {
-                                let b = &popup.computed_boxes[idx];
-                                if box_contains_point(b, px, py) {
-                                    // Rola o container sob o cursor (não o 1º da árvore), até o conteúdo real
-                                    if b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0 {
-                                        if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, idx) {
-                                            let max = b.scroll_max / s;
-                                            zenith_layout::scroll_nth_in_tree(&mut popup.root_ui, nth, delta, max);
-                                        }
-                                        handled_scroll = true;
-                                        break;
-                                    }
-
-                                    let action_opt = if is_up {
-                                        b.on_scroll_up.as_ref()
-                                    } else {
-                                        b.on_scroll_down.as_ref()
-                                    };
-                                    if let Some(action) = action_opt {
-                                        target_action = Some(action.clone());
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // Fora de qualquer container: rola o primeiro que tenha conteúdo excedente
-                            if !handled_scroll && target_action.is_none() {
-                                if let Some(idx) = popup.computed_boxes.iter().position(|b| b.overflow == zenith_layout::Overflow::Scroll && b.scroll_max > 0.0) {
-                                    if let Some(nth) = zenith_layout::scroll_ordinal(&popup.computed_boxes, idx) {
-                                        let max = popup.computed_boxes[idx].scroll_max / s;
-                                        handled_scroll = zenith_layout::scroll_nth_in_tree(&mut popup.root_ui, nth, delta, max);
-                                    }
-                                }
-                            }
-
+                            let (handled_scroll, act) = handle_overlay_axis(popup, px, py, is_up, true);
                             if handled_scroll {
-                                popup.computed_boxes.clear();
                                 let _ = self.draw_popup();
-                                return;
+                            } else if let Some(action) = act {
+                                self.execute_action(&action);
                             }
+                            return;
+                        }
+                    }
 
-                            if let Some(action) = target_action {
+                    // Check persistent desktop surface
+                    if let Some(ref mut desktop) = self.desktop {
+                        if event.surface == *desktop.surface.wl_surface() {
+                            let (handled_scroll, act) = handle_overlay_axis(desktop, px, py, is_up, false);
+                            if handled_scroll {
+                                let _ = self.draw_desktop();
+                            } else if let Some(action) = act {
                                 self.execute_action(&action);
                             }
                             return;

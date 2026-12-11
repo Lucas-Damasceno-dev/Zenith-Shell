@@ -62,8 +62,11 @@ class TestUX4OverlayPolish(unittest.TestCase):
         win = self.overlay_text[self.overlay_text.index("function Overlay.window"):]
         win = win[: win.index("if preview_depth > 0")]
         self.assertIn('gradient = Theme.gradient("glass")', win)
-        self.assertIn("border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30)", win)
-        self.assertIn("background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.60 else 0.80)", win)
+        self.assertIn("Theme.alpha(Theme.primary, border_opacity)", win)
+        self.assertIn("Theme.alpha(Theme.surface_container_high, glass_opacity)", win)
+        self.assertIn("appearance.glass_opacity", win)
+        self.assertIn("appearance.border_opacity", win)
+        self.assertIn("appearance.low_power", win)
         self.assertIn("border_radius = Theme.radius.popup", win)
 
     def test_overlay_button_variants_and_weights(self):

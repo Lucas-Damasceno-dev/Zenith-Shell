@@ -164,8 +164,10 @@ class TestQSParitySettings(unittest.TestCase):
         self.assertIn('"popup:toggle:Launcher"', content)
 
     def test_overlays_page_expanded_parity(self):
-        """overlays.luau must expose controls for new parity overlays."""
-        content = (PAGES_DIR / "overlays.luau").read_text(encoding="utf-8")
+        """Split overlay pages (panels.luau / tools.luau) must expose controls for parity overlays."""
+        panels_content = (PAGES_DIR / "panels.luau").read_text(encoding="utf-8")
+        tools_content = (PAGES_DIR / "tools.luau").read_text(encoding="utf-8")
+        content = panels_content + "\n" + tools_content
         self.assertIn('"overlays.aichat.model"', content)
         self.assertIn('"overlays.aichat.width"', content)
         self.assertIn('"overlays.aichat.height"', content)

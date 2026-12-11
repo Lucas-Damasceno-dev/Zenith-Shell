@@ -25,7 +25,7 @@ ZENITH_DIR = ROOT / "config" / "zenith"
 class TestMediaOverlay(unittest.TestCase):
     def setUp(self):
         self.media_path = ZENITH_DIR / "overlays" / "Media.luau"
-        self.overlays_page_path = ZENITH_DIR / "settings" / "pages" / "overlays.luau"
+        self.overlays_page_path = ZENITH_DIR / "settings" / "pages" / "media.luau"
         self.config_path = ZENITH_DIR / "config.json"
 
         self.media_text = self.media_path.read_text(encoding="utf-8")

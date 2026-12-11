@@ -123,7 +123,7 @@ class TestSettingsCoreNav(unittest.TestCase):
         self.assertNotIn("local HYPR_SUBITEMS", self.init_src)
         self.assertIn("Registry.subitems", self.init_src)
 
-        # Registry.subitems contains bar, dock, hyprland, overlays
+        # Registry.subitems contains appearance, bar, dock, hyprland (overlays split into dedicated pages)
         m_sub = re.search(
             r"Registry\.subitems\s*=\s*\{([\s\S]+?)\n\}\s*::\s*\{\s*\[string\]:\s*\{\s*SubItem\s*\}\s*\}",
             self.reg_src,
@@ -132,10 +132,10 @@ class TestSettingsCoreNav(unittest.TestCase):
         sub_block = m_sub.group(1)
 
         expected = {
+            "appearance": (["all", "theme", "surfaces", "typography", "scale", "motion"], "ephemeral:settings.appearance_tab"),
             "bar": (["formats", "geometry", "clusters", "behavior"], "ui.settings.bar_tab"),
             "dock": (["all", "general", "behavior", "pinned"], "ui.settings.dock_tab"),
             "hyprland": (["geral", "decoracao", "animacoes", "entrada", "regras", "overrides"], "ui.settings.hyprland_tab"),
-            "overlays": (["all", "daily", "hardware", "productivity", "windows"], "ephemeral:settings.overlays_group"),
         }
         for parent, (tabs, store_key) in expected.items():
             m_parent = re.search(rf"{parent}\s*=\s*\{{([\s\S]+?)\n    \}}", sub_block)

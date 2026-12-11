@@ -100,32 +100,30 @@ class TestVisualSettings(unittest.TestCase):
         for key in dead_keys:
             self.assertNotIn(key, self.wallpaper_src, f"Dead key {key} must not be exposed in wallpaper.luau")
 
-    # 3. Overlays
+    # 3. Split Overlays (panels.luau, tools.luau, desktop.luau, bubbles.luau, dynamic_island.luau)
     def test_overlays_fixes_and_tabs(self):
-        self.assertTrue(self.overlays_src.startswith("--!strict"))
-        self.assertNotIn("Todos (19)", self.overlays_src)
-        self.assertIn("22 overlays", self.overlays_src)
-        self.assertIn("Seguir o widget", self.overlays_src)
-        self.assertIn("Fixo", self.overlays_src)
-        self.assertIn("pos_mode_label", self.overlays_src)
+        panels_src = (PAGES_DIR / "panels.luau").read_text(encoding="utf-8")
+        tools_src = (PAGES_DIR / "tools.luau").read_text(encoding="utf-8")
+        reg_src = (SETTINGS_DIR / "registry.luau").read_text(encoding="utf-8")
 
-        # field_screendraw_cmd must have a non-empty Nerd Font icon
+        for name in ("dynamic_island.luau", "desktop.luau", "panels.luau", "bubbles.luau", "tools.luau"):
+            src = (PAGES_DIR / name).read_text(encoding="utf-8")
+            self.assertTrue(src.startswith("--!strict"), f"{name} must start with --!strict")
+
+        self.assertIn("Seguir o widget", panels_src)
+        self.assertIn("Fixo", panels_src)
+
+        # field_screendraw_cmd in tools.luau must have a non-empty Nerd Font icon
         sd_match = re.search(
             r'C\.text_field\(\s*"field_screendraw_cmd"\s*,\s*"overlays\.screen_draw\.command"\s*,\s*"gromit-mpx"\s*,\s*"([^"]*)"',
-            self.overlays_src,
+            tools_src,
         )
-        self.assertIsNotNone(sd_match, "field_screendraw_cmd call not found")
+        self.assertIsNotNone(sd_match, "field_screendraw_cmd call not found in tools.luau")
         self.assertNotEqual(sd_match.group(1), "", "field_screendraw_cmd icon must not be empty")
 
-        # Concise group tabs
-        for group_id, label in (
-            ("all", "Todos"),
-            ("daily", "Diários"),
-            ("hardware", "Hardware"),
-            ("productivity", "IA & Prod."),
-            ("windows", "Janelas"),
-        ):
-            self.assertIn(f'make_group_button("{group_id}", "{label}"', self.overlays_src)
+        # Cohesive split categories in Registry.general
+        for cat_id in ("dynamic_island", "desktop", "panels", "bubbles", "tools"):
+            self.assertIn(f'id = "{cat_id}"', reg_src)
 
     # 4. C.color_picker
     def test_color_picker_empty_options_guard_and_apply_button(self):

@@ -23,6 +23,17 @@ local function MediaPage()
                 { value = 48, label = "Máx. 48" },
             }),
         }),
+        C.section("Player", "", {
+            C.row({
+                C.text_field("field_media_player_command", "overlays.media.player_command", "spotify", "󰝚", "Player", "spotify"),
+            }),
+            C.chips("chip_media_player_", "overlays.media.player_command", "spotify", {
+                { value = "spotify", label = "Spotify" },
+                { value = "mpv", label = "MPV" },
+                { value = "vlc", label = "VLC" },
+                { value = "rhythmbox", label = "Rhythmbox" },
+            }),
+        }),
         C.section("Clique", "", {
             C.chips("chip_media_click_", "bar.media.click_action", "toggle", {
                 { value = "toggle", label = "Tocar/Pausar" },
@@ -45,7 +56,10 @@ local function MediaPage()
                     Zenith.action("media:play_pause")
                 end),
                 C.confirm_button("btn_media_reset", "󰦛", "Redefinir", function()
-                    Store.reset("bar.media")
+                    Store.batch("Redefinir Mídia", function()
+                        Store.reset("bar.media")
+                        Store.reset("overlays.media")
+                    end)
                 end),
             }, 2),
         }),

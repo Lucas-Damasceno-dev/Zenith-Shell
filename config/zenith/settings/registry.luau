@@ -49,8 +49,11 @@ end
 
 -- Categorias gerais (ordem da sidebar). Hora e Data e Telemetria são gerenciados em Widgets.
 Registry.general = {
+    { id = "home", icon = "󰋜", label = "Início", breadcrumb = "Início", module = "settings/pages/home",
+        prefixes = { "services.terminal", "appearance.low_power" },
+        keywords = "inicio home resumo ambiente terminal foot energia baixo consumo perfis alteracoes modificadas" },
     { id = "appearance", icon = "󰏘", label = "Aparência", breadcrumb = "Aparência", module = "settings/pages/appearance",
-        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia papel de parede wallpaper escuro claro escala ui radius borda fontUI zoom dpi",
+        prefixes = { "appearance" }, keywords = "tema cor paleta matugen catppuccin destaque fonte tipografia escuro claro escala ui radius borda fontUI zoom dpi superficies vidro glass transparencia movimento animacao reduzido baixo consumo",
         badge = function() return (if Theme.is_dark then "Escuro" else "Claro"), true end },
     { id = "bar", icon = "󰘵", label = "Barra", breadcrumb = "Barra", module = "settings/pages/bar",
         prefixes = { "bar.format_preset", "bar.position", "bar.layer", "bar.geometry", "bar.styling_scope", "bar.autoHide",
@@ -59,19 +62,34 @@ Registry.general = {
             "bar.border_color_type", "bar.border_color_custom", "bar.icon_tint", "bar.tooltips" },
         keywords = "formato preset geometria altura margem raio padding clusters vagas ocultar autohide camada monitor estilo painel borda resolucao refresh taxa hz monitores script personalizado bash tooltip tooltips dicas",
         badge = function() return Strings.truncate(Formats.get(Store.get("bar.format_preset", "split_islands")).name, 11), true end },
-    { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
-        prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
     { id = "wallpaper", icon = "󰸉", label = "Papel de Parede", breadcrumb = "Papel de Parede", module = "settings/pages/wallpaper",
         prefixes = { "wallpaper", "overlays.wallpaper" }, keywords = "wallpaper papel de parede fundo galeria diretório swww matugen tema random fotos imagens miniaturas",
         badge = function() return "Galeria", false end },
+    { id = "dynamic_island", icon = "󰘵", label = "Ilha Dinâmica", breadcrumb = "Ilha Dinâmica", module = "settings/pages/dynamic_island",
+        prefixes = { "overlays.dynamic_island" },
+        keywords = "ilha dinamica dynamic island largura media mpris alertas" },
+    { id = "dock", icon = "󱂬", label = "Dock", breadcrumb = "Dock", module = "settings/pages/dock",
+        prefixes = { "dock" }, keywords = "dock fixados ampliação ampliacao apps aplicativos barra de tarefas tamanho ícones icones autohide", badge = enabled_badge("dock.enabled", false) },
     { id = "launcher", icon = "󰍉", label = "Launcher", breadcrumb = "Launcher", module = "settings/pages/launcher",
         prefixes = { "launcher" }, keywords = "launcher aplicativos busca comandos super janela dimensão dimensao frequente ordenar visualização visualizacao lista grid",
         badge = function() return "Lista", false end },
-    { id = "overlays", icon = "󰕮", label = "Overlays", breadcrumb = "Overlays", module = "settings/pages/overlays",
-        prefixes = { "overlays", "notifications" }, keywords = "overlays osd toast notificação notificacao calendário calendario energia popup janela modal margem gap duracao timeout central controle ilha dinamica dynamic island usb pendrive expose janelas scratchpad monitor canvas desktop desenho screendraw gromit aichat ia gemini assistente tradutor translator layout utilidades cheatsheet phone celular degraded errorlog" },
+    { id = "desktop", icon = "󰹑", label = "Área de Trabalho", breadcrumb = "Área de Trabalho", module = "settings/pages/desktop",
+        prefixes = { "overlays.desktop_canvas", "overlays.screen_frame" },
+        keywords = "desktop canvas area de trabalho relogio clima notas persistente screenframe moldura borda trilhos" },
+    { id = "panels", icon = "󱗼", label = "Painéis Laterais", breadcrumb = "Painéis Laterais", module = "settings/pages/panels",
+        prefixes = { "overlays.position_mode", "overlays.geometry", "overlays.control_center", "overlays.aichat", "overlays.ai_chat", "overlays.translator", "overlays.system_monitor", "overlays.phone", "overlays.error_log" },
+        keywords = "paineis central controle control center ia aichat gemini claude ollama tradutor translator monitor sistema btop htop phone celular kdeconnect smartphone errorlog log erros geometria margem gap posicao" },
+    { id = "bubbles", icon = "󰂚", label = "Bolhas & OSD", breadcrumb = "Bolhas & OSD", module = "settings/pages/bubbles",
+        prefixes = { "overlays.osd", "notifications.toasts", "notifications.toast_show_body", "notifications.toast_timeout_ms", "notifications.toast_urgent_timeout_ms", "notifications.toast_side", "overlays.recording_hud", "overlays.lock", "overlays.lock_screen" },
+        keywords = "bolhas osd toast notificacoes gravador recording hud lockscreen tela bloqueio duracao lado brilho" },
+    { id = "tools", icon = "󰖯", label = "Janelas & Ferramentas", breadcrumb = "Janelas & Ferramentas", module = "settings/pages/tools",
+        prefixes = { "overlays.expose", "overlays.scratchpad", "overlays.window_layout", "overlays.workspace_switcher", "overlays.utility", "overlays.screen_draw", "overlays.cheatsheet" },
+        keywords = "ferramentas expose scratchpad layout janelas workspaces utilidades utility screendraw desenho gromit cheatsheet binds guia rapido monitores display identifier" },
+    { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
+        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura cheatsheet", },
     { id = "hyprland", icon = "", label = "Hyprland", breadcrumb = "Hyprland", module = "settings/pages/hyprland",
         prefixes = { "hyprland" },
-        keywords = "hyprland compositor gaps borda border rounding blur sombra shadow animacao animacoes animation bezier input teclado mouse touchpad layout dwindle master vrr vfr performance monitor monitores dpms tearing hyprmod overrides",
+        keywords = "hyprland compositor gaps borda border rounding blur sombra shadow animacao animacoes animation bezier input teclado mouse touchpad layout dwindle master vrr vfr performance monitor monitores dpms tearing hyprmod overrides windowrule regras",
         badge = function()
             local count = 0
             for k in pairs(Store.overrides()) do
@@ -84,12 +102,10 @@ Registry.general = {
             end
             return "Padrão", false
         end },
-    { id = "shortcuts", icon = "󰌌", label = "Atalhos", breadcrumb = "Atalhos de Teclado", module = "settings/pages/shortcuts",
-        prefixes = {}, keywords = "teclado atalho atalhos tecla teclas hotkey hotkeys keybind keybinds navegação navegacao screenshot print captura cheatsheet", },
     { id = "custom", icon = "󰘦", label = "Personalizados", breadcrumb = "Personalizados", module = "settings/pages/custom",
         prefixes = {}, keywords = "custom personalizado comando script shell catalogo catálogo modelos widget", },
     { id = "system", icon = "󰒓", label = "Sistema", breadcrumb = "Sistema", module = "settings/pages/system",
-        prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits", "services.systemMonitor" },
+        prefixes = { "services" }, exclude_prefixes = { "services.weather", "services.weatherCity", "services.weatherUnits", "services.systemMonitor", "services.terminal" },
         keywords = "sistema salvar sincronizar restaurar padrões padroes backup overrides comandos perfil perfis exportar importar limpar storage serviços servicos reset profile", },
 } :: { Category }
 
@@ -112,6 +128,8 @@ local DEDICATED_WIDGET_CONFIG: { [string]: { module: string, prefixes: { string 
 -- Chaves fora de bar.<id> editadas na página do widget (Restaurar página e selo "modificado")
 local EXTRA_PREFIXES: { [string]: { string } } = {
     clipboard = { "overlays.clipboard" },
+    clock = { "overlays.calendar" },
+    media = { "overlays.media" },
     notifications = { "notifications.daemon", "notifications.toasts" },
     power = { "overlays.power" },
     telemetry = { "services.systemMonitor" },
@@ -181,8 +199,10 @@ Registry.subitems = {
     appearance = {
         { id = "all", label = "Tudo", store_key = "ephemeral:settings.appearance_tab" },
         { id = "theme", label = "Tema & Cores", store_key = "ephemeral:settings.appearance_tab", keywords = "tema cor paleta matugen catppuccin escuro claro destaque accent" },
+        { id = "surfaces", label = "Superfícies & Vidro", store_key = "ephemeral:settings.appearance_tab", keywords = "superficies vidro transparencia opacidade glass borda border blur" },
         { id = "typography", label = "Tipografia", store_key = "ephemeral:settings.appearance_tab", keywords = "fonte tipografia fontUI inter mono" },
         { id = "scale", label = "Escala & Tokens", store_key = "ephemeral:settings.appearance_tab", keywords = "escala zoom dpi tokens paleta" },
+        { id = "motion", label = "Movimento", store_key = "ephemeral:settings.appearance_tab", keywords = "movimento animacao reduzido reduced motion low power baixo consumo" },
     },
     bar = {
         { id = "formats", label = "Formatos", store_key = "ui.settings.bar_tab", keywords = "formato formatos preset presets notch ilha barra estilo caelestia quickshell" },
@@ -203,19 +223,12 @@ Registry.subitems = {
         { id = "paths", label = "Caminhos & Cache", store_key = "ephemeral:settings.wallpaper_tab", keywords = "pasta diretorio script cache miniaturas" },
     },
     hyprland = {
-        { id = "geral", label = "Geral", store_key = "ui.settings.hyprland_tab", keywords = "geral gaps layout dwindle master monitor vrr vfr" },
-        { id = "decoracao", label = "Decoração", store_key = "ui.settings.hyprland_tab", keywords = "blur sombra shadow rounding borda" },
-        { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab", keywords = "animacao animacoes bezier speed velocidade" },
-        { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab", keywords = "teclado mouse touchpad input" },
-        { id = "regras", label = "Regras & Binds", store_key = "ui.settings.hyprland_tab", keywords = "regras binds atalhos windowrule" },
-        { id = "overrides", label = "Overrides", store_key = "ui.settings.hyprland_tab", keywords = "overrides modificadas diff reset config" },
-    },
-    overlays = {
-        { id = "all", label = "Todos", store_key = "ephemeral:settings.overlays_group" },
-        { id = "daily", label = "Diários", store_key = "ephemeral:settings.overlays_group", keywords = "diarios osd toast notificacao calendario media energia" },
-        { id = "hardware", label = "Hardware", store_key = "ephemeral:settings.overlays_group", keywords = "hardware audio volume brilho rede bluetooth bateria usb" },
-        { id = "productivity", label = "IA & Prod.", store_key = "ephemeral:settings.overlays_group", keywords = "ia aichat gemini tradutor translator utilidades utility gravador cheatsheet" },
-        { id = "windows", label = "Janelas", store_key = "ephemeral:settings.overlays_group", keywords = "janelas expose scratchpad workspaces layout monitor desktop canvas" },
+        { id = "geral", label = "Disposição & Gaps", store_key = "ui.settings.hyprland_tab", keywords = "disposicao gaps layout dwindle master borda border tearing" },
+        { id = "decoracao", label = "Vidro & Efeitos", store_key = "ui.settings.hyprland_tab", keywords = "vidro efeitos blur sombra shadow rounding opacidade borda" },
+        { id = "animacoes", label = "Animações", store_key = "ui.settings.hyprland_tab", keywords = "animacao animacoes bezier speed velocidade vrr vfr dpms" },
+        { id = "entrada", label = "Entrada", store_key = "ui.settings.hyprland_tab", keywords = "teclado mouse touchpad input gestos cursor" },
+        { id = "regras", label = "Janelas & Regras", store_key = "ui.settings.hyprland_tab", keywords = "janelas regras binds atalhos windowrule windowrulev2 float opacity workspace" },
+        { id = "overrides", label = "Monitores & Overrides", store_key = "ui.settings.hyprland_tab", keywords = "monitores monitor resolucao hz escala overrides modificadas diff reset config" },
     },
     system = {
         { id = "all", label = "Tudo", store_key = "ephemeral:settings.system_tab" },

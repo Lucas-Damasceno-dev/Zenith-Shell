@@ -1189,3 +1189,67 @@
         assert!(boxes.iter().all(|b| !b.pressed));
     }
 
+    #[test]
+    fn test_reduced_motion_completes_transitions_immediately_on_first_frame() {
+        use std::time::{Duration, Instant};
+
+        assert_eq!(transition_secs(false), TRANSITION_SECS);
+        assert_eq!(transition_secs(true), 0.0);
+        assert_eq!(effective_spring_progress(0.0, true), 1.0);
+        assert_eq!(effective_spring_progress(0.0, false), 0.0);
+
+        let from_c = Color::rgb(10, 20, 30);
+        let to_c = Color::rgb(200, 180, 160);
+        let mk = |x: f32, w: f32, bg: Color| ComputedBox {
+            x,
+            y: 12.0,
+            width: w,
+            height: 36.0,
+            background_color: bg,
+            anim: Some((55, 1, 0.0)),
+            ..Default::default()
+        };
+
+        let mut state = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        let mut frame0 = vec![mk(100.0, 200.0, from_c)];
+        assert!(!apply_layout_animations_with_reduced_motion(&mut frame0, &mut state, t0, true));
+
+        // Mudança grande de posição, largura e cor: deve assentar já no 1º frame (sem animação pendente)
+        let mut frame1 = vec![mk(20.0, 340.0, to_c)];
+        assert!(
+            !apply_layout_animations_with_reduced_motion(&mut frame1, &mut state, t0 + Duration::from_millis(1), true),
+            "reduced_motion deve completar no 1º frame sem animação pendente"
+        );
+        assert_eq!(frame1[0].x, 20.0);
+        assert_eq!(frame1[0].width, 340.0);
+        assert_eq!(frame1[0].background_color, to_c);
+
+        // Transições de entrada (Fade/Slide) com reduced_motion mantêm opacidade e y finais (progresso 1.0)
+        let mut trans_boxes = vec![ComputedBox {
+            y: 24.0,
+            opacity: 1.0,
+            transition: Some((1, 9, TransitionKind::Slide)),
+            ..Default::default()
+        }];
+        apply_transitions_with_reduced_motion(&mut trans_boxes, true, |_, _| 0.1);
+        assert_eq!(trans_boxes[0].opacity, 1.0);
+        assert_eq!(trans_boxes[0].y, 24.0);
+
+        // Hover com reduced_motion assenta imediatamente no 1º frame sem animação pendente
+        let mut hover_state = HoverAnimState::new();
+        let mut hover_boxes = vec![ComputedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 40.0,
+            background_color: Color::rgb(10, 10, 10),
+            hover_background: Some(Color::rgb(90, 90, 90)),
+            ..Default::default()
+        }];
+        assert!(!apply_hover_with_reduced_motion(&mut hover_boxes, Some((20.0, 20.0)), &mut hover_state, t0, true));
+        assert!(hover_boxes[0].hovered);
+        assert_eq!(hover_boxes[0].hover_progress, 1.0);
+        assert!(!hover_state.is_animating(t0));
+    }
+

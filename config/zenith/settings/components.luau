@@ -74,7 +74,7 @@ function C.page(id: string, title: string, subtitle: string?, children: { any })
     if context_widget then
         table.insert(content, C.widget_options(context_widget))
     end
-    return Zenith.Box({
+    local root = Zenith.Box({
         id = id,
         direction = "column",
         width = "100%",
@@ -87,6 +87,10 @@ function C.page(id: string, title: string, subtitle: string?, children: { any })
         padding = { horizontal = 0, top = 0, bottom = 24 },
         children = content,
     })
+    if Theme.reduced_motion then
+        (root :: any).transition = nil
+    end
+    return root
 end
 
 -- Banner de amostra: renderiza o próprio componente da barra (zero duplicação de lógica visual)
@@ -292,7 +296,7 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
                 border_width = 1,
                 border_color = if on then Theme.primary else Theme.hairline,
                 border_radius = Theme.radius.full,
-                transition = { key = tostring(on), kind = "fade" },
+                transition = if Theme.reduced_motion then nil else { key = tostring(on), kind = "fade" },
                 children = {
                     Zenith.Box({
                         width = 12,

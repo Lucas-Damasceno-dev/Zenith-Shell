@@ -343,6 +343,7 @@ impl WaylandApp {
         // Lidos antes de emprestar `self.dock` (cor do tema e parâmetros da ampliação)
         let indicator_color = self.get_dock_indicator_color();
         let edge = self.dock_edge();
+        let reduced_motion = self.is_reduced_motion();
         self.sync_dock_magnification();
         let dock = match self.dock.as_mut() {
             Some(d) if d.configured => d,
@@ -439,7 +440,13 @@ impl WaylandApp {
 
         let pointer = (self.pointer_surface.as_ref() == Some(dock.surface.wl_surface()))
             .then_some((self.pointer_pos.0 as f32, self.pointer_pos.1 as f32));
-        let hover_animating = zenith_layout::apply_hover_animated(&mut dock.scratch_boxes, pointer, &mut dock.hover_anims, now);
+        let hover_animating = zenith_layout::apply_hover_with_reduced_motion(
+            &mut dock.scratch_boxes,
+            pointer,
+            &mut dock.hover_anims,
+            now,
+            reduced_motion,
+        );
         zenith_layout::apply_pressed(&mut dock.scratch_boxes, pointer, self.pointer_pressed);
         if edge.is_vertical() {
             dock_row_space(&mut dock.scratch_boxes, edge, width as f32, true);
@@ -447,7 +454,7 @@ impl WaylandApp {
         let is_mag_animating = zenith_layout::apply_dock_magnification_with_tracker(
             &mut dock.scratch_boxes,
             &self.dock_magnification,
-            Some(&mut self.dock_spring_tracker),
+            (!reduced_motion).then_some(&mut self.dock_spring_tracker),
             pointer_x,
             dt,
             true,

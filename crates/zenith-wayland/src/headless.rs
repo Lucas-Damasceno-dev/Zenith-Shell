@@ -29,6 +29,7 @@ pub struct HeadlessEngine {
     pub swash_cache: SwashCache,
     pub popup: Option<HeadlessOverlaySlot>,
     pub osd: Option<HeadlessOverlaySlot>,
+    pub desktop: Option<HeadlessOverlaySlot>,
 }
 
 impl HeadlessEngine {
@@ -46,11 +47,41 @@ impl HeadlessEngine {
             swash_cache,
             popup: None,
             osd: None,
+            desktop: None,
         })
     }
 
-    /// Opens an overlay script into `popup` or independent `osd` slot following `WaylandApp` routing rules.
+    /// Opens an overlay script into `popup`, `osd`, or persistent `desktop` slot following `WaylandApp` routing rules.
     pub fn open_popup(&mut self, raw_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        if crate::WaylandApp::is_desktop_overlay(raw_id) {
+            let canonical = crate::WaylandApp::desktop_canonical_id(raw_id);
+            let path = zenith_core::paths::find_overlay_script(&canonical)
+                .or_else(|| zenith_core::paths::find_overlay_script(raw_id))
+                .ok_or_else(|| format!("Cannot find overlay script for '{}'", raw_id))?;
+            let content = std::fs::read_to_string(&path)?;
+            if self.desktop.take().is_some() {
+                self.runtime.unmount_tree("desktop");
+            }
+            let root_ui = self.runtime.eval_ui_for_tree("desktop", &content)?;
+            let (layer, keyboard_interactivity) = match root_ui.window_meta() {
+                Some(meta) => (
+                    crate::WaylandApp::resolve_desktop_layer(meta.layer.as_deref()),
+                    crate::WaylandApp::resolve_desktop_keyboard(meta.keyboard_mode.as_deref()),
+                ),
+                None => (Layer::Bottom, KeyboardInteractivity::None),
+            };
+            self.desktop = Some(HeadlessOverlaySlot {
+                namespace: format!("zenith-desktop-{}", canonical),
+                id: canonical,
+                tree_id: "desktop".to_string(),
+                layer,
+                keyboard_interactivity,
+                root_ui,
+                deadline: None,
+            });
+            return Ok(());
+        }
+
         let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
         let path = zenith_core::paths::find_overlay_script(&canonical)
             .or_else(|| zenith_core::paths::find_overlay_script(raw_id))
@@ -95,6 +126,41 @@ impl HeadlessEngine {
             deadline: auto_close_ms.map(|ms| std::time::Instant::now() + std::time::Duration::from_millis(ms as u64)),
         });
         Ok(())
+    }
+
+    /// Closes only the exclusive `popup` slot, preserving `desktop` and `osd`.
+    pub fn close_popup(&mut self) {
+        if let Some(p) = self.popup.take() {
+            self.runtime.unmount_tree(&p.tree_id);
+        }
+    }
+
+    /// Toggles an overlay across `desktop`, `osd`, or `popup` slots following `WaylandApp` routing rules.
+    pub fn toggle_popup(&mut self, raw_id: &str) {
+        if crate::WaylandApp::is_desktop_overlay(raw_id) {
+            if self.desktop.take().is_some() {
+                self.runtime.unmount_tree("desktop");
+            } else {
+                let _ = self.open_popup(raw_id);
+            }
+            return;
+        }
+        let canonical = zenith_core::paths::resolve_overlay_canonical_id(raw_id);
+        if crate::WaylandApp::is_osd_overlay(&canonical) || crate::WaylandApp::is_osd_overlay(raw_id) {
+            if self.osd.as_ref().is_some_and(|o| o.id.eq_ignore_ascii_case(&canonical)) {
+                if self.osd.take().is_some() {
+                    self.runtime.unmount_tree("osd");
+                }
+            } else {
+                let _ = self.open_popup(raw_id);
+            }
+            return;
+        }
+        if self.popup.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case(&canonical)) {
+            self.close_popup();
+        } else {
+            let _ = self.open_popup(raw_id);
+        }
     }
 
     /// Checks auto-close deadlines on both `popup` and `osd` slots independently.

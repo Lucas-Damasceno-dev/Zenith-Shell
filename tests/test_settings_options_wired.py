@@ -94,10 +94,11 @@ class TestSettingsOptionsWired(unittest.TestCase):
             self.assertIn(pattern, self.dc_src, f"DesktopCanvas.luau missing Store.get for '{key}'")
 
     def test_desktop_canvas_toggles_have_icons(self):
-        """pages/overlays.luau DesktopCanvas toggles must have non-empty Nerd Font icons."""
-        self.assertIn('C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "󰅐"', self.overlays_src)
-        self.assertIn('C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "󰖐"', self.overlays_src)
-        self.assertIn('C.toggle("toggle_canvas_notes", "overlays.desktop_canvas.show_notes", true, "󰠮"', self.overlays_src)
+        """pages/desktop.luau DesktopCanvas toggles must have non-empty Nerd Font icons."""
+        desktop_src = (ZENITH_DIR / "settings" / "pages" / "desktop.luau").read_text(encoding="utf-8")
+        self.assertIn('C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "󰅐"', desktop_src)
+        self.assertIn('C.toggle("toggle_canvas_weather", "overlays.desktop_canvas.show_weather", true, "󰖐"', desktop_src)
+        self.assertIn('C.toggle("toggle_canvas_notes", "overlays.desktop_canvas.show_notes", true, "󰠮"', desktop_src)
 
     def test_expose_default_filter_wired(self):
         """Expose.luau must consume overlays.expose.default_filter via Store.get."""

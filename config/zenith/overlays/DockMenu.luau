@@ -21,6 +21,15 @@ local LIST_GAP = 6
 local WIDTH = 280
 local MAX_MENU_H = 480
 
+local function resolve_terminal(): string
+    local configured = tostring(Store.get("services.terminal", "") or "")
+    if configured ~= "" then
+        return configured
+    end
+    local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
+    return if type(env_term) == "string" and env_term ~= "" then env_term else "foot"
+end
+
 Keys.on("dockmenu", function(key: string): any
     if key == "Escape" or key == "Esc" then
         Store.set("ephemeral:dock.kill_confirm", false)
@@ -136,7 +145,7 @@ local function open_path(target: string): () -> ()
             elseif string.sub(target, 1, 2) == "~/"
             then home .. string.sub(target, 2)
             else target
-        local term = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        local term = resolve_terminal()
         if term == "foot" then
             Zenith.spawn("foot", { "--app-id", "floating-yazi", "-e", "yazi", resolved }, 3000)
         else
@@ -493,7 +502,7 @@ local function DockMenuOverlay(): any
         sections_count += 1
         content_height += BTN_H
 
-        local term_bin = (if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil) or "foot"
+        local term_bin = resolve_terminal()
         local on_term: any = if is_prev then nil else ("launch:" .. term_bin .. " -e " .. app.exec)
         table.insert(body, Overlay.button("dock_menu_terminal", "󰞷", "Rodar no Terminal", on_term, { grow = true }))
         sections_count += 1
