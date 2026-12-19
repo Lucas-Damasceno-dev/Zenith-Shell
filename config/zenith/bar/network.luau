@@ -4,21 +4,19 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
-local WIFI_ICONS = { "󰤯", "󰤟", "󰤢", "󰤥", "󰤨" }
-
 local function network_icon(connected: boolean, kind: string, signal: number): string
     if not connected then
-        return "󰤮"
+        return "wifi_off"
     elseif kind == "ethernet" then
-        return "󰈀"
+        return "ethernet"
     elseif kind == "wifi" then
-        local idx = math.max(1, math.min(5, math.floor(signal / 25) + 1))
-        return WIFI_ICONS[idx]
+        return if signal < 40 then "wifi_low" else "wifi"
     end
-    return "󰛳"
+    return "wifi"
 end
 
 local function Network(props: any?)
@@ -53,12 +51,12 @@ local function Network(props: any?)
     end
 
     local children: { any } = {
-        Zenith.Text({
-            id = "network_widget_icon",
-            text = network_icon(connected, kind, signal),
-            font_size = Common.icon_size(compact),
-            color = if connected then Common.icon_color() else Theme.error,
-        }),
+        Icons.node(
+            network_icon(connected, kind, signal),
+            Common.svg_icon_size(compact),
+            if connected then Common.icon_color() else Theme.error,
+            "network_widget_icon"
+        ),
     }
     if label then
         local has_signal_text = show_signal and connected and kind == "wifi"

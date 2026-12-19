@@ -133,12 +133,15 @@ class TestUX4OverlayPolish(unittest.TestCase):
         )
 
     def test_overlay_title_and_badge_primary_tint(self):
-        """Overlay.badge = assinatura: aurora cheio (Theme.gradient("accent")), ícone on_primary, brilho."""
+        """Overlay.badge: Matte Velvet tonal (primary_container + Icons.resolve) e fallback aurora glass."""
         badge = self.overlay_text[self.overlay_text.index("function Overlay.badge"):]
         badge = badge[: badge.index("\nend")]
+        self.assertIn('Theme.surface_style == "matte_velvet"', badge)
+        self.assertIn("Theme.primary_container", badge)
         self.assertIn('gradient = Theme.gradient("accent")', badge)
         self.assertIn("shadow = Theme.glow(", badge)
-        self.assertIn("color = Theme.on_primary", badge)
+        self.assertIn("Theme.on_primary", badge)
+        self.assertIn("Icons.resolve(", badge)
         # Overlay.title integrates Overlay.badge
         self.assertIn("Overlay.badge(icon)", self.overlay_text)
 

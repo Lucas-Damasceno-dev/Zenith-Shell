@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Keys = Zenith.import("core/keys")
 local Calc = Zenith.import("launcher/calc")
 local Apps = Zenith.import("launcher/apps")
@@ -370,11 +371,11 @@ local function build_search_header(
                 gap = 10,
                 flex_grow = 1,
                 children = {
-                    Zenith.Text({
-                        text = if is_at_mode then "󰖲" elseif is_cmd_mode then "󰞷" elseif #query > 0 and mode_def then mode_def.icon else "󰍉",
-                        font_size = Theme.font.headline,
-                        color = Theme.primary,
-                    }),
+                    Icons.resolve(
+                        if is_at_mode then "layers" elseif is_cmd_mode then "terminal" elseif #query > 0 and mode_def then mode_def.icon else "search",
+                        16,
+                        Theme.primary
+                    ),
                     Zenith.TextInput({
                         id = "launcher_search_input",
                         placeholder = if #query > 0 and mode_def then mode_def.placeholder elseif enable_cmd_mode then "Buscar apps ou :comando..." else "Buscar apps...",
@@ -478,11 +479,15 @@ local function build_main_card(is_prev: boolean, launcher_w: number, children: {
         direction = "column",
         width = if is_prev then math.min(tonumber(launcher_w) or 640, 520) else launcher_w,
         height = if is_prev then 380 else "100%",
-        background = Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88),
-        gradient = Theme.gradient("glass"),
-        inner_highlight = Theme.specular,
+        background = if Theme.surface_style == "matte_velvet"
+            then Theme.alpha(Theme.background, 0.96)
+            else Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88),
+        gradient = if Theme.surface_style == "matte_velvet" then nil else Theme.gradient("glass"),
+        inner_highlight = if Theme.surface_style == "matte_velvet" then nil else Theme.specular,
         border_width = 1,
-        border_color = Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
+        border_color = if Theme.surface_style == "matte_velvet"
+            then Theme.alpha(Theme.border, 0.62)
+            else Theme.alpha(Theme.primary, if Theme.is_dark then 0.22 else 0.30),
         border_radius = Theme.radius.xl,
         padding = { horizontal = 16, top = 16, bottom = 16 },
         gap = 10,

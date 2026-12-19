@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Widgets = Zenith.import("bar/widgets")
 local Actions = Zenith.import("core/actions")
 local Geometry = Zenith.import("settings/geometry")
@@ -281,7 +282,7 @@ function C.toggle(id: string, key: string, default_val: boolean, icon: string, l
                 flex_basis = 0,
                 min_width = 0,
                 children = {
-                    Zenith.Text({ text = icon, font_size = Theme.font.body, color = if on then Theme.primary else Theme.text_muted }),
+                    Icons.resolve(icon, 14, if on then Theme.primary else Theme.text_muted),
                     Zenith.Box({ direction = "column", align_items = "flex_start", gap = 1, flex_grow = 1, flex_basis = 0, min_width = 0, children = text }),
                 },
             }),
@@ -331,7 +332,7 @@ function C.button(id: string, icon: string, label: string, on_click: any, accent
         cursor = "pointer",
         on_click = on_click,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.body, color = if accent then Theme.on_primary else Theme.primary }),
+            Icons.resolve(icon, 14, if accent then Theme.on_primary else Theme.primary),
             Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "semibold", color = if accent then Theme.on_primary else Theme.text, truncate = true }),
         },
     })
@@ -357,11 +358,7 @@ function C.icon_button(id: string, icon: string, tooltip: string?, on_click: any
         cursor = "pointer",
         on_click = on_click,
         children = {
-            Zenith.Text({
-                text = icon,
-                font_size = Theme.font.body,
-                color = if accent then Theme.on_primary else Theme.text,
-            }),
+            Icons.resolve(icon, 14, if accent then Theme.on_primary else Theme.text),
         },
     })
 end
@@ -539,7 +536,7 @@ function C.stepper(id: string, label: string, icon: string, value: number, min_v
     local rows: { any } = {
         Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", width = "100%", min_height = 32, children = {
             Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
+                Icons.resolve(icon, 14, Theme.primary),
                 Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = "medium", color = Theme.text, truncate = true }),
             } }),
             Zenith.Box({ direction = "row", align_items = "center", gap = 6, height = 32, children = {
@@ -910,7 +907,7 @@ function C.text_field(id: string, key: string, default_val: string, icon: string
     local field_children: { any } = {}
     if type(label) == "string" and label ~= "" then
         table.insert(field_children, Zenith.Box({ direction = "row", align_items = "center", gap = 5, children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.body, color = Theme.primary }),
+            Icons.resolve(icon, 14, Theme.primary),
             Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
         } }))
     end
@@ -1027,7 +1024,7 @@ function C.confirm_button(id: string, icon: string, label: string, on_confirm: (
             end
         end,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.title, color = if armed then Theme.background else Theme.error }),
+            Icons.resolve(icon, 14, if armed then Theme.background else Theme.error),
             Zenith.Text({ text = if armed then "Confirmar?" else label, font_size = Theme.font.label, font_weight = "bold", color = if armed then Theme.background else Theme.text }),
         },
     })
@@ -1159,7 +1156,7 @@ function C.slider(id: string, key: string, default_val: number, min_v: number, m
         children = {
             Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 6, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = Theme.primary }),
+                    Icons.resolve(icon, 14, Theme.primary),
                     Zenith.Text({ text = label, font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
                 } }),
                 Zenith.Text({ id = id .. "_value", text = shown, font_size = Theme.font.body, font_family = Theme.mono, font_weight = "bold", color = Theme.primary }),

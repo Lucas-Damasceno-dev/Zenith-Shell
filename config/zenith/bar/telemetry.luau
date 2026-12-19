@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 export type TelemetryWidgetProps = {
@@ -86,12 +87,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
     if show_cpu then
         local cpu_row_children: { any } = {}
         if show_icons then
-            table.insert(cpu_row_children, Zenith.Text({
-                id = "telemetry_cpu_icon",
-                text = "󰍛",
-                font_size = Common.icon_size(is_compact),
-                color = cpu_icon_color,
-            }))
+            table.insert(cpu_row_children, Icons.node("cpu", Common.svg_icon_size(is_compact), cpu_icon_color, "telemetry_cpu_icon"))
         end
         table.insert(cpu_row_children, Zenith.Text({
             id = "telemetry_cpu_text",
@@ -120,12 +116,7 @@ local function Telemetry(props: TelemetryWidgetProps?)
     if show_memory then
         local mem_row_children: { any } = {}
         if show_icons then
-            table.insert(mem_row_children, Zenith.Text({
-                id = "telemetry_memory_icon",
-                text = "󰘚",
-                font_size = Common.icon_size(is_compact),
-                color = mem_icon_color,
-            }))
+            table.insert(mem_row_children, Icons.node("memory", Common.svg_icon_size(is_compact), mem_icon_color, "telemetry_memory_icon"))
         end
         table.insert(mem_row_children, Zenith.Text({
             id = "telemetry_memory_text",

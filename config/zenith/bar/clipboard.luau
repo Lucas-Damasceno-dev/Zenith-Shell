@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Clipboard(props: any?)
@@ -16,7 +17,7 @@ local function Clipboard(props: any?)
     local count = if type(history) == "table" then #history else 0
 
     local children: { any } = {
-        Zenith.Text({ id = "clipboard_widget_icon", text = "󰅌", font_size = Common.icon_size(compact), color = Common.icon_color() }),
+        Icons.node("clipboard", Common.svg_icon_size(compact), Common.icon_color(), "clipboard_widget_icon"),
     }
     if show_count and count > 0 then
         table.insert(children, Zenith.Text({

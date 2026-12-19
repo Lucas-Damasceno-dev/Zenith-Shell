@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Brightness(props: any?)
@@ -24,12 +25,7 @@ local function Brightness(props: any?)
     local percent = math.floor(tonumber(snap.percent) or 0)
 
     local children: { any } = {
-        Zenith.Text({
-            id = "brightness_widget_icon",
-            text = if percent < 34 then "󰃞" elseif percent < 67 then "󰃟" else "󰃠",
-            font_size = Common.icon_size(compact),
-            color = Common.icon_color(),
-        }),
+        Icons.node("sun", Common.svg_icon_size(compact), Common.icon_color(), "brightness_widget_icon"),
     }
     if show_percent then
         table.insert(children, Zenith.Text({

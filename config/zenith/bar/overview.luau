@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Overview(props: any?)
@@ -15,12 +16,7 @@ local function Overview(props: any?)
     local show_label = Store.get("bar.overview.show_label", false) == true
 
     local children: { any } = {
-        Zenith.Text({
-            id = "overview_widget_icon",
-            text = "󰕰",
-            font_size = Common.icon_size(compact),
-            color = Common.icon_color(),
-        }),
+        Icons.node("grid", Common.svg_icon_size(compact), Common.icon_color(), "overview_widget_icon"),
     }
 
     if show_label then

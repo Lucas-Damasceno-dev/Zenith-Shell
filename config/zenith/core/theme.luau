@@ -2,7 +2,8 @@
 -- Zenith Desktop Shell — Tema: papéis de cor, escalas de design e utilidades
 --
 -- Fonte da paleta (appearance.palette):
---   "matugen"    (padrão) cores do wallpaper via Matugen, na variante de appearance.darkMode;
+--   "zenith"     (padrão) Matte Velvet Dinâmico (temperatura + Sóbrio↔Vivo do wallpaper, Anti-VGA no claro)
+--   "matugen"    cores diretas do wallpaper via Matugen M3, na variante de appearance.darkMode;
 --   "catppuccin" Mocha/Latte embutidos (mesma família do Stylix do sistema).
 -- Se o engine não entregar a variante pedida (colors.json só de um modo, engine antigo), a paleta
 -- embutida do modo pedido assume: nunca misturar texto de uma paleta com fundo de outra.
@@ -173,6 +174,169 @@ local function is_hex(v: any): boolean
     return type(v) == "string" and channels(v) ~= nil
 end
 
+local function rgb_to_hsl(color: string): (number, number, number)
+    local r0, g0, b0 = channels(color)
+    if not r0 or not g0 or not b0 then
+        return 216, 0, 0.5
+    end
+    local r, g, b = r0 / 255, g0 / 255, b0 / 255
+    local mx = math.max(r, g, b)
+    local mn = math.min(r, g, b)
+    local l = (mx + mn) / 2
+    if mx == mn then
+        return 216, 0, l
+    end
+    local d = mx - mn
+    local s = if l > 0.5 then d / (2 - mx - mn) else d / (mx + mn)
+    local h = 0
+    if mx == r then
+        h = (g - b) / d + (if g < b then 6 else 0)
+    elseif mx == g then
+        h = (b - r) / d + 2
+    else
+        h = (r - g) / d + 4
+    end
+    return h * 60, s, l
+end
+
+local function hsl_to_hex(h: number, s: number, l: number): string
+    h = ((h % 360) + 360) % 360
+    s = math.max(0, math.min(1, s))
+    l = math.max(0, math.min(1, l))
+    local c = (1 - math.abs(2 * l - 1)) * s
+    local x = c * (1 - math.abs((h / 60) % 2 - 1))
+    local m = l - c / 2
+    local r1, g1, b1 = 0, 0, 0
+    if h < 60 then
+        r1, g1, b1 = c, x, 0
+    elseif h < 120 then
+        r1, g1, b1 = x, c, 0
+    elseif h < 180 then
+        r1, g1, b1 = 0, c, x
+    elseif h < 240 then
+        r1, g1, b1 = 0, x, c
+    elseif h < 300 then
+        r1, g1, b1 = x, 0, c
+    else
+        r1, g1, b1 = c, 0, x
+    end
+    local function ch(v: number): number
+        return math.max(0, math.min(255, math.floor((v + m) * 255 + 0.5)))
+    end
+    return string.format("#%02x%02x%02x", ch(r1), ch(g1), ch(b1))
+end
+
+local function lerp(a: number, b: number, t: number): number
+    return a + (b - a) * math.max(0, math.min(1, t))
+end
+
+-- Motor Matte Velvet Dinâmico (temperatura contínua pelo matiz + Sóbrio↔Vivo pela saturação do wallpaper)
+-- No Claro, trava o teto de luminosidade em L <= 0.862 (proteção Anti-VGA contra estouro de branco).
+local function derive_zenith_palette(seed_hex: string?, dark: boolean, tone_mode: string?): (Palette, number, number)
+    local h, s = 216, 0.24
+    if type(seed_hex) == "string" then
+        local sh, ss = rgb_to_hsl(seed_hex)
+        if ss >= 0.08 then
+            h, s = sh, ss
+        end
+    end
+
+    local mode = tostring(tone_mode or "auto")
+    local vibrancy: number
+    if mode == "sober" then
+        vibrancy = 0.0
+    elseif mode == "vibrant" then
+        vibrancy = 1.0
+    else
+        vibrancy = math.max(0, math.min(1, (s - 0.22) / 0.48))
+    end
+
+    local function mix_hex(a: string, b: string, t: number): string
+        local ar, ag, ab = channels(a)
+        local br, bg, bb = channels(b)
+        if not ar or not ag or not ab or not br or not bg or not bb then
+            return a
+        end
+        local k = math.max(0, math.min(1, t))
+        return string.format(
+            "#%02x%02x%02x",
+            math.floor(ar + (br - ar) * k + 0.5),
+            math.floor(ag + (bg - ag) * k + 0.5),
+            math.floor(ab + (bb - ab) * k + 0.5)
+        )
+    end
+
+    if dark then
+        local ts = lerp(0.055, 0.175, vibrancy)
+        local pri_s = lerp(0.36, math.max(0.62, math.min(0.86, s)), vibrancy)
+        local primary = hsl_to_hex(h, pri_s, lerp(0.66, 0.69, vibrancy))
+        local on_pri = hsl_to_hex(h, ts, 0.08)
+        return {
+            background = hsl_to_hex(h, ts, 0.082),
+            surface = hsl_to_hex(h, ts, 0.122),
+            surface_container_low = hsl_to_hex(h, ts, 0.100),
+            surface_variant = hsl_to_hex(h, ts, 0.162),
+            surface_container_high = hsl_to_hex(h, ts, 0.208),
+            primary = primary,
+            on_primary = on_pri,
+            secondary = hsl_to_hex((h + 26) % 360, lerp(0.30, math.min(0.74, pri_s), vibrancy), 0.70),
+            tertiary = hsl_to_hex((h + 52) % 360, lerp(0.28, math.min(0.70, pri_s), vibrancy), 0.72),
+            text = hsl_to_hex(h, lerp(0.05, 0.13, vibrancy), 0.91),
+            text_muted = hsl_to_hex(h, lerp(0.06, 0.15, vibrancy), 0.63),
+            border = hsl_to_hex(h, ts, 0.27),
+            outline = hsl_to_hex(h, ts, 0.42),
+            error = mix_hex("#cf6f7c", "#ff6b81", vibrancy),
+            warning = mix_hex("#cfa669", "#f5b963", vibrancy),
+            success = mix_hex("#68b892", "#5ce0a8", vibrancy),
+            specular_base = BUILTIN.dark.specular_base,
+        }, vibrancy, h
+    end
+
+    local ts = lerp(0.050, 0.165, vibrancy)
+    local pri_s = lerp(0.36, math.max(0.60, math.min(0.82, s)), vibrancy)
+    local primary = hsl_to_hex(h, pri_s, lerp(0.36, 0.39, vibrancy))
+    local on_pri = hsl_to_hex(h, ts, 0.94)
+    return {
+        background = hsl_to_hex(h, ts, 0.818),
+        surface = hsl_to_hex(h, ts, 0.862),
+        surface_container_low = hsl_to_hex(h, ts, 0.795),
+        surface_variant = hsl_to_hex(h, ts, 0.765),
+        surface_container_high = hsl_to_hex(h, ts, 0.715),
+        primary = primary,
+        on_primary = on_pri,
+        secondary = hsl_to_hex((h + 24) % 360, lerp(0.28, math.min(0.68, pri_s), vibrancy), 0.36),
+        tertiary = hsl_to_hex((h + 48) % 360, lerp(0.26, math.min(0.64, pri_s), vibrancy), 0.38),
+        text = hsl_to_hex(h, lerp(0.08, 0.18, vibrancy), 0.13),
+        text_muted = hsl_to_hex(h, lerp(0.08, 0.17, vibrancy), 0.34),
+        border = hsl_to_hex(h, ts, 0.56),
+        outline = hsl_to_hex(h, ts, 0.46),
+        error = mix_hex("#a13548", "#bd203d", vibrancy),
+        warning = mix_hex("#8f5d1a", "#9c5705", vibrancy),
+        success = mix_hex("#2c7351", "#167a47", vibrancy),
+        specular_base = BUILTIN.light.specular_base,
+    }, vibrancy, h
+end
+
+local function matugen_seed(dark: boolean): string?
+    local ok, t = pcall(function(): any
+        local fn = (Zenith :: any).Theme
+        return if type(fn) == "function" then fn(if dark then "dark" else "light") else nil
+    end)
+    if not ok or type(t) ~= "table" then
+        return nil
+    end
+    if is_hex(t.primary) and saturation(t.primary) >= 0.08 then
+        return t.primary
+    end
+    if is_hex(t.tertiary) and saturation(t.tertiary) >= 0.08 then
+        return t.tertiary
+    end
+    if is_hex(t.secondary) and saturation(t.secondary) >= 0.08 then
+        return t.secondary
+    end
+    return if is_hex(t.primary) then t.primary else nil
+end
+
 -- Paleta do Matugen nos papéis da shell; nil se o engine não entregou a variante do modo pedido
 local function from_engine(dark: boolean): Palette?
     local ok, t = pcall(function(): any
@@ -221,6 +385,9 @@ local Theme: any = {
     display_font = "Inter Display",
     is_dark = true,
     accent_fallback = false,
+    surface_style = "matte_velvet",
+    tone_vibrancy = 0.0,
+    tone_hue = 216,
     glass_opacity = 0.78,
     border_opacity = 0.35,
     reduced_motion = false,
@@ -236,11 +403,32 @@ local ROLE_KEYS = {
 -- Resolve a paleta conforme appearance.* e grava os papéis neste mesmo objeto
 function Theme.refresh()
     local dark = Store.get("appearance.darkMode", true) ~= false
-    local source = Store.get("appearance.palette", "matugen")
-    local engine_palette = if source ~= "catppuccin" then from_engine(dark) else nil
-    local palette: Palette = engine_palette or BUILTIN[if dark then "dark" else "light"]
-    -- "matugen" | "catppuccin": a paleta efetivamente em uso (Matugen sem a variante pedida cai no embutido)
-    Theme.source = if engine_palette then "matugen" else "catppuccin"
+    local source = Store.get("appearance.palette", "zenith")
+    local tone_mode = tostring(Store.get("appearance.tone", "auto") or "auto")
+    local palette: Palette
+
+    if source == "zenith" then
+        local seed = matugen_seed(dark)
+        local derived, vib, hue = derive_zenith_palette(seed, dark, tone_mode)
+        palette = derived
+        Theme.source = "zenith"
+        Theme.tone_vibrancy = vib
+        Theme.tone_hue = hue
+    else
+        local engine_palette = if source ~= "catppuccin" then from_engine(dark) else nil
+        palette = engine_palette or BUILTIN[if dark then "dark" else "light"]
+        Theme.source = if engine_palette then "matugen" else "catppuccin"
+        local h0, s0 = rgb_to_hsl(palette.primary)
+        Theme.tone_hue = h0
+        Theme.tone_vibrancy = math.max(0, math.min(1, (s0 - 0.22) / 0.48))
+    end
+
+    local raw_surface = Store.get("appearance.surface_style", nil)
+    if raw_surface == "matte_velvet" or raw_surface == "glass" then
+        Theme.surface_style = raw_surface
+    else
+        Theme.surface_style = if Theme.source == "zenith" then "matte_velvet" else "glass"
+    end
 
     for _, key in ipairs(ROLE_KEYS) do
         Theme[key] = palette[key]
@@ -368,22 +556,34 @@ end
 
 function Theme.gradient(kind: string): { from: string, to: string, angle: number?, kind: ("linear" | "radial")?, cx: number?, cy: number?, radius: number? }
     local dark = Theme.is_dark
+    local velvet = Theme.surface_style == "matte_velvet"
     if kind == "accent" then
-        return { from = Theme.primary, to = Theme.accent_companion, angle = 135 }
+        local to_c = if velvet then Theme.primary else Theme.accent_companion
+        return { from = Theme.primary, to = to_c, angle = 135 }
     elseif kind == "soft" then
+        if velvet then
+            local c = alpha(Theme.primary, if dark then 0.22 else 0.16)
+            return { from = c, to = c, angle = 135 }
+        end
         return { from = alpha(Theme.primary, if dark then 0.30 else 0.22), to = alpha(Theme.accent_companion, if dark then 0.12 else 0.10), angle = 135 }
     elseif kind == "control" then
-        -- Controle tátil: luz de cima (superfície mais alta → cartão)
+        if velvet then
+            return { from = Theme.surface_variant, to = Theme.surface_variant, angle = 90 }
+        end
         return { from = Theme.surface_container_high, to = Theme.surface_variant, angle = 90 }
     elseif kind == "sheen" then
+        if velvet then
+            local c = alpha(Theme.primary, if dark then 0.18 else 0.14)
+            return { from = c, to = c, angle = 135 }
+        end
         return { from = alpha(Theme.primary, if dark then 0.30 else 0.20), to = alpha(Theme.accent_companion, 0.08), angle = 135 }
     elseif kind == "radial_ambient" then
         return Theme.radial_gradient(Theme.primary)
     else -- glass
-        if Theme.low_power then
+        if Theme.low_power or velvet then
             return {
-                from = Theme.surface_container_high,
-                to = Theme.surface_container_low,
+                from = Theme.background,
+                to = Theme.background,
                 angle = 90,
             }
         end
@@ -423,6 +623,11 @@ end
 -- Saturação HSL (0–1): usada para decidir se a paleta tem cor de destaque
 function Theme.saturation(color: string): number
     return saturation(color)
+end
+
+-- Exposição do motor Matte Velvet Dinâmico (para prévias e testes determinísticos)
+function Theme.derive_zenith(seed_hex: string?, dark: boolean, tone_mode: string?): (Palette, number, number)
+    return derive_zenith_palette(seed_hex, dark, tone_mode)
 end
 
 function Theme.glass(opacity: number?): string

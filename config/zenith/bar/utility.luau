@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Utility(props: any?)
@@ -15,12 +16,7 @@ local function Utility(props: any?)
     local is_recording = Common.service("IsRecording") == true
 
     local children: { any } = {
-        Zenith.Text({
-            id = "utility_widget_icon",
-            text = if is_recording then "󰑋" else "󰚩",
-            font_size = Common.icon_size(compact),
-            color = if is_recording then Theme.error else Common.icon_color(),
-        }),
+        Icons.node(if is_recording then "video" else "wrench", Common.svg_icon_size(compact), if is_recording then Theme.error else Common.icon_color(), "utility_widget_icon"),
     }
 
     if is_recording then

@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function maybe_check_failed_services()
@@ -63,12 +64,7 @@ local function Degraded(props: any?)
     end
 
     local children: { any } = {
-        Zenith.Text({
-            id = "degraded_widget_icon",
-            text = "󰀦",
-            font_size = Common.icon_size(compact),
-            color = if is_degraded then Theme.warning else Theme.text_muted,
-        }),
+        Icons.node("warning", Common.svg_icon_size(compact), if is_degraded then Theme.warning else Theme.text_muted, "degraded_widget_icon"),
     }
 
     if is_degraded and total_issues > 0 then

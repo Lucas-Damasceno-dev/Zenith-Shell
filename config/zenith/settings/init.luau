@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local C = Zenith.import("settings/components")
 local Registry = Zenith.import("settings/registry")
 local Keys = Zenith.import("core/keys")
@@ -692,7 +693,7 @@ local function Settings()
         tooltip = "Fechar (Esc)",
         on_click = "popup:close",
         children = {
-            Zenith.Text({ text = "󰅖", font_size = Theme.font.title, color = Theme.text_muted }),
+            Icons.node("close", 14, Theme.text_muted),
         },
     }))
 
@@ -709,16 +710,12 @@ local function Settings()
     end
 
     local rail_buttons: { any } = {
-        Zenith.Text({ text = "Z", font_family = Theme.display_font, font_size = Theme.font.title, font_weight = "semibold", color = Theme.primary }),
+        Icons.emblem(22, Theme.text, Theme.primary, Theme.surface_container_low, "settings_brand_sextant"),
     }
     for _, d in ipairs(DOMAINS) do
         local is_dom = active_domain == d.id
         local is_dom_mod = domain_modified[d.id] == true
-        local icon_node: any = Zenith.Text({
-            text = d.icon,
-            font_size = Theme.font.label,
-            color = if is_dom then Theme.primary else Theme.text_muted,
-        })
+        local icon_node: any = Icons.resolve(d.icon, 14, if is_dom then Theme.primary else Theme.text_muted)
         local top_row: any = if is_dom_mod then Zenith.Box({
             direction = "row",
             align_items = "center",

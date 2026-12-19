@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function maybe_sync_state()
@@ -122,12 +123,7 @@ local function KdeConnect(props: any?)
     local name = if d_name ~= "" then d_name else "Smartphone"
 
     local children: { any } = {
-        Zenith.Text({
-            id = "kdeconnect_widget_icon",
-            text = "󰄡",
-            font_size = Common.icon_size(compact),
-            color = if is_connected then Common.icon_color() else Theme.text_muted,
-        }),
+        Icons.node("phone", Common.svg_icon_size(compact), if is_connected then Common.icon_color() else Theme.text_muted, "kdeconnect_widget_icon"),
     }
 
     if is_connected and battery >= 0 then

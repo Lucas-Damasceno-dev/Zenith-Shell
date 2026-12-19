@@ -158,7 +158,9 @@ class TestR11ConfigKeys(unittest.TestCase):
         self.assertEqual(self.cfg["bar"]["clock"]["click_action"], "popup:toggle:Calendar")
         self.assertEqual(self.cfg["launcher"]["clear_on_close"], False)
         self.assertEqual(self.cfg["bar"]["telemetry"]["alert_threshold"], 90)
-        self.assertEqual(self.cfg["appearance"]["palette"], "matugen")
+        self.assertEqual(self.cfg["appearance"]["palette"], "zenith")
+        self.assertEqual(self.cfg["appearance"]["tone"], "auto")
+        self.assertEqual(self.cfg["appearance"]["surface_style"], "matte_velvet")
         self.assertEqual(self.cfg["bar"]["position"], "top")
 
 

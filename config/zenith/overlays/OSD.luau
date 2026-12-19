@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 
@@ -34,10 +35,10 @@ local function row(id: string, icon: string, percent: number, color: string?, la
                 background = Theme.alpha(c, if Theme.is_dark then 0.16 else 0.12),
                 border_width = 1,
                 border_color = Theme.alpha(c, if Theme.is_dark then 0.34 else 0.28),
-                inner_highlight = Theme.specular,
+                inner_highlight = if Theme.surface_style == "matte_velvet" then nil else Theme.specular,
                 border_radius = Theme.radius.full,
                 children = {
-                    Zenith.Text({ text = icon, font_size = Theme.font.title, color = c }),
+                    Icons.resolve(icon, 16, c),
                 },
             }),
             Zenith.Box({

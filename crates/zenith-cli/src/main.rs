@@ -432,7 +432,9 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                 }
                 ShellCommand::Open(id) => {
                     info!("IPC command: open popup '{}'", id);
-                    let _ = app.open_popup(&id);
+                    if let Err(e) = app.open_popup(&id) {
+                        tracing::warn!("Failed to open popup '{}': {}", id, e);
+                    }
                     cmd_needs_redraw.store(true, Ordering::Release);
                     let _ = app.request_redraw();
                 }

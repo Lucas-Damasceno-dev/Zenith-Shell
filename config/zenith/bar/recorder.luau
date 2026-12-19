@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
@@ -74,7 +75,7 @@ local function Recorder(props: any?)
     end
 
     local children: { any } = {
-        Zenith.Text({ id = "recorder_widget_icon", text = if recording then "󰑊" else "󰑋", font_size = Common.icon_size(compact), color = if recording then Theme.error else Theme.text_muted }),
+        Icons.node("video", Common.svg_icon_size(compact), if recording then Theme.error else Theme.text_muted, "recorder_widget_icon"),
     }
     if show_label and recording then
         table.insert(children, Zenith.Text({

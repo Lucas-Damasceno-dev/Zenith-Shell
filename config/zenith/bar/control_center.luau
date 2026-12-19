@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function ControlCenter(props: any?)
@@ -14,12 +15,7 @@ local function ControlCenter(props: any?)
     local show_label = Store.get("bar.control_center.show_label", false) == true
 
     local children: { any } = {
-        Zenith.Text({
-            id = "control_center_widget_icon",
-            text = "󰕮",
-            font_size = Common.icon_size(compact),
-            color = Common.icon_color(),
-        }),
+        Icons.node("sliders", Common.svg_icon_size(compact), Common.icon_color(), "control_center_widget_icon"),
     }
 
     if show_label then

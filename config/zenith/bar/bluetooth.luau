@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
@@ -64,12 +65,7 @@ local function Bluetooth(props: any?)
     local icon_color = if not powered then Theme.text_muted elseif low_battery then Theme.warning elseif connected then Theme.primary else Theme.text
 
     local children: { any } = {
-        Zenith.Text({
-            id = "bluetooth_widget_icon",
-            text = if not powered then "󰂲" elseif connected then "󰂱" else "󰂯",
-            font_size = Common.icon_size(compact),
-            color = icon_color,
-        }),
+        Icons.node(if not powered then "bluetooth_off" else "bluetooth", Common.svg_icon_size(compact), icon_color, "bluetooth_widget_icon"),
     }
 
     if format ~= "icon" and connected and type(snap.device_name) == "string" then

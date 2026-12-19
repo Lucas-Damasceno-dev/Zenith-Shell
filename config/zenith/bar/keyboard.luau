@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
@@ -84,7 +85,7 @@ local function Keyboard(props: any?)
 
     local children: { any } = {}
     if show_icon then
-        table.insert(children, Zenith.Text({ id = "keyboard_widget_icon", text = "󰌌", font_size = Common.icon_size(compact), color = Common.icon_color() }))
+        table.insert(children, Icons.node("keyboard", Common.svg_icon_size(compact), Common.icon_color(), "keyboard_widget_icon"))
     end
     table.insert(children, Zenith.Text({
         id = "keyboard_widget_text",

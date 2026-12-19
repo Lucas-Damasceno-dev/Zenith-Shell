@@ -4,8 +4,29 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
+
+local function weather_icon_name(raw_icon: string, condition: string): string
+    local cond = string.lower(condition)
+    if string.find(cond, "tempest", 1, true) or string.find(cond, "trov", 1, true) or raw_icon == "󰖓" then
+        return "weather_storm"
+    elseif string.find(cond, "chuv", 1, true) or string.find(cond, "garo", 1, true) or raw_icon == "󰖗" or raw_icon == "󰖖" then
+        return "weather_rain"
+    elseif string.find(cond, "nev", 1, true) or raw_icon == "󰖘" then
+        return "weather_snow"
+    elseif string.find(cond, "nebl", 1, true) or string.find(cond, "névo", 1, true) or raw_icon == "󰖑" then
+        return "weather_fog"
+    elseif string.find(cond, "parcial", 1, true) or raw_icon == "󰖕" then
+        return "weather_partly"
+    elseif string.find(cond, "nubl", 1, true) or string.find(cond, "encob", 1, true) or raw_icon == "󰖐" then
+        return "weather_cloud"
+    elseif raw_icon == "󰖔" then
+        return "weather_moon"
+    end
+    return "weather_sun"
+end
 
 local function Weather(props: any?)
     if Store.get("bar.weather.enabled", true) == false then
@@ -29,7 +50,7 @@ local function Weather(props: any?)
     local text = if show_city and city ~= "" then city .. " " .. temp_str else temp_str
 
     local children: { any } = {
-        Zenith.Text({ id = "weather_widget_icon", text = tostring(snap.icon or "󰖐"), font_size = Common.icon_size(compact), color = Common.icon_color() }),
+        Icons.node(weather_icon_name(tostring(snap.icon or ""), condition), Common.svg_icon_size(compact), Common.icon_color(), "weather_widget_icon"),
         Zenith.Text({
             id = "weather_widget_text",
             text = text,

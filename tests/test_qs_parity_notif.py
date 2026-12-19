@@ -69,9 +69,9 @@ class TestQSParityNotif(unittest.TestCase):
         """Bar notifications widget must support DND, critical escalation, and gestures."""
         self.assertIn("notifications_widget_icon", self.bar_notif_text)
         self.assertIn("notifications_widget_text", self.bar_notif_text)
-        self.assertIn("󰂛", self.bar_notif_text)
-        self.assertIn("󰂚", self.bar_notif_text)
-        self.assertIn("󰂜", self.bar_notif_text)
+        self.assertIn("Icons.node", self.bar_notif_text)
+        self.assertIn('"bell_off"', self.bar_notif_text)
+        self.assertIn('"bell"', self.bar_notif_text)
         self.assertIn("has_critical", self.bar_notif_text)
         self.assertIn("Theme.warning", self.bar_notif_text)
         self.assertIn("Theme.error", self.bar_notif_text)

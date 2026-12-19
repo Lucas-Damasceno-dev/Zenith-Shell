@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Widgets = Zenith.import("bar/widgets")
 local Formats = Zenith.import("bar/formats")
 
@@ -177,6 +178,12 @@ function Overlay.window(opts: WindowOpts, children: { any })
         border_radius = Theme.radius.popup,
         children = children,
     })
+    if Theme.surface_style == "matte_velvet" then
+        card.background = Theme.alpha(Theme.background, if low_power then 1.0 else 0.96)
+        card.gradient = nil
+        card.inner_highlight = nil
+        card.border_color = Theme.alpha(Theme.border, 0.62)
+    end
     if opts.border_radius ~= nil then
         card.border_radius = opts.border_radius
     end
@@ -206,6 +213,23 @@ end
 -- Ícone em selo tonal (mesma identidade do cabeçalho das Configurações)
 function Overlay.badge(icon: string, size: number?)
     local s = size or 30
+    if Theme.surface_style == "matte_velvet" then
+        return Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            width = s,
+            height = s,
+            flex_shrink = 0,
+            background = Theme.primary_container,
+            border_width = 1,
+            border_color = Theme.alpha(Theme.primary, 0.55),
+            border_radius = Theme.radius.lg,
+            children = {
+                Icons.resolve(icon, math.floor(s * 0.54 + 0.5), Theme.primary),
+            },
+        })
+    end
     return Zenith.Box({
         direction = "row",
         align_items = "center",
@@ -219,7 +243,7 @@ function Overlay.badge(icon: string, size: number?)
         shadow = Theme.glow(nil, 0.35),
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Text({ text = icon, font_size = math.floor(s * 0.5 + 0.5), color = Theme.on_primary }),
+            Icons.resolve(icon, math.floor(s * 0.54 + 0.5), Theme.on_primary),
         },
     })
 end
@@ -365,7 +389,7 @@ function Overlay.icon_button(id: string, icon: string, on_click: any, tooltip: s
         cursor = "pointer",
         tooltip = tooltip,
         on_click = on_click,
-        children = { Zenith.Text({ text = icon, font_size = Theme.font.body, color = Theme.text_muted }) },
+        children = { Icons.resolve(icon, 14, Theme.text_muted) },
     })
 end
 
@@ -373,7 +397,7 @@ end
 function Overlay.search(id: string, key: string, placeholder: string, on_submit: ((string) -> ())?)
     local query = tostring(Store.get(key, "") or "")
     local children: { any } = {
-        Zenith.Text({ text = "󰍉", font_size = Theme.font.title, color = if query ~= "" then Theme.primary else Theme.text_muted }),
+        Icons.node("search", 15, if query ~= "" then Theme.primary else Theme.text_muted),
         Zenith.TextInput({
             id = id,
             placeholder = placeholder,
@@ -426,7 +450,7 @@ function Overlay.empty(icon: string, text: string?, subtitle: string?)
             border_color = Theme.hairline,
             border_radius = Theme.radius.full,
             children = {
-                Zenith.Text({ text = icon, font_size = Theme.font.display, color = Theme.text_muted }),
+                Icons.resolve(icon, Theme.font.display, Theme.text_muted),
             },
         }),
     }
@@ -470,11 +494,12 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         elseif o.accent then Theme.alpha(Theme.primary, 0.6)
         elseif o.danger then Theme.alpha(Theme.error, 0.5)
         else Theme.hairline
-    local content: { any } = { Zenith.Text({ text = icon, font_size = Theme.font.title, color = icon_fg }) }
+    local content: { any } = { Icons.resolve(icon, 15, icon_fg) }
     if label ~= "" then
         -- truncate: linha de botões nunca transborda a janela (rótulo vira "…" antes)
         table.insert(content, Zenith.Text({ text = label, font_size = Theme.font.body, font_weight = if o.accent then "semibold" else "medium", color = fg, truncate = true }))
     end
+    local is_velvet = Theme.surface_style == "matte_velvet"
     return Zenith.Box({
         id = id,
         direction = "row",
@@ -487,9 +512,8 @@ function Overlay.button(id: string, icon: string, label: string, on_click: any, 
         height = Theme.control.height,
         padding = { horizontal = Theme.space.sm, vertical = Theme.space.xs },
         background = bg,
-        -- Ativo: véu aurora (destaque → irmã) em vez de cor chapada
-        gradient = if armed then nil elseif o.accent then Theme.gradient("soft") elseif o.danger then nil else Theme.gradient("control"),
-        inner_highlight = if armed or o.danger then nil else Theme.alpha(Theme.text, if Theme.is_dark then 0.06 else 0.35),
+        gradient = if armed or is_velvet then nil elseif o.accent then Theme.gradient("soft") elseif o.danger then nil else Theme.gradient("control"),
+        inner_highlight = if armed or o.danger or is_velvet then nil else Theme.alpha(Theme.text, if Theme.is_dark then 0.06 else 0.35),
         border_width = 1,
         border_color = border,
         border_radius = Theme.control.radius,

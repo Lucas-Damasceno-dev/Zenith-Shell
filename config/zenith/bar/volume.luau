@@ -5,17 +5,16 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function volume_icon(volume: number, muted: boolean): string
     if muted or volume <= 0 then
-        return "󰝟"
-    elseif volume < 34 then
-        return "󰕿"
-    elseif volume < 67 then
-        return "󰖀"
+        return "volume_mute"
+    elseif volume < 50 then
+        return "volume_low"
     end
-    return "󰕾"
+    return "volume"
 end
 
 -- Lê o volume no momento do evento (não o capturado no render) para rolagens consecutivas somarem
@@ -41,13 +40,9 @@ local function Volume(props: any?)
     local volume = math.floor(tonumber(snap.volume) or 0)
     local muted = snap.muted == true or snap.is_muted == true
 
+    local icon_color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Common.icon_color()
     local children: { any } = {
-        Zenith.Text({
-            id = "volume_widget_icon",
-            text = volume_icon(volume, muted),
-            font_size = Common.icon_size(compact),
-            color = if muted then Theme.text_muted elseif volume > 100 then Theme.warning else Common.icon_color(),
-        }),
+        Icons.node(volume_icon(volume, muted), Common.svg_icon_size(compact), icon_color, "volume_widget_icon"),
     }
     if show_percent then
         table.insert(children, Zenith.Text({

@@ -4,10 +4,8 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
-
-local ICON_MOUNTED = "󰚞" -- U+F069E
-local ICON_UNMOUNTED = "󰌹" -- U+F0339
 
 local function USB(props: any?)
     if Store.get("bar.usb.enabled", true) == false then
@@ -40,16 +38,10 @@ local function USB(props: any?)
     end
 
     local compact = Common.style(props)
-    local icon = if has_mounted then ICON_MOUNTED else ICON_UNMOUNTED
     local icon_color = if has_mounted then Theme.primary else Theme.text_muted
 
     local children: { any } = {
-        Zenith.Text({
-            id = "usb_widget_icon",
-            text = icon,
-            font_size = Common.icon_size(compact),
-            color = icon_color,
-        }),
+        Icons.node("usb", Common.svg_icon_size(compact), icon_color, "usb_widget_icon"),
     }
 
     if show_count and count > 0 then

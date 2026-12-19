@@ -72,7 +72,9 @@ class TestWave2LauncherPolish(unittest.TestCase):
         cls.src = read_file(os.path.join(ZENITH_DIR, "overlays", "Launcher.luau"))
 
     def test_main_card_glass_and_aurora_border(self):
-        self.assertIn('gradient = Theme.gradient("glass")', self.src)
+        self.assertIn('Theme.surface_style == "matte_velvet"', self.src)
+        self.assertIn("Theme.alpha(Theme.background, 0.96)", self.src)
+        self.assertIn('Theme.gradient("glass")', self.src)
         self.assertIn(
             "Theme.alpha(Theme.surface_container_high, if Theme.is_dark then 0.72 else 0.88)",
             self.src,

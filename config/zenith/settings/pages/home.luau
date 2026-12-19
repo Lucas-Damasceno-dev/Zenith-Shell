@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local C = Zenith.import("settings/components")
 local HyprApply = Zenith.import("core/hypr_apply")
 
@@ -209,11 +210,11 @@ local function HomePage()
         max_width = C.content_width(),
         padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
         background = Theme.surface_container_low,
-        gradient = Theme.gradient("soft"),
+        gradient = if Theme.surface_style == "matte_velvet" then nil else Theme.gradient("soft"),
         border_width = 1,
         border_color = Theme.hairline,
         border_radius = Theme.radius.lg,
-        inner_highlight = Theme.specular,
+        inner_highlight = if Theme.surface_style == "matte_velvet" then nil else Theme.specular,
         children = {
             Zenith.Box({
                 direction = "row",
@@ -221,7 +222,7 @@ local function HomePage()
                 gap = Theme.space.sm,
                 width = "100%",
                 children = {
-                    Zenith.Text({ text = "󰋜", font_size = Theme.font.headline, color = Theme.primary }),
+                    Icons.emblem(28, Theme.text, Theme.primary, Theme.surface_container_low, "home_sextant_emblem"),
                     Zenith.Box({
                         direction = "column",
                         gap = Theme.space.xxs,

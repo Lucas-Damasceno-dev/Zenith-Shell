@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Privacy(props: any?)
@@ -27,30 +28,15 @@ local function Privacy(props: any?)
     local children: { any } = {}
 
     if is_recording then
-        table.insert(children, Zenith.Text({
-            id = "privacy_widget_rec",
-            text = "󰑋",
-            font_size = Common.icon_size(compact),
-            color = Theme.error,
-        }))
+        table.insert(children, Icons.node("video", Common.svg_icon_size(compact), Theme.error, "privacy_widget_rec"))
     end
 
     if cam_active then
-        table.insert(children, Zenith.Text({
-            id = "privacy_widget_cam",
-            text = "󰄀",
-            font_size = Common.icon_size(compact),
-            color = Theme.success,
-        }))
+        table.insert(children, Icons.node("camera", Common.svg_icon_size(compact), Theme.success, "privacy_widget_cam"))
     end
 
     if mic_active or (always_show and not any_active) then
-        table.insert(children, Zenith.Text({
-            id = "privacy_widget_mic",
-            text = if mic_active then "󰍬" else "󰍭",
-            font_size = Common.icon_size(compact),
-            color = if mic_active then Theme.warning else Theme.text_muted,
-        }))
+        table.insert(children, Icons.node("mic", Common.svg_icon_size(compact), if mic_active then Theme.warning else Theme.text_muted, "privacy_widget_mic"))
     end
 
     local status_desc = if is_recording then "Gravação de tela ativa"

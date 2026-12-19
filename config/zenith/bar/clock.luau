@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 export type ClockWidgetProps = {
@@ -124,12 +125,7 @@ local function Clock(props: ClockWidgetProps?)
 
     -- 1. Clock Glyph Icon
     if show_icon then
-        table.insert(children, Zenith.Text({
-            id = "clock_icon",
-            text = "󰅐",
-            font_size = Common.icon_size(is_compact),
-            color = Common.icon_color(),
-        }))
+        table.insert(children, Icons.node("clock", Common.svg_icon_size(is_compact), Common.icon_color(), "clock_icon"))
     end
 
     -- 2. Time Text

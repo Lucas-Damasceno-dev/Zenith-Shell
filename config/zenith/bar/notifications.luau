@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local function Notifications(props: any?)
@@ -43,12 +44,7 @@ local function Notifications(props: any?)
         else Theme.text
 
     local children: { any } = {
-        Zenith.Text({
-            id = "notifications_widget_icon",
-            text = if dnd then "󰂛" elseif count > 0 then "󰂚" else "󰂜",
-            font_size = Common.icon_size(compact),
-            color = icon_color,
-        }),
+        Icons.node(if dnd then "bell_off" else "bell", Common.svg_icon_size(compact), icon_color, "notifications_widget_icon"),
     }
     if show_count and count > 0 then
         table.insert(children, Zenith.Text({

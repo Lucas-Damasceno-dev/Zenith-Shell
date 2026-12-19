@@ -1292,6 +1292,26 @@ fn test_all_concave_bar_presets_eval() {
         out
     }
 
+    fn collect_svgs(node: &UiNode, out: &mut Vec<String>) {
+        match node {
+            UiNode::Image { src, .. } if src.trim_start().starts_with("<svg") => {
+                out.push(src.to_string());
+            }
+            UiNode::Box { children, .. } => {
+                for c in children {
+                    collect_svgs(c, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn svgs_of(node: &UiNode) -> Vec<String> {
+        let mut out = Vec::new();
+        collect_svgs(node, &mut out);
+        out
+    }
+
     fn box_children_len(node: &UiNode) -> usize {
         match node {
             UiNode::Box { children, .. } => children.len(),
@@ -1694,7 +1714,8 @@ fn test_all_concave_bar_presets_eval() {
     fn test_widget_volume_levels_mute_and_handlers() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let node = eval_widget(&runtime, r#"Store.set("bar.volume.enabled", true) Store.set("bar.volume.show_percent", true)"#, "bar/volume");
-        assert_eq!(texts_of(&node), vec!["󰖀", "55%"]);
+        assert_eq!(texts_of(&node), vec!["55%"]);
+        assert_eq!(svgs_of(&node).len(), 1, "volume deve renderizar ícone SVG Rounded 2.0px");
         match &node {
             UiNode::Box { on_click, on_middle_click, on_scroll_up, on_scroll_down, .. } => {
                 assert!(on_click.is_some() && on_middle_click.is_some() && on_scroll_up.is_some() && on_scroll_down.is_some());
@@ -1703,7 +1724,8 @@ fn test_all_concave_bar_presets_eval() {
         }
 
         let muted = eval_widget(&runtime, r#"Zenith.Services.Audio = function() return { volume = 55, muted = true } end"#, "bar/volume");
-        assert_eq!(texts_of(&muted), vec!["󰝟", "Mudo"]);
+        assert_eq!(texts_of(&muted), vec!["Mudo"]);
+        assert_ne!(svgs_of(&node)[0], svgs_of(&muted)[0], "ícone mudo deve diferir do ícone ativo");
 
         // Rolagem lê o volume no evento e respeita o teto configurado
         let (up, down): (i64, i64) = runtime.lua.load(format!(r#"{}
@@ -1725,24 +1747,28 @@ fn test_all_concave_bar_presets_eval() {
     fn test_widget_network_label_modes() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let name = eval_widget(&runtime, r#"Store.set("bar.network.enabled", true) Store.set("bar.network.label_mode", "name")"#, "bar/network");
-        assert_eq!(texts_of(&name), vec!["󰤥", "MinhaRede"]);
+        assert_eq!(texts_of(&name), vec!["MinhaRede"]);
+        assert_eq!(svgs_of(&name).len(), 1);
         let ip = eval_widget(&runtime, r#"Store.set("bar.network.label_mode", "ip")"#, "bar/network");
-        assert_eq!(texts_of(&ip), vec!["󰤥", "10.0.0.7"]);
+        assert_eq!(texts_of(&ip), vec!["10.0.0.7"]);
         let none = eval_widget(&runtime, r#"Store.set("bar.network.label_mode", "none")"#, "bar/network");
-        assert_eq!(texts_of(&none).len(), 1);
+        assert_eq!(texts_of(&none).len(), 0);
+        assert_eq!(svgs_of(&none).len(), 1);
         let down = eval_widget(
             &runtime,
             r#"Store.set("bar.network.label_mode", "name") Zenith.Services.Network = function() return { connected = false, type = "none", ssid = "", ip = "", signal = 0 } end"#,
             "bar/network",
         );
-        assert_eq!(texts_of(&down), vec!["󰤮", "Desconectado"]);
+        assert_eq!(texts_of(&down), vec!["Desconectado"]);
+        assert_ne!(svgs_of(&name)[0], svgs_of(&down)[0], "ícone desconectado deve diferir do conectado");
     }
 
     #[test]
     fn test_widget_battery_low_absent_and_full() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let low = eval_widget(&runtime, r#"Store.set("bar.tooltips", true) Store.set("bar.battery.enabled", true) Store.set("bar.battery.low_threshold", 20)"#, "bar/battery");
-        assert_eq!(texts_of(&low), vec!["󰁻", "15%"]);
+        assert_eq!(texts_of(&low), vec!["15%"]);
+        assert_eq!(svgs_of(&low).len(), 1);
         match &low {
             UiNode::Box { on_click, tooltip, .. } => {
                 assert_eq!(on_click.as_deref(), Some("popup:toggle:Battery"));
@@ -1840,18 +1866,19 @@ fn test_all_concave_bar_presets_eval() {
         assert!(texts_of(&notif).contains(&"2".to_string()), "contagem do histórico");
 
         let power = eval_widget(&runtime, &format!(r#"{} Store.set("bar.power.show_profile", true)"#, enable("power")), "bar/power");
-        assert_eq!(texts_of(&power).len(), 2, "perfil + botão");
+        assert_eq!(texts_of(&power).len(), 1, "perfil de energia");
+        assert_eq!(svgs_of(&power).len(), 1, "botão de energia SVG");
         if let UiNode::Box { children, .. } = &power {
-            let icon_node = children.iter().find(|c| match c {
-                UiNode::Text { text, .. } => text.as_ref() == "󰐥",
-                _ => false,
-            });
+            let icon_node = children.iter().find(|c| matches!(c, UiNode::Image { src, .. } if src.trim_start().starts_with("<svg")));
             match icon_node {
-                Some(UiNode::Text { color, .. }) => {
-                    let error_color = zenith_layout::Color::rgb(243, 139, 168);
-                    assert_ne!(*color, error_color, "ícone de energia em repouso não deve usar Theme.error");
+                Some(UiNode::Image { src, .. }) => {
+                    assert!(
+                        !src.contains("#f38ba8"),
+                        "ícone de energia em repouso não deve usar Theme.error: {}",
+                        src
+                    );
                 }
-                _ => panic!("power_widget_icon não encontrado"),
+                _ => panic!("power_widget_icon SVG não encontrado"),
             }
         }
     }
@@ -1898,7 +1925,8 @@ fn test_all_concave_bar_presets_eval() {
         let base = r#"Store.set("bar.control_center.enabled", true)"#;
 
         let cc = eval_widget(&runtime, base, "bar/control_center");
-        assert_eq!(texts_of(&cc), vec!["󰕮".to_string()], "sem rótulo por padrão");
+        assert!(texts_of(&cc).is_empty(), "sem rótulo por padrão");
+        assert_eq!(svgs_of(&cc).len(), 1, "control_center deve renderizar ícone SVG");
         match &cc {
             UiNode::Box { on_click, .. } => assert_eq!(on_click.as_deref(), Some("popup:toggle:ControlCenter")),
             _ => panic!("esperado Box"),
@@ -1923,7 +1951,7 @@ fn test_all_concave_bar_presets_eval() {
         let two = r#"{ { name = "A", device = "/dev/sdb1", size = "32 GB", mounted = true, mount_point = "/run/media/a" }, { name = "B", device = "/dev/sdc", size = "8 GB", mounted = false } }"#;
         let w = eval_widget(&runtime, &format!(r#"{} Store.set("bar.usb.show_count", true)"#, mock(two)), "bar/usb");
         let texts = texts_of(&w);
-        assert!(texts.contains(&"󰚞".to_string()), "montado: ícone de montado {:?}", texts);
+        assert_eq!(svgs_of(&w).len(), 1, "montado: ícone SVG de USB esperado");
         assert!(texts.contains(&"2".to_string()), "contagem {:?}", texts);
         match &w {
             UiNode::Box { on_click, .. } => assert_eq!(on_click.as_deref(), Some("popup:toggle:USB")),
@@ -2445,8 +2473,14 @@ fn test_all_concave_bar_presets_eval() {
                     local margin_top = if holder and holder.margin then holder.margin.top else 0
                     local r = holder and holder.border_radius
                     local radius = if type(r) == "table" then string.format("%s/%s", tostring(r.top), tostring(r.bottom)) else tostring(r)
+                    local concave_imgs = 0
+                    walk(bar, function(n)
+                        if type(n.src) == "string" and string.find(n.src, "<svg", 1, true) and not string.find(n.src, "viewBox='0 0 24 24'", 1, true) then
+                            concave_imgs += 1
+                        end
+                    end)
                     table.insert(lines, string.format("%s|%s|capsule=%s|span=%s|images=%d|mtop=%s|radius=%s|center_w=%s",
-                        def.id, def.shape, tostring(capsule ~= nil), tostring(span ~= nil), count_images(bar),
+                        def.id, def.shape, tostring(capsule ~= nil), tostring(span ~= nil), concave_imgs,
                         tostring(margin_top or 0), radius, tostring(center and center.width)))
                 end
                 return table.concat(lines, "\n")"#,
@@ -2604,6 +2638,93 @@ fn test_all_concave_bar_presets_eval() {
     }
 
     #[test]
+    fn test_icons_library_rounded_svg_resolve_and_sextant_emblem() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let report: String = runtime.lua.load(r##"
+            local Icons = Zenith.import("core/icons")
+            local names = Icons.names()
+            assert(#names >= 70, "esperado catálogo amplo de ícones, obteve " .. tostring(#names))
+            for _, name in ipairs(names) do
+                local svg = Icons.svg(name, 14, "#dfe2efCC")
+                assert(string.sub(svg, 1, 4) == "<svg", "SVG inválido para " .. name)
+                assert(string.find(svg, "viewBox='0 0 24 24'", 1, true), "viewBox ausente em " .. name)
+                assert(not string.find(svg, "#%x%x%x%x%x%x%x%x"), "hex 8 dígitos não suportado por resvg em " .. name)
+                if name ~= "sextant" then
+                    assert(string.find(svg, "stroke-width='2.0'", 1, true), "Rounded 2.0px ausente em " .. name)
+                    assert(string.find(svg, "stroke-linecap='round'", 1, true), "round cap ausente em " .. name)
+                end
+            end
+            local emb = Icons.emblem(15, "#e8edf5", "#67d4ff", "#111620", "test_emblem")
+            assert(emb.id == "test_emblem" and emb.width == 15 and emb.height == 15)
+            assert(string.find(emb.src, "stroke-linecap='round'", 1, true))
+            assert(string.find(emb.src, "A11.5 11.5", 1, true), "limbo duplo do Sextante ausente")
+            -- Icons.resolve promove tanto nome semântico quanto glifo Nerd Font legado para SVG
+            local from_name = Icons.resolve("wifi", 15, "#dfe2ef")
+            local from_glyph = Icons.resolve("󰤨", 15, "#dfe2ef")
+            local fallback_txt = Icons.resolve("AB", 12, "#dfe2ef")
+            assert(from_name.src == from_glyph.src and string.sub(from_glyph.src, 1, 4) == "<svg")
+            assert(fallback_txt.text == "AB")
+            return tostring(#names) .. "|ok"
+        "##).eval().unwrap();
+        assert!(report.ends_with("|ok"), "{}", report);
+    }
+
+    #[test]
+    fn test_theme_zenith_matte_velvet_dynamic_temperature_tone_and_anti_vga() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let summary: String = runtime.lua.load(r##"
+            local Store = Zenith.import("core/store")
+            local T = Zenith.import("core/theme")
+
+            -- 1. Temperatura contínua: wallpaper quente vs frio (Claro Anti-VGA)
+            local warm_l, warm_v = T.derive_zenith("#e8a854", false, "auto")
+            local cool_l, cool_v = T.derive_zenith("#67c8ff", false, "auto")
+            local wr = tonumber(string.sub(warm_l.surface, 2, 3), 16)
+            local wb = tonumber(string.sub(warm_l.surface, 6, 7), 16)
+            local cr = tonumber(string.sub(cool_l.surface, 2, 3), 16)
+            local cb = tonumber(string.sub(cool_l.surface, 6, 7), 16)
+            assert(wr > wb, "papel quente deve ter R > B: " .. warm_l.surface)
+            assert(cb > cr, "névoa fria deve ter B > R: " .. cool_l.surface)
+
+            -- 2. Proteção Anti-VGA: nenhum papel claro pode estourar branco (#ffffff)
+            for _, k in ipairs({ "background", "surface", "surface_container_low", "surface_variant", "surface_container_high" }) do
+                assert(warm_l[k] ~= "#ffffff" and cool_l[k] ~= "#ffffff", "branco puro proibido em " .. k)
+                assert(T.luminance(warm_l[k]) < 0.78, "luminância Anti-VGA estourada em warm." .. k .. "=" .. warm_l[k])
+                assert(T.luminance(cool_l[k]) < 0.78, "luminância Anti-VGA estourada em cool." .. k .. "=" .. cool_l[k])
+            end
+            assert(T.contrast(warm_l.text, warm_l.surface) >= 7.0, "contraste texto/superfície claro insuficiente")
+
+            -- 3. Intensidade dinâmica Sóbrio ↔ Vivo pela saturação do wallpaper
+            local _, v_sober = T.derive_zenith("#8c837a", true, "auto")
+            local _, v_mid = T.derive_zenith("#6f99bd", true, "auto")
+            local _, v_vivid = T.derive_zenith("#fcbc00", true, "auto")
+            assert(v_sober < 0.15, "wallpaper sóbrio deve gerar baixa vivacidade: " .. tostring(v_sober))
+            assert(v_mid > 0.2 and v_mid < 0.85, "wallpaper médio deve interpolar suavemente: " .. tostring(v_mid))
+            assert(v_vivid > 0.9, "wallpaper vivo deve gerar alta vivacidade: " .. tostring(v_vivid))
+            assert(warm_v > 0.5 and cool_v > 0.5)
+
+            -- 4. Integração via Store + Matte Velvet gradient sem arco-íris aurora
+            Zenith.Theme = function() return { background = "#191206F2", on_surface = "#f5efe6", primary = "#fcbc00" } end
+            Store.set("appearance.palette", "zenith")
+            Store.set("appearance.tone", "auto")
+            Store.set("appearance.surface_style", "matte_velvet")
+            Store.set("appearance.darkMode", false)
+            assert(T.source == "zenith" and T.surface_style == "matte_velvet")
+            assert(T.luminance(T.surface) < 0.78, "Zenith Claro ao vivo deve respeitar teto Anti-VGA")
+            local g_acc = T.gradient("accent")
+            assert(g_acc.from == g_acc.to, "Matte Velvet deve usar preenchimento tonal limpo sem aurora")
+
+            Store.set("appearance.tone", "sober")
+            assert(T.tone_vibrancy == 0)
+            Store.set("appearance.tone", "vibrant")
+            assert(T.tone_vibrancy == 1)
+
+            return string.format("%s|%s|%.2f|%.2f", T.source, T.surface_style, v_sober, v_vivid)
+        "##).eval().unwrap();
+        assert!(summary.starts_with("zenith|matte_velvet|"), "{}", summary);
+    }
+
+    #[test]
     fn test_appearance_page_and_sidebar_entry() {
         let runtime = LuauRuntime::new_isolated().unwrap();
         let ids: String = runtime.lua.load(format!(r#"{}{}
@@ -2636,8 +2757,11 @@ fn test_all_concave_bar_presets_eval() {
             local svgs, bad = 0, 0
             walk(bar, function(n)
                 if type(n.src) == "string" and string.find(n.src, "<svg", 1, true) then
-                    svgs += 1
-                    if string.find(n.src, "#%x%x%x%x%x%x%x%x'") or not string.find(n.src, "fill%-opacity") then bad += 1 end
+                    if string.find(n.src, "#%x%x%x%x%x%x%x%x'") then bad += 1 end
+                    if not string.find(n.src, "viewBox='0 0 24 24'", 1, true) then
+                        svgs += 1
+                        if not string.find(n.src, "fill%-opacity") then bad += 1 end
+                    end
                 end
             end)
             local negative = 0

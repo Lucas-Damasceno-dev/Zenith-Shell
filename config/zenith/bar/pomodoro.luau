@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local PomoEngine = Zenith.import("core/pomodoro")
 
@@ -31,16 +32,11 @@ local function Pomodoro(props: any?)
         return Common.hidden("zenith_pomodoro_widget")
     end
 
-    local icon = if is_break then "󰄉" else (if running then "󰔛" else "󱎫")
+    local icon_name = if is_break then "coffee" else "timer"
     local color = if is_break then Theme.success elseif running then Theme.primary else Theme.text_muted
 
     local children: { any } = {
-        Zenith.Text({
-            id = "pomodoro_widget_icon",
-            text = icon,
-            font_size = Common.icon_size(compact),
-            color = color,
-        }),
+        Icons.node(icon_name, Common.svg_icon_size(compact), color, "pomodoro_widget_icon"),
         Zenith.Text({
             id = "pomodoro_widget_time",
             width_template = "00:00",

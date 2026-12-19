@@ -39,7 +39,8 @@ config/zenith/
 │   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe, reset/overrides/sync
 │   ├── actions.luau        # Catálogo de ações de clique configuráveis por widget
 │   ├── keys.luau           # Atalhos de teclado por overlay (gancho __zenith_on_key)
-│   ├── theme.luau          # Design system: papéis de cor, escalas (radius/font), paleta e destaque ao vivo
+│   ├── icons.luau          # Biblioteca vetorial Rounded 2.0px (SVG/resvg em cache) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── theme.luau          # Design system v1.0 (`docs/DESIGN.md`): Matte Velvet dinâmico (`palette = "zenith"`, Anti-VGA), escalas e destaque ao vivo
 │   ├── overlay.luau        # Janela, título, botão, rótulo, item, estado vazio e medidor dos overlays
 │   └── strings.luau        # Truncamento UTF-8
 │
@@ -97,7 +98,7 @@ Fonte única por configuração (sem aliases): a altura vive só em `bar.geometr
 resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 ```json
 {
-  "appearance": { "palette": "matugen", "accentColor": "auto", "darkMode": true, "fontSizeScale": 1.0, "fontUI": "JetBrainsMono Nerd Font" },
+  "appearance": { "palette": "zenith", "surface_style": "matte_velvet", "tone": "auto", "accentColor": "auto", "darkMode": true, "fontSizeScale": 1.0, "fontUI": "Inter" },
   "bar": {
     "format_preset": "split_islands",
     "position": "top", "layer": "top", "monitor_mode": "all", "exclusive_zone": true,

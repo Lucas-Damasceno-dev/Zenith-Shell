@@ -48,9 +48,8 @@ class TestBarUsbWidget(unittest.TestCase):
         self.assertIn('Store.get("bar.usb.hide_when_empty", true)', src)
         self.assertIn('Store.get("bar.usb.show_count", false)', src)
 
-        # State and icon codepoints (U+F069E / U+F0339)
-        self.assertTrue("U+F069E" in src or "\U000f069e" in src or "\\u{f069e}" in src)
-        self.assertTrue("U+F0339" in src or "\U000f0339" in src or "\\u{f0339}" in src)
+        # State and vector SVG icon (Rounded 2.0px)
+        self.assertIn('Icons.node("usb"', src)
         self.assertIn("Theme.primary", src)
         self.assertIn("Theme.text_muted", src)
 

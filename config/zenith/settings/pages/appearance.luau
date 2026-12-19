@@ -217,7 +217,7 @@ local function AppearancePage()
     end
 
     local dark = Store.get("appearance.darkMode", true) ~= false
-    local palette = Store.get("appearance.palette", "matugen")
+    local palette = Store.get("appearance.palette", "zenith")
     local accent = Store.get("appearance.accentColor", "auto")
     local raw_font = tostring(Store.get("appearance.fontUI", "Inter") or "Inter")
     local current_font = if raw_font ~= "" then raw_font else "Inter"
@@ -256,12 +256,15 @@ local function AppearancePage()
     end
 
     -- Pediu Matugen e caiu no embutido: paleta gerada sem a variante do modo
-    local matugen_fallback = palette ~= "catppuccin" and Theme.source ~= "matugen"
+    local matugen_fallback = palette == "matugen" and Theme.source ~= "matugen"
     local fallback_note = if matugen_fallback
         then "Sem variante " .. (if dark then "escura" else "clara") .. ": usando Catppuccin."
         else ""
 
-    local theme_source_label = if Theme.source == "matugen" then "Matugen" else "Catppuccin " .. (if dark then "Mocha" else "Latte")
+    local theme_source_label = if Theme.source == "zenith"
+        then string.format("Zenith Velvet (%.0f%% vivo)", (Theme.tone_vibrancy or 0) * 100)
+        elseif Theme.source == "matugen" then "Matugen"
+        else "Catppuccin " .. (if dark then "Mocha" else "Latte")
     local accent_label = accent_display_name(accent)
     local contrast_ratio = Theme.contrast(Theme.primary, Theme.on_primary)
     local grade_label, grade_color = wcag_grade(contrast_ratio)
@@ -437,9 +440,25 @@ local function AppearancePage()
                         Zenith.Text({ text = "Fonte da paleta", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
                     },
                 }),
-                C.chips("chip_appearance_palette_", "appearance.palette", "matugen", {
-                    { value = "matugen", label = "Papel de parede", hint = "Matugen" },
+                C.chips("chip_appearance_palette_", "appearance.palette", "zenith", {
+                    { value = "zenith", label = "Zenith Velvet", hint = "Dinâmico Anti-VGA" },
+                    { value = "matugen", label = "Papel de parede", hint = "Matugen M3" },
                     { value = "catppuccin", label = "Catppuccin", hint = "Mocha / Latte" },
+                }),
+                Zenith.Box({
+                    direction = "column",
+                    gap = Theme.space.xxs,
+                    width = "100%",
+                    padding = { top = Theme.space.xs },
+                    children = {
+                        Zenith.Text({ text = "Intensidade do tom (Zenith Velvet)", font_size = Theme.font.body, font_weight = "semibold", color = Theme.text }),
+                        Zenith.Text({ text = "Automático adapta Sóbrio ↔ Vivo pela saturação do papel de parede.", font_size = Theme.font.caption, color = Theme.text_muted, wrap = true }),
+                    },
+                }),
+                C.chips("chip_appearance_tone_", "appearance.tone", "auto", {
+                    { value = "auto", label = "Auto", hint = "Wallpaper" },
+                    { value = "sober", label = "Sóbrio", hint = "Tint 5.5%" },
+                    { value = "vibrant", label = "Vivo", hint = "Tint 17%" },
                 }),
             },
         }))
@@ -454,7 +473,12 @@ local function AppearancePage()
         local function fmt_pct(v: number): string
             return string.format("%d%%", math.floor(v * 100 + 0.5))
         end
-        table.insert(sections, C.section("Superfícies & Vidro", "Transparência e bordas dos overlays.", {
+        local is_velvet = Theme.surface_style == "matte_velvet"
+        table.insert(sections, C.section("Superfícies & Vidro", "Material, transparência e bordas dos overlays.", {
+            C.chips("chip_appearance_surface_", "appearance.surface_style", "matte_velvet", {
+                { value = "matte_velvet", label = "Matte Velvet", hint = "Fosco tonal" },
+                { value = "glass", label = "Vidro", hint = "Translúcido" },
+            }),
             C.row({
                 C.slider("slider_appearance_glass_opacity", "appearance.glass_opacity", 0.78, 0.25, 1.0, 0.05, "󰂵", "Opacidade do vidro", fmt_pct),
                 C.slider("slider_appearance_border_opacity", "appearance.border_opacity", 0.35, 0.0, 1.0, 0.05, "󰹑", "Opacidade da borda", fmt_pct),
@@ -466,22 +490,22 @@ local function AppearancePage()
                 justify_content = "space_between",
                 width = "100%",
                 padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
-                background = Theme.alpha(Theme.surface_container_high, effective_glass),
-                gradient = Theme.gradient("glass"),
-                inner_highlight = Theme.specular,
+                background = if is_velvet then Theme.alpha(Theme.background, 0.96) else Theme.alpha(Theme.surface_container_high, effective_glass),
+                gradient = if is_velvet then nil else Theme.gradient("glass"),
+                inner_highlight = if is_velvet then nil else Theme.specular,
                 border_width = 1,
-                border_color = Theme.alpha(Theme.primary, effective_border),
-                border_radius = Theme.radius.md,
+                border_color = if is_velvet then Theme.alpha(Theme.border, 0.62) else Theme.alpha(Theme.primary, effective_border),
+                border_radius = if is_velvet then Theme.radius.lg else Theme.radius.md,
                 children = {
                     Zenith.Text({
-                        text = if low_power_now then "Superfície sólida (Baixo Consumo ativo)" else "Prévia da superfície de vidro",
+                        text = if is_velvet then "Prévia Matte Velvet (fosco aveludado)" elseif low_power_now then "Superfície sólida (Baixo Consumo ativo)" else "Prévia da superfície de vidro",
                         font_size = Theme.font.label,
                         font_weight = "medium",
                         color = Theme.text,
                         truncate = true,
                     }),
                     Zenith.Text({
-                        text = string.format("Vidro %d%% • Borda %d%%", math.floor(effective_glass * 100 + 0.5), math.floor(effective_border * 100 + 0.5)),
+                        text = if is_velvet then "Matte 96% • Borda tonal" else string.format("Vidro %d%% • Borda %d%%", math.floor(effective_glass * 100 + 0.5), math.floor(effective_border * 100 + 0.5)),
                         font_family = Theme.mono,
                         font_size = Theme.font.caption,
                         color = Theme.primary,

@@ -7,8 +7,10 @@
     "fontUI": "Inter",
     "glass_opacity": 0.78,
     "low_power": false,
-    "palette": "matugen",
+    "palette": "zenith",
     "reduced_motion": false,
+    "surface_style": "matte_velvet",
+    "tone": "auto",
     "uiScale": 1
   },
   "bar": {

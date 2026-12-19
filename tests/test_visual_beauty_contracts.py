@@ -149,7 +149,8 @@ class TestVisualBeautyContracts(unittest.TestCase):
         self.assertIn("wrap = true", notif)
 
         launcher = read("overlays/Launcher.luau")
-        self.assertIn("inner_highlight = Theme.specular", launcher)
+        self.assertIn('Theme.surface_style == "matte_velvet"', launcher)
+        self.assertIn("Theme.specular", launcher)
 
 
 if __name__ == "__main__":

@@ -59,6 +59,11 @@ function Common.icon_size(compact: boolean): number
     return math.floor((if compact then 11 else 13) * font_scale() * render_scale + 0.5)
 end
 
+-- Tamanho calibrado para ícones vetoriais SVG Rounded 2.0px (nítidos em 1366x768@1x)
+function Common.svg_icon_size(compact: boolean): number
+    return math.floor((if compact then 13 else 15) * font_scale() * render_scale + 0.5)
+end
+
 -- Cor do ícone de identidade de um widget (relógio, volume, rede...): neutra por padrão, para que
 -- o destaque fique só para ESTADO (workspace ativo, mídia tocando, alerta). `bar.icon_tint = "accent"`
 -- volta ao visual com todos os ícones no destaque.

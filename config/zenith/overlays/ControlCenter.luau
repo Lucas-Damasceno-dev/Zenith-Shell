@@ -6,6 +6,7 @@
 -- atalho ao Hub de Utilidades no rodapé e cartões interativos de alta fidelidade.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -181,12 +182,12 @@ local function ControlCenterOverlay()
                 on_click = if is_preview then nil else "audio:toggle_mute",
                 tooltip = if muted then "Desmutar" else "Mutar",
                 children = {
-                    Zenith.Text({
-                        id = "cc_volume_icon",
-                        text = if muted or volume <= 0 then "󰝟" elseif volume > 66 then "󰕾" elseif volume > 33 then "󰖀" else "󰕿",
-                        font_size = Theme.font.title,
-                        color = if muted then Theme.text_muted else Theme.primary,
-                    }),
+                    Icons.node(
+                        if muted or volume <= 0 then "volume_mute" elseif volume > 50 then "volume" else "volume_low",
+                        15,
+                        if muted then Theme.text_muted else Theme.primary,
+                        "cc_volume_icon"
+                    ),
                 },
             }),
             Zenith.Slider({
@@ -229,12 +230,7 @@ local function ControlCenterOverlay()
         width = "100%",
         height = SLIDER_ROW_H,
         children = {
-            Zenith.Text({
-                id = "cc_brightness_icon",
-                text = if brightness < 34 then "󰃞" elseif brightness < 67 then "󰃟" else "󰃠",
-                font_size = Theme.font.title,
-                color = Theme.primary,
-            }),
+            Icons.node("sun", 15, Theme.primary, "cc_brightness_icon"),
             Zenith.Slider({
                 id = "cc_brightness_slider",
                 min = 5,
@@ -321,14 +317,11 @@ local function ControlCenterOverlay()
             background = Theme.primary_container,
             gradient = Theme.gradient("sheen"),
             children = {
-                Zenith.Text({
-                    text = "󰎆",
-                    font_size = Theme.font.headline,
-                    color = ambient_accent,
-                }),
+                Icons.node("music", 15, ambient_accent),
             },
         })
 
+    local is_velvet = Theme.surface_style == "matte_velvet"
     local media_card = if has_media then Zenith.Box({
         id = "cc_media_card",
         direction = "row",
@@ -339,8 +332,8 @@ local function ControlCenterOverlay()
         height = MEDIA_H,
         padding = { horizontal = 12, vertical = 6 },
         background = Theme.surface_variant,
-        gradient = Theme.radial_gradient(ambient_accent, if is_playing then (if Theme.is_dark then 0.28 else 0.18) else (if Theme.is_dark then 0.16 else 0.10), 0.15, 0.2, 0.95),
-        inner_highlight = Theme.specular,
+        gradient = if is_velvet then nil else Theme.radial_gradient(ambient_accent, if is_playing then (if Theme.is_dark then 0.28 else 0.18) else (if Theme.is_dark then 0.16 else 0.10), 0.15, 0.2, 0.95),
+        inner_highlight = if is_velvet then nil else Theme.specular,
         hover_background = Theme.surface_container_high,
         hover_border_color = Theme.alpha(Theme.outline, 0.42),
         border_width = 1,
@@ -405,11 +398,11 @@ local function ControlCenterOverlay()
             on_click = "popup:toggle:Battery",
             tooltip = "Bateria",
             children = {
-                Zenith.Text({
-                    text = if bat_charging then "󰂄" elseif bat_pct > 80 then "󰁹" elseif bat_pct > 40 then "󰁾" else "󰁻",
-                    font_size = Theme.font.body,
-                    color = if bat_pct < 20 and not bat_charging then Theme.error else Theme.primary,
-                }),
+                Icons.node(
+                    if bat_charging then "battery_charging" elseif bat_pct > 65 then "battery" elseif bat_pct > 25 then "battery_mid" else "battery_low",
+                    14,
+                    if bat_pct < 20 and not bat_charging then Theme.error else Theme.primary
+                ),
                 Zenith.Text({
                     text = string.format("Bateria %d%%", bat_pct),
                     font_size = Theme.font.caption,
@@ -427,11 +420,7 @@ local function ControlCenterOverlay()
         on_click = "popup:toggle:SystemMonitor",
         tooltip = "Monitor do Sistema",
         children = {
-            Zenith.Text({
-                text = "󰍛",
-                font_size = Theme.font.body,
-                color = Theme.primary,
-            }),
+            Icons.node("cpu", 14, Theme.primary),
             Zenith.Text({
                 text = "Sistema",
                 font_size = Theme.font.caption,
@@ -448,11 +437,7 @@ local function ControlCenterOverlay()
         on_click = "popup:toggle:Utility",
         tooltip = "Utilidades",
         children = {
-            Zenith.Text({
-                text = "󱗼",
-                font_size = Theme.font.body,
-                color = Theme.primary,
-            }),
+            Icons.node("grid", 14, Theme.primary),
             Zenith.Text({
                 text = "Utilidades",
                 font_size = Theme.font.caption,

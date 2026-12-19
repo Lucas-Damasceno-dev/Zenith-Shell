@@ -4,16 +4,18 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
-
-local LEVEL_ICONS = { "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹" }
 
 local function battery_icon(percent: number, charging: boolean): string
     if charging then
-        return "󰂄"
+        return "battery_charging"
+    elseif percent <= 25 then
+        return "battery_low"
+    elseif percent <= 65 then
+        return "battery_mid"
     end
-    local idx = math.max(1, math.min(10, math.ceil(percent / 10)))
-    return LEVEL_ICONS[idx]
+    return "battery"
 end
 
 local function Battery(props: any?)
@@ -37,7 +39,7 @@ local function Battery(props: any?)
             tooltip = "Nenhuma bateria detectada\nClique: Detalhes da bateria",
             on_click = "popup:toggle:Battery",
             children = {
-                Zenith.Text({ id = "battery_widget_icon", text = "󱉝", font_size = Common.icon_size(compact), color = Theme.text_muted }),
+                Icons.node("battery_low", Common.svg_icon_size(compact), Theme.text_muted, "battery_widget_icon"),
             },
         })
     end
@@ -54,13 +56,9 @@ local function Battery(props: any?)
     local is_low = not charging and percent <= low_threshold
     local accent = if is_low then Theme.error elseif charging then Theme.success else Theme.text
 
+    local icon_color = if is_low then Theme.error elseif charging then Theme.success else Common.icon_color()
     local children: { any } = {
-        Zenith.Text({
-            id = "battery_widget_icon",
-            text = battery_icon(percent, charging),
-            font_size = Common.icon_size(compact),
-            color = if is_low then Theme.error elseif charging then Theme.success else Common.icon_color(),
-        }),
+        Icons.node(battery_icon(percent, charging), Common.svg_icon_size(compact), icon_color, "battery_widget_icon"),
     }
     local text_parts: { string } = {}
     if show_percent then

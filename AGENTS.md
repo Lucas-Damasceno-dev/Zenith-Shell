@@ -74,7 +74,8 @@ config/zenith/
 │   │                       # histórico undo/redo/batch; perfis (save/load/delete_profile)
 │   ├── actions.luau        # Catálogo de ações de clique (popup:toggle:X, media:, cmd:...) por widget
 │   ├── keys.luau           # Atalhos por overlay (Keys.on) sobre o gancho __zenith_on_key do engine
-│   ├── theme.luau          # Papéis de cor + escalas (radius, font); ver §4.3 Design System
+│   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (SVG via resvg em cache) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── theme.luau          # Papéis de cor + escalas + motor Matte Velvet Dinâmico Anti-VGA (`palette = "zenith"`); ver §4.3 Design System e docs/DESIGN.md
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
 │   ├── hypr_apply.luau     # Catálogo Hyprland (53 opções), live apply (HyprKeyword), presets e overrides Lua
@@ -137,7 +138,7 @@ config/zenith/
                             # usb, utility, volume, wallpaper, weather, window, workspaces
 ```
 
-- **Documentação & Design Showcase (`docs/`):** [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
+- **Documentação & Design Showcase (`docs/`):** [`docs/DESIGN.md`](docs/DESIGN.md) (identidade visual oficial v1.0: Matte Velvet Orgânico, Rounded 2.0px, Sextante Orgânico, motor cromático dinâmico Anti-VGA), [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
 Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. Normativos:
@@ -176,9 +177,10 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Barra por monitor:** cada saída tem sua árvore (`bar`, `bar@<saída>`), avaliada com `Zenith.current_output()` dela; `Services.Workspaces()` traz `monitor` e `visible` (o visível naquela saída). `bar.workspaces.per_monitor` filtra.
 - **Vagas vazias:** não desenham nada; entre vagas com widget visível há respiro extra (`module_gap` + 4, caixa `<cluster>_slot_gap_<n>`); seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
 
-### 4.3. Design System (`core/theme.luau`)
+### 4.3. Design System (`core/theme.luau`, `core/icons.luau`, `docs/DESIGN.md`)
+- **Identidade Visual v1.0:** **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais **Rounded 2.0px** (`core/icons.luau`, `viewBox 0 0 24 24`, `stroke-width=2.0`, `round/round` via `resvg`) e emblema oficial **Zênite de Sextante Orgânico** (`Icons.emblem`, usado por padrão em `bar/app_launcher.luau`, `overlays/LockScreen.luau` e `settings/`). Especificação completa em [`docs/DESIGN.md`](docs/DESIGN.md).
 - **Papéis de cor** (únicos nomes permitidos): `background`, `surface`, `surface_container_low`, `surface_variant` (cartões), `surface_container_high`, `primary`/`on_primary`, `primary_container` (seleção = destaque translúcido), `text`/`text_muted`, `border`/`outline`, `error`/`warning`/`success`.
-- **Fonte:** `appearance.palette` = `"matugen"` (variante de `appearance.darkMode` via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso. No modo claro, bordas (`#7c7f93`) cumprem WCAG 2.1 (contraste ≥ 3.0:1) e os acentos Latte são calibrados para legibilidade.
+- **Fonte:** `appearance.palette` = `"zenith"` (**padrão — Matte Velvet Dinâmico**: deriva temperatura contínua pelo matiz + intensidade **Sóbrio↔Vivo** pela saturação do wallpaper via Matugen, com `appearance.tone = "auto"|"sober"|"vibrant"`, proteção **Anti-VGA** no Claro `L ≤ 0.862` e fallback Zenith Slate `216°`), `"matugen"` (M3 direto via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso. No modo claro, bordas cumprem WCAG 2.1 (contraste ≥ 3.0:1).
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
 - **Ao vivo:** `Theme.refresh()` reescreve o mesmo objeto quando `appearance.*` muda (Store.subscribe) — sem hot-reload.
 - **Escalas:** `Theme.radius` (xs 4, sm 6, md 8, lg 12, xl 16, popup 18, full) e `Theme.font` (caption 10, label 11, body 12, title 14, headline 16, display 20). Nada abaixo de 10px. **Espaçamento** `Theme.space` (xxs 2, xs 4, sm 8, md 12, lg 16, xl 24) e **controles** `Theme.control` (`height` 32, `height_sm` 26, `radius` 8): componentes novos só usam esses valores (densidade "compacta e arejada"). Constantes de altura que medem `Overlay.button` = 32.
