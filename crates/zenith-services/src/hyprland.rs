@@ -1964,14 +1964,23 @@ mod tests {
             at: (300, 200),
             size: (600, 400),
         };
-        assert!(!clients_geometry_changed(&[base.clone()], &[base.clone()]));
+        assert!(!clients_geometry_changed(
+            std::slice::from_ref(&base),
+            std::slice::from_ref(&base)
+        ));
 
         let mut moved_to_bar = base.clone();
         moved_to_bar.at = (300, 0);
-        assert!(clients_geometry_changed(&[base.clone()], &[moved_to_bar]));
+        assert!(clients_geometry_changed(
+            std::slice::from_ref(&base),
+            std::slice::from_ref(&moved_to_bar)
+        ));
 
         let mut resized_to_dock = base.clone();
         resized_to_dock.size = (600, 560);
-        assert!(clients_geometry_changed(&[base], &[resized_to_dock]));
+        assert!(clients_geometry_changed(
+            std::slice::from_ref(&base),
+            std::slice::from_ref(&resized_to_dock)
+        ));
     }
 }
