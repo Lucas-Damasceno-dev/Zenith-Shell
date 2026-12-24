@@ -773,7 +773,7 @@ pub(crate) fn register_services_bindings(
         if let Ok(id) = id_str.parse::<u32>() {
             zenith_services::ToplevelService::send_action(zenith_services::ToplevelAction::Activate(id));
         } else {
-            let _ = zenith_services::HyprlandService::focus_window(&id_str);
+            let _ = zenith_services::CompositorService::focus_window(&id_str);
         }
         Ok(())
     })?;
@@ -784,7 +784,7 @@ pub(crate) fn register_services_bindings(
         if let Ok(id) = id_str.parse::<u32>() {
             zenith_services::ToplevelService::send_action(zenith_services::ToplevelAction::Close(id));
         } else {
-            let _ = zenith_services::HyprlandService::dispatch("closewindow", &format!("address:{}", id_str));
+            let _ = zenith_services::CompositorService::dispatch("closewindow", &format!("address:{}", id_str));
         }
         Ok(())
     })?;

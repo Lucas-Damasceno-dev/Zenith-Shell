@@ -166,7 +166,11 @@ impl CompositorService {
 
     /// Troca para o workspace indicado no compositor ativo.
     pub fn focus_workspace(id: i32) -> Result<(), String> {
-        match Self::detect() {
+        Self::focus_workspace_for(Self::detect(), id)
+    }
+
+    fn focus_workspace_for(kind: CompositorKind, id: i32) -> Result<(), String> {
+        match kind {
             CompositorKind::Hyprland => HyprlandService::dispatch("workspace", &id.to_string()),
             CompositorKind::Niri => {
                 let req = format!(r#"{{"Action":{{"FocusWorkspace":{{"reference":{{"Index":{id}}}}}}}}}"#);
@@ -182,7 +186,11 @@ impl CompositorService {
 
     /// Foca a janela indicada pelo endereço/ID no compositor ativo.
     pub fn focus_window(address: &str) -> Result<(), String> {
-        match Self::detect() {
+        Self::focus_window_for(Self::detect(), address)
+    }
+
+    fn focus_window_for(kind: CompositorKind, address: &str) -> Result<(), String> {
+        match kind {
             CompositorKind::Hyprland => HyprlandService::focus_window(address),
             CompositorKind::Niri => {
                 let req = build_niri_focus_window_req(address)?;
@@ -193,6 +201,71 @@ impl CompositorService {
                 sway_ipc_query(0, &cmd).map(|_| ()).ok_or_else(|| "sway IPC unavailable".to_string())
             }
             CompositorKind::GenericWayland => Err("generic wayland does not expose window focus IPC".to_string()),
+        }
+    }
+
+    /// Executa um dispatcher estilo Hyprland roteando para o compositor ativo.
+    pub fn dispatch(dispatcher: &str, arg: &str) -> Result<(), String> {
+        Self::dispatch_for(Self::detect(), dispatcher, arg)
+    }
+
+    fn dispatch_for(kind: CompositorKind, dispatcher: &str, arg: &str) -> Result<(), String> {
+        match kind {
+            CompositorKind::Hyprland => HyprlandService::dispatch(dispatcher, arg),
+            CompositorKind::Sway | CompositorKind::Niri => {
+                let disp = dispatcher.trim();
+                if disp == "workspace" {
+                    let id = arg
+                        .trim()
+                        .parse::<i32>()
+                        .map_err(|_| format!("argumento inválido para workspace em {}: '{}'", kind.display_name(), arg))?;
+                    return Self::focus_workspace_for(kind, id);
+                }
+                if disp == "focuswindow" {
+                    let addr = arg.trim();
+                    let addr = addr.strip_prefix("address:").unwrap_or(addr);
+                    return Self::focus_window_for(kind, addr);
+                }
+                if let Some(action) = parse_dispatch_to_window_action(disp, arg) {
+                    return Self::dispatch_window_action_for(kind, action);
+                }
+                if disp == "closewindow" {
+                    return match kind {
+                        CompositorKind::Sway => {
+                            let cmd = build_sway_close_window_cmd(arg)?;
+                            sway_ipc_query(0, &cmd)
+                                .map(|_| ())
+                                .ok_or_else(|| "sway IPC unavailable".to_string())
+                        }
+                        CompositorKind::Niri => {
+                            let req = build_niri_close_window_req(arg)?;
+                            niri_query(&req)
+                                .map(|_| ())
+                                .ok_or_else(|| "niri IPC unavailable".to_string())
+                        }
+                        _ => unreachable!(),
+                    };
+                }
+                if disp == "exit" {
+                    return match kind {
+                        CompositorKind::Sway => sway_ipc_query(0, build_sway_exit_cmd())
+                            .map(|_| ())
+                            .ok_or_else(|| "sway IPC unavailable".to_string()),
+                        CompositorKind::Niri => niri_query(build_niri_exit_req())
+                            .map(|_| ())
+                            .ok_or_else(|| "niri IPC unavailable".to_string()),
+                        _ => unreachable!(),
+                    };
+                }
+                Err(format!(
+                    "dispatcher '{}' não suportado em {}",
+                    dispatcher,
+                    kind.display_name()
+                ))
+            }
+            CompositorKind::GenericWayland => {
+                Err("nenhum compositor Wayland suportado detectado".to_string())
+            }
         }
     }
 
@@ -260,6 +333,52 @@ pub fn build_niri_window_action_req(action: WindowAction) -> String {
             r#"{{"Action":{{"MoveWindowToWorkspace":{{"window_id":null,"reference":{{"Index":{n}}},"focus":false}}}}}}"#
         ),
     }
+}
+
+/// Converte um dispatcher estilo Hyprland em `WindowAction`, quando equivalente.
+pub fn parse_dispatch_to_window_action(dispatcher: &str, arg: &str) -> Option<WindowAction> {
+    match dispatcher.trim() {
+        "killactive" => Some(WindowAction::CloseActive),
+        "togglefloating" => Some(WindowAction::ToggleFloating),
+        "fullscreen" => Some(WindowAction::ToggleFullscreen),
+        "movetoworkspace" | "movetoworkspacesilent" => {
+            let n = arg.split(',').next()?.trim().parse::<i32>().ok()?;
+            Some(WindowAction::MoveToWorkspace(n))
+        }
+        _ => None,
+    }
+}
+
+/// Constrói o comando i3-IPC/Sway para fechar um container por con_id (aceita prefixo `address:`).
+pub fn build_sway_close_window_cmd(address: &str) -> Result<String, String> {
+    let raw = address.trim();
+    let id_str = raw.strip_prefix("address:").unwrap_or(raw);
+    let id = id_str
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| "invalid sway con_id".to_string())?;
+    Ok(format!("[con_id={id}] kill"))
+}
+
+/// Constrói a linha JSON de requisição IPC do Niri para fechar uma janela por ID (aceita prefixo `address:`).
+pub fn build_niri_close_window_req(address: &str) -> Result<String, String> {
+    let raw = address.trim();
+    let id_str = raw.strip_prefix("address:").unwrap_or(raw);
+    let id = id_str
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| "invalid niri window id".to_string())?;
+    Ok(format!(r#"{{"Action":{{"CloseWindow":{{"id":{id}}}}}}}"#))
+}
+
+/// Constrói o comando i3-IPC/Sway para encerrar a sessão.
+pub fn build_sway_exit_cmd() -> &'static str {
+    "exit"
+}
+
+/// Constrói a linha JSON de requisição IPC do Niri para encerrar a sessão.
+pub fn build_niri_exit_req() -> &'static str {
+    r#"{"Action":{"Quit":{"skip_confirmation":true}}}"#
 }
 
 // ── Cliente IPC Niri (JSON-lines em $NIRI_SOCKET) ────────────────────────────
@@ -1005,5 +1124,150 @@ mod tests {
                     .unwrap_err();
             assert_eq!(err, "nenhum compositor Wayland suportado detectado");
         }
+    }
+
+    #[test]
+    fn test_parse_dispatch_to_window_action() {
+        assert_eq!(
+            parse_dispatch_to_window_action("killactive", ""),
+            Some(WindowAction::CloseActive)
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("togglefloating", ""),
+            Some(WindowAction::ToggleFloating)
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("fullscreen", "0"),
+            Some(WindowAction::ToggleFullscreen)
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("fullscreen", ""),
+            Some(WindowAction::ToggleFullscreen)
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("movetoworkspace", "2"),
+            Some(WindowAction::MoveToWorkspace(2))
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("movetoworkspace", " 3 , address:0x123"),
+            Some(WindowAction::MoveToWorkspace(3))
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("movetoworkspacesilent", "4"),
+            Some(WindowAction::MoveToWorkspace(4))
+        );
+        assert_eq!(
+            parse_dispatch_to_window_action("movetoworkspacesilent", "5,silent"),
+            Some(WindowAction::MoveToWorkspace(5))
+        );
+
+        assert_eq!(parse_dispatch_to_window_action("movetoworkspace", ""), None);
+        assert_eq!(parse_dispatch_to_window_action("movetoworkspace", "special:scratch"), None);
+        assert_eq!(parse_dispatch_to_window_action("movetoworkspace", "e+1"), None);
+        assert_eq!(parse_dispatch_to_window_action("movetoworkspace", "2abc"), None);
+        assert_eq!(parse_dispatch_to_window_action("workspace", "2"), None);
+        assert_eq!(parse_dispatch_to_window_action("closewindow", "address:42"), None);
+        assert_eq!(parse_dispatch_to_window_action("focuswindow", "address:42"), None);
+        assert_eq!(parse_dispatch_to_window_action("exit", ""), None);
+    }
+
+    #[test]
+    fn test_close_window_and_exit_builders() {
+        assert_eq!(build_sway_close_window_cmd("42").unwrap(), "[con_id=42] kill");
+        assert_eq!(
+            build_sway_close_window_cmd("address:99").unwrap(),
+            "[con_id=99] kill"
+        );
+        assert_eq!(
+            build_sway_close_window_cmd("  address: 123  ").unwrap(),
+            "[con_id=123] kill"
+        );
+        assert_eq!(
+            build_sway_close_window_cmd("address:123; exec rm").unwrap_err(),
+            "invalid sway con_id"
+        );
+        assert_eq!(
+            build_sway_close_window_cmd("address:").unwrap_err(),
+            "invalid sway con_id"
+        );
+
+        let niri_close = build_niri_close_window_req("address:42").unwrap();
+        assert_eq!(niri_close, r#"{"Action":{"CloseWindow":{"id":42}}}"#);
+        let parsed_close: Value =
+            serde_json::from_str(&niri_close).expect("niri closewindow must be valid JSON");
+        assert_eq!(parsed_close["Action"]["CloseWindow"]["id"], 42);
+        assert_eq!(
+            build_niri_close_window_req("42").unwrap(),
+            r#"{"Action":{"CloseWindow":{"id":42}}}"#
+        );
+        assert_eq!(
+            build_niri_close_window_req("address:-1").unwrap_err(),
+            "invalid niri window id"
+        );
+        assert_eq!(
+            build_niri_close_window_req("abc").unwrap_err(),
+            "invalid niri window id"
+        );
+
+        assert_eq!(build_sway_exit_cmd(), "exit");
+
+        let niri_exit = build_niri_exit_req();
+        assert_eq!(
+            niri_exit,
+            r#"{"Action":{"Quit":{"skip_confirmation":true}}}"#
+        );
+        let parsed_exit: Value =
+            serde_json::from_str(niri_exit).expect("niri exit must be valid JSON");
+        assert_eq!(parsed_exit["Action"]["Quit"]["skip_confirmation"], true);
+    }
+
+    #[test]
+    fn test_dispatch_for_routing_and_generic_wayland() {
+        for (disp, arg) in [
+            ("workspace", "2"),
+            ("focuswindow", "address:42"),
+            ("killactive", ""),
+            ("togglefloating", ""),
+            ("fullscreen", "0"),
+            ("movetoworkspace", "3"),
+            ("closewindow", "address:42"),
+            ("exit", ""),
+        ] {
+            let err = CompositorService::dispatch_for(CompositorKind::GenericWayland, disp, arg)
+                .unwrap_err();
+            assert_eq!(err, "nenhum compositor Wayland suportado detectado");
+        }
+
+        assert_eq!(
+            CompositorService::dispatch_for(CompositorKind::Sway, "togglespecialworkspace", "magic")
+                .unwrap_err(),
+            "dispatcher 'togglespecialworkspace' não suportado em Sway / i3-IPC"
+        );
+        assert_eq!(
+            CompositorService::dispatch_for(CompositorKind::Niri, "togglespecialworkspace", "magic")
+                .unwrap_err(),
+            "dispatcher 'togglespecialworkspace' não suportado em Niri"
+        );
+        assert_eq!(
+            CompositorService::dispatch_for(CompositorKind::Sway, "movetoworkspace", "special:x")
+                .unwrap_err(),
+            "dispatcher 'movetoworkspace' não suportado em Sway / i3-IPC"
+        );
+        assert_eq!(
+            CompositorService::dispatch_for(CompositorKind::Sway, "closewindow", "address:bad")
+                .unwrap_err(),
+            "invalid sway con_id"
+        );
+        assert_eq!(
+            CompositorService::dispatch_for(CompositorKind::Niri, "closewindow", "address:bad")
+                .unwrap_err(),
+            "invalid niri window id"
+        );
+        assert!(
+            CompositorService::dispatch_for(CompositorKind::Sway, "workspace", "abc").is_err()
+        );
+        assert!(
+            CompositorService::dispatch_for(CompositorKind::Niri, "workspace", "abc").is_err()
+        );
     }
 }

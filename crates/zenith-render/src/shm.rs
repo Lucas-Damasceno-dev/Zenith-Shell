@@ -5,12 +5,107 @@ use zenith_layout::ComputedBox;
 
 /// (retângulo em bits f32, largura, altura, máscara) do último clip usado
 type CachedClipMask = ([u32; 4], u32, u32, tiny_skia::Mask);
-type ShmImageCacheKey = (String, u32, u32, u8);
-type ShmImageCache = std::collections::HashMap<ShmImageCacheKey, Option<tiny_skia::Pixmap>>;
+const SHM_IMAGE_CACHE_MAX_ENTRIES: usize = 64;
+const SHM_IMAGE_CACHE_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+#[inline]
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct ShmImageCacheKey {
+    src_hash: u64,
+    src_len: usize,
+    width: u32,
+    height: u32,
+    fit: u8,
+}
+
+struct ShmImageCacheEntry {
+    pixmap: Option<tiny_skia::Pixmap>,
+    bytes: usize,
+    last_used: u64,
+}
+
+struct ShmImageCache {
+    entries: std::collections::HashMap<ShmImageCacheKey, ShmImageCacheEntry>,
+    total_bytes: usize,
+    clock: u64,
+}
+
+impl ShmImageCache {
+    fn new() -> Self {
+        Self {
+            entries: std::collections::HashMap::new(),
+            total_bytes: 0,
+            clock: 0,
+        }
+    }
+
+    fn key_for(src: &str, width: u32, height: u32, fit: u8) -> ShmImageCacheKey {
+        ShmImageCacheKey {
+            src_hash: fnv1a_64(src.as_bytes()),
+            src_len: src.len(),
+            width,
+            height,
+            fit,
+        }
+    }
+
+    fn next_tick(&mut self) -> u64 {
+        self.clock = self.clock.wrapping_add(1);
+        self.clock
+    }
+
+    fn get(&mut self, key: &ShmImageCacheKey) -> Option<&Option<tiny_skia::Pixmap>> {
+        let tick = self.next_tick();
+        let entry = self.entries.get_mut(key)?;
+        entry.last_used = tick;
+        Some(&entry.pixmap)
+    }
+
+    fn insert(
+        &mut self,
+        key: ShmImageCacheKey,
+        pixmap: Option<tiny_skia::Pixmap>,
+        max_entries: usize,
+        max_bytes: usize,
+    ) {
+        let bytes = pixmap.as_ref().map(|p| p.data().len()).unwrap_or(0);
+        let tick = self.next_tick();
+        if let Some(prev) = self.entries.insert(key, ShmImageCacheEntry { pixmap, bytes, last_used: tick }) {
+            self.total_bytes = self.total_bytes.saturating_sub(prev.bytes);
+        }
+        self.total_bytes = self.total_bytes.saturating_add(bytes);
+        self.evict_to_budget(max_entries, max_bytes);
+    }
+
+    fn evict_to_budget(&mut self, max_entries: usize, max_bytes: usize) {
+        while self.entries.len() > 1 && (self.entries.len() > max_entries || self.total_bytes > max_bytes) {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(k, _)| *k)
+            else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.bytes);
+            }
+        }
+    }
+}
 
 thread_local! {
     static SHM_TEXT_BUFFER: std::cell::RefCell<Buffer> = std::cell::RefCell::new(Buffer::new_empty(Metrics::new(14.0, 18.0)));
-    static SHM_IMAGE_CACHE: std::cell::RefCell<ShmImageCache> = std::cell::RefCell::new(std::collections::HashMap::new());
+    static SHM_IMAGE_CACHE: std::cell::RefCell<ShmImageCache> = std::cell::RefCell::new(ShmImageCache::new());
 }
 
 pub struct ShmFallbackRenderer;
@@ -502,17 +597,15 @@ impl ShmFallbackRenderer {
 
                     SHM_IMAGE_CACHE.with(|cache_cell| {
                         let mut cache = cache_cell.borrow_mut();
-                        if cache.len() >= 128 {
-                            cache.clear();
-                        }
-                        let key = (src.to_string(), target_w, target_h, fit as u8);
-                        let cached_opt = cache.entry(key).or_insert_with(|| {
-                            crate::image_cache::load_decoded_image(src, target_w, target_h, fit).and_then(|decoded| {
+                        let key = ShmImageCache::key_for(src, target_w, target_h, fit as u8);
+                        if !cache.entries.contains_key(&key) {
+                            let decoded_pixmap = crate::image_cache::load_decoded_image(src, target_w, target_h, fit).and_then(|decoded| {
                                 tiny_skia::IntSize::from_wh(decoded.width, decoded.height)
                                     .and_then(|size| tiny_skia::Pixmap::from_vec(decoded.rgba, size))
-                            })
-                        });
-                        if let Some(ref src_pixmap) = cached_opt {
+                            });
+                            cache.insert(key, decoded_pixmap, SHM_IMAGE_CACHE_MAX_ENTRIES, SHM_IMAGE_CACHE_MAX_BYTES);
+                        }
+                        if let Some(Some(ref src_pixmap)) = cache.get(&key) {
                             let img_w = src_pixmap.width() as f32;
                             let img_h = src_pixmap.height() as f32;
                             let (tx, ty, sx, sy) = match fit {
@@ -2353,6 +2446,58 @@ mod tests {
         if let (Some(x_norm), Some(x_wide)) = (max_x(&c_normal), max_x(&c_wide)) {
             assert!(x_wide > x_norm + 10, "letter_spacing=0.6em must extend rendered width: {x_norm} -> {x_wide}");
         }
+    }
+
+    #[test]
+    fn test_shm_image_cache_compact_key_and_lru_budget() {
+        let svg_a = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="red"/></svg>"#;
+        let svg_b = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="blue"/></svg>"#;
+
+        let ka = ShmImageCache::key_for(svg_a, 24, 24, 0);
+        assert_eq!(ka, ShmImageCache::key_for(svg_a, 24, 24, 0));
+        assert_ne!(ka, ShmImageCache::key_for(svg_b, 24, 24, 0));
+        assert_ne!(ka, ShmImageCache::key_for(svg_a, 32, 24, 0));
+        assert_ne!(ka, ShmImageCache::key_for(svg_a, 24, 32, 0));
+        assert_ne!(ka, ShmImageCache::key_for(svg_a, 24, 24, 1));
+        assert!(std::mem::size_of::<ShmImageCacheKey>() <= 32);
+
+        let mut cache = ShmImageCache::new();
+        let make_pm = |w: u32, h: u32| tiny_skia::Pixmap::new(w, h).unwrap(); // w*h*4 bytes
+        let keys: Vec<_> = (0..4)
+            .map(|i| ShmImageCache::key_for(&format!("img-{i}"), 100, 100, 0))
+            .collect();
+        for &k in &keys {
+            cache.insert(k, Some(make_pm(100, 100)), 64, 8 * 1024 * 1024);
+        }
+        assert_eq!(cache.entries.len(), 4);
+        assert_eq!(cache.total_bytes, 4 * 40_000);
+
+        // Overwriting an existing entry must not double-count bytes
+        cache.insert(keys[0], Some(make_pm(50, 50)), 64, 8 * 1024 * 1024);
+        assert_eq!(cache.entries.len(), 4);
+        assert_eq!(cache.total_bytes, 10_000 + 3 * 40_000);
+
+        // Touch keys[1] so keys[2] becomes the oldest, then evict by entry count
+        assert!(cache.get(&keys[1]).is_some());
+        cache.evict_to_budget(2, 8 * 1024 * 1024);
+        assert_eq!(cache.entries.len(), 2);
+        assert!(cache.entries.contains_key(&keys[0]));
+        assert!(cache.entries.contains_key(&keys[1]));
+        assert!(!cache.entries.contains_key(&keys[2]));
+        assert!(!cache.entries.contains_key(&keys[3]));
+        assert_eq!(cache.total_bytes, 10_000 + 40_000);
+
+        // Evict by byte budget (keep newest even if it exceeds budget alone)
+        cache.insert(keys[2], Some(make_pm(100, 100)), 64, 20_000);
+        assert_eq!(cache.entries.len(), 1);
+        assert!(cache.entries.contains_key(&keys[2]));
+        assert_eq!(cache.total_bytes, 40_000);
+
+        // Negative cache entry (None) consumes 0 bytes and stays bounded by entry count
+        cache.insert(keys[3], None, 1, 8 * 1024 * 1024);
+        assert_eq!(cache.entries.len(), 1);
+        assert!(cache.entries.contains_key(&keys[3]));
+        assert_eq!(cache.total_bytes, 0);
     }
 }
 

@@ -22,8 +22,18 @@ static IMAGE_CACHE: OnceLock<ImageCache> = OnceLock::new();
 
 /// Limites do cache de imagens decodificadas: quantidade E bytes (antes só quantidade: 128 capturas
 /// de tela em resolução cheia = ~1 GB; o Clipboard sozinho somava +68 MB ao RSS).
-const IMAGE_CACHE_MAX_ENTRIES: usize = 128;
-const IMAGE_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+const IMAGE_CACHE_MAX_ENTRIES: usize = 96;
+const IMAGE_CACHE_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+#[inline]
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
 
 pub struct ImageService;
 
@@ -37,10 +47,19 @@ impl ImageService {
         }
     }
 
+    fn cache_key(src: &str, target_width: Option<u32>, target_height: Option<u32>) -> String {
+        if src.trim_start().starts_with("<svg") {
+            let hash = fnv1a_64(src.as_bytes());
+            format!("svg:{hash:016x}:{}:{target_width:?}:{target_height:?}", src.len())
+        } else {
+            format!("{src}_{target_width:?}_{target_height:?}")
+        }
+    }
+
     /// Load or retrieve cached RGBA image from disk path or inline SVG data.
     pub fn load_image(src: &str, target_width: Option<u32>, target_height: Option<u32>) -> Result<DecodedImage, Box<dyn std::error::Error>> {
         let cache = IMAGE_CACHE.get_or_init(|| Arc::new(RwLock::new(HashMap::new())));
-        let key = format!("{}_{:?}_{:?}", src, target_width, target_height);
+        let key = Self::cache_key(src, target_width, target_height);
 
         if let Ok(mut guard) = cache.write() {
             if let Some((img, last_used)) = guard.get_mut(&key) {
@@ -312,16 +331,33 @@ mod tests {
     }
 
     #[test]
+    fn test_svg_cache_key_is_compact_and_deterministic() {
+        let svg_a = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2L2 22h20L12 2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>"#;
+        let svg_b = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2L2 22h20L12 2z" fill="none" stroke="currentColor" stroke-width="3"/></svg>"#;
+
+        let ka1 = ImageService::cache_key(svg_a, Some(24), Some(24));
+        let ka2 = ImageService::cache_key(svg_a, Some(24), Some(24));
+        let kb = ImageService::cache_key(svg_b, Some(24), Some(24));
+        let k_dims = ImageService::cache_key(svg_a, Some(32), Some(24));
+
+        assert_eq!(ka1, ka2);
+        assert_ne!(ka1, kb);
+        assert_ne!(ka1, k_dims);
+        assert!(ka1.starts_with("svg:"));
+        assert!(ka1.len() < 64, "compact SVG key should stay < 64 bytes, got {} ({ka1})", ka1.len());
+    }
+
+    #[test]
     fn test_image_cache_lru_eviction() {
-        // Fill cache past 128 items and ensure it evicts without crashing or clearing everything
+        // Fill cache past IMAGE_CACHE_MAX_ENTRIES (96) and ensure it evicts without crashing or clearing everything
         for i in 0..140 {
             let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="8"><rect width="4" height="8" fill="red"/></svg>"#, i + 1);
             let _ = ImageService::load_image(&svg, Some(8), Some(8));
         }
         if let Some(cache_arc) = IMAGE_CACHE.get() {
             let cache = cache_arc.read().unwrap();
-            assert!(cache.len() <= 128);
-            assert!(cache.len() > 100);
+            assert!(cache.len() <= IMAGE_CACHE_MAX_ENTRIES);
+            assert!(cache.len() > 80);
         }
     }
 }

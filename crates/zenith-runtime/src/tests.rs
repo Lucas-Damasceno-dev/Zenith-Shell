@@ -3781,3 +3781,14 @@ fn test_all_concave_bar_presets_eval() {
             assert_eq!(badge, "Somente Hyprland|false", "badge inesperado para {name}");
         }
     }
+
+    #[test]
+    fn test_compositor_dispatch_and_trigger_click_isolated() {
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        assert!(runtime.trigger_click("dispatch:killactive:").is_ok());
+        runtime
+            .lua
+            .load(r#"Zenith.dispatch("togglefloating", "")"#)
+            .exec()
+            .expect("Zenith.dispatch deve executar sem erro/panic em runtime isolado");
+    }

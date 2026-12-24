@@ -7,10 +7,35 @@ local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
+local function poll_interval_s(fail_count: number): number
+    if fail_count <= 0 then
+        return 20
+    elseif fail_count == 1 then
+        return 60
+    elseif fail_count == 2 then
+        return 180
+    end
+    return math.min(300, 60 * (3 ^ (fail_count - 1)))
+end
+
+local function bump_fail_count()
+    local prev = math.max(0, math.floor(tonumber(Store.get("ephemeral:kdeconnect.fail_count", 0)) or 0))
+    Store.set("ephemeral:kdeconnect.fail_count", math.min(5, prev + 1))
+end
+
+local function clear_device_state()
+    Store.set("ephemeral:kdeconnect.connected", false)
+    Store.set("ephemeral:kdeconnect.paired", false)
+    Store.set("ephemeral:kdeconnect.battery", -1)
+    Store.set("ephemeral:kdeconnect.charging", false)
+end
+
 local function maybe_sync_state()
     local now = os.time()
+    local fail_count = math.max(0, math.floor(tonumber(Store.get("ephemeral:kdeconnect.fail_count", 0)) or 0))
+    local min_interval = poll_interval_s(fail_count)
     local last_sync = tonumber(Store.get("ephemeral:kdeconnect.last_sync", 0)) or 0
-    if now - last_sync < 20 or Store.get("ephemeral:kdeconnect.syncing", false) == true then
+    if now - last_sync < min_interval or Store.get("ephemeral:kdeconnect.syncing", false) == true then
         return
     end
 
@@ -20,14 +45,30 @@ local function maybe_sync_state()
     end
 
     Store.set("ephemeral:kdeconnect.syncing", true)
+    Store.set("ephemeral:kdeconnect.last_sync", now)
     local ok, promise = pcall(spawn, "kdeconnect-cli", { "--list-devices" }, 3000)
     if not ok or type(promise) ~= "table" then
+        bump_fail_count()
+        clear_device_state()
+        Store.set("ephemeral:kdeconnect.last_sync", os.time())
         Store.set("ephemeral:kdeconnect.syncing", false)
         return
     end
 
     promise:andThen(function(res: any): any
         Store.set("ephemeral:kdeconnect.last_sync", os.time())
+        local exit_code = if type(res) == "table" then tonumber(res.code) else nil
+        if type(res) == "table" and exit_code ~= nil and exit_code ~= 0 then
+            bump_fail_count()
+            clear_device_state()
+            Store.set("ephemeral:kdeconnect.syncing", false)
+            return nil
+        end
+
+        if exit_code == 0 or (exit_code == nil and type(res) == "table" and type(res.stdout) == "string") then
+            Store.set("ephemeral:kdeconnect.fail_count", 0)
+        end
+
         local out = tostring(res and res.stdout or "")
         local found_name: string? = nil
         local found_id: string? = nil
@@ -85,14 +126,13 @@ local function maybe_sync_state()
                 Store.set("ephemeral:kdeconnect.charging", false)
             end
         else
-            Store.set("ephemeral:kdeconnect.connected", false)
-            Store.set("ephemeral:kdeconnect.paired", false)
-            Store.set("ephemeral:kdeconnect.battery", -1)
-            Store.set("ephemeral:kdeconnect.charging", false)
+            clear_device_state()
         end
         Store.set("ephemeral:kdeconnect.syncing", false)
         return nil
     end, function(_): any
+        bump_fail_count()
+        Store.set("ephemeral:kdeconnect.last_sync", os.time())
         Store.set("ephemeral:kdeconnect.syncing", false)
         return nil
     end)

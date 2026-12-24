@@ -169,7 +169,8 @@ impl LuauRuntime {
             .load(
                 r#"local function no_process() return Zenith.Promise.resolve({ stdout = "", stderr = "", code = 0 }) end
                 Zenith.spawn = no_process
-                Zenith.exec = no_process"#,
+                Zenith.exec = no_process
+                Zenith.dispatch = function() end"#,
             )
             .exec()?;
         // Ações nativas (BlueZ/NM/PipeWire/MPRIS) também não tocam o desktop real nos testes
@@ -733,7 +734,7 @@ impl LuauRuntime {
                 LuaValue::Boolean(b) => b.to_string(),
                 _ => String::new(),
             };
-            if let Err(e) = zenith_services::HyprlandService::dispatch(&dispatcher, &arg_str) {
+            if let Err(e) = zenith_services::CompositorService::dispatch(&dispatcher, &arg_str) {
                 tracing::error!("Zenith.dispatch error: {}", e);
             }
             Ok(())
@@ -1440,14 +1441,20 @@ impl LuauRuntime {
     pub fn trigger_click(&self, action: &str) -> Result<(), LuaError> {
         let _budget = self.exec_budget.arm();
         if let Some(rest) = action.strip_prefix("dispatch:") {
-            let (dispatcher, arg) = rest.split_once(':').unwrap_or((rest, ""));
-            if let Err(e) = zenith_services::HyprlandService::dispatch(dispatcher, arg) {
-                tracing::error!("Failed to dispatch action {}: {}", action, e);
+            if self.spawn_enabled {
+                let (dispatcher, arg) = rest.split_once(':').unwrap_or((rest, ""));
+                if let Err(e) = zenith_services::CompositorService::dispatch(dispatcher, arg) {
+                    tracing::error!("Failed to dispatch action {}: {}", action, e);
+                }
             }
         } else if let Some(addr) = action.strip_prefix("focus:") {
-            let _ = zenith_services::HyprlandService::focus_window(addr);
+            if self.spawn_enabled {
+                let _ = zenith_services::CompositorService::focus_window(addr);
+            }
         } else if let Some(addr) = action.strip_prefix("window:toggle_minimize:") {
-            let _ = zenith_services::HyprlandService::toggle_minimize_or_focus(addr);
+            if self.spawn_enabled {
+                let _ = zenith_services::HyprlandService::toggle_minimize_or_focus(addr);
+            }
         } else if let Some(cmd) = action.strip_prefix("cmd:") {
             if self.spawn_enabled {
                 let _ = spawner::spawn_detached(cmd);
@@ -1507,7 +1514,9 @@ impl LuauRuntime {
         } else if action == "system:poweroff" || action == "power:poweroff" {
             zenith_services::PowerProfileService::poweroff();
         } else if action == "system:logout" {
-            let _ = zenith_services::HyprlandService::dispatch("exit", "");
+            if self.spawn_enabled {
+                let _ = zenith_services::CompositorService::dispatch("exit", "");
+            }
         } else if action == "bluetooth:toggle" {
             zenith_services::BluetoothService::toggle_power();
         } else if let Some(mac) = action.strip_prefix("bluetooth:connect:") {
