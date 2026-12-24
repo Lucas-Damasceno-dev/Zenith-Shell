@@ -17,6 +17,23 @@
 
 ---
 
+## 📸 Screenshots (Identidade Visual v1.0 — Matte Velvet)
+
+**Barra (`quickshell` preset — Dark & Light Anti-VGA `L ≤ 0.862`)**
+
+![Barra Dark](docs/screenshots/bar-dark.png)
+![Barra Light Anti-VGA](docs/screenshots/bar-light.png)
+
+| Central de Controle (Dark) | Central de Controle (Light Anti-VGA) |
+| :---: | :---: |
+| ![Control Center Dark](docs/screenshots/control-center-dark.png) | ![Control Center Light](docs/screenshots/control-center-light.png) |
+
+| Configurações (6 Domínios) | Launcher |
+| :---: | :---: |
+| ![Settings Dark](docs/screenshots/settings-dark.png) | ![Launcher Dark](docs/screenshots/launcher-dark.png) |
+
+---
+
 ## 🌟 Principais Recursos
 
 - ⚡ **Engine Rust (v3) & Luau:** hot-reload por inotify/IPC, sinais reativos (`Zenith.signal`, `Zenith.effect`) e persistência em duas camadas (`config.json` declarativo + overrides de runtime em `storage.json`).
