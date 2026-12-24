@@ -5,6 +5,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Common = Zenith.import("bar/common")
 
 export type TelemetryWidgetProps = {
@@ -30,6 +31,8 @@ local function Telemetry(props: TelemetryWidgetProps?)
     local show_cpu = Store.get("bar.telemetry.show_cpu", true)
     local show_memory = Store.get("bar.telemetry.show_memory", true)
     local show_icons = Store.get("bar.telemetry.show_icons", true)
+    local display_style = tostring(Store.get("bar.telemetry.style.mode", "gauges") or "gauges")
+    local use_gauges = display_style == "gauges"
     local memory_format = Store.get("bar.telemetry.memory_format", "percent")
     local alert_threshold = math.max(50, math.min(99, Store.get("bar.telemetry.alert_threshold", 90)))
     local click_action = Store.get("bar.telemetry.click_action", "popup:toggle:SystemMonitor")
@@ -77,9 +80,13 @@ local function Telemetry(props: TelemetryWidgetProps?)
         mem_text = string.format("%d%%", raw_mem_pct)
     end
 
-    -- Dynamic icon alerts based on threshold
+    -- Dynamic icon / ring alerts based on threshold (warning >= 70%, error >= alert_threshold)
     local cpu_icon_color = if raw_cpu_pct >= alert_threshold then Theme.error else Common.icon_color()
     local mem_icon_color = if raw_mem_pct >= alert_threshold then Theme.error else Common.icon_color()
+    local cpu_ring_color = if raw_cpu_pct >= 70 then Theme.warning else Theme.primary
+    local mem_ring_color = if raw_mem_pct >= 70 then Theme.warning else Theme.secondary
+    local gauge_size = Common.px(if is_compact then 18 else 20)
+    local gauge_icon_size = Common.px(if is_compact then 9 else 10)
 
     local children: { any } = {}
 
@@ -87,7 +94,20 @@ local function Telemetry(props: TelemetryWidgetProps?)
     if show_cpu then
         local cpu_row_children: { any } = {}
         if show_icons then
-            table.insert(cpu_row_children, Icons.node("cpu", Common.svg_icon_size(is_compact), cpu_icon_color, "telemetry_cpu_icon"))
+            if use_gauges then
+                table.insert(cpu_row_children, Charts.ring_gauge(gauge_size, raw_cpu_pct, {
+                    color = cpu_ring_color,
+                    alert_at = alert_threshold,
+                    alert_color = Theme.error,
+                    stroke_w = 2.6,
+                    icon = "cpu",
+                    icon_size = gauge_icon_size,
+                    icon_color = cpu_icon_color,
+                    id = "telemetry_cpu_icon",
+                }))
+            else
+                table.insert(cpu_row_children, Icons.node("cpu", Common.svg_icon_size(is_compact), cpu_icon_color, "telemetry_cpu_icon"))
+            end
         end
         table.insert(cpu_row_children, Zenith.Text({
             id = "telemetry_cpu_text",
@@ -116,7 +136,20 @@ local function Telemetry(props: TelemetryWidgetProps?)
     if show_memory then
         local mem_row_children: { any } = {}
         if show_icons then
-            table.insert(mem_row_children, Icons.node("memory", Common.svg_icon_size(is_compact), mem_icon_color, "telemetry_memory_icon"))
+            if use_gauges then
+                table.insert(mem_row_children, Charts.ring_gauge(gauge_size, raw_mem_pct, {
+                    color = mem_ring_color,
+                    alert_at = alert_threshold,
+                    alert_color = Theme.error,
+                    stroke_w = 2.6,
+                    icon = "memory",
+                    icon_size = gauge_icon_size,
+                    icon_color = mem_icon_color,
+                    id = "telemetry_memory_icon",
+                }))
+            else
+                table.insert(mem_row_children, Icons.node("memory", Common.svg_icon_size(is_compact), mem_icon_color, "telemetry_memory_icon"))
+            end
         end
         table.insert(mem_row_children, Zenith.Text({
             id = "telemetry_memory_text",

@@ -173,15 +173,17 @@ function Charts.ring_gauge_svg(size: number, pct: number, opts: RingGaugeOpts?):
         return hit
     end
 
-    local cx = sz * 0.5
-    local cy = sz * 0.5
-    local r = math.max(1, (sz - sw) * 0.5)
+    local vb_scale = 24.0 / sz
+    local sw_vb = sw * vb_scale
+    local cx = 12.0
+    local cy = 12.0
+    local r = math.max(1.0, (24.0 - sw_vb) * 0.5)
     local circ = 2 * math.pi * r
 
     local parts: { string } = {
         string.format(
             "<circle cx='%.2f' cy='%.2f' r='%.2f' fill='none' %s stroke-width='%.2f'/>",
-            cx, cy, r, Icons.svg_paint(track_col, "stroke", track_alpha), sw
+            cx, cy, r, Icons.svg_paint(track_col, "stroke", track_alpha), sw_vb
         ),
     }
 
@@ -190,7 +192,7 @@ function Charts.ring_gauge_svg(size: number, pct: number, opts: RingGaugeOpts?):
             parts,
             string.format(
                 "<circle cx='%.2f' cy='%.2f' r='%.2f' fill='none' %s stroke-width='%.2f'/>",
-                cx, cy, r, Icons.svg_paint(fg, "stroke", 1.0), sw
+                cx, cy, r, Icons.svg_paint(fg, "stroke", 1.0), sw_vb
             )
         )
     elseif p > 0 then
@@ -199,7 +201,7 @@ function Charts.ring_gauge_svg(size: number, pct: number, opts: RingGaugeOpts?):
             parts,
             string.format(
                 "<circle cx='%.2f' cy='%.2f' r='%.2f' fill='none' %s stroke-width='%.2f' stroke-linecap='round' stroke-dasharray='%.3f %.3f' stroke-dashoffset='%.3f' transform='rotate(-90 %.2f %.2f)'/>",
-                cx, cy, r, Icons.svg_paint(fg, "stroke", 1.0), sw, circ, circ, dash_offset, cx, cy
+                cx, cy, r, Icons.svg_paint(fg, "stroke", 1.0), sw_vb, circ, circ, dash_offset, cx, cy
             )
         )
     end
@@ -207,9 +209,9 @@ function Charts.ring_gauge_svg(size: number, pct: number, opts: RingGaugeOpts?):
     if type(icon_name) == "string" and icon_name ~= "" then
         local body = extract_svg_body(Icons.svg(icon_name, 24, icon_col))
         if body then
-            local scale = icon_sz / 24.0
-            local tx = (sz - icon_sz) * 0.5
-            local ty = (sz - icon_sz) * 0.5
+            local scale = icon_sz / sz
+            local tx = (24.0 - 24.0 * scale) * 0.5
+            local ty = (24.0 - 24.0 * scale) * 0.5
             table.insert(
                 parts,
                 string.format("<g transform='translate(%.2f %.2f) scale(%.4f)'>%s</g>", tx, ty, scale, body)
@@ -218,8 +220,8 @@ function Charts.ring_gauge_svg(size: number, pct: number, opts: RingGaugeOpts?):
     end
 
     local svg = string.format(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'>%s</svg>",
-        sz, sz, sz, sz, table.concat(parts)
+        "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 24 24'>%s</svg>",
+        sz, sz, table.concat(parts)
     )
     return cache_put(key, svg)
 end

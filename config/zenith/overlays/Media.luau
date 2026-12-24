@@ -7,6 +7,7 @@
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
+local Charts = Zenith.import("core/charts")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 local Store = Zenith.import("core/store")
@@ -22,9 +23,11 @@ local _TRACK_TITLE_H = 20 -- altura da linha do título da faixa (Theme.font.hea
 local _TRACK_ARTIST_H = 16 -- altura da linha do artista (Theme.font.body)
 local _TRACK_ALBUM_H = 14 -- altura da linha do álbum (Theme.font.caption)
 local TRACK_GAP = 4 -- gap entre linhas de texto da faixa
-local PROGRESS_H = 50 -- altura do bloco de progresso + waveform (waveform 18 + meter 6 + tempos 16)
-local CONTROLS_H = 34 -- altura da linha de controles
-local ACTIONS_H = 34 -- altura da linha de ações secundárias (copiar info, volume, letra)
+local WIN_WIDTH = 392
+local PLAYER_PILLS_H = 22
+local PROGRESS_H = 48 -- altura do bloco de progresso + waveform SVG (waveform 24 + gap 4 + tempos 20)
+local CONTROLS_H = 44 -- altura da linha de controles (Play/Pause circular 40x40)
+local ACTIONS_H = 34 -- altura da linha de ações secundárias (volume inline, copiar info, letra)
 local SPECTRUM_H = 22 -- altura do visualizador de áudio FFT
 local LYRICS_H = 140 -- altura da gaveta de letras sincronizadas rolável
 
@@ -246,7 +249,29 @@ local function player_label(raw: any): string
     return string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 end
 
--- Hash determinístico para gerar forma de onda procedural inspirada no WaveformUtils.js da Quickshell
+local function ghost_transport_btn(id: string, icon: string, on_click: any, size: number, icon_size: number, tooltip: string?)
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        width = size,
+        height = size,
+        flex_shrink = 0,
+        border_radius = Theme.radius.full,
+        border_width = 0,
+        background = "transparent",
+        hover_background = Theme.hover,
+        pressed_background = Theme.alpha(Theme.text, if Theme.is_dark then 0.14 else 0.12),
+        cursor = "pointer",
+        tooltip = tooltip,
+        on_click = on_click,
+        children = { Icons.resolve(icon, icon_size, Theme.text_muted) },
+    })
+end
+
+-- Helper legado mantido para compatibilidade com test_qs_parity_calendar.py;
+-- a renderização ativa usa Charts.waveform (1 único nó SVG em vez de N caixas).
 local function hash_string(str: string): number
     local hash = 5381
     for i = 1, #str do
@@ -320,6 +345,7 @@ local function MediaOverlay()
 
     local player_cmd = ""
     local has_progress = false
+    local has_player_pills = false
     local has_spectrum = false
     local info_pad_v = 8
     local info_h = ART_SIZE + info_pad_v * 2 + 2
@@ -339,7 +365,8 @@ local function MediaOverlay()
 
         -- Pills de múltiplos players ativos (seletor de players MPRIS)
         local players_list: { string } = if is_prev then { "Spotify", "Firefox" } else { player_label(snap.player_name) }
-        if #players_list > 1 or is_prev then
+        has_player_pills = #players_list > 1 or is_prev
+        if has_player_pills then
             local p_pills: { any } = {}
             for _, p_name in ipairs(players_list) do
                 local is_active = p_name == player_label(snap.player_name)
@@ -439,81 +466,76 @@ local function MediaOverlay()
             },
         }))
 
-        -- Bloco de Progresso com Waveform Seek Bar (Paridade Quickshell WaveformSeekBar.qml)
-        if has_progress then
-            local wave_seed = tostring(snap.artist or "") .. " - " .. tostring(snap.title or "")
-            local wave_bars = generate_waveform(wave_seed, 36)
-            local bar_boxes: { any } = {}
-            local bar_count = #wave_bars
-            for i, b_height in ipairs(wave_bars) do
-                local bar_progress = (i - 1) / (bar_count - 1)
-                local is_played = bar_progress <= progress
-                local h_px = math.max(3, math.floor(b_height * 18))
-                table.insert(bar_boxes, Zenith.Box({
-                    flex_grow = 1,
-                    flex_basis = 0,
-                    min_width = 0,
-                    height = h_px,
-                    border_radius = Theme.radius.full,
-                    background = if is_played then dynamic_accent else Theme.alpha(Theme.outline, 0.4),
-                }))
-            end
-
-            table.insert(body, Zenith.Box({
-                id = "media_progress_block",
-                direction = "column",
-                gap = 4,
-                width = "100%",
-                children = {
-                    -- Forma de onda procedural
-                    Zenith.Box({
-                        direction = "row",
-                        align_items = "center",
-                        gap = 2,
-                        width = "100%",
-                        height = 18,
-                        children = bar_boxes,
-                    }),
-                    -- Barra de progresso linear
-                    Overlay.meter(progress * 100, 332),
-                    -- Linha de tempos e badges
-                    Zenith.Box({
-                        direction = "row",
-                        align_items = "center",
-                        justify_content = "space_between",
-                        width = "100%",
-                        children = {
-                            Zenith.Text({ text = fmt_time(pos), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
-                            Zenith.Box({
-                                direction = "row",
-                                gap = 4,
-                                align_items = "center",
-                                children = {
-                                    Zenith.Box({
-                                        padding = { horizontal = 6, vertical = 2 },
-                                        background = Theme.alpha(Theme.primary, 0.12),
-                                        border_radius = Theme.radius.xs,
-                                        children = {
-                                            Zenith.Text({ text = player_label(snap.player_name), font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
-                                        },
-                                    }),
-                                    -- Codec / Quality badge (Quickshell Parity audioQualityBadge)
-                                    Zenith.Box({
-                                        padding = { horizontal = 5, vertical = 2 },
-                                        background = Theme.alpha(Theme.success, 0.12),
-                                        border_radius = Theme.radius.xs,
-                                        children = {
-                                            Zenith.Text({ text = "Hi-Res", font_size = Theme.font.caption, font_weight = "bold", color = Theme.success }),
-                                        },
-                                    }),
-                                },
-                            }),
-                            Zenith.Text({ text = fmt_time(length), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
-                        },
-                    }),
-                },
-            }))
-        end
+        -- Bloco de Progresso com Waveform Seek Bar SVG (Charts.waveform, 1 único nó Zenith.Image)
+        local wave_seed = tostring(snap.artist or "") .. "::" .. tostring(snap.title or "")
+        local wave_progress = if has_progress then progress else 0
+        local wave_idle_alpha = if has_progress then 0.9 else 0.55
+        table.insert(body, Zenith.Box({
+            id = "media_progress_block",
+            direction = "column",
+            gap = 4,
+            width = "100%",
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    justify_content = "center",
+                    width = "100%",
+                    children = {
+                        Charts.waveform(348, 24, wave_seed, wave_progress, {
+                            bars = 42,
+                            played_color = dynamic_accent,
+                            idle_color = Theme.surface_container_high,
+                            idle_alpha = wave_idle_alpha,
+                        }),
+                    },
+                }),
+                -- Linha de tempos e badges
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    width = "100%",
+                    children = {
+                        Zenith.Text({
+                            text = if has_progress then fmt_time(pos) else (if playing then "Ao vivo" else "--:--"),
+                            font_family = Theme.mono,
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                        }),
+                        Zenith.Box({
+                            direction = "row",
+                            gap = 4,
+                            align_items = "center",
+                            children = {
+                                Zenith.Box({
+                                    padding = { horizontal = 6, vertical = 2 },
+                                    background = Theme.alpha(dynamic_accent, 0.12),
+                                    border_radius = Theme.radius.xs,
+                                    children = {
+                                        Zenith.Text({ text = player_label(snap.player_name), font_size = Theme.font.caption, font_weight = "bold", color = dynamic_accent }),
+                                    },
+                                }),
+                                -- Codec / Quality badge (Quickshell Parity audioQualityBadge)
+                                Zenith.Box({
+                                    padding = { horizontal = 5, vertical = 2 },
+                                    background = Theme.alpha(Theme.success, 0.12),
+                                    border_radius = Theme.radius.xs,
+                                    children = {
+                                        Zenith.Text({ text = "Hi-Res", font_size = Theme.font.caption, font_weight = "bold", color = Theme.success }),
+                                    },
+                                }),
+                            },
+                        }),
+                        Zenith.Text({
+                            text = if has_progress then fmt_time(length) else "--:--",
+                            font_family = Theme.mono,
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                        }),
+                    },
+                }),
+            },
+        }))
 
         -- Visualizador de Espectro de Áudio CAVA em Tempo Real (se tocando e com dados ativos)
         local spectrum_raw = if playing then (Common.service("Spectrum", 16) or {}) else {}
@@ -545,27 +567,40 @@ local function MediaOverlay()
             }))
         end
 
-        -- Linha de Controles de Reprodução (Shuffle, Step -10s, Prev, Play/Pause, Next, Step +10s, Loop)
+        -- Linha de Controles de Reprodução: Play/Pause circular sólido central + secundários ghost
+        local play_btn: any = Overlay.button("media_toggle", if playing then "media_pause" else "media_play", "", if is_prev then nil else "media:play_pause", { accent = true })
+        play_btn.width = 40
+        play_btn.height = 40
+        play_btn.padding = 0
+        play_btn.border_radius = Theme.radius.full
+        play_btn.border_width = 0
+        play_btn.background = dynamic_accent
+        play_btn.gradient = nil
+        play_btn.inner_highlight = nil
+        play_btn.hover_background = Theme.alpha(dynamic_accent, 0.88)
+        play_btn.pressed_background = Theme.alpha(dynamic_accent, 0.76)
+        play_btn.children = { Icons.resolve(if playing then "media_pause" else "media_play", 18, Theme.on_primary) }
+
         table.insert(body, Zenith.Box({
             id = "media_controls_row",
             direction = "row",
             align_items = "center",
-            gap = 6,
+            justify_content = "center",
+            gap = 10,
             width = "100%",
+            height = CONTROLS_H,
             children = {
-                -- Transporte só com ícones, colunas iguais (7 rótulos não cabiam: "Pró…" vazava);
-                -- ±10 s com ícones próprios (antes repetiam o de faixa anterior/próxima)
-                Overlay.button("media_shuffle", "shuffle", "", if is_prev then nil else "media:shuffle", { grow = true }),
-                Overlay.button("media_step_back", "rewind", "", if is_prev then nil else "media:seek_back", { grow = true }),
-                Overlay.button("media_prev", "media_prev", "", if is_prev then nil else "media:previous", { grow = true }),
-                Overlay.button("media_toggle", if playing then "media_pause" else "media_play", "", if is_prev then nil else "media:play_pause", { accent = true, grow = true }),
-                Overlay.button("media_next", "media_next", "", if is_prev then nil else "media:next", { grow = true }),
-                Overlay.button("media_step_fwd", "fast_forward", "", if is_prev then nil else "media:seek_forward", { grow = true }),
-                Overlay.button("media_loop", "repeat", "", if is_prev then nil else "media:loop", { grow = true }),
+                ghost_transport_btn("media_shuffle", "shuffle", if is_prev then nil else "media:shuffle", 28, 15, "Aleatório"),
+                ghost_transport_btn("media_step_back", "rewind", if is_prev then nil else "media:seek_back", 28, 15, "-10s"),
+                ghost_transport_btn("media_prev", "media_prev", if is_prev then nil else "media:previous", 32, 17, "Anterior"),
+                play_btn,
+                ghost_transport_btn("media_next", "media_next", if is_prev then nil else "media:next", 32, 17, "Próxima"),
+                ghost_transport_btn("media_step_fwd", "fast_forward", if is_prev then nil else "media:seek_forward", 28, 15, "+10s"),
+                ghost_transport_btn("media_loop", "repeat", if is_prev then nil else "media:loop", 28, 15, "Repetir"),
             },
         }))
 
-        -- Linha Secundária: Copiar Info da Faixa, Letras e Atalho de Volume com passos
+        -- Rodapé compacto: [Volume inline (Overlay.meter) | Copiar | Letra]
         local audio = Common.service("Audio") or {}
         local vol = tonumber(audio.volume) or 0
         local vol_muted = audio.muted == true or audio.is_muted == true
@@ -574,18 +609,61 @@ local function MediaOverlay()
             id = "media_actions_row",
             direction = "row",
             align_items = "center",
-            gap = 6,
+            justify_content = "space_between",
+            gap = 8,
             width = "100%",
+            height = ACTIONS_H,
             children = {
-                Overlay.button("media_copy_info", if copied_toast then "check" else "copy", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
-                    local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
-                    Zenith.action("copy:" .. txt)
-                    Store.set("ephemeral:media.copied", true)
-                end, { grow = true, accent = copied_toast }),
-                Overlay.button("media_lyrics_toggle", "music", if show_lyrics then "Fechar" else "Letra", function()
-                    Store.set("ui.media.show_lyrics", not show_lyrics)
-                end, { grow = false, accent = show_lyrics }),
-                Overlay.button("media_vol_shortcut", if vol_muted then "volume_mute" else "volume", string.format("%d%%", math.floor(vol)), if is_prev then nil else "popup:toggle:audio", { grow = false }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    children = {
+                        Zenith.Box({
+                            id = "media_vol_shortcut",
+                            direction = "row",
+                            align_items = "center",
+                            gap = 4,
+                            height = 26,
+                            padding = { horizontal = 6 },
+                            border_radius = Theme.radius.md,
+                            border_width = 0,
+                            background = "transparent",
+                            hover_background = Theme.hover,
+                            cursor = "pointer",
+                            tooltip = "Abrir mixer de áudio",
+                            on_click = if is_prev then nil else "popup:toggle:audio",
+                            children = {
+                                Icons.resolve(if vol_muted then "volume_mute" else "volume", 14, if vol_muted then Theme.text_muted else Theme.text),
+                                Zenith.Text({
+                                    text = string.format("%d%%", math.floor(vol + 0.5)),
+                                    font_family = Theme.mono,
+                                    font_size = Theme.font.caption,
+                                    color = Theme.text_muted,
+                                    width_template = "100%",
+                                }),
+                            },
+                        }),
+                        ghost_transport_btn("media_vol_down", "minus", if is_prev then nil else "media:volume_down", 22, 12, "Diminuir volume"),
+                        Overlay.meter(if vol_muted then 0 else vol, 56, if vol_muted then Theme.text_muted else dynamic_accent),
+                        ghost_transport_btn("media_vol_up", "plus", if is_prev then nil else "media:volume_up", 22, 12, "Aumentar volume"),
+                    },
+                }),
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    gap = 6,
+                    children = {
+                        Overlay.button("media_copy_info", if copied_toast then "check" else "copy", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
+                            local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
+                            Zenith.action("copy:" .. txt)
+                            Store.set("ephemeral:media.copied", true)
+                        end, { grow = false, accent = copied_toast }),
+                        Overlay.button("media_lyrics_toggle", "music", if show_lyrics then "Fechar" else "Letra", function()
+                            Store.set("ui.media.show_lyrics", not show_lyrics)
+                        end, { grow = false, accent = show_lyrics }),
+                    },
+                }),
             },
         }))
 
@@ -692,10 +770,14 @@ local function MediaOverlay()
 
                 if lyrics_status == "loading" then
                     table.insert(lyrics_boxes, Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 6,
                         padding = { horizontal = 8, vertical = 6 },
                         children = {
+                            Icons.node("refresh", Theme.font.label, Theme.text_muted),
                             Zenith.Text({
-                                text = "󰑋 Buscando letras...",
+                                text = "Buscando letras...",
                                 font_size = Theme.font.body,
                                 color = Theme.text_muted,
                             }),
@@ -703,10 +785,14 @@ local function MediaOverlay()
                     }))
                 elseif lyrics_status == "not_found" or lyrics_status == "error" then
                     table.insert(lyrics_boxes, Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 6,
                         padding = { horizontal = 8, vertical = 6 },
                         children = {
+                            Icons.node("music", Theme.font.label, Theme.text_muted),
                             Zenith.Text({
-                                text = if lyrics_msg ~= "" then ("󰎆 " .. lyrics_msg) else "󰎆 Letra nao encontrada.",
+                                text = if lyrics_msg ~= "" then lyrics_msg else "Letra nao encontrada.",
                                 font_size = Theme.font.body,
                                 color = Theme.text_muted,
                             }),
@@ -748,10 +834,14 @@ local function MediaOverlay()
                     end
                 else
                     table.insert(lyrics_boxes, Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 6,
                         padding = { horizontal = 8, vertical = 6 },
                         children = {
+                            Icons.node("music", Theme.font.label, Theme.text_muted),
                             Zenith.Text({
-                                text = "󰎆 Sem letra",
+                                text = "Sem letra",
                                 font_size = Theme.font.body,
                                 color = Theme.text_muted,
                             }),
@@ -790,8 +880,8 @@ local function MediaOverlay()
 
     local win_height = 0
     if available then
-        local num_children = 2 + (if has_progress then 1 else 0) + (if has_spectrum then 1 else 0) + 1 + 1 + (if show_lyrics then 1 else 0)
-        local children_h = TITLE_H + info_h + (if has_progress then PROGRESS_H else 0) + (if has_spectrum then SPECTRUM_H else 0) + CONTROLS_H + ACTIONS_H + (if show_lyrics then LYRICS_H else 0)
+        local num_children = 2 + (if has_player_pills then 1 else 0) + 1 + (if has_spectrum then 1 else 0) + 1 + 1 + (if show_lyrics then 1 else 0)
+        local children_h = TITLE_H + (if has_player_pills then PLAYER_PILLS_H else 0) + info_h + PROGRESS_H + (if has_spectrum then SPECTRUM_H else 0) + CONTROLS_H + ACTIONS_H + (if show_lyrics then LYRICS_H else 0)
         local gaps_h = (num_children - 1) * GAP
         win_height = PAD_Y + children_h + gaps_h
     else
@@ -801,7 +891,7 @@ local function MediaOverlay()
         local gaps_h = (num_children - 1) * GAP
         win_height = PAD_Y + children_h + gaps_h
     end
-    return Overlay.window({ width = 360, height = win_height }, body)
+    return Overlay.window({ width = WIN_WIDTH, height = win_height }, body)
 end
 
 Overlay.register("Media", MediaOverlay)

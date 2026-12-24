@@ -82,8 +82,13 @@ class TestChartsSvgModule(unittest.TestCase):
         self.assertIn("Icons.svg_paint(", code)
         self.assertIn("stop-color='%s' stop-opacity='%.2f'", code)
 
+        ring_block = fn_block(self.src, "Charts.ring_gauge_svg")
+        self.assertIn(
+            "width='%d' height='%d' viewBox='0 0 24 24'",
+            ring_block,
+            "Charts.ring_gauge_svg must use canonical square viewBox='0 0 24 24' like core/icons.luau",
+        )
         for fn_name in [
-            "Charts.ring_gauge_svg",
             "Charts.sparkline_svg",
             "Charts.range_bar_svg",
             "Charts.waveform_svg",

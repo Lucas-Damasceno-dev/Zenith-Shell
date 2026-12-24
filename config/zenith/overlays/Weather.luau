@@ -8,6 +8,7 @@ local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
+local Charts = Zenith.import("core/charts")
 local Keys = Zenith.import("core/keys")
 local Common = Zenith.import("bar/common")
 
@@ -28,31 +29,38 @@ Keys.on("weather", function(key: string): any
     return nil
 end)
 
--- Constantes de layout derivadas de core/overlay.luau (_PAD_Y = 28, _GAP = 10) e paridade QS (altura 395)
+-- Constantes de layout derivadas de core/overlay.luau (_PAD_Y = 28, _GAP = 10) e otimizadas para 1366x768
 local _PAD_Y = 28
 local _GAP = 10
 local TOP_BAR_H = 32
-local WIN_WIDTH = 560
-local WIN_HEIGHT = 395
-local METRICS_ROW_H = 46
+local WIN_WIDTH = 628
+local WIN_HEIGHT = 400
+local LEFT_COL_W = 326
+local DAILY_COL_W = 264
+local HERO_H = 108
+local HOURLY_H = 152
+local DAILY_H = 268
+local METRICS_ROW_H = 48
 
 -- Amostras isoladas estritamente para o modo de prévia (Overlay.is_preview)
 local SAMPLE_HOURLY = {
-    { hour = "14:00", icon = "weather_sun", temp = "25°", rain = "0%", rain_val = 0 },
-    { hour = "15:00", icon = "weather_partly", temp = "26°", rain = "10%", rain_val = 10 },
-    { hour = "16:00", icon = "weather_cloud", temp = "24°", rain = "40%", rain_val = 40 },
-    { hour = "17:00", icon = "weather_rain", temp = "22°", rain = "70%", rain_val = 70 },
-    { hour = "18:00", icon = "weather_partly", temp = "21°", rain = "20%", rain_val = 20 },
+    { hour = "14:00", icon = "weather_sun", temp = "25°", temp_val = 25, rain = "0%", rain_val = 0 },
+    { hour = "15:00", icon = "weather_partly", temp = "26°", temp_val = 26, rain = "10%", rain_val = 10 },
+    { hour = "16:00", icon = "weather_cloud", temp = "24°", temp_val = 24, rain = "40%", rain_val = 40 },
+    { hour = "17:00", icon = "weather_rain", temp = "22°", temp_val = 22, rain = "70%", rain_val = 70 },
+    { hour = "18:00", icon = "weather_partly", temp = "21°", temp_val = 21, rain = "20%", rain_val = 20 },
+    { hour = "19:00", icon = "weather_partly", temp = "20°", temp_val = 20, rain = "10%", rain_val = 10 },
+    { hour = "20:00", icon = "weather_cloud", temp = "19°", temp_val = 19, rain = "15%", rain_val = 15 },
 }
 
 local SAMPLE_DAILY = {
-    { day = "Hoje", icon = "weather_partly", low = "19°", high = "26°", rain_val = 40, low_val = 19, high_val = 26 },
-    { day = "Seg", icon = "weather_sun", low = "18°", high = "27°", rain_val = 10, low_val = 18, high_val = 27 },
-    { day = "Ter", icon = "weather_cloud", low = "19°", high = "25°", rain_val = 60, low_val = 19, high_val = 25 },
-    { day = "Qua", icon = "weather_rain", low = "17°", high = "22°", rain_val = 85, low_val = 17, high_val = 22 },
-    { day = "Qui", icon = "weather_partly", low = "16°", high = "23°", rain_val = 30, low_val = 16, high_val = 23 },
-    { day = "Sex", icon = "weather_sun", low = "17°", high = "25°", rain_val = 0, low_val = 17, high_val = 25 },
-    { day = "Sáb", icon = "weather_sun", low = "18°", high = "28°", rain_val = 0, low_val = 18, high_val = 28 },
+    { day = "Hoje", icon = "weather_partly", low = "19°", high = "26°", rain_val = 40, precip_prob = 40, low_val = 19, high_val = 26 },
+    { day = "Seg", icon = "weather_sun", low = "18°", high = "27°", rain_val = 10, precip_prob = 10, low_val = 18, high_val = 27 },
+    { day = "Ter", icon = "weather_cloud", low = "19°", high = "25°", rain_val = 60, precip_prob = 60, low_val = 19, high_val = 25 },
+    { day = "Qua", icon = "weather_rain", low = "17°", high = "22°", rain_val = 85, precip_prob = 85, low_val = 17, high_val = 22 },
+    { day = "Qui", icon = "weather_partly", low = "16°", high = "23°", rain_val = 30, precip_prob = 30, low_val = 16, high_val = 23 },
+    { day = "Sex", icon = "weather_sun", low = "17°", high = "25°", rain_val = 0, precip_prob = 0, low_val = 17, high_val = 25 },
+    { day = "Sáb", icon = "weather_sun", low = "18°", high = "28°", rain_val = 0, precip_prob = 0, low_val = 18, high_val = 28 },
 }
 
 local PRESET_CITIES = {
@@ -78,7 +86,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
         flex_shrink = 1,
         min_width = 0,
         height = METRICS_ROW_H,
-        padding = { horizontal = 6, vertical = 4 },
+        padding = { horizontal = 4, vertical = 4 },
         background = Theme.surface_variant,
         hover_background = Theme.surface_container_high,
         hover_border_color = Theme.alpha(Theme.outline, 0.42),
@@ -86,7 +94,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
         border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         tooltip = tooltip_text,
-        gap = 6,
+        gap = 4,
         children = {
             Zenith.Box({
                 direction = "row",
@@ -94,6 +102,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
                 justify_content = "center",
                 width = 24,
                 height = 24,
+                flex_shrink = 0,
                 border_radius = Theme.radius.sm,
                 background = Theme.alpha(icon_color, 0.16),
                 children = {
@@ -118,7 +127,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
                     Zenith.Text({
                         text = value,
                         font_family = Theme.mono,
-                        font_size = Theme.font.label,
+                        font_size = Theme.font.caption,
                         font_weight = "bold",
                         color = Theme.text,
                         truncate = true,
@@ -245,8 +254,6 @@ local function WeatherOverlay(): any
     })
 
     local content_children: { any } = { top_bar }
-    -- Linhas extras de métricas (3 por linha) somam à altura fixa da janela
-    local extra_metric_rows = 0
 
     -- ── ABA 0: DASHBOARD / PREVISÃO & MÉTRICAS ──
     if current_tab == 0 then
@@ -276,9 +283,9 @@ local function WeatherOverlay(): any
             if has_daily and active_daily and #active_daily > 0 then
                 local d0 = active_daily[1]
                 if is_prev then
-                    amp_text = "󰁝 26°  󰁅 19°"
+                    amp_text = "↑ 26°  ↓ 19°"
                 elseif d0.max ~= nil and d0.min ~= nil then
-                    amp_text = string.format("󰁝 %d%s  󰁅 %d%s", math.floor(tonumber(d0.max) or 0 + 0.5), unit, math.floor(tonumber(d0.min) or 0 + 0.5), unit)
+                    amp_text = string.format("↑ %d%s  ↓ %d%s", math.floor((tonumber(d0.max) or 0) + 0.5), unit, math.floor((tonumber(d0.min) or 0) + 0.5), unit)
                 end
             end
 
@@ -295,8 +302,8 @@ local function WeatherOverlay(): any
                 direction = "column",
                 justify_content = "space_between",
                 flex_grow = if (has_hourly or has_daily) then nil else 1,
-                width = if has_daily then 300 else "100%",
-                height = if (has_hourly or has_daily) then 100 else nil,
+                width = if has_daily then LEFT_COL_W else "100%",
+                height = if (has_hourly or has_daily) then HERO_H else nil,
                 padding = { horizontal = 12, vertical = 8 },
                 background = Theme.surface_variant,
                 gradient = Theme.gradient("sheen"),
@@ -402,13 +409,20 @@ local function WeatherOverlay(): any
             local hourly_card: any = nil
             if has_hourly and active_hourly then
                 local hourly_items: { any } = {}
+                local hourly_temps: { number } = {}
                 for idx, h in ipairs(active_hourly) do
-                    if idx > 5 then break end
+                    if idx > 7 then break end
                     local h_time = if is_prev then h.hour else (h.time or "--:--")
                     local h_icon = h.icon or "weather_cloud"
+                    local h_temp_num = if is_prev
+                        then (tonumber((h :: any).temp_val) or tonumber(string.match(tostring(h.temp or ""), "-?%d+%.?%d*")))
+                        else tonumber(h.temp)
+                    if h_temp_num ~= nil then
+                        table.insert(hourly_temps, h_temp_num)
+                    end
                     local h_temp = if is_prev
                         then h.temp
-                        else (if h.temp ~= nil then string.format("%d°", math.floor(tonumber(h.temp) or 0 + 0.5)) else "--°")
+                        else (if h_temp_num ~= nil then string.format("%d°", math.floor(h_temp_num + 0.5)) else "--°")
                     -- Engine entrega chanceofrain cru ("10"); a prévia já traz "10%"
                     local h_rain = if is_prev then h.rain else (if h.rain ~= nil and tostring(h.rain) ~= "" then tostring(h.rain) .. "%" else "")
 
@@ -418,6 +432,8 @@ local function WeatherOverlay(): any
                         align_items = "center",
                         gap = 2,
                         flex_grow = 1,
+                        flex_basis = 0,
+                        min_width = 0,
                         children = {
                             Zenith.Text({
                                 text = h_time,
@@ -443,48 +459,84 @@ local function WeatherOverlay(): any
                     }))
                 end
 
+                local hourly_children: { any } = {
+                    Zenith.Text({
+                        text = "HORÁRIA",
+                        font_size = Theme.font.caption,
+                        font_weight = "bold",
+                        letter_spacing = 0.06,
+                        color = Theme.text_muted,
+                    }),
+                    Zenith.Box({
+                        direction = "row",
+                        justify_content = "space_between",
+                        width = "100%",
+                        children = hourly_items,
+                    }),
+                }
+                if #hourly_temps > 0 then
+                    table.insert(hourly_children, Zenith.Box({
+                        direction = "row",
+                        justify_content = "center",
+                        width = "100%",
+                        children = {
+                            Charts.sparkline(292, 42, hourly_temps, {
+                                stroke = Theme.primary,
+                                fill_alpha = 0.28,
+                                dots = true,
+                                highlight_last = true,
+                                id = "weather_hourly_sparkline",
+                            }),
+                        },
+                    }))
+                end
+
                 hourly_card = Zenith.Box({
                     id = "weather_hourly_card",
                     direction = "column",
+                    justify_content = "space_between",
                     gap = 4,
-                    width = if has_daily then 300 else "100%",
-                    height = 114,
-                    padding = { horizontal = 10, vertical = 6 },
+                    width = if has_daily then LEFT_COL_W else "100%",
+                    height = HOURLY_H,
+                    padding = { horizontal = 10, vertical = 8 },
                     background = Theme.surface_variant,
                     border_width = 1,
                     border_color = Theme.hairline,
                     border_radius = Theme.radius.lg,
-                    children = {
-                        Zenith.Text({
-                            text = "HORÁRIA",
-                            font_size = Theme.font.caption,
-                            font_weight = "bold",
-                            letter_spacing = 0.06,
-                            color = Theme.text_muted,
-                        }),
-                        Zenith.Box({
-                            direction = "row",
-                            justify_content = "space_between",
-                            width = "100%",
-                            children = hourly_items,
-                        }),
-                    },
+                    children = hourly_children,
                 })
             end
 
             local daily_card: any = nil
             if has_daily and active_daily then
+                local week_min: number? = nil
+                local week_max: number? = nil
+                for _, d in ipairs(active_daily) do
+                    local lo = if is_prev then tonumber((d :: any).low_val) else tonumber(d.min)
+                    local hi = if is_prev then tonumber((d :: any).high_val) else tonumber(d.max)
+                    if lo ~= nil and (week_min == nil or lo < week_min) then
+                        week_min = lo
+                    end
+                    if hi ~= nil and (week_max == nil or hi > week_max) then
+                        week_max = hi
+                    end
+                end
+                local g_min = week_min or 0
+                local g_max = week_max or (g_min + 1)
+
                 local daily_items: { any } = {}
                 for idx, d in ipairs(active_daily) do
                     local d_day = d.day or "--"
                     local d_icon = d.icon or "weather_cloud"
+                    local d_low_num = if is_prev then (tonumber((d :: any).low_val) or g_min) else (tonumber(d.min) or g_min)
+                    local d_high_num = if is_prev then (tonumber((d :: any).high_val) or g_max) else (tonumber(d.max) or g_max)
                     local d_low = if is_prev
                         then d.low
-                        else (if d.min ~= nil then string.format("%d°", math.floor(tonumber(d.min) or 0 + 0.5)) else "--°")
+                        else (if d.min ~= nil then string.format("%d°", math.floor((tonumber(d.min) or 0) + 0.5)) else "--°")
                     local d_high = if is_prev
                         then d.high
-                        else (if d.max ~= nil then string.format("%d°", math.floor(tonumber(d.max) or 0 + 0.5)) else "--°")
-                    local d_rain_val = if is_prev then (d.rain_val or 0) else 0
+                        else (if d.max ~= nil then string.format("%d°", math.floor((tonumber(d.max) or 0) + 0.5)) else "--°")
+                    local d_precip = tonumber(if is_prev then ((d :: any).precip_prob or (d :: any).rain_val) else (d :: any).precip_prob) or 0
 
                     table.insert(daily_items, Zenith.Box({
                         id = "weather_daily_" .. tostring(idx),
@@ -492,6 +544,7 @@ local function WeatherOverlay(): any
                         align_items = "center",
                         justify_content = "space_between",
                         width = "100%",
+                        flex_grow = 1,
                         gap = 4,
                         children = {
                             Zenith.Text({
@@ -499,38 +552,27 @@ local function WeatherOverlay(): any
                                 font_size = Theme.font.caption,
                                 font_weight = if d_day == "Hoje" then "bold" else "normal",
                                 color = if d_day == "Hoje" then Theme.primary else Theme.text,
-                                width = 32,
+                                width = 34,
+                                truncate = true,
                             }),
                             Icons.resolve(d_icon, Theme.font.label, Theme.primary),
                             Zenith.Text({
-                                text = if d_rain_val > 0 then tostring(d_rain_val) .. "%" else "",
+                                text = if d_precip > 0 then string.format("%d%%", math.floor(d_precip + 0.5)) else "",
                                 font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.secondary,
-                                width = 26,
+                                width = 28,
                             }),
                             Zenith.Text({
                                 text = d_low,
                                 font_family = Theme.mono,
                                 font_size = Theme.font.caption,
                                 color = Theme.text_muted,
-                                width = 22,
+                                width = 26,
                             }),
-                            -- Barra de amplitude térmica
-                            Zenith.Box({
-                                flex_grow = 1,
-                                height = 4,
-                                border_radius = Theme.radius.full,
-                                background = Theme.surface_container_high,
-                                children = {
-                                    Zenith.Box({
-                                        width = "60%",
-                                        height = 4,
-                                        border_radius = Theme.radius.full,
-                                        background = Theme.primary,
-                                        children = {},
-                                    }),
-                                },
+                            Charts.range_bar(66, 6, d_low_num, d_high_num, g_min, g_max, {
+                                low_color = Theme.secondary,
+                                high_color = Theme.warning,
                             }),
                             Zenith.Text({
                                 text = d_high,
@@ -538,7 +580,7 @@ local function WeatherOverlay(): any
                                 font_size = Theme.font.caption,
                                 font_weight = "bold",
                                 color = Theme.text,
-                                width = 22,
+                                width = 26,
                             }),
                         },
                     }))
@@ -548,9 +590,9 @@ local function WeatherOverlay(): any
                     id = "weather_daily_card",
                     direction = "column",
                     justify_content = "flex_start",
-                    gap = 10,
-                    width = if has_hourly then 230 else "100%",
-                    height = 222,
+                    gap = 8,
+                    width = if has_hourly then DAILY_COL_W else "100%",
+                    height = DAILY_H,
                     padding = { horizontal = 10, vertical = 8 },
                     background = Theme.surface_variant,
                     border_width = 1,
@@ -566,8 +608,10 @@ local function WeatherOverlay(): any
                         }),
                         Zenith.Box({
                             direction = "column",
-                            gap = 3,
+                            justify_content = "space_between",
+                            gap = 4,
                             width = "100%",
+                            flex_grow = 1,
                             children = daily_items,
                         }),
                     },
@@ -579,7 +623,7 @@ local function WeatherOverlay(): any
                 local left_col = Zenith.Box({
                     direction = "column",
                     gap = 8,
-                    width = 300,
+                    width = LEFT_COL_W,
                     children = { hero_card, hourly_card },
                 })
                 table.insert(content_children, Zenith.Box({
@@ -624,40 +668,27 @@ local function WeatherOverlay(): any
 
             if uv ~= nil then
                 local uv_val = tostring(uv)
-                table.insert(pills, metric_pill("weather_pill_uv", "weather_sun", "ÍNDICE UV", uv_val, Theme.warning, "UV: " .. uv_val))
+                table.insert(pills, metric_pill("weather_pill_uv", "weather_sun", "UV", uv_val, Theme.warning, "Índice UV: " .. uv_val))
             end
 
             if pressure ~= nil then
-                local p_val = string.format("%d hPa", math.floor(pressure + 0.5))
+                local p_val = string.format("%dhPa", math.floor(pressure + 0.5))
                 table.insert(pills, metric_pill("weather_pill_pressure", "gauge", "PRESSÃO", p_val, Theme.primary, "Pressão: " .. p_val))
             end
 
             if sunrise ~= nil or sunset ~= nil then
-                local s_val = (sunrise or "--:--") .. " • " .. (sunset or "--:--")
+                local s_val = sunrise or sunset or "--:--"
                 table.insert(pills, metric_pill("weather_pill_sun", "sunrise", "SOL", s_val, Theme.warning, "Sol: " .. (sunrise or "--:--") .. " – " .. (sunset or "--:--")))
             end
 
             if #pills > 0 then
-                -- 3 por linha: 6 numa linha só truncavam os rótulos ("SENSA…", "PRESS…")
-                local rows: { any } = {}
-                for i = 1, #pills, 3 do
-                    local row_pills: { any } = {}
-                    for j = i, math.min(i + 2, #pills) do
-                        table.insert(row_pills, pills[j])
-                    end
-                    -- linha incompleta mantém a largura das colunas
-                    for _ = #row_pills + 1, 3 do
-                        table.insert(row_pills, Zenith.Box({ flex_grow = 1, flex_basis = 0, min_width = 0, height = METRICS_ROW_H }))
-                    end
-                    table.insert(rows, Zenith.Box({ direction = "row", gap = 6, width = "100%", height = METRICS_ROW_H, children = row_pills }))
-                end
-                extra_metric_rows = #rows - 1
                 local metrics_strip = Zenith.Box({
                     id = "weather_metrics_strip",
-                    direction = "column",
+                    direction = "row",
                     gap = 6,
                     width = "100%",
-                    children = rows,
+                    height = METRICS_ROW_H,
+                    children = pills,
                 })
                 table.insert(content_children, metrics_strip)
             end
@@ -803,7 +834,7 @@ local function WeatherOverlay(): any
     return Overlay.window({
         side = "right",
         width = WIN_WIDTH,
-        height = WIN_HEIGHT + extra_metric_rows * (METRICS_ROW_H + 6),
+        height = WIN_HEIGHT,
         overlay_name = "weather",
     }, content_children)
 end
