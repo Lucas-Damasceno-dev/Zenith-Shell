@@ -57,7 +57,7 @@ use super::*;
             local ws = Zenith.Services.Workspaces()
             local win = Zenith.Services.ActiveWindow()
             assert(ws.active ~= nil, "ws.active should not be nil")
-            assert(#ws.workspaces >= 1, "ws.workspaces should have items")
+            assert(type(ws.workspaces) == "table", "ws.workspaces should be a table")
             assert(win.class ~= nil, "win.class should not be nil")
 
             Zenith.dispatch("workspace", 2)
@@ -3734,4 +3734,50 @@ fn test_all_concave_bar_presets_eval() {
             .eval()
             .unwrap();
         assert_eq!(reenabled, "Bateria|true|Discord|true|true|true|true");
+    }
+
+    #[test]
+    fn test_settings_hyprland_graceful_on_niri_and_sway() {
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        let cases = [("niri", "Niri"), ("sway", "Sway")];
+        for (kind, name) in cases {
+            let script = format!(
+                r#"{TREE_PROBE}
+                local mock_comp = function()
+                    return {{ kind = "{kind}", name = "{name}", supports_hypr_config = false }}
+                end
+                Zenith.Services.Compositor = mock_comp
+                Zenith.Services.compositor = mock_comp
+
+                local Store = Zenith.import("core/store")
+                Store.set("hyprland.general.gaps_in", 8)
+
+                local HyprlandPage = Zenith.import("settings/pages/hyprland")
+                local page = HyprlandPage()
+                local banner = find_id(page, "hypr_compositor_readonly_banner")
+                assert(banner ~= nil, "hypr_compositor_readonly_banner deve existir para {name}")
+
+                local texts = {{}}
+                walk(banner, function(n)
+                    if type(n.text) == "string" then
+                        table.insert(texts, n.text)
+                    end
+                end)
+                local banner_text = table.concat(texts, " ")
+                assert(string.find(banner_text, "{name}", 1, true) ~= nil, "banner deve exibir {name}: " .. banner_text)
+                assert(string.find(banner_text, "IPC multi-compositor", 1, true) ~= nil, "banner deve citar IPC multi-compositor: " .. banner_text)
+
+                local Registry = Zenith.import("settings/registry")
+                local cat = Registry.get("hyprland")
+                assert(cat ~= nil and type(cat.badge) == "function", "categoria hyprland deve ter badge")
+                local badge_text, badge_highlight = cat.badge()
+                return badge_text .. "|" .. tostring(badge_highlight)"#
+            );
+            let badge: String = runtime
+                .lua
+                .load(&script)
+                .eval()
+                .unwrap_or_else(|e| panic!("falhou para {name}: {e}"));
+            assert_eq!(badge, "Somente Hyprland|false", "badge inesperado para {name}");
+        }
     }

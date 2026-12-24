@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -149,15 +150,15 @@ end
 
 local function category_icon(cat: string): string
     if cat == "image" then
-        return "󰋩"
+        return "image"
     elseif cat == "url" then
-        return "󰌷"
+        return "link"
     elseif cat == "code" then
-        return "󰅩"
+        return "code"
     elseif cat == "color" then
-        return "󰏘"
+        return "palette"
     end
-    return "󰈙"
+    return "file"
 end
 
 local function extract_domain(url: string): string
@@ -380,10 +381,10 @@ local function ClipboardOverlay()
                                     align_items = "center",
                                     gap = 4,
                                     children = {
-                                        Zenith.Text({ text = "󰋩", font_size = Theme.font.caption, color = Theme.primary }),
+                                        Icons.node("image", Theme.font.caption, Theme.primary),
                                         Zenith.Text({ text = "Imagem #" .. item_id_str, font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                                         if it_pinned then
-                                            Zenith.Text({ text = "󰐃", font_size = Theme.font.caption, color = Theme.primary })
+                                            Icons.node("pin", Theme.font.caption, Theme.primary)
                                         else nil,
                                     },
                                 }),
@@ -398,7 +399,7 @@ local function ClipboardOverlay()
                                 Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "close", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -411,7 +412,7 @@ local function ClipboardOverlay()
                     gap = 8,
                     width = "100%",
                     children = {
-                        Zenith.Text({ text = "󰌷", font_size = Theme.font.body, color = Theme.primary }),
+                        Icons.node("link", Theme.font.body, Theme.primary),
                         Zenith.Box({
                             direction = "column",
                             gap = 1,
@@ -424,7 +425,7 @@ local function ClipboardOverlay()
                                     children = {
                                         Zenith.Text({ text = domain, font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
                                         if it_pinned then
-                                            Zenith.Text({ text = "󰐃", font_size = Theme.font.caption, color = Theme.primary })
+                                            Icons.node("pin", Theme.font.caption, Theme.primary)
                                         else nil,
                                     },
                                 }),
@@ -436,13 +437,13 @@ local function ClipboardOverlay()
                             align_items = "center",
                             gap = 4,
                             children = {
-                                Overlay.icon_button("clipboard_open_" .. tostring(i), "󰌹", if is_preview then nil else function()
+                                Overlay.icon_button("clipboard_open_" .. tostring(i), "external", if is_preview then nil else function()
                                     spawn_safe("xdg-open", { raw_text }, 3000)
                                 end, "Abrir"),
                                 Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "close", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -456,10 +457,10 @@ local function ClipboardOverlay()
                     gap = 8,
                     width = "100%",
                     children = {
-                        Zenith.Text({ text = icon, font_size = Theme.font.body, color = icon_color }),
+                        Icons.node(icon, Theme.font.body, icon_color),
                         Zenith.Text({ text = display_text, font_size = Theme.font.label, color = Theme.text, truncate = true, flex_grow = 1 }),
                         if it_pinned then
-                            Zenith.Text({ text = "󰐃", font_size = Theme.font.caption, color = Theme.primary })
+                            Icons.node("pin", Theme.font.caption, Theme.primary)
                         else nil,
                         Zenith.Box({
                             direction = "row",
@@ -469,7 +470,7 @@ local function ClipboardOverlay()
                                 Overlay.icon_button("clipboard_pin_" .. tostring(i), if it_pinned then "󰐃" else "󰤱", if is_preview then nil else function()
                                     toggle_pin(item_id_str, raw_text)
                                 end, if it_pinned then "Desafixar" else "Fixar"),
-                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "󰅖", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
+                                Overlay.icon_button("clipboard_delete_" .. tostring(i), "close", if is_preview then nil else ("clipboard:delete:" .. item_id_str), "Excluir"),
                             },
                         }),
                     },
@@ -493,11 +494,11 @@ local function ClipboardOverlay()
             width = "100%",
             height = TITLE_H,
             children = {
-                Overlay.title("󰅌", "Clipboard", if query ~= ""
+                Overlay.title("clipboard", "Clipboard", if query ~= ""
                     then string.format("%d de %d", #rows, #items)
                     else string.format("%d %s", #items, if #items == 1 then "item" else "itens")),
                 if #items > 0 then
-                    Overlay.button("clipboard_wipe", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = false })
+                    Overlay.button("clipboard_wipe", "trash_empty", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = false })
                 else
                     Zenith.Box({ width = 0, height = 0 }),
             },
@@ -515,12 +516,12 @@ local function ClipboardOverlay()
         -- Categorias / Chips de filtro com contadores
         local chips: { any } = {}
         local cat_defs = {
-            { id = "all", label = "Todos", icon = "󰅌", count = count_total },
-            { id = "text", label = "Texto", icon = "󰈙", count = count_text },
-            { id = "code", label = "Código", icon = "󰅩", count = count_code },
-            { id = "url", label = "Links", icon = "󰌷", count = count_url },
-            { id = "color", label = "Cores", icon = "󰏘", count = count_color },
-            { id = "image", label = "Imagens", icon = "󰋩", count = count_image },
+            { id = "all", label = "Todos", icon = "clipboard", count = count_total },
+            { id = "text", label = "Texto", icon = "file", count = count_text },
+            { id = "code", label = "Código", icon = "code", count = count_code },
+            { id = "url", label = "Links", icon = "link", count = count_url },
+            { id = "color", label = "Cores", icon = "palette", count = count_color },
+            { id = "image", label = "Imagens", icon = "image", count = count_image },
         }
         for _, cdef in ipairs(cat_defs) do
             local is_active = active_cat == cdef.id
@@ -541,7 +542,7 @@ local function ClipboardOverlay()
                 cursor = "pointer",
                 on_click = function() Store.set(CATEGORY_KEY, cdef.id) end,
                 children = {
-                    Zenith.Text({ text = cdef.icon, font_size = Theme.font.caption, color = if is_active then Theme.primary else Theme.text_muted }),
+                    Icons.node(cdef.icon, Theme.font.caption, if is_active then Theme.primary else Theme.text_muted),
                     Zenith.Text({ text = cdef.label, font_size = Theme.font.caption, font_weight = if is_active then "bold" else "medium", color = if is_active then Theme.primary else Theme.text }),
                     Zenith.Box({
                         padding = { horizontal = 4, vertical = 1 },
@@ -567,9 +568,9 @@ local function ClipboardOverlay()
     end
 
     if #items == 0 then
-        table.insert(body, Overlay.empty("󰅌", "Histórico vazio"))
+        table.insert(body, Overlay.empty("clipboard", "Histórico vazio"))
     elseif #rows == 0 then
-        table.insert(body, Overlay.empty("󰍉", "Sem resultados"))
+        table.insert(body, Overlay.empty("search", "Sem resultados"))
     else
         table.insert(body, Overlay.list("clipboard_list", rows))
     end

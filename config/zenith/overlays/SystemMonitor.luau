@@ -5,6 +5,7 @@
 -- Aberto via popup:toggle:SystemMonitor.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -363,9 +364,9 @@ local function SystemMonitorOverlay()
     -- ── Barra de Abas (Hardware / Processos / Serviços) ──
     local tab_buttons: { any } = {}
     local tabs_def = {
-        { id = "overview", label = "Hardware", icon = "󰍛" },
-        { id = "processes", label = "Processos", icon = "󰒺" },
-        { id = "services", label = "Serviços", icon = "󰒲" },
+        { id = "overview", label = "Hardware", icon = "cpu" },
+        { id = "processes", label = "Processos", icon = "list" },
+        { id = "services", label = "Serviços", icon = "layers" },
     }
     for _, t in ipairs(tabs_def) do
         local is_sel = active_tab == t.id
@@ -381,7 +382,7 @@ local function SystemMonitorOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰍛", "Monitor do Sistema", "Telemetria de hardware"),
+        Overlay.title("cpu", "Monitor do Sistema", "Telemetria de hardware"),
         Zenith.Box({
             direction = "row",
             gap = 6,
@@ -413,7 +414,7 @@ local function SystemMonitorOverlay()
                         align_items = "center",
                         gap = 8,
                         children = {
-                            Zenith.Text({ text = "󰀦", font_size = Theme.font.label, color = Theme.error }),
+                            Icons.node("warning", Theme.font.label, Theme.error),
                             Zenith.Text({
                                 text = string.format("ALERTA TÉRMICO CRÍTICO (%d°C)!", temp_c),
                                 font_size = Theme.font.caption,
@@ -422,7 +423,7 @@ local function SystemMonitorOverlay()
                             }),
                         },
                     }),
-                    Overlay.button("sysmon_emergency_cool", "󰾆", "Economia", if is_prev then nil else "power:profile:power-saver", { compact = true }),
+                    Overlay.button("sysmon_emergency_cool", "leaf", "Economia", if is_prev then nil else "power:profile:power-saver", { compact = true }),
                 },
             }))
             content_h = content_h + 34 + GAP
@@ -673,7 +674,7 @@ local function SystemMonitorOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({ text = "󰔏", font_size = Theme.font.caption, color = temp_color }),
+                        Icons.node("thermometer", Theme.font.caption, temp_color),
                         Zenith.Text({ text = string.format("Temp: %d°C", temp_c), font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
                     },
                 }),
@@ -682,7 +683,7 @@ local function SystemMonitorOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({ text = "󰓅", font_size = Theme.font.caption, color = Theme.primary }),
+                        Icons.node("zap", Theme.font.caption, Theme.primary),
                         Zenith.Text({ text = if is_prev then "balanced" else tostring(Common.service("PowerProfile") or "balanced"), font_size = Theme.font.caption, color = Theme.text_muted }),
                     },
                 }),
@@ -715,7 +716,7 @@ local function SystemMonitorOverlay()
                 }),
                 Overlay.button(
                     "sysmon_sort_btn",
-                    "󰒺",
+                    "list",
                     if sort_mode == "mem" then "Ordenar: Memória" else "Ordenar: CPU",
                     function()
                         local next_sort = if sort_mode == "mem" then "cpu" else "mem"
@@ -792,7 +793,7 @@ local function SystemMonitorOverlay()
                                     }),
                                     Overlay.icon_button(
                                         "sysmon_kill_arm_" .. p.pid,
-                                        "󰅖",
+                                        "close",
                                         if is_prev then nil else function()
                                             if pending_kill_pid == p.pid then
                                                 Store.set("ephemeral:sysmon.kill_confirm_pid", "")
@@ -839,7 +840,7 @@ local function SystemMonitorOverlay()
 
         if #proc_rows == 0 then
             local empty_msg = if not is_prev and raw_procs == nil then "Carregando processos..." else "Sem processos"
-            table.insert(body, Overlay.empty("󰒲", empty_msg))
+            table.insert(body, Overlay.empty("list", empty_msg))
             content_h = content_h + 46
         else
             for _, r in ipairs(proc_rows) do
@@ -922,13 +923,13 @@ local function SystemMonitorOverlay()
                         children = {
                             Overlay.icon_button(
                                 "srv_restart_" .. tostring(i),
-                                "󰑓",
+                                "refresh",
                                 if is_prev then nil else function() service_control("restart", s.unit) end,
                                 "Reiniciar"
                             ),
                             Overlay.icon_button(
                                 "srv_stop_" .. tostring(i),
-                                "󰓛",
+                                "media_stop",
                                 if is_prev then nil else function() service_control("stop", s.unit) end,
                                 "Parar"
                             ),
@@ -943,7 +944,7 @@ local function SystemMonitorOverlay()
 
         if #srv_rows == 0 then
             local empty_msg = if not is_prev and raw_srvs == nil then "Carregando serviços..." else "Sem serviços"
-            table.insert(body, Overlay.empty("󰒲", empty_msg))
+            table.insert(body, Overlay.empty("layers", empty_msg))
             content_h = content_h + 46
         else
             for _, r in ipairs(srv_rows) do

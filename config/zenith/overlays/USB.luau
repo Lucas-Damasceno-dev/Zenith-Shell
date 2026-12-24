@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
@@ -106,11 +107,7 @@ local function action_button(id: string, icon: string, label: string, on_click: 
         cursor = if on_click then "pointer" else "default",
         on_click = on_click,
         children = {
-            Zenith.Text({
-                text = icon,
-                font_size = Theme.font.caption,
-                color = if danger then Theme.error else Theme.primary,
-            }),
+            Icons.node(icon, Theme.font.caption, if danger then Theme.error else Theme.primary),
             if label ~= "" then Zenith.Text({
                 text = label,
                 font_size = Theme.font.caption,
@@ -144,17 +141,17 @@ local function USBOverlay()
 
         local action_controls: { any } = {}
         if is_mounted then
-            table.insert(action_controls, action_button("usb_open_" .. tostring(i), "󰝰", "Abrir", if is_preview then nil else function()
+            table.insert(action_controls, action_button("usb_open_" .. tostring(i), "folder_open", "Abrir", if is_preview then nil else function()
                 open_in_file_manager(mount_point)
             end, false))
-            table.insert(action_controls, action_button("usb_unmount_" .. tostring(i), "󰠳", "Desmontar", if is_preview then nil else function()
+            table.insert(action_controls, action_button("usb_unmount_" .. tostring(i), "eject", "Desmontar", if is_preview then nil else function()
                 unmount_device(dev_path)
             end, false))
-            table.insert(action_controls, action_button("usb_eject_" .. tostring(i), "󰐥", "Ejetar", if is_preview then nil else function()
+            table.insert(action_controls, action_button("usb_eject_" .. tostring(i), "power", "Ejetar", if is_preview then nil else function()
                 eject_device(dev_path)
             end, true))
         else
-            table.insert(action_controls, action_button("usb_mount_" .. tostring(i), "󰐕", "Montar", if is_preview then nil else function()
+            table.insert(action_controls, action_button("usb_mount_" .. tostring(i), "plus", "Montar", if is_preview then nil else function()
                 mount_device(dev_path)
             end, false))
         end
@@ -229,11 +226,7 @@ local function USBOverlay()
                     flex_basis = 0,
                     min_width = 0,
                     children = {
-                        Zenith.Text({
-                            text = if is_mounted then "󱊞" else "󰌹",
-                            font_size = Theme.font.title,
-                            color = if is_mounted then Theme.primary else Theme.text_muted,
-                        }),
+                        Icons.node("usb", Theme.font.title, if is_mounted then Theme.primary else Theme.text_muted),
                         Zenith.Box({
                             direction = "column",
                             gap = 2,
@@ -267,7 +260,7 @@ local function USBOverlay()
                     align_items = "center",
                     gap = 8,
                     children = {
-                        Overlay.badge("󰌹", 16),
+                        Overlay.badge("usb", 16),
                         Zenith.Box({
                             direction = "column",
                             children = {
@@ -291,13 +284,13 @@ local function USBOverlay()
                     align_items = "center",
                     gap = 4,
                     children = {
-                        Overlay.icon_button("usb_refresh", "󰑐", if is_preview then nil else function()
+                        Overlay.icon_button("usb_refresh", "refresh", if is_preview then nil else function()
                             local s = (Zenith :: any).Services
                             if s and type(s.Usb) == "function" then
                                 s.Usb()
                             end
                         end, "Atualizar"),
-                        if #devices > 1 then Overlay.icon_button("usb_eject_all", "󰐥", if is_preview then nil else function()
+                        if #devices > 1 then Overlay.icon_button("usb_eject_all", "eject", if is_preview then nil else function()
                             for _, d in ipairs(devices) do
                                 local p = tostring(d.device or "")
                                 if p ~= "" then eject_device(p) end
@@ -313,7 +306,7 @@ local function USBOverlay()
     local win_height = 0
 
     if #device_rows == 0 then
-        table.insert(body, Overlay.empty("󰌹", "Nenhum dispositivo USB detectado"))
+        table.insert(body, Overlay.empty("usb", "Nenhum dispositivo USB detectado"))
         win_height = base_h + EMPTY_H
     else
         table.insert(body, Overlay.list("usb_devices_list", device_rows))
@@ -324,7 +317,7 @@ local function USBOverlay()
 
     -- Manter título formal Overlay.title nos metadados para compatibilidade e testes
     if false then
-        Overlay.title("󰌹", "Dispositivos USB", "Armazenamento removível")
+        Overlay.title("usb", "Dispositivos USB", "Armazenamento removível")
     end
 
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)

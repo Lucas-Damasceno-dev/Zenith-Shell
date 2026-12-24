@@ -20,9 +20,8 @@ local TAB_BUILDERS: { [string]: () -> { any } } = {
 local function build_readonly_banner(comp_name: string)
     return Zenith.Box({
         id = "hypr_compositor_readonly_banner",
-        direction = "row",
-        align_items = "center",
-        gap = Theme.space.sm,
+        direction = "column",
+        gap = Theme.space.xxs,
         width = "100%",
         max_width = C.content_width(),
         padding = { horizontal = Theme.space.md, vertical = Theme.space.sm },
@@ -31,12 +30,27 @@ local function build_readonly_banner(comp_name: string)
         border_color = Theme.hairline,
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Text({ text = "󰌌", font_size = Theme.font.title, color = Theme.warning }),
+            Zenith.Box({
+                direction = "row",
+                align_items = "center",
+                gap = Theme.space.sm,
+                width = "100%",
+                children = {
+                    Zenith.Text({ text = "󰌌", font_size = Theme.font.title, color = Theme.warning }),
+                    Zenith.Text({
+                        text = comp_name .. " ativo — opções do Hyprland somente leitura",
+                        font_size = Theme.font.label,
+                        font_weight = "bold",
+                        color = Theme.text,
+                        truncate = true,
+                    }),
+                },
+            }),
             Zenith.Text({
-                text = comp_name .. " — opções do Hyprland somente leitura",
+                text = "Workspaces, Janelas e Monitores seguem funcionando nativamente via IPC multi-compositor; apenas ajustes específicos do Hyprland ficam em modo somente leitura.",
                 font_size = Theme.font.caption,
                 color = Theme.text_muted,
-                truncate = true,
+                wrap = true,
             }),
         },
     })

@@ -423,10 +423,154 @@ local GLYPHS: { [string]: IconBuilder } = {
     weather_fog = function(c)
         return string.format("<path d='M4 9h16M5.5 13h13M4 17h16' %s />", c)
     end,
+    qr = function(c, f)
+        return string.format(
+            "<rect x='3.5' y='3.5' width='6.5' height='6.5' rx='1.5' %s /><rect x='14' y='3.5' width='6.5' height='6.5' rx='1.5' %s /><rect x='3.5' y='14' width='6.5' height='6.5' rx='1.5' %s /><rect x='14' y='14' width='3' height='3' rx='0.6' %s /><path d='M20.5 14v3M17 20.5h3.5M14 20.5h0' %s />",
+            c, c, c, f, c
+        )
+    end,
+    pin_off = function(c)
+        return string.format("<path d='M3.5 3.5l17 17M14.5 4.5l5 5-2 2-1.5-.5-1.2 1.2M10.5 10.5L8.2 12.8l3.2 3.2 2.3-2.3M8.9 16L4.5 19.5' %s />", c)
+    end,
+    trash_empty = function(c)
+        return string.format("<path d='M4.5 7h15M9.5 4h5M7 7l.8 12.2a1.8 1.8 0 0 0 1.8 1.6h4.8a1.8 1.8 0 0 0 1.8-1.6L17 7' %s />", c)
+    end,
+    filter = function(c)
+        return string.format("<path d='M4 5.5h16l-6.2 7.2v5.8l-3.6-1.8v-4L4 5.5z' %s />", c)
+    end,
+    filter_off = function(c)
+        return string.format("<path d='M3.5 3.5l17 17M8.2 5.5H20l-4.8 5.6M13.8 15.8v2.7l-3.6-1.8v-4L4 5.5h1.5' %s />", c)
+    end,
+    skip_back = function(c)
+        return string.format("<path d='M6 5.5v13M18.2 6L9.5 12l8.7 6V6z' %s />", c)
+    end,
+    skip_forward = function(c)
+        return string.format("<path d='M18 5.5v13M5.8 6l8.7 6-8.7 6V6z' %s />", c)
+    end,
+    rewind = function(c)
+        return string.format("<path d='M11.5 6.5L4.5 12l7 5.5v-11zM19.5 6.5L12.5 12l7 5.5v-11z' %s />", c)
+    end,
+    fast_forward = function(c)
+        return string.format("<path d='M4.5 6.5L11.5 12l-7 5.5v-11zM12.5 6.5L19.5 12l-7 5.5v-11z' %s />", c)
+    end,
+    shuffle = function(c)
+        return string.format("<path d='M3.5 7h3.2c1.4 0 2.6.6 3.5 1.7l4.6 6.6c.9 1.1 2.1 1.7 3.5 1.7h2.2M20.5 7h-2.2c-1.4 0-2.6.6-3.5 1.7l-1.2 1.7M3.5 17h3.2c1.4 0 2.6-.6 3.5-1.7l1.2-1.7M18 4.5l2.5 2.5L18 9.5M18 14.5l2.5 2.5L18 19.5' %s />", c)
+    end,
+    ["repeat"] = function(c)
+        return string.format("<path d='M17 3.8l2.8 2.8L17 9.4M4.2 11V9.6a3 3 0 0 1 3-3h12.6M7 20.2l-2.8-2.8L7 14.6M19.8 13v1.4a3 3 0 0 1-3 3H4.2' %s />", c)
+    end,
+    link = function(c)
+        return string.format("<path d='M10 13.5a4.2 4.2 0 0 0 6 .3l2.6-2.6a4.2 4.2 0 0 0-6-6l-1.4 1.4M14 10.5a4.2 4.2 0 0 0-6-.3L5.4 12.8a4.2 4.2 0 0 0 6 6l1.4-1.4' %s />", c)
+    end,
+    code = function(c)
+        return string.format("<path d='M8.5 7.5L3.8 12l4.7 4.5M15.5 7.5L20.2 12l-4.7 4.5M13.5 5.2l-3 13.6' %s />", c)
+    end,
+    eye_off = function(c)
+        return string.format("<path d='M3.5 3.5l17 17M10.2 6.2A9.8 9.8 0 0 1 12 6c5.7 0 9.2 6 9.2 6a16 16 0 0 1-3.1 3.7M6.3 6.3C4.1 8.1 2.8 12 2.8 12s3.5 6 9.2 6c1.5 0 2.9-.3 4.1-.9M9.9 9.9a3 3 0 0 0 4.2 4.2' %s />", c)
+    end,
+    heart = function(c)
+        return string.format("<path d='M12 19.8l-7.2-7a4.6 4.6 0 0 1 6.5-6.5L12 7l.7-.7a4.6 4.6 0 0 1 6.5 6.5L12 19.8z' %s />", c)
+    end,
+    bolt = function(c)
+        return string.format("<path d='M13.2 2.8L5.2 13.2h6.2L10.8 21.2l8-10.4h-6.2l.6-8z' %s />", c)
+    end,
+    mouse = function(c)
+        return string.format("<rect x='6.5' y='3' width='11' height='18' rx='5.5' %s /><path d='M12 7v3.8' %s />", c, c)
+    end,
+    maximize = function(c)
+        return string.format("<path d='M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15' %s />", c)
+    end,
+    minimize = function(c)
+        return string.format("<path d='M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20' %s />", c)
+    end,
+    mail = function(c)
+        return string.format("<rect x='3' y='5.2' width='18' height='13.6' rx='2.6' %s /><path d='M3.8 7l8.2 5.8L20.2 7' %s />", c, c)
+    end,
+    message = function(c)
+        return string.format("<path d='M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7.5a2.5 2.5 0 0 1-2.5 2.5H9.5L4 20.5v-14z' %s />", c)
+    end,
+    folder_down = function(c)
+        return string.format("<path d='M3.2 7.2a2.2 2.2 0 0 1 2.2-2.2h4l2 2.2h7.2a2.2 2.2 0 0 1 2.2 2.2v7.4a2.2 2.2 0 0 1-2.2 2.2H5.4a2.2 2.2 0 0 1-2.2-2.2V7.2z' %s /><path d='M12 10.5v5M9.8 13.5l2.2 2.2 2.2-2.2' %s />", c, c)
+    end,
+    folder_open = function(c)
+        return string.format("<path d='M3.5 17.8V6.8a2 2 0 0 1 2-2h3.8l2 2.2h6.7a2 2 0 0 1 2 2v1.2M3.5 17.8L6.2 11h14.6l-2.6 6.8a2 2 0 0 1-1.9 1.4H5.4a2 2 0 0 1-1.9-1.4z' %s />", c)
+    end,
+    pencil = function(c)
+        return string.format("<path d='M4.5 19.5l3.8-.9 10.4-10.4a2.1 2.1 0 0 0-3-3L5.3 15.6l-.8 3.9zM13.8 6.8l3.4 3.4' %s />", c)
+    end,
+    eraser = function(c)
+        return string.format("<path d='M15.8 4.8l3.4 3.4a2 2 0 0 1 0 2.8l-8 8H6.5L4.8 17.3a2 2 0 0 1 0-2.8l8.2-9.7a2 2 0 0 1 2.8 0zM10 19h9.5' %s />", c)
+    end,
+    highlighter = function(c)
+        return string.format("<path d='M9.5 15.5l-3.5 3.5H4l.8-2.8 3.2-3.2M14.8 4.5l4.7 4.7-7.8 7.8-4.7-4.7 7.8-7.8z' %s />", c)
+    end,
+    eject = function(c)
+        return string.format("<path d='M5 14l7-8.5 7 8.5H5zM5.5 18.5h13' %s />", c)
+    end,
+    check_square = function(c)
+        return string.format("<rect x='3.8' y='3.8' width='16.4' height='16.4' rx='3.2' %s /><path d='M8.2 12.4l2.7 2.8 5.2-5.6' %s />", c, c)
+    end,
+    square = function(c)
+        return string.format("<rect x='3.8' y='3.8' width='16.4' height='16.4' rx='3.2' %s />", c)
+    end,
+    alert_circle = function(c, f)
+        return string.format("<circle cx='12' cy='12' r='9' %s /><path d='M12 7.8v4.8' %s /><circle cx='12' cy='16' r='1.1' %s />", c, c, f)
+    end,
+    stopwatch = function(c)
+        return string.format("<circle cx='12' cy='13.2' r='7.4' %s /><path d='M12 9.4v3.8l2.5 1.8M9.5 3h5M12 3v2.8M18.2 6.8l1.6-1.6' %s />", c, c)
+    end,
+    smartphone = function(c, f)
+        return string.format("<rect x='6.2' y='2.8' width='11.6' height='18.4' rx='2.8' %s /><circle cx='12' cy='17.8' r='1.1' %s />", c, f)
+    end,
+    laptop = function(c)
+        return string.format("<rect x='4' y='5' width='16' height='11' rx='2.2' %s /><path d='M2.5 19h19' %s />", c, c)
+    end,
+    gpu = function(c)
+        return string.format("<rect x='3' y='6.2' width='18' height='11.6' rx='2.6' %s /><circle cx='9' cy='12' r='2.6' %s /><circle cx='15.8' cy='12' r='2.2' %s /><path d='M6 17.8v2.2M10 17.8v2.2' %s />", c, c, c, c)
+    end,
+    thermometer = function(c, f)
+        return string.format("<path d='M14 14.2V5.5a2 2 0 1 0-4 0v8.7a4.2 4.2 0 1 0 4 0z' %s /><circle cx='12' cy='17' r='1.6' %s />", c, f)
+    end,
+    wind = function(c)
+        return string.format("<path d='M3.5 9h10.5a2.4 2.4 0 1 0-2.4-2.4M3.5 13h14a2.4 2.4 0 1 1-2.4 2.4M3.5 17h6.5a2.2 2.2 0 1 1-2.2 2.2' %s />", c)
+    end,
+    droplet = function(c)
+        return string.format("<path d='M12 3.4l5.4 6.8a6.8 6.8 0 1 1-10.8 0L12 3.4z' %s />", c)
+    end,
+    gauge = function(c)
+        return string.format("<path d='M5.2 18.2a8.8 8.8 0 1 1 13.6 0M12 13.5l3.8-4.2' %s />", c)
+    end,
+    sunrise = function(c)
+        return string.format("<path d='M3.5 18h17M7 14.5a5 5 0 0 1 10 0M12 4.5v2.6M5.8 7.5l1.8 1.8M18.2 7.5l-1.8 1.8' %s />", c)
+    end,
+    map_pin = function(c)
+        return string.format("<path d='M12 20.8s6.5-5.6 6.5-10.6a6.5 6.5 0 1 0-13 0c0 5 6.5 10.6 6.5 10.6z' %s /><circle cx='12' cy='10' r='2.3' %s />", c, c)
+    end,
+    speaker = function(c)
+        return string.format("<rect x='5.5' y='3.2' width='13' height='17.6' rx='2.8' %s /><circle cx='12' cy='14' r='3.2' %s /><circle cx='12' cy='7.4' r='0.9' %s />", c, c, c)
+    end,
+    key = function(c)
+        return string.format("<circle cx='8.2' cy='14.8' r='4.2' %s /><path d='M11.3 11.7l8.2-8.2M16.2 6.8l2.6 2.6M13.8 9.2l2.1 2.1' %s />", c, c)
+    end,
+    star = function(c)
+        return string.format("<path d='M12 3.5l2.6 5.3 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8L12 3.5z' %s />", c)
+    end,
+    list = function(c, f)
+        return string.format("<path d='M8.5 7h12M8.5 12h12M8.5 17h12' %s /><circle cx='4.5' cy='7' r='1.1' %s /><circle cx='4.5' cy='12' r='1.1' %s /><circle cx='4.5' cy='17' r='1.1' %s />", c, f, f, f)
+    end,
+    plug = function(c)
+        return string.format("<path d='M9 3.5v4.5M15 3.5v4.5M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8zM12 16.5v4' %s />", c)
+    end,
+    menu = function(c)
+        return string.format("<path d='M4 7h16M4 12h16M4 17h16' %s />", c)
+    end,
+    upload = function(c)
+        return string.format("<path d='M12 15.5V4.5M7.5 9L12 4.5 16.5 9M4.5 15.5v2.2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.2' %s />", c)
+    end,
 }
 
 -- Ponte automática de glifos Nerd Font MDI legados -> nomes semânticos Rounded 2.0px
-local GLYPH_MAP: { [string]: string } = {
+local GLYPH_BRIDGE: { [string]: string } = {
     ["󰅖"] = "close", ["✕"] = "close", ["×"] = "close",
     ["󰍉"] = "search", ["󰄬"] = "check", ["󰐕"] = "plus", ["󰍴"] = "minus",
     ["󰁔"] = "chevron_left", ["󰁌"] = "chevron_left", ["󰅁"] = "chevron_left", ["󰅂"] = "chevron_right", ["󰅀"] = "chevron_down", ["󰁅"] = "chevron_down", ["󰅃"] = "chevron_up", ["󰁝"] = "chevron_up",
@@ -454,6 +598,41 @@ local GLYPH_MAP: { [string]: string } = {
     ["󰚩"] = "bot", ["󰗊"] = "translate",
     ["󰖙"] = "weather_sun", ["󰖐"] = "weather_cloud", ["󰖕"] = "weather_partly",
     ["󰖗"] = "weather_rain", ["󰖖"] = "weather_rain", ["󰖓"] = "weather_storm", ["󰖘"] = "weather_snow", ["󰖑"] = "weather_fog",
+    -- Wave 2: cobertura completa de glifos PUA em overlays/ e settings/
+    ["󰀉"] = "warning", ["󰁆"] = "arrow_down", ["󰁍"] = "arrow_up", ["󰁞"] = "arrow_up",
+    ["󰂃"] = "battery_low", ["󰂏"] = "leaf", ["󰂑"] = "heart", ["󰃢"] = "eraser", ["󰃶"] = "calendar",
+    ["󰄉"] = "timer", ["󰄛"] = "qr", ["󰄱"] = "square", ["󰄲"] = "check_square",
+    ["󰅍"] = "copy", ["󰅙"] = "close", ["󰅚"] = "alert_circle", ["󰅩"] = "code", ["󰅴"] = "sparkles",
+    ["󰆍"] = "terminal", ["󰆤"] = "sliders", ["󰇄"] = "monitor", ["󰇮"] = "mail",
+    ["󰈈"] = "eye", ["󰈉"] = "eye_off", ["󰈦"] = "file", ["󰈮"] = "code",
+    ["󰈲"] = "filter", ["󰈳"] = "filter_off", ["󰈹"] = "globe", ["󰉈"] = "layers", ["󰉍"] = "folder_down",
+    ["󰊓"] = "maximize", ["󰊗"] = "gamepad", ["󰊠"] = "sparkles", ["󰊯"] = "globe", ["󰋽"] = "info",
+    ["󰌑"] = "chevron_left", ["󰌢"] = "laptop", ["󰌷"] = "link", ["󰌽"] = "terminal",
+    ["󰍁"] = "lock", ["󰍎"] = "map_pin", ["󰍜"] = "menu", ["󰍡"] = "message", ["󰍽"] = "mouse",
+    ["󰎟"] = "trash_empty", ["󰎤"] = "grid", ["󰎦"] = "keyboard", ["󰎧"] = "grid", ["󰎪"] = "grid",
+    ["󰎭"] = "grid", ["󰎱"] = "grid", ["󰎳"] = "grid", ["󰎶"] = "grid", ["󰎹"] = "grid", ["󰎼"] = "grid",
+    ["󰏌"] = "external", ["󰏰"] = "battery", ["󰏲"] = "smartphone", ["󰐎"] = "media_play",
+    ["󰑊"] = "video", ["󰑕"] = "pencil", ["󰑖"] = "repeat",
+    ["󰒃"] = "square", ["󰒅"] = "camera", ["󰒍"] = "layers", ["󰒝"] = "shuffle",
+    ["󰒺"] = "list", ["󰓄"] = "sliders", ["󰓇"] = "music", ["󰓓"] = "gamepad",
+    ["󰓡"] = "panel_top", ["󰓥"] = "speaker", ["󰓦"] = "refresh", ["󰓩"] = "terminal",
+    ["󰔄"] = "thermometer", ["󰔅"] = "thermometer", ["󰔎"] = "moon", ["󰔏"] = "thermometer",
+    ["󰔚"] = "sparkles", ["󰔛"] = "timer", ["󰕌"] = "undo", ["󰕧"] = "video", ["󰕲"] = "video",
+    ["󰕷"] = "code", ["󰕼"] = "video", ["󰖂"] = "shield", ["󰖚"] = "sunrise", ["󰖝"] = "wind",
+    ["󰖰"] = "minimize", ["󰗽"] = "logout", ["󰘍"] = "sliders", ["󰘖"] = "minimize", ["󰘦"] = "code",
+    ["󰙅"] = "sliders", ["󰙯"] = "message", ["󰙾"] = "weather_rain", ["󰚌"] = "close", ["󰚥"] = "plug",
+    ["󰛀"] = "upload", ["󰛖"] = "pencil", ["󰛫"] = "folder", ["󰛴"] = "arrow_down",
+    ["󰝛"] = "music", ["󰝤"] = "square", ["󰝰"] = "folder_open", ["󰟀"] = "layers",
+    ["󰠃"] = "music", ["󰠮"] = "pencil", ["󰠳"] = "eject", ["󰡄"] = "bot", ["󰡊"] = "layers",
+    ["󰢮"] = "gpu", ["󰢻"] = "battery", ["󰣆"] = "window", ["󰣇"] = "layers",
+    ["󰤉"] = "layers", ["󰤩"] = "smartphone", ["󰤱"] = "pin_off", ["󰦨"] = "message",
+    ["󰧨"] = "monitor", ["󰨞"] = "code", ["󰩠"] = "globe", ["󰩨"] = "maximize", ["󰩹"] = "trash_empty",
+    ["󰪚"] = "sliders", ["󰬁"] = "code", ["󰬚"] = "keyboard", ["󰭹"] = "message", ["󰯬"] = "translate",
+    ["󰳝"] = "highlighter", ["󰴪"] = "rewind", ["󰵱"] = "fast_forward", ["󰸗"] = "calendar",
+    ["󰺕"] = "sliders", ["󰻠"] = "clock", ["󰽉"] = "search", ["󰿩"] = "grid",
+    ["󱁐"] = "keyboard", ["󱂪"] = "dock", ["󱂫"] = "dock", ["󱊞"] = "usb", ["󱎫"] = "stopwatch",
+    ["󱐋"] = "bolt", ["󱓧"] = "palette", ["󱓷"] = "file", ["󱔓"] = "dock",
+    ["󱚝"] = "sparkles", ["󱚤"] = "bot", ["󱫡"] = "timer",
 }
 
 function Icons.has(name: string): boolean
@@ -467,7 +646,7 @@ function Icons.from_glyph(glyph: string?): string?
     if Icons.has(glyph) then
         return glyph
     end
-    return GLYPH_MAP[glyph]
+    return GLYPH_BRIDGE[glyph]
 end
 
 function Icons.names(): { string }

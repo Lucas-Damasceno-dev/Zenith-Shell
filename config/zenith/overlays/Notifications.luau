@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -124,7 +125,7 @@ local function NotificationsOverlay()
         end
     end
 
-    local title_icon = if dnd then "󰂛" elseif critical_count > 0 then "󰀦" else "󰂚"
+    local title_icon = if dnd then "bell_off" elseif critical_count > 0 then "warning" else "bell"
     local title_sub = if not daemon then "Desativada"
         else string.format(
             "%d %s%s%s",
@@ -136,8 +137,8 @@ local function NotificationsOverlay()
     local body: { any } = {
         Overlay.title(title_icon, "Notificações", title_sub, true),
         Zenith.Box({ direction = "row", gap = 8, width = "100%", children = {
-            Overlay.button("notifications_dnd", if dnd then "󰂛" else "󰂚", if dnd then "DND ativo" else "Não perturbe", if is_preview then nil else "notification:toggle_dnd", { accent = dnd, grow = true }),
-            Overlay.button("notifications_clear", "󰎟", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = true }),
+            Overlay.button("notifications_dnd", if dnd then "bell_off" else "bell", if dnd then "DND ativo" else "Não perturbe", if is_preview then nil else "notification:toggle_dnd", { accent = dnd, grow = true }),
+            Overlay.button("notifications_clear", "trash_empty", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = true }),
         } }),
     }
 
@@ -239,7 +240,7 @@ local function NotificationsOverlay()
             height = GROUP_HEADER_H,
             padding = { horizontal = 8, vertical = 2 },
             children = {
-                Zenith.Text({ text = "󰄲", font_size = Theme.font.caption, color = Theme.primary }),
+                Icons.node("layers", Theme.font.caption, Theme.primary),
                 Zenith.Text({ text = app, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
                 Zenith.Box({
                     padding = { horizontal = 6, vertical = 2 },
@@ -274,7 +275,7 @@ local function NotificationsOverlay()
             table.insert(header, Zenith.Box({ flex_grow = 1 }))
             table.insert(header, Zenith.Text({ text = when(n), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }))
             if id then
-                table.insert(header, Overlay.icon_button("notification_forget_" .. tostring(row_idx), "󰅖", if is_preview then nil else "notification:forget:" .. tostring(id), "Dispensar"))
+                table.insert(header, Overlay.icon_button("notification_forget_" .. tostring(row_idx), "close", if is_preview then nil else "notification:forget:" .. tostring(id), "Dispensar"))
             end
             local lines: { any } = {
                 Zenith.Box({ direction = "row", align_items = "center", gap = 6, width = "100%", children = header }),
@@ -294,7 +295,7 @@ local function NotificationsOverlay()
     local base_h = PAD_Y + TITLE_H + BTN_ROW_H + 2 * GAP + (if #items > 0 then (SEARCH_H + FILTER_H + 2 * GAP) else 0)
     local win_height = 0
     if #rows == 0 then
-        local empty_icon = if not daemon then "󰂜" elseif filter_mode == "critical" then "󰀦" else "󰂜"
+        local empty_icon = if not daemon then "bell" elseif filter_mode == "critical" then "warning" else "bell"
         local empty_msg = if not daemon then "Central desativada"
             elseif query ~= "" then "Sem resultados"
             elseif filter_mode == "critical" then "Sem alertas críticos"

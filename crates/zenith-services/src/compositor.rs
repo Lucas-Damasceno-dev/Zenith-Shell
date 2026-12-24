@@ -58,6 +58,15 @@ pub struct CompositorInfo {
     pub supports_hypr_config: bool,
 }
 
+/// Ação agnóstica de gerenciamento de janela ativa no compositor Wayland.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WindowAction {
+    CloseActive,
+    ToggleFloating,
+    ToggleFullscreen,
+    MoveToWorkspace(i32),
+}
+
 pub struct CompositorService;
 
 impl CompositorService {
@@ -185,6 +194,71 @@ impl CompositorService {
             }
             CompositorKind::GenericWayland => Err("generic wayland does not expose window focus IPC".to_string()),
         }
+    }
+
+    /// Executa uma ação de gerenciamento de janela ativa no compositor detectado.
+    pub fn dispatch_window_action(action: WindowAction) -> Result<(), String> {
+        Self::dispatch_window_action_for(Self::detect(), action)
+    }
+
+    fn dispatch_window_action_for(kind: CompositorKind, action: WindowAction) -> Result<(), String> {
+        match kind {
+            CompositorKind::Hyprland => {
+                let (dispatcher, arg) = build_hypr_window_action_dispatch(action);
+                HyprlandService::dispatch(dispatcher, &arg)
+            }
+            CompositorKind::Sway => {
+                let cmd = build_sway_window_action_cmd(action);
+                sway_ipc_query(0, &cmd)
+                    .map(|_| ())
+                    .ok_or_else(|| "sway IPC unavailable".to_string())
+            }
+            CompositorKind::Niri => {
+                let req = build_niri_window_action_req(action);
+                niri_query(&req)
+                    .map(|_| ())
+                    .ok_or_else(|| "niri IPC unavailable".to_string())
+            }
+            CompositorKind::GenericWayland => {
+                Err("nenhum compositor Wayland suportado detectado".to_string())
+            }
+        }
+    }
+}
+
+/// Constrói o dispatcher e argumento do Hyprland para uma `WindowAction`.
+pub fn build_hypr_window_action_dispatch(action: WindowAction) -> (&'static str, String) {
+    match action {
+        WindowAction::CloseActive => ("killactive", String::new()),
+        WindowAction::ToggleFloating => ("togglefloating", String::new()),
+        WindowAction::ToggleFullscreen => ("fullscreen", "0".to_string()),
+        WindowAction::MoveToWorkspace(n) => ("movetoworkspace", n.to_string()),
+    }
+}
+
+/// Constrói o comando i3-IPC/Sway (`RUN_COMMAND`) para uma `WindowAction`.
+pub fn build_sway_window_action_cmd(action: WindowAction) -> String {
+    match action {
+        WindowAction::CloseActive => "kill".to_string(),
+        WindowAction::ToggleFloating => "floating toggle".to_string(),
+        WindowAction::ToggleFullscreen => "fullscreen toggle".to_string(),
+        WindowAction::MoveToWorkspace(n) => format!("move container to workspace number {n}"),
+    }
+}
+
+/// Constrói a linha JSON de requisição IPC do Niri para uma `WindowAction`.
+pub fn build_niri_window_action_req(action: WindowAction) -> String {
+    match action {
+        WindowAction::CloseActive => r#"{"Action":{"CloseWindow":{"id":null}}}"#.to_string(),
+        WindowAction::ToggleFloating => {
+            r#"{"Action":{"ToggleWindowFloating":{"id":null}}}"#.to_string()
+        }
+        WindowAction::ToggleFullscreen => {
+            r#"{"Action":{"FullscreenWindow":{"id":null}}}"#.to_string()
+        }
+        WindowAction::MoveToWorkspace(n) => format!(
+            r#"{{"Action":{{"MoveWindowToWorkspace":{{"window_id":null,"reference":{{"Index":{n}}},"focus":false}}}}}}"#
+        ),
     }
 }
 
@@ -856,5 +930,80 @@ mod tests {
             build_sway_focus_window_cmd("abc").unwrap_err(),
             "invalid sway con_id"
         );
+    }
+
+    #[test]
+    fn test_window_action_builders_and_generic_wayland() {
+        // Hyprland
+        assert_eq!(
+            build_hypr_window_action_dispatch(WindowAction::CloseActive),
+            ("killactive", String::new())
+        );
+        assert_eq!(
+            build_hypr_window_action_dispatch(WindowAction::ToggleFloating),
+            ("togglefloating", String::new())
+        );
+        assert_eq!(
+            build_hypr_window_action_dispatch(WindowAction::ToggleFullscreen),
+            ("fullscreen", "0".to_string())
+        );
+        assert_eq!(
+            build_hypr_window_action_dispatch(WindowAction::MoveToWorkspace(4)),
+            ("movetoworkspace", "4".to_string())
+        );
+
+        // Sway
+        assert_eq!(build_sway_window_action_cmd(WindowAction::CloseActive), "kill");
+        assert_eq!(
+            build_sway_window_action_cmd(WindowAction::ToggleFloating),
+            "floating toggle"
+        );
+        assert_eq!(
+            build_sway_window_action_cmd(WindowAction::ToggleFullscreen),
+            "fullscreen toggle"
+        );
+        assert_eq!(
+            build_sway_window_action_cmd(WindowAction::MoveToWorkspace(4)),
+            "move container to workspace number 4"
+        );
+
+        // Niri (string exata + JSON válido)
+        let niri_cases = [
+            (
+                WindowAction::CloseActive,
+                r#"{"Action":{"CloseWindow":{"id":null}}}"#,
+            ),
+            (
+                WindowAction::ToggleFloating,
+                r#"{"Action":{"ToggleWindowFloating":{"id":null}}}"#,
+            ),
+            (
+                WindowAction::ToggleFullscreen,
+                r#"{"Action":{"FullscreenWindow":{"id":null}}}"#,
+            ),
+            (
+                WindowAction::MoveToWorkspace(4),
+                r#"{"Action":{"MoveWindowToWorkspace":{"window_id":null,"reference":{"Index":4},"focus":false}}}"#,
+            ),
+        ];
+        for (action, expected) in niri_cases {
+            let req = build_niri_window_action_req(action);
+            assert_eq!(req, expected);
+            let parsed: Value = serde_json::from_str(&req).expect("niri request must be valid JSON");
+            assert!(parsed.get("Action").is_some());
+        }
+
+        // GenericWayland (compositor não suportado)
+        for action in [
+            WindowAction::CloseActive,
+            WindowAction::ToggleFloating,
+            WindowAction::ToggleFullscreen,
+            WindowAction::MoveToWorkspace(2),
+        ] {
+            let err =
+                CompositorService::dispatch_window_action_for(CompositorKind::GenericWayland, action)
+                    .unwrap_err();
+            assert_eq!(err, "nenhum compositor Wayland suportado detectado");
+        }
     }
 }

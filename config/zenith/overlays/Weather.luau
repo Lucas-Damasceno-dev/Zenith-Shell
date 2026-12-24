@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 local Common = Zenith.import("bar/common")
@@ -37,21 +38,21 @@ local METRICS_ROW_H = 46
 
 -- Amostras isoladas estritamente para o modo de prévia (Overlay.is_preview)
 local SAMPLE_HOURLY = {
-    { hour = "14:00", icon = "󰖙", temp = "25°", rain = "0%", rain_val = 0 },
-    { hour = "15:00", icon = "󰖕", temp = "26°", rain = "10%", rain_val = 10 },
-    { hour = "16:00", icon = "󰖐", temp = "24°", rain = "40%", rain_val = 40 },
-    { hour = "17:00", icon = "󰙾", temp = "22°", rain = "70%", rain_val = 70 },
-    { hour = "18:00", icon = "󰖕", temp = "21°", rain = "20%", rain_val = 20 },
+    { hour = "14:00", icon = "weather_sun", temp = "25°", rain = "0%", rain_val = 0 },
+    { hour = "15:00", icon = "weather_partly", temp = "26°", rain = "10%", rain_val = 10 },
+    { hour = "16:00", icon = "weather_cloud", temp = "24°", rain = "40%", rain_val = 40 },
+    { hour = "17:00", icon = "weather_rain", temp = "22°", rain = "70%", rain_val = 70 },
+    { hour = "18:00", icon = "weather_partly", temp = "21°", rain = "20%", rain_val = 20 },
 }
 
 local SAMPLE_DAILY = {
-    { day = "Hoje", icon = "󰖕", low = "19°", high = "26°", rain_val = 40, low_val = 19, high_val = 26 },
-    { day = "Seg", icon = "󰖙", low = "18°", high = "27°", rain_val = 10, low_val = 18, high_val = 27 },
-    { day = "Ter", icon = "󰖐", low = "19°", high = "25°", rain_val = 60, low_val = 19, high_val = 25 },
-    { day = "Qua", icon = "󰙾", low = "17°", high = "22°", rain_val = 85, low_val = 17, high_val = 22 },
-    { day = "Qui", icon = "󰖕", low = "16°", high = "23°", rain_val = 30, low_val = 16, high_val = 23 },
-    { day = "Sex", icon = "󰖙", low = "17°", high = "25°", rain_val = 0, low_val = 17, high_val = 25 },
-    { day = "Sáb", icon = "󰖙", low = "18°", high = "28°", rain_val = 0, low_val = 18, high_val = 28 },
+    { day = "Hoje", icon = "weather_partly", low = "19°", high = "26°", rain_val = 40, low_val = 19, high_val = 26 },
+    { day = "Seg", icon = "weather_sun", low = "18°", high = "27°", rain_val = 10, low_val = 18, high_val = 27 },
+    { day = "Ter", icon = "weather_cloud", low = "19°", high = "25°", rain_val = 60, low_val = 19, high_val = 25 },
+    { day = "Qua", icon = "weather_rain", low = "17°", high = "22°", rain_val = 85, low_val = 17, high_val = 22 },
+    { day = "Qui", icon = "weather_partly", low = "16°", high = "23°", rain_val = 30, low_val = 16, high_val = 23 },
+    { day = "Sex", icon = "weather_sun", low = "17°", high = "25°", rain_val = 0, low_val = 17, high_val = 25 },
+    { day = "Sáb", icon = "weather_sun", low = "18°", high = "28°", rain_val = 0, low_val = 18, high_val = 28 },
 }
 
 local PRESET_CITIES = {
@@ -96,11 +97,7 @@ local function metric_pill(id: string, icon: string, label: string, value: strin
                 border_radius = Theme.radius.sm,
                 background = Theme.alpha(icon_color, 0.16),
                 children = {
-                    Zenith.Text({
-                        text = icon,
-                        font_size = Theme.font.body,
-                        color = icon_color,
-                    }),
+                    Icons.node(icon, Theme.font.body, icon_color),
                 },
             }),
             Zenith.Box({
@@ -135,12 +132,12 @@ end
 local function WeatherOverlay(): any
     local is_prev = Overlay.is_preview()
     local snap = if is_prev
-        then { temp = 24.5, condition = "Parcialmente nublado", icon = "󰖕", city = "São Paulo" }
+        then { temp = 24.5, condition = "Parcialmente nublado", icon = "weather_partly", city = "São Paulo" }
         else (Common.service("Weather") or {})
 
     local temp = tonumber(snap.temp)
     local condition = tostring(snap.condition or "")
-    local icon = tostring(snap.icon or "󰖐")
+    local icon = tostring(snap.icon or "weather_cloud")
     local city_configured = tostring(Store.get("services.weatherCity", "") or "")
     local city = tostring(snap.city or city_configured)
     local units = tostring(Store.get("services.weatherUnits", "metric") or "metric")
@@ -165,11 +162,7 @@ local function WeatherOverlay(): any
                 align_items = "center",
                 gap = 6,
                 children = {
-                    Zenith.Text({
-                        text = "󰍎",
-                        font_size = Theme.font.title,
-                        color = Theme.primary,
-                    }),
+                    Icons.node("map_pin", Theme.font.title, Theme.primary),
                     Zenith.Text({
                         id = "weather_location_title",
                         text = location_text,
@@ -205,11 +198,7 @@ local function WeatherOverlay(): any
                             Store.set("ephemeral:weather.tab", 0)
                         end,
                         children = {
-                            Zenith.Text({
-                                text = "󰖐",
-                                font_size = Theme.font.label,
-                                color = if current_tab == 0 then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node("weather_cloud", Theme.font.label, if current_tab == 0 then Theme.primary else Theme.text_muted),
                             Zenith.Text({
                                 text = "Previsão",
                                 font_size = Theme.font.label,
@@ -237,11 +226,7 @@ local function WeatherOverlay(): any
                             Store.set("ephemeral:weather.tab", 1)
                         end,
                         children = {
-                            Zenith.Text({
-                                text = "󰒓",
-                                font_size = Theme.font.label,
-                                color = if current_tab == 1 then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node("settings", Theme.font.label, if current_tab == 1 then Theme.primary else Theme.text_muted),
                             Zenith.Text({
                                 text = "Opções",
                                 font_size = Theme.font.label,
@@ -251,9 +236,9 @@ local function WeatherOverlay(): any
                         },
                     }),
                     -- Botão de Atualização
-                    Overlay.icon_button("weather_btn_refresh", "󰑐", if is_prev then nil else "weather:refresh", "Atualizar"),
+                    Overlay.icon_button("weather_btn_refresh", "refresh", if is_prev then nil else "weather:refresh", "Atualizar"),
                     -- Botão de Fechar
-                    Overlay.icon_button("weather_btn_close", "󰅖", "popup:close", "Fechar"),
+                    Overlay.icon_button("weather_btn_close", "close", "popup:close", "Fechar"),
                 },
             }),
         },
@@ -266,8 +251,8 @@ local function WeatherOverlay(): any
     -- ── ABA 0: DASHBOARD / PREVISÃO & MÉTRICAS ──
     if current_tab == 0 then
         if not is_prev and (temp == nil or condition == "") then
-            table.insert(content_children, Overlay.empty("󰖐", "Sem dados de clima"))
-            table.insert(content_children, Overlay.button("weather_btn_retry", "󰑐", "Atualizar", "weather:refresh"))
+            table.insert(content_children, Overlay.empty("weather_cloud", "Sem dados de clima"))
+            table.insert(content_children, Overlay.button("weather_btn_retry", "refresh", "Atualizar", "weather:refresh"))
         else
             local feels_like = if is_prev then 25 else (if snap.feels_like ~= nil then tonumber(snap.feels_like) else nil)
             local humidity = if is_prev then 68 else (if snap.humidity ~= nil then tonumber(snap.humidity) else nil)
@@ -359,12 +344,7 @@ local function WeatherOverlay(): any
                         gap = 12,
                         width = "100%",
                         children = {
-                            Zenith.Text({
-                                id = "weather_hero_icon",
-                                text = icon,
-                                font_size = Theme.font.display * 2,
-                                color = Theme.primary,
-                            }),
+                            Icons.resolve(icon, Theme.font.display * 2, Theme.primary, "weather_hero_icon"),
                             Zenith.Text({
                                 id = "weather_hero_temp",
                                 text = temp_str,
@@ -425,7 +405,7 @@ local function WeatherOverlay(): any
                 for idx, h in ipairs(active_hourly) do
                     if idx > 5 then break end
                     local h_time = if is_prev then h.hour else (h.time or "--:--")
-                    local h_icon = h.icon or "󰖐"
+                    local h_icon = h.icon or "weather_cloud"
                     local h_temp = if is_prev
                         then h.temp
                         else (if h.temp ~= nil then string.format("%d°", math.floor(tonumber(h.temp) or 0 + 0.5)) else "--°")
@@ -445,11 +425,7 @@ local function WeatherOverlay(): any
                                 font_size = Theme.font.caption,
                                 color = Theme.text_muted,
                             }),
-                            Zenith.Text({
-                                text = h_icon,
-                                font_size = Theme.font.title,
-                                color = Theme.primary,
-                            }),
+                            Icons.resolve(h_icon, Theme.font.title, Theme.primary),
                             Zenith.Text({
                                 text = h_temp,
                                 font_family = Theme.mono,
@@ -501,7 +477,7 @@ local function WeatherOverlay(): any
                 local daily_items: { any } = {}
                 for idx, d in ipairs(active_daily) do
                     local d_day = d.day or "--"
-                    local d_icon = d.icon or "󰖐"
+                    local d_icon = d.icon or "weather_cloud"
                     local d_low = if is_prev
                         then d.low
                         else (if d.min ~= nil then string.format("%d°", math.floor(tonumber(d.min) or 0 + 0.5)) else "--°")
@@ -525,12 +501,7 @@ local function WeatherOverlay(): any
                                 color = if d_day == "Hoje" then Theme.primary else Theme.text,
                                 width = 32,
                             }),
-                            Zenith.Text({
-                                text = d_icon,
-                                font_size = Theme.font.label,
-                                color = Theme.primary,
-                                width = 16,
-                            }),
+                            Icons.resolve(d_icon, Theme.font.label, Theme.primary),
                             Zenith.Text({
                                 text = if d_rain_val > 0 then tostring(d_rain_val) .. "%" else "",
                                 font_family = Theme.mono,
@@ -636,34 +607,34 @@ local function WeatherOverlay(): any
 
             if feels_like ~= nil then
                 local fl_val = string.format("%d%s", math.floor(feels_like + 0.5), unit)
-                table.insert(pills, metric_pill("weather_pill_feels", "󰔄", "SENSAÇÃO", fl_val, Theme.primary, "Sensação: " .. fl_val))
+                table.insert(pills, metric_pill("weather_pill_feels", "thermometer", "SENSAÇÃO", fl_val, Theme.primary, "Sensação: " .. fl_val))
             end
 
             if wind_kmh ~= nil then
                 local w_unit = if units == "imperial" then "mph" else "km/h"
                 local w_val = string.format("%d %s", math.floor(wind_kmh + 0.5), w_unit)
                 local w_tip = "Vento: " .. w_val .. (if wind_dir then (" (" .. wind_dir .. ")") else "")
-                table.insert(pills, metric_pill("weather_pill_wind", "󰖝", "VENTO", w_val, Theme.secondary, w_tip))
+                table.insert(pills, metric_pill("weather_pill_wind", "wind", "VENTO", w_val, Theme.secondary, w_tip))
             end
 
             if humidity ~= nil then
                 local h_val = string.format("%d%%", humidity)
-                table.insert(pills, metric_pill("weather_pill_humidity", "󰖕", "UMIDADE", h_val, Theme.tertiary, "Umidade: " .. h_val))
+                table.insert(pills, metric_pill("weather_pill_humidity", "droplet", "UMIDADE", h_val, Theme.tertiary, "Umidade: " .. h_val))
             end
 
             if uv ~= nil then
                 local uv_val = tostring(uv)
-                table.insert(pills, metric_pill("weather_pill_uv", "󰖙", "ÍNDICE UV", uv_val, Theme.warning, "UV: " .. uv_val))
+                table.insert(pills, metric_pill("weather_pill_uv", "weather_sun", "ÍNDICE UV", uv_val, Theme.warning, "UV: " .. uv_val))
             end
 
             if pressure ~= nil then
                 local p_val = string.format("%d hPa", math.floor(pressure + 0.5))
-                table.insert(pills, metric_pill("weather_pill_pressure", "󰖖", "PRESSÃO", p_val, Theme.primary, "Pressão: " .. p_val))
+                table.insert(pills, metric_pill("weather_pill_pressure", "gauge", "PRESSÃO", p_val, Theme.primary, "Pressão: " .. p_val))
             end
 
             if sunrise ~= nil or sunset ~= nil then
                 local s_val = (sunrise or "--:--") .. " • " .. (sunset or "--:--")
-                table.insert(pills, metric_pill("weather_pill_sun", "󰖚", "SOL", s_val, Theme.warning, "Sol: " .. (sunrise or "--:--") .. " – " .. (sunset or "--:--")))
+                table.insert(pills, metric_pill("weather_pill_sun", "sunrise", "SOL", s_val, Theme.warning, "Sol: " .. (sunrise or "--:--") .. " – " .. (sunset or "--:--")))
             end
 
             if #pills > 0 then
@@ -716,7 +687,7 @@ local function WeatherOverlay(): any
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("weather_btn_apply_city", "󰍎", "Aplicar", function()
+                Overlay.button("weather_btn_apply_city", "map_pin", "Aplicar", function()
                     if not is_prev then
                         local chosen = tostring(Store.get("ephemeral:weather.city_input", "") or "")
                         Store.set("services.weatherCity", chosen)
@@ -724,7 +695,7 @@ local function WeatherOverlay(): any
                         Store.set("ephemeral:weather.tab", 0)
                     end
                 end, { grow = true }),
-                Overlay.button("weather_btn_auto_ip", "󰖐", "Auto (IP)", function()
+                Overlay.button("weather_btn_auto_ip", "globe", "Auto (IP)", function()
                     if not is_prev then
                         Store.set("services.weatherCity", "")
                         Store.set("ephemeral:weather.city_input", "")
@@ -786,13 +757,13 @@ local function WeatherOverlay(): any
             gap = 8,
             width = "100%",
             children = {
-                Overlay.button("weather_unit_metric", "󰔄", "°C", function()
+                Overlay.button("weather_unit_metric", "thermometer", "°C", function()
                     if not is_prev then
                         Store.set("services.weatherUnits", "metric")
                         Zenith.action("weather:refresh")
                     end
                 end, { accent = units == "metric", grow = true }),
-                Overlay.button("weather_unit_imperial", "󰔅", "°F", function()
+                Overlay.button("weather_unit_imperial", "thermometer", "°F", function()
                     if not is_prev then
                         Store.set("services.weatherUnits", "imperial")
                         Zenith.action("weather:refresh")

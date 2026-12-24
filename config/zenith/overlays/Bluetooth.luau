@@ -7,6 +7,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -113,21 +114,21 @@ end)
 local function device_icon(name: string, connected: boolean): string
     local lower = string.lower(name)
     if string.find(lower, "fone", 1, true) or string.find(lower, "head", 1, true) or string.find(lower, "buds", 1, true) or string.find(lower, "airpod", 1, true) or string.find(lower, "wh-", 1, true) then
-        return "󰋋"
+        return "headphones"
     elseif string.find(lower, "teclado", 1, true) or string.find(lower, "keyboard", 1, true) or string.find(lower, "keychron", 1, true) then
-        return "󰌌"
+        return "keyboard"
     elseif string.find(lower, "mouse", 1, true) or string.find(lower, "trackpad", 1, true) then
-        return "󰍽"
+        return "mouse"
     elseif string.find(lower, "phone", 1, true) or string.find(lower, "galaxy", 1, true) or string.find(lower, "iphone", 1, true) or string.find(lower, "pixel", 1, true) then
-        return "󰄡"
+        return "smartphone"
     elseif string.find(lower, "caixa", 1, true) or string.find(lower, "speaker", 1, true) or string.find(lower, "jbl", 1, true) or string.find(lower, "soundbar", 1, true) then
-        return "󰕾"
+        return "speaker"
     elseif string.find(lower, "watch", 1, true) or string.find(lower, "band", 1, true) then
-        return "󰓥"
+        return "stopwatch"
     elseif string.find(lower, "control", 1, true) or string.find(lower, "gamepad", 1, true) or string.find(lower, "dualsense", 1, true) or string.find(lower, "xbox", 1, true) then
-        return "󰊴"
+        return "gamepad"
     end
-    return if connected then "󰂱" else "󰂯"
+    return if connected then "bluetooth" else "bluetooth"
 end
 
 local function BluetoothOverlay()
@@ -207,12 +208,12 @@ local function BluetoothOverlay()
         gap = 6,
         width = "100%",
         children = {
-            Overlay.button("bluetooth_power", if powered then "󰂯" else "󰂲", if powered then "Ligado" else "Desligado", if is_preview then nil else "bluetooth:toggle", { accent = powered, grow = true }),
-            Overlay.button("bluetooth_scan", if scanning then "󰑮" else "󰑐", if scanning then "Procurando…" else "Buscar", if is_preview then nil else scan_devices, { accent = scanning, grow = true }),
-            Overlay.button("bluetooth_filter", if filter_unnamed then "󰈲" else "󰈳", if filter_unnamed then "Filtrado" else "Todos", function()
+            Overlay.button("bluetooth_power", if powered then "bluetooth" else "bluetooth_off", if powered then "Ligado" else "Desligado", if is_preview then nil else "bluetooth:toggle", { accent = powered, grow = true }),
+            Overlay.button("bluetooth_scan", "refresh", if scanning then "Procurando…" else "Buscar", if is_preview then nil else scan_devices, { accent = scanning, grow = true }),
+            Overlay.button("bluetooth_filter", if filter_unnamed then "filter" else "filter_off", if filter_unnamed then "Filtrado" else "Todos", function()
                 Store.set("ephemeral:bluetooth.filter_unnamed", not filter_unnamed)
             end, { accent = filter_unnamed }),
-            Overlay.button("bluetooth_advanced", "󰒓", "Avançado", if is_preview then nil else ("cmd:" .. (function()
+            Overlay.button("bluetooth_advanced", "settings", "Avançado", if is_preview then nil else ("cmd:" .. (function()
                 local raw = tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl"))
                 local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
                 if env_term and env_term ~= "" and env_term ~= "foot" and raw == "foot -e bluetoothctl" then
@@ -225,7 +226,7 @@ local function BluetoothOverlay()
 
     local body: { any } = {
         Overlay.title(
-            if not powered then "󰂲" elseif #connected_list > 0 then "󰂱" else "󰂯",
+            if not powered then "bluetooth_off" else "bluetooth",
             "Bluetooth",
             status_desc
         ),
@@ -278,7 +279,7 @@ local function BluetoothOverlay()
                     },
                 })
             else
-                Overlay.icon_button("bluetooth_forget_" .. tostring(i), "󰅖", if is_preview then nil else handle_forget, "Esquecer")
+                Overlay.icon_button("bluetooth_forget_" .. tostring(i), "close", if is_preview then nil else handle_forget, "Esquecer")
 
             local battery_box: any = nil
             if battery > 0 then
@@ -287,11 +288,11 @@ local function BluetoothOverlay()
                     align_items = "center",
                     gap = 2,
                     children = {
-                        Zenith.Text({
-                            text = if is_low_battery then "󰁺" elseif battery > 80 then "󰁹" elseif battery > 40 then "󰁾" else "󰁻",
-                            font_size = Theme.font.caption,
-                            color = if is_low_battery then Theme.warning else Theme.text_muted,
-                        }),
+                        Icons.node(
+                            if is_low_battery then "battery_low" elseif battery > 80 then "battery" elseif battery > 40 then "battery_mid" else "battery_low",
+                            Theme.font.caption,
+                            if is_low_battery then Theme.warning else Theme.text_muted
+                        ),
                         Zenith.Text({
                             text = string.format("%d%%", battery),
                             font_size = Theme.font.caption,
@@ -307,7 +308,7 @@ local function BluetoothOverlay()
             table.insert(list_children, Overlay.item("bluetooth_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Text({ text = device_icon(tostring(d.name or mac), on), font_size = Theme.font.title, color = if on then Theme.primary else Theme.text_muted }),
+                        Icons.node(device_icon(tostring(d.name or mac), on), Theme.font.title, if on then Theme.primary else Theme.text_muted),
                         Zenith.Text({ text = tostring(d.name or mac), font_size = Theme.font.label, font_weight = if on then "bold" else "medium", color = Theme.text, truncate = true }),
                     } }),
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, children = {
@@ -343,14 +344,14 @@ local function BluetoothOverlay()
             end
         elseif #connected_list == 0 then
             table.insert(list_children, Overlay.label("Pareados"))
-            table.insert(list_children, Overlay.empty("󰂲", "Sem pareados"))
+            table.insert(list_children, Overlay.empty("bluetooth_off", "Sem pareados"))
         end
 
         -- Seção de Disponíveis
         if #available_list > 0 or scanning then
             table.insert(list_children, Overlay.label(string.format("Disponíveis (%d)", #available_list)))
             if #available_list == 0 and scanning then
-                table.insert(list_children, Overlay.empty("󰑮", "Buscando..."))
+                table.insert(list_children, Overlay.empty("refresh", "Buscando..."))
             else
                 for i, d in ipairs(available_list) do
                     local mac = d.mac
@@ -369,7 +370,7 @@ local function BluetoothOverlay()
                     table.insert(list_children, Overlay.item("bluetooth_avail_" .. tostring(i), {
                         Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                             Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                                Zenith.Text({ text = device_icon(tostring(d.name or mac), false), font_size = Theme.font.title, color = Theme.text_muted }),
+                                Icons.node(device_icon(tostring(d.name or mac), false), Theme.font.title, Theme.text_muted),
                                 Zenith.Text({ text = tostring(d.name or mac), font_size = Theme.font.label, font_weight = "medium", color = Theme.text, truncate = true }),
                             } }),
                             Zenith.Text({
@@ -390,7 +391,7 @@ local function BluetoothOverlay()
         table.insert(body, Overlay.list("bluetooth_devices_list", list_children))
     else
         table.insert(body, Overlay.empty("󰂲", "Adaptador Bluetooth desligado"))
-        table.insert(body, Overlay.button("bluetooth_turn_on", "󰂯", "Ligar", if is_preview then nil else "bluetooth:toggle", { accent = true, grow = true }))
+        table.insert(body, Overlay.button("bluetooth_turn_on", "bluetooth", "Ligar", if is_preview then nil else "bluetooth:toggle", { accent = true, grow = true }))
     end
 
     local win_height = 0

@@ -4,6 +4,7 @@
 -- e mixer de aplicativos pelos serviços nativos (AudioSource/AudioStreams; o engine fala com wpctl/pactl).
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
@@ -24,10 +25,10 @@ local EMPTY_H = 46 -- altura de Overlay.empty
 type AudioTab = "all" | "sink" | "source" | "mixer"
 
 local TABS: { { id: AudioTab, label: string, icon: string } } = {
-    { id = "all", label = "Tudo", icon = "󰓃" },
-    { id = "sink", label = "Saída", icon = "󰕾" },
-    { id = "source", label = "Entrada", icon = "󰍬" },
-    { id = "mixer", label = "Mixer", icon = "󰓄" },
+    { id = "all", label = "Tudo", icon = "sliders" },
+    { id = "sink", label = "Saída", icon = "volume" },
+    { id = "source", label = "Entrada", icon = "mic" },
+    { id = "mixer", label = "Mixer", icon = "sliders" },
 }
 
 -- Amostras isoladas estritamente para o modo de prévia (Overlay.is_preview)
@@ -121,7 +122,7 @@ local function AudioOverlay()
     if type(sinks) == "table" then
         for i, sink in ipairs(sinks) do
             local is_default = sink.is_default == true
-            table.insert(sink_rows, Overlay.button("audio_sink_" .. tostring(i), if is_default then "󰓃" else "󰕾",
+            table.insert(sink_rows, Overlay.button("audio_sink_" .. tostring(i), if is_default then "speaker" else "volume",
                 Strings.truncate(tostring(sink.name or ("Saída " .. tostring(i))), 34),
                 if is_preview then nil else "audio:set_sink:" .. tostring(sink.id), { accent = is_default }))
         end
@@ -150,11 +151,7 @@ local function AudioOverlay()
                 Store.set("ui.audio.tab", tab.id)
             end,
             children = {
-                Zenith.Text({
-                    text = tab.icon,
-                    font_size = Theme.font.caption,
-                    color = if is_sel then Theme.primary else Theme.text_muted,
-                }),
+                Icons.node(tab.icon, Theme.font.caption, if is_sel then Theme.primary else Theme.text_muted),
                 Zenith.Text({
                     text = tab.label,
                     font_size = Theme.font.caption,
@@ -182,7 +179,7 @@ local function AudioOverlay()
         on_scroll_up = function() step_volume(step, max_volume) end,
         on_scroll_down = function() step_volume(-step, max_volume) end,
         children = {
-            Overlay.button("audio_mute", if muted then "󰝟" else "󰕾", "", if is_preview then nil else "audio:toggle_mute", { accent = muted }),
+            Overlay.button("audio_mute", if muted then "volume_mute" else "volume", "", if is_preview then nil else "audio:toggle_mute", { accent = muted }),
             Zenith.Slider({
                 id = "audio_volume_slider",
                 min = 0,
@@ -221,7 +218,7 @@ local function AudioOverlay()
         gap = 10,
         width = "100%",
         children = {
-            Overlay.button("audio_source_mute", if mic_muted then "󰍭" else "󰍬", "", function()
+            Overlay.button("audio_source_mute", if mic_muted then "mic_off" else "mic", "", function()
                 if not is_preview then
                     Common.service("ToggleSourceMute")
                 end
@@ -282,7 +279,7 @@ local function AudioOverlay()
             background = Theme.surface_variant,
             border_radius = Theme.radius.sm,
             children = {
-                Overlay.button("audio_app_mute_" .. app_id, if app.muted then "󰝟" else "󰕾", "", function()
+                Overlay.button("audio_app_mute_" .. app_id, if app.muted then "volume_mute" else "volume", "", function()
                     if not is_preview then
                         Common.service("ToggleStreamMute", app.id)
                     end
@@ -312,7 +309,7 @@ local function AudioOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰕾", "Áudio", if muted then "Silenciado" else string.format("%d%%", volume)),
+        Overlay.title("volume", "Áudio", if muted then "Silenciado" else string.format("%d%%", volume)),
         tab_bar,
     }
 
@@ -323,7 +320,7 @@ local function AudioOverlay()
         table.insert(body, sink_slider_box)
         dynamic_content_h += LABEL_H + SLIDER_ROW_H + 2 * GAP
         if #sink_rows == 0 then
-            table.insert(body, Overlay.empty("󰓄", "Nenhuma saída"))
+            table.insert(body, Overlay.empty("sliders", "Nenhuma saída"))
             dynamic_content_h += EMPTY_H + GAP
         else
             table.insert(body, Overlay.list("audio_sinks_list", sink_rows))
@@ -344,7 +341,7 @@ local function AudioOverlay()
         if #mixer_rows == 0 then
             -- Altura fixa: Overlay.empty cresce (flex) e espremeria a lista rolável de saídas acima
             table.insert(body, Zenith.Box({ width = "100%", height = EMPTY_H, flex_shrink = 0, children = {
-                Overlay.empty("󰓄", "Sem apps de áudio"),
+                Overlay.empty("sliders", "Sem apps de áudio"),
             } }))
             dynamic_content_h += LABEL_H + EMPTY_H + 2 * GAP
         else

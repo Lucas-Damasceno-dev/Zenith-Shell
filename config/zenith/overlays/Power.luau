@@ -19,12 +19,12 @@ local PROFILES_H = 32 -- altura da linha de perfis de energia (Overlay.button) =
 local EMPTY_H = 46 -- altura de Overlay.empty
 
 local ACTIONS = {
-    { id = "lock", icon = "󰌾", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },
-    { id = "suspend", icon = "󰤄", label = "Suspender", hotkey = "u", action = "power:suspend", confirm = true },
-    { id = "logout", icon = "󰍃", label = "Encerrar sessão", hotkey = "e", action = "dispatch:exit:", confirm = true },
-    { id = "reboot", icon = "󰜉", label = "Reiniciar", hotkey = "r", action = "power:reboot", confirm = true },
-    { id = "poweroff", icon = "󰐥", label = "Desligar", hotkey = "s", action = "power:poweroff", confirm = true },
-    { id = "hibernate", icon = "󰒲", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
+    { id = "lock", icon = "lock", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },
+    { id = "suspend", icon = "suspend", label = "Suspender", hotkey = "u", action = "power:suspend", confirm = true },
+    { id = "logout", icon = "logout", label = "Encerrar sessão", hotkey = "e", action = "dispatch:exit:", confirm = true },
+    { id = "reboot", icon = "reboot", label = "Reiniciar", hotkey = "r", action = "power:reboot", confirm = true },
+    { id = "poweroff", icon = "power", label = "Desligar", hotkey = "s", action = "power:poweroff", confirm = true },
+    { id = "hibernate", icon = "moon", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
 }
 
 local function resolve_lock_action(): string
@@ -114,9 +114,9 @@ Keys.on("power", function(key: string): any
 end)
 
 local PROFILES = {
-    { id = "power-saver", icon = "󰾆", label = "Economia" },
-    { id = "balanced", icon = "󰾅", label = "Equilíbrio" },
-    { id = "performance", icon = "󰓅", label = "Desempenho" },
+    { id = "power-saver", icon = "leaf", label = "Economia" },
+    { id = "balanced", icon = "sliders", label = "Equilíbrio" },
+    { id = "performance", icon = "zap", label = "Desempenho" },
 }
 
 local function PowerOverlay()
@@ -158,10 +158,10 @@ local function PowerOverlay()
 
     local show_profiles = Store.get("overlays.power.show_profiles", true) ~= false
     local body: { any } = {
-        Overlay.title("󰐥", "Energia", if pending ~= "" then "Clique para confirmar" else nil),
+        Overlay.title("power", "Energia", if pending ~= "" then "Clique para confirmar" else nil),
     }
     if #buttons == 0 then
-        table.insert(body, Overlay.empty("󰐥", "Nenhuma ação ativa"))
+        table.insert(body, Overlay.empty("power", "Nenhuma ação ativa"))
     else
         for i = 1, #buttons, 2 do
             local row_children = { buttons[i] }

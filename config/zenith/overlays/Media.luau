@@ -5,6 +5,7 @@
 -- shuffle/loop, volume rápido e com passos, copiar info e letras sincronizadas.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -314,7 +315,7 @@ local function MediaOverlay()
     local copied_toast = Store.get("ephemeral:media.copied", false) == true
 
     local body: { any } = {
-        Overlay.title("󰝚", "Mídia", if available then player_label(snap.player_name) else nil),
+        Overlay.title("music", "Mídia", if available then player_label(snap.player_name) else nil),
     }
 
     local player_cmd = ""
@@ -403,7 +404,7 @@ local function MediaOverlay()
                 border_color = Theme.alpha(ambient_color, 0.35),
                 border_radius = Theme.radius.md,
                 children = {
-                    Zenith.Text({ text = "󰝚", font_size = Theme.font.display, color = ambient_color }),
+                    Icons.node("music", Theme.font.display, ambient_color),
                 },
             })
         end
@@ -554,13 +555,13 @@ local function MediaOverlay()
             children = {
                 -- Transporte só com ícones, colunas iguais (7 rótulos não cabiam: "Pró…" vazava);
                 -- ±10 s com ícones próprios (antes repetiam o de faixa anterior/próxima)
-                Overlay.button("media_shuffle", "󰒝", "", if is_prev then nil else "media:shuffle", { grow = true }),
-                Overlay.button("media_step_back", "󰴪", "", if is_prev then nil else "media:seek_back", { grow = true }),
-                Overlay.button("media_prev", "󰒮", "", if is_prev then nil else "media:previous", { grow = true }),
-                Overlay.button("media_toggle", if playing then "󰏤" else "󰐊", "", if is_prev then nil else "media:play_pause", { accent = true, grow = true }),
-                Overlay.button("media_next", "󰒭", "", if is_prev then nil else "media:next", { grow = true }),
-                Overlay.button("media_step_fwd", "󰵱", "", if is_prev then nil else "media:seek_forward", { grow = true }),
-                Overlay.button("media_loop", "󰑖", "", if is_prev then nil else "media:loop", { grow = true }),
+                Overlay.button("media_shuffle", "shuffle", "", if is_prev then nil else "media:shuffle", { grow = true }),
+                Overlay.button("media_step_back", "rewind", "", if is_prev then nil else "media:seek_back", { grow = true }),
+                Overlay.button("media_prev", "media_prev", "", if is_prev then nil else "media:previous", { grow = true }),
+                Overlay.button("media_toggle", if playing then "media_pause" else "media_play", "", if is_prev then nil else "media:play_pause", { accent = true, grow = true }),
+                Overlay.button("media_next", "media_next", "", if is_prev then nil else "media:next", { grow = true }),
+                Overlay.button("media_step_fwd", "fast_forward", "", if is_prev then nil else "media:seek_forward", { grow = true }),
+                Overlay.button("media_loop", "repeat", "", if is_prev then nil else "media:loop", { grow = true }),
             },
         }))
 
@@ -576,15 +577,15 @@ local function MediaOverlay()
             gap = 6,
             width = "100%",
             children = {
-                Overlay.button("media_copy_info", if copied_toast then "󰄬" else "󰆏", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
+                Overlay.button("media_copy_info", if copied_toast then "check" else "copy", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
                     local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
                     Zenith.action("copy:" .. txt)
                     Store.set("ephemeral:media.copied", true)
                 end, { grow = true, accent = copied_toast }),
-                Overlay.button("media_lyrics_toggle", "󰎆", if show_lyrics then "Fechar" else "Letra", function()
+                Overlay.button("media_lyrics_toggle", "music", if show_lyrics then "Fechar" else "Letra", function()
                     Store.set("ui.media.show_lyrics", not show_lyrics)
                 end, { grow = false, accent = show_lyrics }),
-                Overlay.button("media_vol_shortcut", if vol_muted then "󰝟" else "󰕾", string.format("%d%%", math.floor(vol)), if is_prev then nil else "popup:toggle:audio", { grow = false }),
+                Overlay.button("media_vol_shortcut", if vol_muted then "volume_mute" else "volume", string.format("%d%%", math.floor(vol)), if is_prev then nil else "popup:toggle:audio", { grow = false }),
             },
         }))
 
@@ -776,14 +777,14 @@ local function MediaOverlay()
             }))
         end
     else
-        table.insert(body, Overlay.empty("󰝚", "Sem player ativo"))
+        table.insert(body, Overlay.empty("music", "Sem player ativo"))
         player_cmd = tostring(Store.get("overlays.media.player_command", "spotify") or "")
         player_cmd = string.gsub(player_cmd, "^%s+", "")
         player_cmd = string.gsub(player_cmd, "%s+$", "")
         if player_cmd ~= "" then
             -- Comando completo fornecido pelo usuário nas configurações (executado via shell cmd:)
             local action = if is_prev then nil else "cmd:" .. player_cmd
-            table.insert(body, Overlay.button("media_open_player", "󰐊", "Abrir player", action, { grow = true }))
+            table.insert(body, Overlay.button("media_open_player", "media_play", "Abrir player", action, { grow = true }))
         end
     end
 

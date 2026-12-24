@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -28,17 +29,17 @@ local PROFILES_H = 32 -- altura da linha de perfis de energia (Overlay.button) =
 local EMPTY_H = 46 -- altura de Overlay.empty
 local DETAILS_CARD_H = 16 + 2 + 6 * ROW_H + 5 * 4 -- padding vertical (16) + borda (2) + 6 linhas (144) + 5 gaps (20) = 182
 
-local LEVEL_ICONS = { "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹" }
+local LEVEL_ICONS = { "battery_low", "battery_low", "battery_low", "battery_mid", "battery_mid", "battery_mid", "battery_mid", "battery", "battery", "battery" }
 
 local PROFILES = {
-    { id = "power-saver", icon = "󰾆", label = "Economia" },
-    { id = "balanced", icon = "󰾅", label = "Equilíbrio" },
-    { id = "performance", icon = "󰓅", label = "Desempenho" },
+    { id = "power-saver", icon = "leaf", label = "Economia" },
+    { id = "balanced", icon = "sliders", label = "Equilíbrio" },
+    { id = "performance", icon = "zap", label = "Desempenho" },
 }
 
 local function battery_icon(percent: number, charging: boolean): string
     if charging then
-        return "󰂄"
+        return "battery_charging"
     end
     local idx = math.max(1, math.min(10, math.ceil(percent / 10)))
     return LEVEL_ICONS[idx]
@@ -111,7 +112,7 @@ local function detail_row(id: string, icon: string, label: string, value: string
                 align_items = "center",
                 gap = 8,
                 children = {
-                    Zenith.Text({ text = icon, font_size = Theme.font.label, color = Theme.text_muted }),
+                    Icons.node(icon, Theme.font.label, Theme.text_muted),
                     Zenith.Text({ text = label, font_size = Theme.font.label, color = Theme.text_muted }),
                 },
             }),
@@ -154,8 +155,8 @@ local function BatteryOverlay()
     if not is_preview and not has_snap and not has_health then
         local empty_win_height = PAD_Y + TITLE_H + EMPTY_H + GAP
         return Overlay.window({ side = "right", width = 360, height = empty_win_height }, {
-            Overlay.title("󱉝", "Bateria"),
-            Overlay.empty("󱉝", "Nenhuma bateria detectada"),
+            Overlay.title("battery_low", "Bateria"),
+            Overlay.empty("battery_low", "Nenhuma bateria detectada"),
         })
     end
 
@@ -299,12 +300,12 @@ local function BatteryOverlay()
             border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
-                detail_row("battery_detail_health", "󰂑", "Saúde", health_str),
-                detail_row("battery_detail_cycles", "󰑐", "Ciclos", cycles_str),
-                detail_row("battery_detail_power", "󰚥", "Consumo", power_str),
-                detail_row("battery_detail_voltage", "󱐋", "Tensão", volt_str),
-                detail_row("battery_detail_tech", "󰘚", "Tecnologia", tech_str),
-                detail_row("battery_detail_model", "󰢻", "Modelo", mfg_model_str),
+                detail_row("battery_detail_health", "heart", "Saúde", health_str),
+                detail_row("battery_detail_cycles", "refresh", "Ciclos", cycles_str),
+                detail_row("battery_detail_power", "plug", "Consumo", power_str),
+                detail_row("battery_detail_voltage", "bolt", "Tensão", volt_str),
+                detail_row("battery_detail_tech", "memory", "Tecnologia", tech_str),
+                detail_row("battery_detail_model", "battery", "Modelo", mfg_model_str),
             },
         }),
         Overlay.label("Perfil"),

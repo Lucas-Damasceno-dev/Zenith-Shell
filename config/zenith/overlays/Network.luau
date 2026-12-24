@@ -7,13 +7,14 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
 
 local MAX_NETWORKS = 6
 local ROW_H = 36
-local WIFI_ICONS = { "󰤯", "󰤟", "󰤢", "󰤥", "󰤨" }
+local WIFI_ICONS = { "wifi_low", "wifi_low", "wifi", "wifi", "wifi" }
 
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10, list gap = 8)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
@@ -257,16 +258,16 @@ local function NetworkOverlay()
         gap = 6,
         width = "100%",
         children = {
-            Overlay.button("network_wifi_toggle", if wifi_on == false then "󰤭" else "󰤨",
+            Overlay.button("network_wifi_toggle", if wifi_on == false then "wifi_off" else "wifi",
                 -- Estado pelo destaque/ícone; rótulos curtos em 4 colunas iguais (antes "Wi-Fi ligado" virava "…")
                 "Wi-Fi", "wifi:toggle", { accent = wifi_on ~= false, grow = true }),
-            Overlay.button("network_toggle_hidden", if show_hidden then "󰅖" else "󰤨",
+            Overlay.button("network_toggle_hidden", if show_hidden then "close" else "wifi",
                 if show_hidden then "Fechar" else "Oculta", function()
                     Store.set("ephemeral:network.show_hidden", not show_hidden)
                 end, { accent = show_hidden, grow = true }),
-            Overlay.button("network_quick_rescan", if rescanning then "󰑮" else "󰑐",
+            Overlay.button("network_quick_rescan", "refresh",
                 if rescanning then "Buscando" else "Buscar", rescan_wifi, { accent = rescanning, grow = true }),
-            Overlay.button("network_advanced", "󰒓", "Opções",
+            Overlay.button("network_advanced", "settings", "Opções",
                 "cmd:" .. (function()
                     local raw = tostring(Store.get("services.networkSettings", "foot -e nmtui"))
                     local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
@@ -279,7 +280,7 @@ local function NetworkOverlay()
     })
 
     local body: { any } = {
-        Overlay.title(if not connected then "󰤮" elseif kind == "ethernet" then "󰈀" else "󰤨", "Rede", status),
+        Overlay.title(if not connected then "wifi_off" elseif kind == "ethernet" then "ethernet" else "wifi", "Rede", status),
         control_row,
     }
 
@@ -306,9 +307,9 @@ local function NetworkOverlay()
                     width = "100%",
                     children = {
                         Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, min_width = 0, children = {
-                            Zenith.Text({ text = signal_icon(snap.signal or 0), font_size = Theme.font.title, color = Theme.primary }),
+                            Icons.node(signal_icon(snap.signal or 0), Theme.font.title, Theme.primary),
                             Zenith.Text({ text = ssid_now, font_size = Theme.font.label, font_weight = "bold", color = Theme.text, truncate = true }),
-                            Zenith.Text({ text = "󰌾", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Icons.node("lock", Theme.font.caption, Theme.text_muted),
                         } }),
                         Zenith.Box({ direction = "row", align_items = "center", gap = 6, children = {
                             Zenith.Text({ text = string.format("%d%%", snap.signal or 0), font_family = Theme.mono, font_size = Theme.font.caption, color = Theme.text_muted }),
@@ -322,17 +323,17 @@ local function NetworkOverlay()
                     gap = 6,
                     width = "100%",
                     children = {
-                        Overlay.button("network_act_disconnect", "󰤮", "Desconectar", function()
+                        Overlay.button("network_act_disconnect", "wifi_off", "Desconectar", function()
                             disconnect_wifi(ssid_now)
                         end, { grow = true, natural = true, danger = true }),
-                        Overlay.button("network_act_forget", "󰆴", if is_forgetting then "Confirmar?" else "Esquecer", function()
+                        Overlay.button("network_act_forget", "trash", if is_forgetting then "Confirmar?" else "Esquecer", function()
                             if is_forgetting then
                                 forget_wifi(ssid_now)
                             else
                                 Store.set("ephemeral:network.forget." .. ssid_now, true)
                             end
                         end, { grow = true, natural = true, accent = is_forgetting, danger = is_forgetting }),
-                        Overlay.button("network_act_qr", "󰄛", "QR Code", function()
+                        Overlay.button("network_act_qr", "qr", "QR Code", function()
                             show_qr_code(ssid_now)
                         end, { grow = true, natural = true }),
                     },
@@ -363,7 +364,7 @@ local function NetworkOverlay()
                     align_items = "center",
                     gap = 8,
                     children = {
-                        Zenith.Text({ text = "󰈀", font_size = Theme.font.title, color = Theme.primary }),
+                        Icons.node("ethernet", Theme.font.title, Theme.primary),
                         Zenith.Text({ text = "Rede Cabeada Ethernet", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                     },
                 }),
@@ -393,7 +394,7 @@ local function NetworkOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({ text = "󰤨", font_size = Theme.font.body, color = Theme.primary }),
+                        Icons.node("wifi", Theme.font.body, Theme.primary),
                         Zenith.Text({ text = "Rede oculta", font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
                     },
                 }),
@@ -436,10 +437,10 @@ local function NetworkOverlay()
                     gap = 8,
                     width = "100%",
                     children = {
-                        Overlay.button("network_hidden_cancel", "󰅖", "Cancelar", function()
+                        Overlay.button("network_hidden_cancel", "close", "Cancelar", function()
                             Store.set("ephemeral:network.show_hidden", false)
                         end),
-                        Overlay.button("network_hidden_submit", "󰄬", "Conectar", function()
+                        Overlay.button("network_hidden_submit", "check", "Conectar", function()
                             connect_hidden(hidden_ssid, if hidden_pass ~= "" then hidden_pass else nil)
                         end, { accent = true }),
                     },
@@ -463,7 +464,7 @@ local function NetworkOverlay()
             border_color = Theme.hairline,
             border_radius = Theme.radius.sm,
             children = {
-                Zenith.Text({ text = "󰍉", font_size = Theme.font.body, color = Theme.text_muted }),
+                Icons.node("search", Theme.font.body, Theme.text_muted),
                 Zenith.TextInput({
                     id = "network_search_input",
                     placeholder = "Buscar rede…",
@@ -500,9 +501,9 @@ local function NetworkOverlay()
             table.insert(network_rows, Overlay.item("network_item_" .. tostring(i), {
                 Zenith.Box({ direction = "row", align_items = "center", justify_content = "space_between", gap = 8, width = "100%", children = {
                     Zenith.Box({ direction = "row", align_items = "center", gap = 8, flex_grow = 1, flex_basis = 0, min_width = 0, children = {
-                        Zenith.Text({ text = signal_icon(n.signal), font_size = Theme.font.title, color = if n.in_use then Theme.primary else Theme.text_muted }),
+                        Icons.node(signal_icon(n.signal), Theme.font.title, if n.in_use then Theme.primary else Theme.text_muted),
                         Zenith.Text({ text = ssid, font_size = Theme.font.label, font_weight = if n.in_use then "bold" else "medium", color = Theme.text, truncate = true }),
-                        if n.secure then Zenith.Text({ text = "󰌾", font_size = Theme.font.label, color = Theme.text_muted }) else Zenith.Box({ width = 0, height = 0 }),
+                        if n.secure then Icons.node("lock", Theme.font.label, Theme.text_muted) else Zenith.Box({ width = 0, height = 0 }),
                     } }),
                     Zenith.Text({
                         text = if n.in_use then "Conectado" elseif expanded then "Enter conecta" else string.format("%d%%", n.signal),
@@ -526,7 +527,7 @@ local function NetworkOverlay()
                     border_color = Theme.primary,
                     border_radius = Theme.radius.md,
                     children = {
-                        Zenith.Text({ text = "󰌋", font_size = Theme.font.body, color = Theme.primary }),
+                        Icons.node("key", Theme.font.body, Theme.primary),
                         Zenith.TextInput({
                             id = "network_password_input",
                             placeholder = "Senha (vazio = salva)",
@@ -547,8 +548,8 @@ local function NetworkOverlay()
             end
         end
         if rows == 0 then
-            table.insert(body, Overlay.empty("󰤯", "Sem redes"))
-            table.insert(body, Overlay.button("network_rescan", if rescanning then "󰑮" else "󰑐",
+            table.insert(body, Overlay.empty("wifi_low", "Sem redes"))
+            table.insert(body, Overlay.button("network_rescan", "refresh",
                 if rescanning then "Procurando…" else "Procurar redes agora", rescan_wifi, { accent = rescanning }))
         else
             table.insert(body, Overlay.list("network_wifi_list", network_rows))

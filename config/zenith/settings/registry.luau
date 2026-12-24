@@ -91,6 +91,14 @@ Registry.general = {
         prefixes = { "hyprland" },
         keywords = "hyprland compositor gaps borda border rounding blur sombra shadow animacao animacoes animation bezier input teclado mouse touchpad layout dwindle master vrr vfr performance monitor monitores dpms tearing hyprmod overrides windowrule regras",
         badge = function()
+            local services = (Zenith :: any).Services
+            local comp_fn = if services then (services.Compositor or services.compositor) else nil
+            if type(comp_fn) == "function" then
+                local ok, comp = pcall(comp_fn)
+                if ok and type(comp) == "table" and comp.supports_hypr_config == false then
+                    return "Somente Hyprland", false
+                end
+            end
             local count = 0
             for k in pairs(Store.overrides()) do
                 if string.sub(k, 1, 9) == "hyprland." and k ~= "hyprland.auto_save" then
