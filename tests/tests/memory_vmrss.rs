@@ -20,8 +20,9 @@ fn test_vmrss_reading_accuracy() {
     assert!(vmrss_kb.is_some(), "read_vmrss_kb should return Some value on Linux");
 
     // Ensure test runner process VmRSS is within expected debug bounds
+    // (shared across tests in this binary, including fontdb + real bar.luau resvg icons)
     assert!(
-        vmrss_mb < 25.0,
+        vmrss_mb < 45.0,
         "Base process VmRSS ({:.2} MB) exceeded expected test runner bounds",
         vmrss_mb
     );

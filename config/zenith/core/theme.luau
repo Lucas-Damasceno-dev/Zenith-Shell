@@ -480,8 +480,13 @@ function Theme.refresh()
     -- Contorno sutil de controles e cartões (botões, toggles, seções). No claro mais forte: a fronteira
     -- continua legível (o fundo do controle também o separa do fundo da janela)
     Theme.hairline = alpha(Theme.outline, if dark then 0.18 else 0.35)
-    -- Risco especular de 1 px no topo de superfícies de vidro/cartões (luz física)
-    Theme.specular = alpha(BUILTIN.light.specular_base, if dark then 0.14 else 0.72)
+    -- Risco especular de 1 px no topo de superfícies: em Matte Velvet claro respeita teto Anti-VGA (sem #ffffff)
+    local is_velvet = Theme.surface_style == "matte_velvet"
+    if is_velvet and not dark then
+        Theme.specular = alpha(Theme.surface, 0.25)
+    else
+        Theme.specular = alpha(BUILTIN.light.specular_base, if is_velvet then 0.06 elseif dark then 0.14 else 0.72)
+    end
     local low_power = Store.get("appearance.low_power", false) == true
     local reduced_motion = Store.get("appearance.reduced_motion", false) == true
     local raw_glass = tonumber(Store.get("appearance.glass_opacity", 0.78)) or 0.78
