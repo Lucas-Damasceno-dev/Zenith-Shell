@@ -75,6 +75,7 @@ config/zenith/
 │   ├── actions.luau        # Catálogo de ações de clique (popup:toggle:X, media:, cmd:...) por widget
 │   ├── keys.luau           # Atalhos por overlay (Keys.on) sobre o gancho __zenith_on_key do engine
 │   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (148 SVGs via resvg, 301 entradas GLYPH_BRIDGE) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── charts.luau         # Primitivas SVG puras via resvg 0.48 (ring_gauge 24x24, sparkline, range_bar, waveform com object_fit="fill" e cache 512) + keycap nativo
 │   ├── theme.luau          # Papéis de cor + escalas + motor Matte Velvet Dinâmico Anti-VGA (`palette = "zenith"`); ver §4.3 Design System e docs/DESIGN.md
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
@@ -138,7 +139,7 @@ config/zenith/
                             # usb, utility, volume, wallpaper, weather, window, workspaces
 ```
 
-- **Documentação & Design Showcase (`docs/`):** [`docs/DESIGN.md`](docs/DESIGN.md) (identidade visual oficial v1.0: Matte Velvet Orgânico, Rounded 2.0px, Sextante Orgânico, motor cromático dinâmico Anti-VGA), [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
+- **Documentação & Design Showcase (`docs/`):** [`docs/DESIGN.md`](docs/DESIGN.md) (identidade visual oficial v1.0: Matte Velvet Orgânico, Rounded 2.0px, Sextante Orgânico, motor cromático dinâmico Anti-VGA), [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava), [`docs/QUICKSHELL_VS_ZENITH_AUDIT.md`](docs/QUICKSHELL_VS_ZENITH_AUDIT.md) (auditoria comparativa Quickshell vs Zenith + primitivas `core/charts.luau`), `docs/design-lab/` (laboratório visual comparativo + `scripts/serve-design-lab.py`, validado por `tests/test_design_lab.py`) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
 Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. **15 presets estáveis** (os 4 antigos experimentais — `caelestia`, `split_notches`, `bezel_concave`, `bezel_rails` — estão promovidos para `status = "stable"`):
