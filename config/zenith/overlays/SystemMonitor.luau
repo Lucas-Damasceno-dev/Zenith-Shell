@@ -6,6 +6,7 @@
 
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -43,7 +44,7 @@ local METER_GAP = 6 -- respiro entre a linha de texto e o meter
 local METER_H = 8 -- altura de Overlay.meter
 local METRIC_H = ROW_H + METER_GAP + METER_H -- altura de cada seção métrica (32)
 local BTN_H = 32 -- altura do botão de ação Overlay.button = Theme.control.height
-local SPARK_H = 46 -- altura do cartão de sparklines
+local SPARK_H = 66 -- altura do cartão de sparklines (padding 12 + header 14 + gap 4 + svg 34 + border 2)
 
 type ProcessRow = {
     pid: string,
@@ -88,7 +89,21 @@ local function usage_color(pct: number): string
 end
 
 -- Amostragem e atualização de histórico (sparkline)
-local function update_history(cpu_pct: number, ram_pct: number)
+local function append_sample(src: any, val: number): { number }
+    local out: { number } = {}
+    if type(src) == "table" then
+        for i = math.max(1, #src - 14), #src do
+            local n = tonumber(src[i])
+            if n ~= nil then
+                table.insert(out, n)
+            end
+        end
+    end
+    table.insert(out, val)
+    return out
+end
+
+local function update_history(cpu_pct: number, ram_pct: number, gpu_pct: number?, temp_c: number?)
     local now = os.time()
     local last_ts = tonumber(Store.get("ephemeral:sysmon.hist_ts", 0)) or 0
     if now - last_ts < 1 then
@@ -96,22 +111,19 @@ local function update_history(cpu_pct: number, ram_pct: number)
     end
     Store.set("ephemeral:sysmon.hist_ts", now)
 
-    local cpu_hist = (Store.get("ephemeral:sysmon.cpu_hist", nil) :: any) or {}
-    local ram_hist = (Store.get("ephemeral:sysmon.ram_hist", nil) :: any) or {}
+    local cpu_hist = Store.get("ephemeral:sysmon.cpu_hist", nil)
+    local ram_hist = Store.get("ephemeral:sysmon.ram_hist", nil)
+    Store.set("ephemeral:sysmon.cpu_hist", append_sample(cpu_hist, cpu_pct))
+    Store.set("ephemeral:sysmon.ram_hist", append_sample(ram_hist, ram_pct))
 
-    local new_cpu = {}
-    local new_ram = {}
-    for i = math.max(1, #cpu_hist - 14), #cpu_hist do
-        table.insert(new_cpu, cpu_hist[i])
+    if gpu_pct ~= nil then
+        local gpu_hist = Store.get("ephemeral:sysmon.gpu_hist", nil)
+        Store.set("ephemeral:sysmon.gpu_hist", append_sample(gpu_hist, gpu_pct))
     end
-    for i = math.max(1, #ram_hist - 14), #ram_hist do
-        table.insert(new_ram, ram_hist[i])
+    if temp_c ~= nil then
+        local temp_hist = Store.get("ephemeral:sysmon.temp_hist", nil)
+        Store.set("ephemeral:sysmon.temp_hist", append_sample(temp_hist, temp_c))
     end
-    table.insert(new_cpu, cpu_pct)
-    table.insert(new_ram, ram_pct)
-
-    Store.set("ephemeral:sysmon.cpu_hist", new_cpu)
-    Store.set("ephemeral:sysmon.ram_hist", new_ram)
 end
 
 -- Atualização assíncrona da lista de processos via ps
@@ -205,31 +217,19 @@ local function service_control(action: string, unit: string)
     Store.set("ephemeral:sysmon.srv_ts", 0)
 end
 
--- Componente declarativo de sparkline (barras verticais)
-local function sparkline_bars(history: { number }?, color: string)
-    local hist = history or {}
-    if #hist == 0 then
-        hist = { 20, 25, 30, 28, 35, 40, 38, 42, 36, 45, 50, 48 }
-    end
-    local bars: { any } = {}
-    for i, val: any in ipairs(hist) do
-        local v_num = tonumber(val) or 0
-        local h = math.max(2, math.min(22, math.floor(22 * (v_num / 100))))
-        table.insert(bars, Zenith.Box({
-            id = "spark_bar_" .. tostring(i),
-            width = 4,
-            height = h,
-            background = color,
-            gradient = Theme.gradient_for(color),
-            border_radius = Theme.radius.xs,
-        }))
-    end
-    return Zenith.Box({
-        direction = "row",
-        align_items = "flex_end",
-        gap = 3,
-        height = 24,
-        children = bars,
+-- Componente declarativo de sparkline suave com área gradiente (Charts.sparkline)
+local function sparkline_bars(history: { number }?, w: number?, h: number?, color: string?)
+    local hist: { number } = if type(history) == "table" then history else {}
+    local spark_w = math.max(32, math.floor((tonumber(w) or 140) + 0.5))
+    local spark_h = math.max(16, math.floor((tonumber(h) or 34) + 0.5))
+    local stroke_col = color or Theme.primary
+    return Charts.sparkline(spark_w, spark_h, hist, {
+        stroke = stroke_col,
+        fill_alpha = 0.28,
+        dots = false,
+        highlight_last = true,
+        min_v = 0,
+        max_v = 100,
     })
 end
 
@@ -347,13 +347,27 @@ local function SystemMonitorOverlay()
     local gpu_color = usage_color(gpu_pct)
 
     -- Temperatura e Alerta Térmico
-    local temp_c = if is_prev then 48 else (tonumber(Store.get("ephemeral:sysmon.temp_c", 42)) or 42)
+    local raw_temp = if is_prev then 48 else tonumber(Store.get("ephemeral:sysmon.temp_c", nil))
+    local has_temp = is_prev or raw_temp ~= nil
+    local temp_c = if raw_temp ~= nil then raw_temp else 42
     local is_thermal_alert = temp_c >= 80
 
-    -- Atualiza histórico para sparklines
-    update_history(cpu_pct, ram_pct)
-    local cpu_hist = (Store.get("ephemeral:sysmon.cpu_hist", nil) :: any) or {}
-    local ram_hist = (Store.get("ephemeral:sysmon.ram_hist", nil) :: any) or {}
+    -- Atualiza histórico para sparklines (apenas leituras reais fora do preview)
+    if not is_prev then
+        update_history(cpu_pct, ram_pct, if has_gpu then gpu_pct else nil, if has_temp then temp_c else nil)
+    end
+    local cpu_hist: { number } = if is_prev
+        then { 18, 22, 20, 26, 24, 30, 27, 32, 29, 28 }
+        else ((Store.get("ephemeral:sysmon.cpu_hist", nil) :: any) or {})
+    local ram_hist: { number } = if is_prev
+        then { 26, 27, 28, 28, 29, 30, 29, 30, 31, 30 }
+        else ((Store.get("ephemeral:sysmon.ram_hist", nil) :: any) or {})
+    local gpu_hist: { number } = if is_prev
+        then { 8, 12, 10, 18, 14, 20, 16, 14, 17, 15 }
+        else ((Store.get("ephemeral:sysmon.gpu_hist", nil) :: any) or {})
+    local temp_hist: { number } = if is_prev
+        then { 44, 45, 46, 47, 46, 48, 49, 48, 47, 48 }
+        else ((Store.get("ephemeral:sysmon.temp_hist", nil) :: any) or {})
 
     local term_cmd = tostring(Store.get("overlays.system_monitor.terminal_command", "foot -e htop"))
     local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
@@ -429,67 +443,72 @@ local function SystemMonitorOverlay()
             content_h = content_h + 34 + GAP
         end
 
-        -- ── Sparklines de CPU e RAM ──
+        -- ── Sparklines suaves (até 4 tiles em 1 linha: CPU, RAM, GPU, TEMP) ──
+        local temp_tile_color = if temp_c >= 80 then Theme.error elseif temp_c >= 65 then Theme.warning else Theme.success
+        local spark_defs: { { label: string, value: string, color: string, hist: { number } } } = {
+            { label = "CPU", value = string.format("%d%%", cpu_pct), color = cpu_color, hist = cpu_hist },
+            { label = "RAM", value = string.format("%d%%", ram_pct), color = ram_color, hist = ram_hist },
+        }
+        if has_gpu then
+            table.insert(spark_defs, {
+                label = "GPU",
+                value = string.format("%d%%", gpu_pct),
+                color = gpu_color,
+                hist = gpu_hist,
+            })
+        end
+        if has_temp then
+            table.insert(spark_defs, {
+                label = "TEMP",
+                value = string.format("%d°C", math.floor(temp_c + 0.5)),
+                color = temp_tile_color,
+                hist = temp_hist,
+            })
+        end
+
+        local spark_gap = 6
+        local tile_pad_h = 5
+        local tile_w = math.max(48, math.floor((330 - (#spark_defs - 1) * spark_gap) / #spark_defs) - (tile_pad_h * 2 + 2))
+        local is_velvet = Theme.surface_style == "matte_velvet"
+        local spark_tiles: { any } = {}
+        for _, sd in ipairs(spark_defs) do
+            table.insert(spark_tiles, Zenith.Box({
+                direction = "column",
+                justify_content = "space_between",
+                gap = 4,
+                flex_grow = 1,
+                flex_basis = 0,
+                min_width = 0,
+                height = SPARK_H,
+                padding = { horizontal = tile_pad_h, vertical = 6 },
+                background = Theme.surface_variant,
+                gradient = if is_velvet then nil else Theme.gradient("control"),
+                border_width = 1,
+                border_color = Theme.hairline,
+                border_radius = Theme.radius.sm,
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        justify_content = "space_between",
+                        align_items = "center",
+                        width = "100%",
+                        children = {
+                            Zenith.Text({ text = sd.label, font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Zenith.Text({ text = sd.value, font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = sd.color }),
+                        },
+                    }),
+                    sparkline_bars(sd.hist, tile_w, 34, sd.color),
+                },
+            }))
+        end
+
         table.insert(body, Zenith.Box({
             id = "sysmon_sparklines_card",
             direction = "row",
-            gap = 8,
+            gap = spark_gap,
             width = "100%",
             height = SPARK_H,
-            children = {
-                Zenith.Box({
-                    direction = "column",
-                    justify_content = "space_between",
-                    flex_grow = 1,
-                    flex_basis = 0,
-                    min_width = 0,
-                    padding = { horizontal = 8, vertical = 6 },
-                    background = Theme.surface_variant,
-                    gradient = Theme.gradient("control"),
-                    border_width = 1,
-                    border_color = Theme.hairline,
-                    border_radius = Theme.radius.sm,
-                    children = {
-                        Zenith.Box({
-                            direction = "row",
-                            justify_content = "space_between",
-                            align_items = "center",
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "CPU", font_size = Theme.font.caption, color = Theme.text_muted }),
-                                Zenith.Text({ text = string.format("%d%%", cpu_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = cpu_color }),
-                            },
-                        }),
-                        sparkline_bars(cpu_hist, cpu_color),
-                    },
-                }),
-                Zenith.Box({
-                    direction = "column",
-                    justify_content = "space_between",
-                    flex_grow = 1,
-                    flex_basis = 0,
-                    min_width = 0,
-                    padding = { horizontal = 8, vertical = 6 },
-                    background = Theme.surface_variant,
-                    gradient = Theme.gradient("control"),
-                    border_width = 1,
-                    border_color = Theme.hairline,
-                    border_radius = Theme.radius.sm,
-                    children = {
-                        Zenith.Box({
-                            direction = "row",
-                            justify_content = "space_between",
-                            align_items = "center",
-                            width = "100%",
-                            children = {
-                                Zenith.Text({ text = "RAM", font_size = Theme.font.caption, color = Theme.text_muted }),
-                                Zenith.Text({ text = string.format("%d%%", ram_pct), font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = ram_color }),
-                            },
-                        }),
-                        sparkline_bars(ram_hist, ram_color),
-                    },
-                }),
-            },
+            children = spark_tiles,
         }))
         content_h = content_h + SPARK_H + GAP
 

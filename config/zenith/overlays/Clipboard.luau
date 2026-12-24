@@ -170,6 +170,101 @@ local function extract_domain(url: string): string
     return domain or no_proto
 end
 
+local function clamp_byte(v: number): number
+    return math.floor(math.max(0, math.min(255, v)) + 0.5)
+end
+
+local function format_hex_rgb(r: number, g: number, b: number, a: number?): (string, string)
+    local rb, gb, bb = clamp_byte(r), clamp_byte(g), clamp_byte(b)
+    local short_hex = string.format("#%02X%02X%02X", rb, gb, bb)
+    if a ~= nil and a < 1 then
+        local ab = clamp_byte(a * 255)
+        return string.format("#%02X%02X%02X%02X", rb, gb, bb, ab), short_hex
+    end
+    return short_hex, short_hex
+end
+
+local function hsl_to_rgb(h_deg: number, s_pct: number, l_pct: number): (number, number, number)
+    local h = (h_deg % 360) / 360
+    local s = math.max(0, math.min(1, s_pct / 100))
+    local l = math.max(0, math.min(1, l_pct / 100))
+    if s == 0 then
+        local v = l * 255
+        return v, v, v
+    end
+    local q = if l < 0.5 then l * (1 + s) else l + s - l * s
+    local p = 2 * l - q
+    local function hue2rgb(t_in: number): number
+        local t = t_in
+        if t < 0 then t += 1 end
+        if t > 1 then t -= 1 end
+        if t < 1 / 6 then return p + (q - p) * 6 * t end
+        if t < 1 / 2 then return q end
+        if t < 2 / 3 then return p + (q - p) * (2 / 3 - t) * 6 end
+        return p
+    end
+    return hue2rgb(h + 1 / 3) * 255, hue2rgb(h) * 255, hue2rgb(h - 1 / 3) * 255
+end
+
+-- Valida e normaliza cores do histórico para o parser nativo (#RRGGBB / #RRGGBBAA)
+local function parse_swatch_color(raw: string): (string?, string?)
+    local t = string.gsub(raw, "^%s+", "")
+    t = string.gsub(t, "%s+$", "")
+    if string.sub(t, 1, 1) == "#" and (#t == 4 or #t == 7 or #t == 9) then
+        local body = string.upper(string.sub(t, 2))
+        if string.match(body, "^%x+$") then
+            if #body == 3 then
+                local r = string.sub(body, 1, 1)
+                local g = string.sub(body, 2, 2)
+                local b = string.sub(body, 3, 3)
+                local expanded = "#" .. r .. r .. g .. g .. b .. b
+                return expanded, expanded
+            end
+            return "#" .. body, "#" .. string.sub(body, 1, 6)
+        end
+        return nil, nil
+    end
+    local low = string.lower(t)
+    local r_s, g_s, b_s, a_s = string.match(low, "^rgba?%s*%(%s*(%d+%.?%d*)%s*,%s*(%d+%.?%d*)%s*,%s*(%d+%.?%d*)%s*,?%s*(%d*%.?%d*)%s*%)%s*$")
+    if r_s and g_s and b_s then
+        local r, g, b = tonumber(r_s), tonumber(g_s), tonumber(b_s)
+        local a = if a_s and a_s ~= "" then tonumber(a_s) else nil
+        if r and g and b then
+            return format_hex_rgb(r, g, b, if a then math.max(0, math.min(1, a)) else nil)
+        end
+    end
+    local h_s, s_s, l_s, ha_s = string.match(low, "^hsla?%s*%(%s*(%d+%.?%d*)%s*,%s*(%d+%.?%d*)%%%s*,%s*(%d+%.?%d*)%%%s*,?%s*(%d*%.?%d*)%s*%)%s*$")
+    if h_s and s_s and l_s then
+        local h, s, l = tonumber(h_s), tonumber(s_s), tonumber(l_s)
+        local a = if ha_s and ha_s ~= "" then tonumber(ha_s) else nil
+        if h and s and l then
+            local r, g, b = hsl_to_rgb(h, s, l)
+            return format_hex_rgb(r, g, b, if a then math.max(0, math.min(1, a)) else nil)
+        end
+    end
+    return nil, nil
+end
+
+local function category_badge(label: string, accent: string?)
+    return Zenith.Box({
+        padding = { horizontal = 5, vertical = 1 },
+        border_radius = Theme.radius.xs,
+        background = if accent then Theme.alpha(accent, 0.14) else Theme.surface_container_high,
+        border_width = 1,
+        border_color = if accent then Theme.alpha(accent, 0.35) else Theme.border,
+        flex_shrink = 0,
+        children = {
+            Zenith.Text({
+                text = label,
+                font_family = Theme.mono,
+                font_size = Theme.font.caption,
+                font_weight = "semibold",
+                color = accent or Theme.text_muted,
+            }),
+        },
+    })
+end
+
 local function attach_catch(promise: any, on_error: ((err: any) -> ())?)
     if type(promise) == "table" and type(promise.catch) == "function" then
         promise:catch(function(err: any): any
@@ -383,6 +478,7 @@ local function ClipboardOverlay()
                                     children = {
                                         Icons.node("image", Theme.font.caption, Theme.primary),
                                         Zenith.Text({ text = "Imagem #" .. item_id_str, font_size = Theme.font.label, font_weight = "bold", color = Theme.text }),
+                                        category_badge("IMG", Theme.primary),
                                         if it_pinned then
                                             Icons.node("pin", Theme.font.caption, Theme.primary)
                                         else nil,
@@ -423,7 +519,8 @@ local function ClipboardOverlay()
                                     align_items = "center",
                                     gap = 6,
                                     children = {
-                                        Zenith.Text({ text = domain, font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary }),
+                                        category_badge("URL", Theme.primary),
+                                        Zenith.Text({ text = domain, font_family = Theme.mono, font_size = Theme.font.caption, font_weight = "bold", color = Theme.primary, truncate = true, flex_grow = 1 }),
                                         if it_pinned then
                                             Icons.node("pin", Theme.font.caption, Theme.primary)
                                         else nil,
@@ -451,14 +548,34 @@ local function ClipboardOverlay()
             else
                 local icon = category_icon(cat)
                 local icon_color = if cat == "code" then Theme.warning elseif cat == "color" then Theme.success else Theme.text_muted
+                local swatch_fill: string? = nil
+                local swatch_label: string? = nil
+                if cat == "color" then
+                    swatch_fill, swatch_label = parse_swatch_color(raw_text)
+                end
+                local leading: any = if cat == "color" and swatch_fill ~= nil
+                    then Zenith.Box({
+                        id = "clip_swatch_" .. tostring(i),
+                        width = 22,
+                        height = 22,
+                        flex_shrink = 0,
+                        border_radius = Theme.radius.sm,
+                        background = swatch_fill,
+                        border_width = 1,
+                        border_color = Theme.border,
+                    })
+                    else Icons.node(icon, Theme.font.body, icon_color)
+                local badge_label = if cat == "code" then "CODE" elseif cat == "color" then (swatch_label or "COLOR") else "TEXT"
+                local badge_color: string? = if cat == "code" then Theme.warning else nil
                 item_content = Zenith.Box({
                     direction = "row",
                     align_items = "center",
                     gap = 8,
                     width = "100%",
                     children = {
-                        Icons.node(icon, Theme.font.body, icon_color),
+                        leading,
                         Zenith.Text({ text = display_text, font_size = Theme.font.label, color = Theme.text, truncate = true, flex_grow = 1 }),
+                        category_badge(badge_label, badge_color),
                         if it_pinned then
                             Icons.node("pin", Theme.font.caption, Theme.primary)
                         else nil,
@@ -494,9 +611,11 @@ local function ClipboardOverlay()
             width = "100%",
             height = TITLE_H,
             children = {
-                Overlay.title("clipboard", "Clipboard", if query ~= ""
-                    then string.format("%d de %d", #rows, #items)
-                    else string.format("%d %s", #items, if #items == 1 then "item" else "itens")),
+                Overlay.title("clipboard", "Clipboard", if #items == 0
+                    then "0 itens"
+                    elseif query ~= ""
+                    then string.format("%d de %d · ↑↓ navegar · ↵ colar", #rows, #items)
+                    else string.format("%d %s · ↑↓ navegar · ↵ colar", #items, if #items == 1 then "item" else "itens")),
                 if #items > 0 then
                     Overlay.button("clipboard_wipe", "trash_empty", if confirm_clear then "Confirmar" else "Limpar", on_clear, { danger = true, accent = confirm_clear, grow = false })
                 else

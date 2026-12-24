@@ -156,6 +156,7 @@ local function DynamicIslandOverlay()
 
     local body: { any } = {}
     local win_height = 0
+    local width: number = 220
     local island_gradient: any = nil
 
     if is_alert_state then
@@ -167,6 +168,7 @@ local function DynamicIslandOverlay()
         local right_action_widget: any = nil
 
         if is_recording then
+            width = 268
             local rec_label = tostring(Store.get("ephemeral:recording.duration_label", "") or "")
             local time_tag = if rec_label ~= "" and rec_label ~= "00:00" then (" (" .. rec_label .. ")") else ""
             icon = "video"
@@ -175,18 +177,21 @@ local function DynamicIslandOverlay()
             badge_color = Theme.error
             right_action_widget = Overlay.button("island_rec_stop", "media_stop", "Parar", if is_prev then nil else "record:toggle", { danger = true })
         elseif is_battery_critical then
+            width = 308
             icon = "battery_low"
             summary = string.format("Bateria Fraca: %d%%", math.floor(bat_pct))
             badge_text = "Energia"
             badge_color = Theme.error
             right_action_widget = Overlay.button("island_bat_open", "battery_charging", "Ver", "popup:toggle:Battery")
         elseif kde_alert ~= nil then
+            width = 308
             icon = "smartphone"
             summary = if type(kde_alert) == "table" then tostring(kde_alert.summary or kde_alert.title or "Chamada / SMS") else tostring(kde_alert)
             badge_text = "Telefone"
             badge_color = Theme.warning
             right_action_widget = Overlay.button("island_phone_open", "smartphone", "Ver", "popup:toggle:Phone")
         elseif active_notif ~= nil then
+            width = 308
             local urgent_notif = (tonumber(active_notif.urgency) or 1) >= 2
             icon = if urgent_notif then "warning" else "bell"
             summary = tostring(active_notif.summary or active_notif.body or "Notificação")
@@ -197,6 +202,7 @@ local function DynamicIslandOverlay()
                 right_action_widget = Overlay.button("island_notif_invoke", "external", "Abrir", "notification:invoke:" .. tostring(notif_id), { accent = true })
             end
         elseif osd_data ~= nil and type(osd_data) == "table" then
+            width = 308
             local kind = tostring(osd_data.kind or "osd")
             local val = tonumber(osd_data.value) or 0
             if kind == "volume" then
@@ -216,17 +222,20 @@ local function DynamicIslandOverlay()
                 badge_color = Theme.primary
             end
         elseif privacy_active then
+            width = 216
             icon = "mic"
             summary = "Mic / Câmera em uso"
             badge_text = "Privacidade"
             badge_color = Theme.warning
             right_action_widget = Overlay.button("island_privacy_open", "mic", "Ver", "popup:toggle:Audio")
         elseif pomodoro_active then
+            width = 244
             icon = "timer"
             summary = "Pomodoro ativo"
             badge_text = "Pomodoro"
             badge_color = Theme.primary
         elseif alert ~= nil then
+            width = 308
             if type(alert) == "table" then
                 icon = tostring(alert.icon or "bell")
                 summary = tostring(alert.summary or alert.title or "Alerta")
@@ -294,6 +303,7 @@ local function DynamicIslandOverlay()
             },
         }))
     elseif is_media_state then
+        width = 376
         -- Estado de Mídia MPRIS com cor ambiente dinâmica da capa
         if not is_prev and type(snap.art_url) == "string" and snap.art_url ~= "" then
             local cached_art = Store.get("ephemeral:media.cached_art_url", nil)
@@ -459,6 +469,7 @@ local function DynamicIslandOverlay()
         }))
     else
         -- Estado Idle / Fallback
+        width = 220
         win_height = PAD_Y + IDLE_CONTENT_H
         local clock_str = os.date("%H:%M")
 
@@ -466,7 +477,7 @@ local function DynamicIslandOverlay()
             id = "island_idle_row",
             direction = "row",
             align_items = "center",
-            gap = 10,
+            gap = 8,
             width = "100%",
             height = IDLE_CONTENT_H,
             children = {
@@ -476,6 +487,7 @@ local function DynamicIslandOverlay()
                     justify_content = "center",
                     gap = 2,
                     flex_grow = 1,
+                    min_width = 0,
                     children = {
                         Zenith.Text({
                             id = "island_idle_logo",
@@ -483,19 +495,21 @@ local function DynamicIslandOverlay()
                             font_size = Theme.font.body,
                             font_weight = "bold",
                             color = Theme.text,
+                            truncate = true,
                         }),
                         Zenith.Text({
                             text = "Pronto",
                             font_size = Theme.font.caption,
                             color = Theme.text_muted,
+                            truncate = true,
                         }),
                     },
                 }),
                 Zenith.Box({
                     direction = "row",
                     align_items = "center",
-                    gap = 6,
-                    padding = { horizontal = 8, vertical = 4 },
+                    gap = 4,
+                    padding = { horizontal = 6, vertical = 4 },
                     background = Theme.surface_variant,
                     gradient = Theme.gradient("control"),
                     border_width = 1,
@@ -518,7 +532,9 @@ local function DynamicIslandOverlay()
         }))
     end
 
-    local width = math.max(380, math.min(420, tonumber(Store.get("overlays.dynamic_island.width", ISLAND_WIDTH)) or ISLAND_WIDTH))
+    local configured_w = math.max(300, math.min(480, tonumber(Store.get("overlays.dynamic_island.width", ISLAND_WIDTH)) or ISLAND_WIDTH))
+    local scale_w = configured_w / ISLAND_WIDTH
+    width = math.floor(width * scale_w + 0.5)
     return Overlay.window({
         width = width,
         height = win_height,

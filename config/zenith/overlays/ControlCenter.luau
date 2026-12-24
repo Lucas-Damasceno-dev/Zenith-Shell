@@ -135,12 +135,47 @@ local function ControlCenterOverlay()
         end
     end, { accent = is_game, grow = true })
 
+    local function tile_with_chevron(tile_btn: any, chevron_id: string, active: boolean, target_action: string, tip: string)
+        return Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 4,
+            flex_grow = 1,
+            flex_basis = 0,
+            min_width = 0,
+            children = {
+                tile_btn,
+                Zenith.Box({
+                    id = chevron_id,
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "center",
+                    width = 24,
+                    height = BTN_H,
+                    flex_shrink = 0,
+                    background = if active then Theme.primary_container else Theme.surface_variant,
+                    border_width = 1,
+                    border_color = if active then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
+                    border_radius = Theme.control.radius,
+                    hover_background = Theme.surface_container_high,
+                    hover_border_color = if active then Theme.primary else Theme.alpha(Theme.outline, 0.4),
+                    cursor = "pointer",
+                    tooltip = tip,
+                    on_click = if is_preview then nil else target_action,
+                    children = {
+                        Icons.node("chevron_right", 12, if active then Theme.primary else Theme.text_muted),
+                    },
+                }),
+            },
+        })
+    end
+
     local quick_buttons: { any } = {}
     if Store.get("overlays.control_center.show_wifi", true) ~= false then
-        table.insert(quick_buttons, btn_wifi)
+        table.insert(quick_buttons, tile_with_chevron(btn_wifi, "cc_wifi_open", wifi_enabled, "popup:toggle:Network", "Abrir Wi-Fi"))
     end
     if Store.get("overlays.control_center.show_bluetooth", true) ~= false then
-        table.insert(quick_buttons, btn_bt)
+        table.insert(quick_buttons, tile_with_chevron(btn_bt, "cc_bt_open", bt_enabled, "popup:toggle:Bluetooth", "Abrir Bluetooth"))
     end
     if Store.get("overlays.control_center.show_dark_mode", true) ~= false then
         table.insert(quick_buttons, btn_dark)
@@ -169,11 +204,35 @@ local function ControlCenterOverlay()
         }))
     end
 
-    -- Linha de Slider de Volume com atalho para o Mixer (Paridade Quickshell)
+    local function vol_stepper(step_id: string, icon_name: string, act: string, tip: string)
+        return Zenith.Box({
+            id = step_id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            width = 22,
+            height = 22,
+            flex_shrink = 0,
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.full,
+            hover_background = Theme.surface_container_high,
+            hover_border_color = Theme.alpha(Theme.outline, 0.4),
+            cursor = "pointer",
+            tooltip = tip,
+            on_click = if is_preview then nil else act,
+            children = {
+                Icons.node(icon_name, 12, Theme.text_muted),
+            },
+        })
+    end
+
+    -- Linha de Slider de Volume com steppers -/+ e atalho para o Mixer (Paridade Quickshell)
     local volume_row = Zenith.Box({
         direction = "row",
         align_items = "center",
-        gap = 10,
+        gap = 6,
         width = "100%",
         height = SLIDER_ROW_H,
         children = {
@@ -190,6 +249,7 @@ local function ControlCenterOverlay()
                     ),
                 },
             }),
+            vol_stepper("cc_volume_down", "minus", "audio:volume_step:-5", "Diminuir volume"),
             Zenith.Slider({
                 id = "cc_volume_slider",
                 min = 0,
@@ -208,6 +268,7 @@ local function ControlCenterOverlay()
                     end
                 end,
             }),
+            vol_stepper("cc_volume_up", "plus", "audio:volume_step:+5", "Aumentar volume"),
             Zenith.Text({
                 id = "cc_volume_value",
                 text = string.format("%d%%", volume),

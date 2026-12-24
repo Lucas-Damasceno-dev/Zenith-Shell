@@ -7,6 +7,7 @@
 
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -17,7 +18,7 @@ local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap padrão entre filhos diretos do cartão de Overlay.window
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local CLOCK_BOX_H = 76 -- altura do bloco central de relógio, saudação e data
-local METRICS_H = 48 -- altura do bloco de telemetria de sistema (CPU, RAM, Disco)
+local METRICS_H = 78 -- altura do bloco de anéis circulares de telemetria (ring 46 + gap 4 + label 14 + padding 12 + border 2)
 local SPECTRUM_H = 36 -- altura do visualizador reativo de espectro sonoro (CAVA)
 local WEATHER_H = 48 -- altura do cartão de clima (Overlay.item)
 local NOTES_H = 64 -- altura do cartão de notas rápidas (Overlay.item)
@@ -139,17 +140,27 @@ local function DesktopCanvasOverlay()
         },
     })
 
-    -- 2. Telemetria de Sistema: CPU, RAM, Disco (DesktopMetricsWidget da QS)
+    -- 2. Telemetria de Sistema: anéis circulares CPU, RAM, Disco e Temperatura (DesktopMetricsWidget da QS)
     local cpu_pct = 24
     local mem_pct = 42
     local disk_pct = 55
+    local temp_c: number? = if is_preview then 48 else nil
     if not is_preview then
         local ok_cpu, c = pcall(function()
             local s = (Zenith :: any).Services
             return if s and type(s.Cpu) == "function" then s.Cpu() else nil
         end)
-        if ok_cpu and type(c) == "table" and c.usage_percent ~= nil then
-            cpu_pct = math.floor((tonumber(c.usage_percent) or 0) + 0.5)
+        if ok_cpu and type(c) == "table" then
+            if c.usage_percent ~= nil then
+                cpu_pct = math.floor((tonumber(c.usage_percent) or 0) + 0.5)
+            end
+            local raw_temp = tonumber(c.temp or c.temperature)
+            if raw_temp ~= nil then
+                temp_c = raw_temp
+            end
+        end
+        if temp_c == nil then
+            temp_c = tonumber(Store.get("ephemeral:sysmon.temp_c", nil))
         end
 
         local ok_mem, m = pcall(function()
@@ -169,92 +180,56 @@ local function DesktopCanvasOverlay()
         end
     end
 
+    local function metric_ring(ring_id: string, pct: number, label: string, value_text: string, color: string, icon_name: string)
+        return Zenith.Box({
+            id = ring_id,
+            direction = "column",
+            align_items = "center",
+            justify_content = "center",
+            gap = 4,
+            children = {
+                Charts.ring_gauge(46, pct, {
+                    color = color,
+                    stroke_w = 3.8,
+                    icon = icon_name,
+                    icon_size = 18,
+                }),
+                Zenith.Text({
+                    text = label .. " " .. value_text,
+                    font_family = Theme.mono,
+                    font_size = Theme.font.caption,
+                    font_weight = "bold",
+                    color = Theme.text,
+                }),
+            },
+        })
+    end
+
+    local ring_children: { any } = {
+        metric_ring("desktop_canvas_ring_cpu", cpu_pct, "CPU", string.format("%d%%", cpu_pct), Theme.primary, "cpu"),
+        metric_ring("desktop_canvas_ring_ram", mem_pct, "RAM", string.format("%d%%", mem_pct), Theme.warning, "memory"),
+        metric_ring("desktop_canvas_ring_disk", disk_pct, "DISCO", string.format("%d%%", disk_pct), Theme.success, "disk"),
+    }
+    if temp_c ~= nil then
+        local t_val = math.floor(temp_c + 0.5)
+        local t_color = if t_val >= 80 then Theme.error elseif t_val >= 65 then Theme.warning else Theme.success
+        table.insert(ring_children, metric_ring(
+            "desktop_canvas_ring_temp",
+            math.max(0, math.min(100, t_val)),
+            "TEMP",
+            string.format("%d°C", t_val),
+            t_color,
+            "thermometer"
+        ))
+    end
+
     local metrics_card = Overlay.item("desktop_canvas_metrics", {
         Zenith.Box({
             direction = "row",
             align_items = "center",
             justify_content = "space_around",
             width = "100%",
-            children = {
-                -- CPU Metric
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    gap = 6,
-                    children = {
-                        Icons.node("cpu", Theme.font.headline, Theme.primary),
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 2,
-                            children = {
-                                Zenith.Text({
-                                    text = "CPU",
-                                    font_size = Theme.font.caption,
-                                    color = Theme.text_muted,
-                                }),
-                                Zenith.Text({
-                                    text = string.format("%d%%", cpu_pct),
-                                    font_size = Theme.font.label,
-                                    font_weight = "bold",
-                                    color = Theme.text,
-                                }),
-                            },
-                        }),
-                    },
-                }),
-                -- RAM Metric
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    gap = 6,
-                    children = {
-                        Icons.node("memory", Theme.font.headline, Theme.warning),
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 2,
-                            children = {
-                                Zenith.Text({
-                                    text = "RAM",
-                                    font_size = Theme.font.caption,
-                                    color = Theme.text_muted,
-                                }),
-                                Zenith.Text({
-                                    text = string.format("%d%%", mem_pct),
-                                    font_size = Theme.font.label,
-                                    font_weight = "bold",
-                                    color = Theme.text,
-                                }),
-                            },
-                        }),
-                    },
-                }),
-                -- DISK Metric
-                Zenith.Box({
-                    direction = "row",
-                    align_items = "center",
-                    gap = 6,
-                    children = {
-                        Icons.node("disk", Theme.font.headline, Theme.success),
-                        Zenith.Box({
-                            direction = "column",
-                            gap = 2,
-                            children = {
-                                Zenith.Text({
-                                    text = "DISCO",
-                                    font_size = Theme.font.caption,
-                                    color = Theme.text_muted,
-                                }),
-                                Zenith.Text({
-                                    text = string.format("%d%%", disk_pct),
-                                    font_size = Theme.font.label,
-                                    font_weight = "bold",
-                                    color = Theme.text,
-                                }),
-                            },
-                        }),
-                    },
-                }),
-            },
+            children = ring_children,
         }),
     }, {
         height = METRICS_H,
@@ -383,7 +358,7 @@ local function DesktopCanvasOverlay()
                             width = 8,
                             height = 8,
                             border_radius = Theme.radius.full,
-                            background = Theme.success,
+                            background = Theme.primary,
                         }),
                         Zenith.Text({
                             text = "Notas Rápidas",
@@ -393,7 +368,7 @@ local function DesktopCanvasOverlay()
                         }),
                     },
                 }),
-                Icons.node("check_square", Theme.font.label, Theme.success),
+                Icons.node("check_square", Theme.font.label, Theme.primary),
             },
         }),
         Zenith.Text({
@@ -403,7 +378,10 @@ local function DesktopCanvasOverlay()
             color = Theme.text,
             wrap = true,
         }),
-    }, { height = NOTES_H })
+    }, {
+        height = NOTES_H,
+        highlight = Theme.alpha(Theme.primary, 0.28),
+    })
 
     local show_clock = Store.get("overlays.desktop_canvas.show_clock", true) ~= false
     local show_weather = Store.get("overlays.desktop_canvas.show_weather", true) ~= false
