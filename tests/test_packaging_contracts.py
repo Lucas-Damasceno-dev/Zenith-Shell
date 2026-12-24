@@ -7,7 +7,10 @@ import re
 import unittest
 from pathlib import Path
 
-import yaml
+try:
+    import yaml  # type: ignore[import-not-found]
+except ImportError:
+    yaml = None
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -102,20 +105,27 @@ class TestPackagingContracts(unittest.TestCase):
 
     def test_release_workflow_yaml_and_contract(self) -> None:
         raw = read_text(".github/workflows/release.yml")
-        data = yaml.safe_load(raw)
-        self.assertIsInstance(data, dict, "release.yml deve ser um objeto YAML válido")
-
-        # PyYAML (YAML 1.1) converte a chave `on:` para booleano True
-        triggers = data.get("on") if "on" in data else data.get(True)
-        self.assertIsInstance(triggers, dict, "Bloco `on:` ausente em release.yml")
-        push_cfg = triggers.get("push")
-        self.assertIsInstance(push_cfg, dict, "Trigger push ausente em release.yml")
-        tags = push_cfg.get("tags") or []
-        self.assertIn("v*", tags, "Trigger push.tags deve incluir 'v*'")
-        self.assertIn("workflow_dispatch", triggers, "Trigger workflow_dispatch ausente em release.yml")
-
-        perms = data.get("permissions") or {}
-        self.assertEqual(perms.get("contents"), "write", "permissions.contents deve ser 'write'")
+        if yaml is not None:
+            data = yaml.safe_load(raw)
+            self.assertIsInstance(data, dict, "release.yml deve ser um objeto YAML válido")
+            # PyYAML (YAML 1.1) converte a chave `on:` para booleano True
+            triggers = data.get("on") if "on" in data else data.get(True)
+            self.assertIsInstance(triggers, dict, "Bloco `on:` ausente em release.yml")
+            push_cfg = triggers.get("push")
+            self.assertIsInstance(push_cfg, dict, "Trigger push ausente em release.yml")
+            tags = push_cfg.get("tags") or []
+            self.assertIn("v*", tags, "Trigger push.tags deve incluir 'v*'")
+            self.assertIn("workflow_dispatch", triggers, "Trigger workflow_dispatch ausente em release.yml")
+            perms = data.get("permissions") or {}
+            self.assertEqual(perms.get("contents"), "write", "permissions.contents deve ser 'write'")
+        else:
+            # Fallback stdlib-only (ex.: NixOS python3 sem PyYAML)
+            self.assertNotIn("\t", raw, "release.yml não deve conter tabs YAML")
+            self.assertRegex(raw, r"(?m)^on:\s*$")
+            self.assertRegex(raw, r"(?m)^\s+push:\s*$")
+            self.assertRegex(raw, r"tags:\s*\n\s*-\s*['\"]?v\*['\"]?|tags:\s*\[['\"]v\*['\"]\]")
+            self.assertIn("workflow_dispatch:", raw)
+            self.assertRegex(raw, r"(?m)^permissions:\s*\n\s+contents:\s*write\b")
 
         self.assertIn("zenith-shell-${TAG}-linux-x86_64.tar.gz", raw)
         self.assertIn("bin/zenith", raw)

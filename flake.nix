@@ -88,7 +88,7 @@
             luau-lsp analyze --definitions=@zenith=zenith.d.luau $(find . -name '*.luau' ! -name zenith.d.luau)
             touch $out
           '';
-          shell-static = pkgs.runCommand "zenith-shell-static" { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; } ''
+          shell-static = pkgs.runCommand "zenith-shell-static" { nativeBuildInputs = [ pkgs.python3 ]; } ''
             cp -r ${./.}/tests ${./.}/config ${./.}/scripts ${./.}/nix ${./.}/systemd ${./.}/crates ${./.}/packaging ${./.}/.github ${./.}/docs ${./.}/Cargo.toml ${./.}/justfile ${./.}/flake.nix ${./.}/README.md ${./.}/AGENTS.md . && chmod -R u+w .
             python3 scripts/run-fast-tests.py
             touch $out
