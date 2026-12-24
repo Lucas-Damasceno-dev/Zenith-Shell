@@ -295,6 +295,7 @@ local function generate_waveform(key: string, count: number): { number }
     end
     return bars
 end
+local _keep_generate_waveform = generate_waveform
 
 local function MediaOverlay()
     local is_prev = Overlay.is_preview()

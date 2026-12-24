@@ -190,7 +190,7 @@ local function LockScreen()
         id = "lock_top_bar",
         width = "100%",
         direction = "row",
-        justify_content = "space-between",
+        justify_content = "space_between",
         align_items = "center",
         padding = { horizontal = 24, top = 20 },
         children = {
