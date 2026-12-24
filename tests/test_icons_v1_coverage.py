@@ -40,6 +40,28 @@ DAILY_OVERLAYS = [
     "Battery.luau",
 ]
 
+SECONDARY_OVERLAYS = [
+    "AiChat.luau",
+    "CheatSheet.luau",
+    "DesktopCanvas.luau",
+    "DisplayIdentifier.luau",
+    "Dock.luau",
+    "DockMenu.luau",
+    "DynamicIsland.luau",
+    "ErrorLog.luau",
+    "Expose.luau",
+    "Phone.luau",
+    "RecordingHud.luau",
+    "Scratchpad.luau",
+    "ScreenDraw.luau",
+    "Toast.luau",
+    "Translator.luau",
+    "Utility.luau",
+    "Wallpaper.luau",
+    "WindowLayout.luau",
+    "WorkspaceSwitcher.luau",
+]
+
 REQUIRED_GLYPHS = {
     "qr", "pin", "pin_off", "trash", "trash_empty", "filter", "filter_off",
     "skip_back", "skip_forward", "rewind", "fast_forward", "shuffle", "repeat",
@@ -204,6 +226,52 @@ class TestIconsV1Coverage(unittest.TestCase):
                     pure_pua_hits.append(f"U+{ord(txt[0]):04X}")
             self.assertEqual(pure_pua_hits, [], f"{name} still has pure-PUA Zenith.Text icons: {pure_pua_hits}")
             self.assertEqual(unknown_names, [], f"{name} references unknown icon names: {unknown_names}")
+
+    def test_secondary_overlays_migrated_to_semantic_icons(self) -> None:
+        valid_names = self.glyphs | {"sextant"}
+        pure_pua_text_re = re.compile(r'Zenith\.Text\(\{[^}]*\btext\s*=\s*"([^"]+)"')
+        title_or_badge_arg_re = re.compile(r'Overlay\.(?:title|badge)\(([^,]+),', re.S)
+        icons_node_arg_re = re.compile(r'Icons\.node\(([^,]+),', re.S)
+        overlay_btn_arg_re = re.compile(
+            r'Overlay\.(?:empty)\(\s*([^,]+),|Overlay\.(?:button|icon_button)\(\s*"[^"]+",\s*([^,]+),',
+            re.S,
+        )
+        quoted_ident_re = re.compile(r'"([a-z][a-z0-9_]*)"')
+
+        for name in SECONDARY_OVERLAYS:
+            path = OVERLAYS_DIR / name
+            self.assertTrue(path.exists(), f"Missing secondary overlay: {name}")
+            src = path.read_text(encoding="utf-8")
+            self.assertTrue(src.startswith("--!strict"), f"{name} must start with --!strict")
+
+            unknown_names: list[str] = []
+            for m in title_or_badge_arg_re.finditer(src):
+                for icon_name in quoted_ident_re.findall(m.group(1)):
+                    if icon_name not in valid_names:
+                        unknown_names.append(icon_name)
+            for m in icons_node_arg_re.finditer(src):
+                for icon_name in quoted_ident_re.findall(m.group(1)):
+                    if icon_name not in valid_names:
+                        unknown_names.append(icon_name)
+            for m in overlay_btn_arg_re.finditer(src):
+                arg = m.group(1) or m.group(2)
+                if arg:
+                    for icon_name in quoted_ident_re.findall(arg):
+                        if icon_name not in valid_names:
+                            unknown_names.append(icon_name)
+
+            pure_pua_hits: list[str] = []
+            for m in pure_pua_text_re.finditer(src):
+                txt = m.group(1)
+                if txt and all(is_pua(c) for c in txt):
+                    pure_pua_hits.append(f"U+{ord(txt[0]):04X}")
+            self.assertEqual(pure_pua_hits, [], f"{name} still has pure-PUA Zenith.Text icons: {pure_pua_hits}")
+            self.assertEqual(unknown_names, [], f"{name} references unknown icon names: {unknown_names}")
+
+    def test_translator_uses_native_copy_action(self) -> None:
+        translator_src = (OVERLAYS_DIR / "Translator.luau").read_text(encoding="utf-8")
+        self.assertNotIn('Zenith.spawn("wl-copy"', translator_src)
+        self.assertIn('Zenith.action("copy:"', translator_src)
 
 
 if __name__ == "__main__":

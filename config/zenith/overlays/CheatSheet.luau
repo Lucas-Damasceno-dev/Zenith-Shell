@@ -5,6 +5,7 @@
 -- badges táteis de teclas (<kbd>), busca ao vivo, filtros por categoria e execução direta.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -48,13 +49,13 @@ local BINDS_TS_KEY = "ephemeral:cheatsheet.binds_ts"
 
 -- Categorias de referência do sistema
 local CATEGORIES: { CategoryDef } = {
-    { id = "hyprland", name = "Hyprland", icon = "󰣇", hint = "Atalhos do Hyprland" },
-    { id = "zenith", name = "Zenith Shell", icon = "󰍹", hint = "Interface e overlays" },
-    { id = "terminal", name = "Terminal", icon = "󰞷", hint = "Terminal e shell" },
-    { id = "neovim", name = "Neovim", icon = "󰕷", hint = "Editor Neovim" },
-    { id = "tmux", name = "Tmux", icon = "󰓩", hint = "Multiplexador tmux" },
-    { id = "nixos", name = "NixOS", icon = "󱄅", hint = "Rebuild e manutenção" },
-    { id = "antigravity", name = "Antigravity", icon = "󱚝", hint = "Comandos AGY" },
+    { id = "hyprland", name = "Hyprland", icon = "layers", hint = "Atalhos do Hyprland" },
+    { id = "zenith", name = "Zenith Shell", icon = "monitor", hint = "Interface e overlays" },
+    { id = "terminal", name = "Terminal", icon = "terminal", hint = "Terminal e shell" },
+    { id = "neovim", name = "Neovim", icon = "code", hint = "Editor Neovim" },
+    { id = "tmux", name = "Tmux", icon = "terminal", hint = "Multiplexador tmux" },
+    { id = "nixos", name = "NixOS", icon = "sextant", hint = "Rebuild e manutenção" },
+    { id = "antigravity", name = "Antigravity", icon = "sparkles", hint = "Comandos AGY" },
 }
 
 -- Normalizador de rótulos de teclas conforme shared/KeycapBadge.qml
@@ -481,7 +482,7 @@ local function CheatSheetOverlay(): any
 
     -- ── 1. Top Bar: Título e Identidade do CheatSheet ──
     local header_row = Overlay.title(
-        "󰣇",
+        "keyboard",
         "Atalhos",
         string.format("%d atalhos", #filtered),
         true
@@ -513,11 +514,7 @@ local function CheatSheetOverlay(): any
                 Store.set(TAG_KEY, "")
             end,
             children = {
-                Zenith.Text({
-                    text = c.icon,
-                    font_size = Theme.font.body,
-                    color = if is_selected then Theme.on_primary else Theme.primary,
-                }),
+                Icons.node(c.icon, Theme.font.body, if is_selected then Theme.on_primary else Theme.primary),
                 Zenith.Text({
                     text = c.name,
                     font_size = Theme.font.caption,
@@ -698,7 +695,7 @@ local function CheatSheetOverlay(): any
                 children = {
                     Overlay.icon_button(
                         "copy_btn_" .. tostring(idx),
-                        "󰆏",
+                        "copy",
                         function()
                             local full_key = (if entry.mod ~= "" then (entry.mod .. " + ") else "") .. entry.key
                             if not is_preview then
@@ -715,7 +712,7 @@ local function CheatSheetOverlay(): any
         if active_cat == "hyprland" and entry.dispatcher and entry.dispatcher ~= "" and entry.dispatcher ~= "submap" then
             table.insert(card_children[3].children, Overlay.icon_button(
                 "exec_btn_" .. tostring(idx),
-                "󰐊",
+                "media_play",
                 function()
                     if not is_preview then
                         Zenith.dispatch(entry.dispatcher :: string, entry.arg or "")
@@ -752,9 +749,9 @@ local function CheatSheetOverlay(): any
     }
 
     if #raw_entries == 0 then
-        table.insert(body, Overlay.empty("󰅌", "Carregando..."))
+        table.insert(body, Overlay.empty("clock", "Carregando..."))
     elseif #filtered == 0 then
-        table.insert(body, Overlay.empty("󰍉", "Sem resultados"))
+        table.insert(body, Overlay.empty("search", "Sem resultados"))
     else
         table.insert(body, Overlay.list("cheatsheet_scroll", list_items))
     end

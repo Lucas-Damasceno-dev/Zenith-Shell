@@ -4,6 +4,7 @@
 -- Exibe grade/carrossel de workspaces com miniatura de desktop, ícones de janelas ativas e troca instantânea.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -46,44 +47,44 @@ local SELECTED_KEY = "ephemeral:workspaceswitcher.selected_index"
 
 -- Mapeamento fiel de ícones de aplicações de WorkspaceSwitcherUtils.js (getIconGlyph)
 local APP_ICONS: { [string]: string } = {
-    firefox = "󰈹",
-    brave = "󰈹",
-    ["brave-browser"] = "󰈹",
-    chromium = "󰊯",
-    ["google-chrome"] = "󰊯",
-    kitty = "󰞷",
-    alacritty = "󰞷",
-    ghostty = "󰞷",
-    foot = "󰞷",
-    wezterm = "󰞷",
-    code = "󰨞",
-    vscodium = "󰨞",
-    neovim = "󰕷",
-    nvim = "󰕷",
-    discord = "󰙯",
-    vesktop = "󰙯",
-    spotify = "󰓇",
-    thunar = "󰉋",
-    nautilus = "󰉋",
-    dolphin = "󰉋",
-    thunderbird = "󰇮",
-    steam = "󰓓",
-    obsidian = "󱓷",
-    telegram = "󰍡",
-    telegramdesktop = "󰍡",
-    vlc = "󰕼",
-    mpv = "󰕼",
-    gimp = "󱓧",
-    inkscape = "󱓧",
-    pavucontrol = "󰕾",
+    firefox = "globe",
+    brave = "globe",
+    ["brave-browser"] = "globe",
+    chromium = "globe",
+    ["google-chrome"] = "globe",
+    kitty = "terminal",
+    alacritty = "terminal",
+    ghostty = "terminal",
+    foot = "terminal",
+    wezterm = "terminal",
+    code = "code",
+    vscodium = "code",
+    neovim = "code",
+    nvim = "code",
+    discord = "message",
+    vesktop = "message",
+    spotify = "music",
+    thunar = "folder",
+    nautilus = "folder",
+    dolphin = "folder",
+    thunderbird = "mail",
+    steam = "gamepad",
+    obsidian = "file",
+    telegram = "message",
+    telegramdesktop = "message",
+    vlc = "video",
+    mpv = "video",
+    gimp = "palette",
+    inkscape = "palette",
+    pavucontrol = "volume",
 }
 
 local function get_icon_glyph(cls: string?): string
     if not cls or cls == "" then
-        return "󰖲"
+        return "window"
     end
     local lower = string.lower(cls)
-    return APP_ICONS[lower] or "󰖲"
+    return APP_ICONS[lower] or "window"
 end
 
 -- Mapeamento dinâmico de cores por categoria de workspace (getCategoryColor)
@@ -308,11 +309,7 @@ local function WorkspaceSwitcherOverlay(): any
         border_color = Theme.hairline,
         gap = 8,
         children = {
-            Zenith.Text({
-                text = "󰀉",
-                font_size = Theme.font.body,
-                color = active_accent,
-            }),
+            Icons.node("grid", Theme.font.body, active_accent),
             Zenith.Text({
                 text = "Workspaces",
                 font_size = Theme.font.body,
@@ -364,11 +361,7 @@ local function WorkspaceSwitcherOverlay(): any
                 width = "100%",
                 height = "100%",
                 children = {
-                    Zenith.Text({
-                        text = "󰀉",
-                        font_size = Theme.font.title,
-                        color = Theme.text_muted,
-                    }),
+                    Icons.node("grid", Theme.font.title, Theme.text_muted),
                     Zenith.Text({
                         text = "Sem janelas",
                         font_size = Theme.font.caption,
@@ -405,11 +398,7 @@ local function WorkspaceSwitcherOverlay(): any
                         on_middle_click = if is_preview then nil else "dispatch:closewindow:address:" .. c.address,
                         on_right_click = if is_preview then nil else "dispatch:movetoworkspace:special:magic,address:" .. c.address,
                         children = {
-                            Zenith.Text({
-                                text = glyph,
-                                font_size = Theme.font.body,
-                                color = if c.focused then Theme.primary else Theme.text,
-                            }),
+                            Icons.node(glyph, Theme.font.body, if c.focused then Theme.primary else Theme.text),
                             Zenith.Text({
                                 text = c.class ~= "" and c.class or "app",
                                 font_size = Theme.font.caption,
@@ -449,11 +438,7 @@ local function WorkspaceSwitcherOverlay(): any
                     on_middle_click = if is_preview then nil else "dispatch:closewindow:address:" .. c.address,
                     on_right_click = if is_preview then nil else "dispatch:movetoworkspace:special:magic,address:" .. c.address,
                     children = {
-                        Zenith.Text({
-                            text = glyph,
-                            font_size = Theme.font.caption,
-                            color = if c.focused then Theme.primary else Theme.text,
-                        }),
+                        Icons.node(glyph, Theme.font.caption, if c.focused then Theme.primary else Theme.text),
                     },
                 }))
             end
@@ -491,11 +476,7 @@ local function WorkspaceSwitcherOverlay(): any
                     on_middle_click = if is_preview then nil else "dispatch:closewindow:address:" .. client.address,
                     on_right_click = if is_preview then nil else "dispatch:movetoworkspace:special:magic,address:" .. client.address,
                     children = {
-                        Zenith.Text({
-                            text = glyph,
-                            font_size = Theme.font.caption,
-                            color = if client.focused then Theme.primary else Theme.text,
-                        }),
+                        Icons.node(glyph, Theme.font.caption, if client.focused then Theme.primary else Theme.text),
                     },
                 }))
             end
@@ -575,11 +556,13 @@ local function WorkspaceSwitcherOverlay(): any
         -- Dock inferior de ícones (App Icon Chips Dock)
         local icon_chips: { any } = {}
         for _, cls in ipairs(unique_classes) do
-            table.insert(icon_chips, Zenith.Text({
-                text = get_icon_glyph(cls),
-                font_size = Theme.font.body,
-                color = if is_selected then cat_color else Theme.text_muted,
+            table.insert(icon_chips, Zenith.Box({
+                align_items = "center",
+                justify_content = "center",
                 tooltip = cls,
+                children = {
+                    Icons.node(get_icon_glyph(cls), Theme.font.body, if is_selected then cat_color else Theme.text_muted),
+                },
             }))
         end
 

@@ -4,6 +4,7 @@
 -- Alinhado com ScreenDrawOverlay.qml, ScreenDrawUtils.js, ScreenDrawService.qml e screen_draw_action.sh da Quickshell.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -86,11 +87,11 @@ local function ScreenDrawOverlay()
 
     -- 1. Seletor de Ferramentas (Pen, Highlighter, Arrow, Rectangle, Step Stamp da QS)
     local tool_items = {
-        { id = "draw_tool_pen", key = "pen", icon = "󰏫", label = "Caneta" },
-        { id = "draw_tool_highlighter", key = "highlighter", icon = "󰳝", label = "Marca-texto" },
-        { id = "draw_tool_arrow", key = "arrow", icon = "󰁔", label = "Seta" },
-        { id = "draw_tool_rectangle", key = "rectangle", icon = "󰹑", label = "Retângulo" },
-        { id = "draw_tool_stamp", key = "stamp", icon = "󰑐", label = "Passo #" .. tostring(step_num) },
+        { id = "draw_tool_pen", key = "pen", icon = "edit", label = "Caneta" },
+        { id = "draw_tool_highlighter", key = "highlighter", icon = "highlighter", label = "Marca-texto" },
+        { id = "draw_tool_arrow", key = "arrow", icon = "chevron_left", label = "Seta" },
+        { id = "draw_tool_rectangle", key = "rectangle", icon = "layers", label = "Retângulo" },
+        { id = "draw_tool_stamp", key = "stamp", icon = "refresh", label = "Passo #" .. tostring(step_num) },
     }
 
     local tool_buttons: { any } = {}
@@ -117,11 +118,7 @@ local function ScreenDrawOverlay()
                 hover_border_color = if is_selected then nil else Theme.alpha(Theme.outline, 0.42),
                 on_click = action_str,
                 children = {
-                    Zenith.Text({
-                        text = t.icon,
-                        font_size = Theme.font.label,
-                        color = if is_selected then Theme.primary else Theme.text,
-                    }),
+                    Icons.node(t.icon, Theme.font.label, if is_selected then Theme.primary else Theme.text),
                     Zenith.Text({
                         text = t.label,
                         font_size = Theme.font.caption,
@@ -243,42 +240,42 @@ local function ScreenDrawOverlay()
         children = {
             Overlay.button(
                 "draw_toggle",
-                "󰏫",
+                "edit",
                 "Pincel",
                 if is_preview then nil else "cmd:" .. draw_cmd .. " --toggle",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_clear",
-                "󰃢",
+                "eraser",
                 "Limpar",
                 if is_preview then nil else "cmd:" .. draw_cmd .. " --clear",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_undo",
-                "󰕌",
+                "undo",
                 "Desfazer",
                 if is_preview then nil else "cmd:" .. draw_cmd .. " --undo",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_vis",
-                "󰈈",
+                "eye",
                 "Visibilidade",
                 if is_preview then nil else "cmd:" .. draw_cmd .. " --visibility",
                 { grow = true }
             ),
             Overlay.button(
                 "draw_copy",
-                "󰆏",
+                "copy",
                 "Copiar",
                 if is_preview then nil else "cmd:" .. copy_cmd,
                 { grow = true }
             ),
             Overlay.button(
                 "draw_save",
-                "󰆓",
+                "save",
                 "Salvar",
                 if is_preview then nil else "cmd:" .. save_cmd,
                 { grow = true }
@@ -315,7 +312,7 @@ local function ScreenDrawOverlay()
     })
 
     local body: { any } = {
-        Overlay.title("󰏫", "Anotações na Tela", "Ferramentas de desenho"),
+        Overlay.title("edit", "Anotações na Tela", "Ferramentas de desenho"),
         tools_bar,
         props_row,
         toolbar,

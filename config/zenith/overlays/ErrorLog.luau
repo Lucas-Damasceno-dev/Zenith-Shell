@@ -208,26 +208,26 @@ local function ErrorLogOverlay()
     -- 1. Cabeçalho / Título + Badge de Ocorrências
     local count_label = string.format("%d %s", issue_count, if issue_count == 1 then "erro" else "erros")
     -- Overlay.title(icon, texto, subtítulo): a contagem vai no subtítulo
-    table.insert(children, Overlay.title("󰅚", "Erros", count_label))
+    table.insert(children, Overlay.title("alert_circle", "Erros", count_label))
 
     -- 2. Barra de Ferramentas / Ações Rápidas (AI Explain, Copy logs, Refresh)
     local action_buttons: { any } = {
         Overlay.button(
             "errorlog_explain_btn",
-            "✨",
+            "sparkles",
             "AI Explain",
             if is_prev then nil else explain_errors_with_ai,
             { accent = issue_count > 0 }
         ),
         Overlay.button(
             "errorlog_copy_btn",
-            "󰅌",
+            "clipboard",
             "Copiar logs",
             if is_prev then nil else copy_logs_to_clipboard
         ),
         Overlay.button(
             "errorlog_refresh_btn",
-            "󰑐",
+            "refresh",
             "Atualizar",
             if is_prev then nil else fetch_system_logs
         ),
@@ -246,7 +246,7 @@ local function ErrorLogOverlay()
 
     -- 3. Lista de Ocorrências / Linhas de Log
     if #lines == 0 then
-        table.insert(children, Overlay.empty("󰄬", "Sem erros"))
+        table.insert(children, Overlay.empty("check", "Sem erros"))
     else
         local log_items: { any } = {}
         for i, item in ipairs(lines) do

@@ -4,6 +4,7 @@
 -- focar janelas e restaurá-las para o workspace ativo.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -112,15 +113,15 @@ local function ScratchpadOverlay(): any
     local toggle_action = if is_prev then nil else "dispatch:togglespecialworkspace"
 
     local body: { any } = {
-        Overlay.title("󰖲", "Scratchpad"),
+        Overlay.title("window", "Scratchpad"),
         Zenith.Box({
             direction = "row",
             align_items = "center",
             gap = 6,
             width = "100%",
             children = {
-                Overlay.button("scratch_toggle", "󰘸", "Alternar Visibilidade", toggle_action, { grow = true }),
-                Overlay.button("scratch_restore_all", "󰁌", "Restaurar Todas", if is_prev then nil else "dispatch:movetoworkspace:e+0", { grow = true }),
+                Overlay.button("scratch_toggle", "pin", "Alternar Visibilidade", toggle_action, { grow = true }),
+                Overlay.button("scratch_restore_all", "chevron_left", "Restaurar Todas", if is_prev then nil else "dispatch:movetoworkspace:e+0", { grow = true }),
             },
         }),
     }
@@ -221,11 +222,7 @@ local function ScratchpadOverlay(): any
                     gap = 10,
                     width = "100%",
                     children = {
-                        Zenith.Text({
-                            text = "󰖲",
-                            font_size = Theme.font.body,
-                            color = Theme.text_muted,
-                        }),
+                        Icons.node("window", Theme.font.body, Theme.text_muted),
                         Zenith.Box({
                             direction = "column",
                             gap = 1,
@@ -258,19 +255,19 @@ local function ScratchpadOverlay(): any
                             children = {
                                 Overlay.icon_button(
                                     "scratch_restore_" .. tostring(i),
-                                    "󰁌",
+                                    "chevron_left",
                                     if is_prev then nil else "dispatch:movetoworkspace:e+0,address:" .. c.address,
                                     "Mover para workspace ativo"
                                 ),
                                 Overlay.icon_button(
                                     "scratch_toggle_ws_" .. tostring(i),
-                                    "󰘸",
+                                    "pin",
                                     if is_prev then nil else "dispatch:togglespecialworkspace",
                                     "Alternar visibilidade"
                                 ),
                                 Overlay.icon_button(
                                     "scratch_close_" .. tostring(i),
-                                    "󰅖",
+                                    "close",
                                     if is_prev then nil else "dispatch:closewindow:address:" .. c.address,
                                     "Fechar janela"
                                 ),
@@ -293,7 +290,7 @@ local function ScratchpadOverlay(): any
     local base_h = PAD_Y + TITLE_H + BTN_H + 2 * GAP + extra_controls_h
     local win_height = 0
     if #rows == 0 then
-        table.insert(body, Overlay.empty("󰖲", "Nenhuma janela no scratchpad"))
+        table.insert(body, Overlay.empty("window", "Nenhuma janela no scratchpad"))
         win_height = base_h + EMPTY_H
     else
         table.insert(body, Overlay.list("scratchpad_list", rows))

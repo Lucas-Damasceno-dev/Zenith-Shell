@@ -3,6 +3,7 @@
 -- Visão geral das janelas abertas no Hyprland, filtro por workspace, busca rápida e foco.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -94,39 +95,39 @@ local SAMPLE_WINDOWS = {
 }
 
 local APP_ICONS: { [string]: string } = {
-    firefox = "󰈹",
-    brave = "󰈹",
-    ["brave-browser"] = "󰈹",
-    chromium = "󰊯",
-    chrome = "󰊯",
-    ["google-chrome"] = "󰊯",
-    kitty = "󰞷",
-    alacritty = "󰞷",
-    ghostty = "󰞷",
-    foot = "󰞷",
-    wezterm = "󰞷",
-    code = "󰨞",
-    vscodium = "󰨞",
-    neovim = "󰕷",
-    nvim = "󰕷",
-    vim = "󰕷",
-    discord = "󰙯",
-    vesktop = "󰙯",
-    spotify = "󰓇",
-    thunar = "󰉋",
-    nautilus = "󰉋",
-    dolphin = "󰉋",
-    thunderbird = "󰇮",
-    steam = "󰓓",
-    obsidian = "󱓷",
-    telegram = "󰍡",
-    telegramdesktop = "󰍡",
-    vlc = "󰕼",
-    mpv = "󰕼",
-    gimp = "󱓧",
-    inkscape = "󱓧",
-    pavucontrol = "󰕾",
-    slack = "󰭹",
+    firefox = "globe",
+    brave = "globe",
+    ["brave-browser"] = "globe",
+    chromium = "globe",
+    chrome = "globe",
+    ["google-chrome"] = "globe",
+    kitty = "terminal",
+    alacritty = "terminal",
+    ghostty = "terminal",
+    foot = "terminal",
+    wezterm = "terminal",
+    code = "code",
+    vscodium = "code",
+    neovim = "code",
+    nvim = "code",
+    vim = "code",
+    discord = "message",
+    vesktop = "message",
+    spotify = "music",
+    thunar = "folder",
+    nautilus = "folder",
+    dolphin = "folder",
+    thunderbird = "mail",
+    steam = "gamepad",
+    obsidian = "file",
+    telegram = "message",
+    telegramdesktop = "message",
+    vlc = "video",
+    mpv = "video",
+    gimp = "palette",
+    inkscape = "palette",
+    pavucontrol = "volume",
+    slack = "message",
 }
 
 local function get_window_icon(class_raw: string, title_raw: string): string
@@ -136,19 +137,19 @@ local function get_window_icon(class_raw: string, title_raw: string): string
         return APP_ICONS[c]
     end
     if string.find(c, "firefox", 1, true) or string.find(c, "chrome", 1, true) or string.find(c, "browser", 1, true) then
-        return "󰈹"
+        return "globe"
     elseif string.find(c, "term", 1, true) or string.find(c, "alacritty", 1, true) or string.find(c, "kitty", 1, true) or string.find(c, "foot", 1, true) then
-        return "󰞷"
+        return "terminal"
     elseif string.find(c, "code", 1, true) or string.find(c, "nvim", 1, true) or string.find(c, "vim", 1, true) or string.find(t, "neovim", 1, true) then
-        return "󰅩"
+        return "code"
     elseif string.find(c, "discord", 1, true) or string.find(c, "telegram", 1, true) or string.find(c, "slack", 1, true) then
-        return "󰭹"
+        return "message"
     elseif string.find(c, "spotify", 1, true) or string.find(c, "music", 1, true) then
-        return "󰝚"
+        return "music"
     elseif string.find(c, "files", 1, true) or string.find(c, "nautilus", 1, true) or string.find(c, "thunar", 1, true) then
-        return "󰉋"
+        return "folder"
     end
-    return "󰖲"
+    return "window"
 end
 
 local function hint_badge(label: string, is_accent: boolean?)
@@ -278,11 +279,7 @@ local function ExposeOverlay()
                                     background = if is_focused then Theme.alpha(Theme.primary, 0.16) else Theme.surface_variant,
                                     border_radius = Theme.radius.md,
                                     children = {
-                                        Zenith.Text({
-                                            text = icon,
-                                            font_size = Theme.font.title,
-                                            color = if is_focused then Theme.primary else Theme.text_muted,
-                                        }),
+                                        Icons.node(icon, Theme.font.title, if is_focused then Theme.primary else Theme.text_muted),
                                     },
                                 }),
                                 Zenith.Box({
@@ -319,19 +316,19 @@ local function ExposeOverlay()
                                 Overlay.chip("WS " .. tostring(c.workspace_id or c.workspace or 1)),
                                 Overlay.icon_button(
                                     "expose_bring_" .. tostring(i),
-                                    "󰁌",
+                                    "chevron_left",
                                     if is_preview then nil else "dispatch:movetoworkspace:e+0,address:" .. addr,
                                     "Trazer para workspace atual"
                                 ),
                                 Overlay.icon_button(
                                     "expose_float_" .. tostring(i),
-                                    "󰉈",
+                                    "layers",
                                     if is_preview then nil else "dispatch:togglefloating:address:" .. addr,
                                     "Alternar flutuante"
                                 ),
                                 Overlay.icon_button(
                                     "expose_close_" .. tostring(i),
-                                    "󰅖",
+                                    "close",
                                     if is_preview then nil else "dispatch:closewindow:address:" .. addr,
                                     "Fechar janela"
                                 ),
@@ -353,7 +350,7 @@ local function ExposeOverlay()
     end
 
     local body: { any } = {
-        Overlay.title("󰕰", "Janelas Abertas", "Visão geral do desktop"),
+        Overlay.title("grid", "Janelas Abertas", "Visão geral do desktop"),
     }
 
     if #clients > 0 then

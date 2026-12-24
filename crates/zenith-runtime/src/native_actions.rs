@@ -36,6 +36,14 @@ pub const MUTATING_ACTIONS: &[&str] = &[
     "TrashCount",
     "DominantColor",
     "HyprKeybinds",
+    "UsbMount",
+    "usb_mount",
+    "UsbUnmount",
+    "usb_unmount",
+    "UsbPowerOff",
+    "usb_power_off",
+    "EmptyTrash",
+    "empty_trash",
 ];
 
 fn done(res: Result<(), String>) -> Result<TaskOutput, String> {
@@ -300,6 +308,47 @@ pub fn setup_native_actions(lua: &Lua, services: &LuaTable, pool: Arc<WorkerThre
         })
     })?;
     set_both(services, "HyprKeybinds", "hypr_keybinds", f)?;
+
+    // ── Ações nativas USB (UDisks2 D-Bus), lixeira e eventos de calendário ────
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, dev: String| {
+        submit(lua, &p, move || {
+            zenith_services::UsbService::mount(&dev).map(TaskOutput::Text)
+        })
+    })?;
+    set_both(services, "UsbMount", "usb_mount", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, dev: String| {
+        submit(lua, &p, move || done(zenith_services::UsbService::unmount(&dev)))
+    })?;
+    set_both(services, "UsbUnmount", "usb_unmount", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, dev: String| {
+        submit(lua, &p, move || done(zenith_services::UsbService::power_off(&dev)))
+    })?;
+    set_both(services, "UsbPowerOff", "usb_power_off", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, ()| {
+        submit(lua, &p, move || {
+            let removed = zenith_services::fs_catalog::empty_trash()?;
+            Ok(TaskOutput::Json(serde_json::Value::from(removed as u64)))
+        })
+    })?;
+    set_both(services, "EmptyTrash", "empty_trash", f)?;
+
+    let p = Arc::clone(&pool);
+    let f = lua.create_function(move |lua, ()| {
+        submit(lua, &p, move || {
+            let events = zenith_services::fs_catalog::read_calendar_events();
+            serde_json::to_value(events)
+                .map(TaskOutput::Json)
+                .map_err(|e| e.to_string())
+        })
+    })?;
+    set_both(services, "CalendarEvents", "calendar_events", f)?;
 
     Ok(())
 }

@@ -316,6 +316,7 @@ pub fn recent_projects(query: &str, limit: usize) -> Vec<String> {
 /// Conta entradas diretas em `~/.local/share/Trash/files` sem invocar `gio`.
 pub fn trash_count() -> usize {
     let data_home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home_dir().join(".local/share"));
     fs::read_dir(data_home.join("Trash/files"))
@@ -323,9 +324,182 @@ pub fn trash_count() -> usize {
         .unwrap_or(0)
 }
 
+/// Remove recursivamente o conteúdo de `trash_root/files` e `trash_root/info`, preservando ambos os diretórios.
+/// Retorna a quantidade de itens removidos diretamente em `files/`.
+pub fn empty_trash_at(trash_root: &Path) -> Result<usize, String> {
+    if !trash_root.exists() {
+        return Ok(0);
+    }
+
+    let mut removed_files = 0usize;
+    for (subdir_name, count_entries) in [("files", true), ("info", false)] {
+        let subdir = trash_root.join(subdir_name);
+        if !subdir.is_dir() {
+            continue;
+        }
+        let entries = fs::read_dir(&subdir)
+            .map_err(|e| format!("Failed to read {}: {e}", subdir.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|e| format!("Failed to read entry in {}: {e}", subdir.display()))?;
+            let path = entry.path();
+            let ft = entry
+                .file_type()
+                .map_err(|e| format!("Failed to inspect {}: {e}", path.display()))?;
+            // `DirEntry::file_type()` não segue symlinks: evita apagar alvos fora da lixeira.
+            if ft.is_dir() {
+                fs::remove_dir_all(&path)
+                    .map_err(|e| format!("Failed to remove directory {}: {e}", path.display()))?;
+            } else {
+                fs::remove_file(&path)
+                    .map_err(|e| format!("Failed to remove file {}: {e}", path.display()))?;
+            }
+            if count_entries {
+                removed_files += 1;
+            }
+        }
+    }
+
+    Ok(removed_files)
+}
+
+/// Esvazia a lixeira freedesktop (`$XDG_DATA_HOME/Trash` ou `~/.local/share/Trash`) sem invocar `gio`.
+pub fn empty_trash() -> Result<usize, String> {
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".local/share"));
+    empty_trash_at(&data_home.join("Trash"))
+}
+
+const MAX_CALENDAR_EVENTS: usize = 100;
+
+/// Evento de calendário lido dos arquivos JSON locais de estado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarEvent {
+    pub title: String,
+    pub date: String,
+    pub hour: Option<String>,
+}
+
+fn normalize_calendar_event(mut ev: CalendarEvent) -> Option<CalendarEvent> {
+    ev.title = ev.title.trim().to_string();
+    ev.date = ev.date.trim().to_string();
+    if ev.title.is_empty() || ev.date.is_empty() {
+        return None;
+    }
+    ev.hour = ev.hour.map(|h| h.trim().to_string()).filter(|h| !h.is_empty());
+    Some(ev)
+}
+
+/// Lê eventos de calendário a partir de uma lista de caminhos JSON (array ou NDJSON), limitado a 100 itens.
+pub fn read_calendar_events_from(paths: &[PathBuf]) -> Vec<CalendarEvent> {
+    let mut events = Vec::new();
+
+    for path in paths {
+        if events.len() >= MAX_CALENDAR_EVENTS {
+            break;
+        }
+        let Ok(content) = fs::read_to_string(path) else {
+            continue;
+        };
+        let trimmed = content.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            match value {
+                serde_json::Value::Array(items) => {
+                    for item in items {
+                        if events.len() >= MAX_CALENDAR_EVENTS {
+                            break;
+                        }
+                        if let Some(ev) = serde_json::from_value::<CalendarEvent>(item)
+                            .ok()
+                            .and_then(normalize_calendar_event)
+                        {
+                            events.push(ev);
+                        }
+                    }
+                    continue;
+                }
+                serde_json::Value::Object(_) => {
+                    if let Some(ev) = serde_json::from_value::<CalendarEvent>(value)
+                        .ok()
+                        .and_then(normalize_calendar_event)
+                    {
+                        events.push(ev);
+                    }
+                    continue;
+                }
+                _ => continue,
+            }
+        }
+
+        for line in trimmed.lines() {
+            if events.len() >= MAX_CALENDAR_EVENTS {
+                break;
+            }
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            if let Some(ev) = serde_json::from_str::<CalendarEvent>(line)
+                .ok()
+                .and_then(normalize_calendar_event)
+            {
+                events.push(ev);
+            }
+        }
+    }
+
+    events
+}
+
+/// Lê eventos de calendário de `$XDG_STATE_HOME/zenith/calendar-events.json`
+/// (fallback `~/.local/state/zenith/calendar-events.json`) e `~/.local/state/quickshell/calendar-events.json`.
+pub fn read_calendar_events() -> Vec<CalendarEvent> {
+    let home = home_dir();
+    let state_home = std::env::var_os("XDG_STATE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/state"));
+    let paths = [
+        state_home.join("zenith/calendar-events.json"),
+        home.join(".local/state/quickshell/calendar-events.json"),
+    ];
+    read_calendar_events_from(&paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn make_temp_dir(prefix: &str) -> TempDirGuard {
+        let count = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "{prefix}_{}_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            count
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        TempDirGuard(dir)
+    }
 
     #[test]
     fn test_percent_decode_utf8_paths() {
@@ -354,5 +528,125 @@ mod tests {
         assert!(cat.items.iter().any(|i| i.favorite && i.title == "sunset glow"));
         assert!(cat.items.iter().any(|i| i.category == "anime"));
         assert!(cat.items.iter().any(|i| i.is_video && i.category == "live"));
+    }
+
+    #[test]
+    fn test_empty_trash_at_removes_contents_and_preserves_dirs() {
+        let guard = make_temp_dir("zenith_trash_test");
+        let missing = guard.0.join("does_not_exist");
+        assert_eq!(empty_trash_at(&missing).unwrap(), 0);
+
+        let trash = guard.0.join("Trash");
+        let files = trash.join("files");
+        let info = trash.join("info");
+        let external = guard.0.join("external_keep");
+        fs::create_dir_all(files.join("nested/dir")).unwrap();
+        fs::create_dir_all(&info).unwrap();
+        fs::create_dir_all(&external).unwrap();
+
+        fs::write(files.join("a.txt"), b"hello").unwrap();
+        fs::write(files.join(".hidden"), b"dot").unwrap();
+        fs::write(files.join("nested/dir/deep.txt"), b"deep").unwrap();
+        fs::write(info.join("a.txt.trashinfo"), b"[Trash Info]").unwrap();
+        fs::write(external.join("keep.txt"), b"safe").unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&external, files.join("ext_link")).unwrap();
+        }
+
+        let expected = if cfg!(unix) { 4 } else { 3 };
+        let removed = empty_trash_at(&trash).unwrap();
+        assert_eq!(removed, expected);
+        assert!(files.is_dir());
+        assert!(info.is_dir());
+        assert_eq!(fs::read_dir(&files).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(&info).unwrap().count(), 0);
+        assert!(external.join("keep.txt").is_file());
+    }
+
+    #[test]
+    fn test_read_calendar_events_from_various_formats() {
+        let guard = make_temp_dir("zenith_cal_test");
+        let array_path = guard.0.join("array.json");
+        let ndjson_path = guard.0.join("ndjson.json");
+        let invalid_path = guard.0.join("invalid.json");
+        let missing_path = guard.0.join("missing.json");
+
+        fs::write(
+            &array_path,
+            r#"[
+                {"title": "Reunião", "date": "2026-12-24", "hour": "09:30"},
+                {"title": "Sem hora", "date": "2026-12-25"},
+                {"title": "   ", "date": "2026-12-26"},
+                {"title": "Sem data", "date": ""},
+                {"invalid": true},
+                {"title": "Hora vazia", "date": "2026-12-27", "hour": "  "}
+            ]"#,
+        )
+        .unwrap();
+
+        fs::write(
+            &ndjson_path,
+            r#"{"title": "Deploy", "date": "2026-12-28", "hour": "18:00"}
+not json at all
+{"title": "", "date": "2026-12-29"}
+{"title": "Demo", "date": "2026-12-30"}"#,
+        )
+        .unwrap();
+
+        fs::write(&invalid_path, "{broken json").unwrap();
+
+        let events = read_calendar_events_from(&[
+            missing_path,
+            invalid_path,
+            array_path,
+            ndjson_path,
+        ]);
+
+        assert_eq!(
+            events,
+            vec![
+                CalendarEvent {
+                    title: "Reunião".into(),
+                    date: "2026-12-24".into(),
+                    hour: Some("09:30".into()),
+                },
+                CalendarEvent {
+                    title: "Sem hora".into(),
+                    date: "2026-12-25".into(),
+                    hour: None,
+                },
+                CalendarEvent {
+                    title: "Hora vazia".into(),
+                    date: "2026-12-27".into(),
+                    hour: None,
+                },
+                CalendarEvent {
+                    title: "Deploy".into(),
+                    date: "2026-12-28".into(),
+                    hour: Some("18:00".into()),
+                },
+                CalendarEvent {
+                    title: "Demo".into(),
+                    date: "2026-12-30".into(),
+                    hour: None,
+                },
+            ]
+        );
+
+        let many_path = guard.0.join("many.json");
+        let many: Vec<CalendarEvent> = (0..120)
+            .map(|i| CalendarEvent {
+                title: format!("Evento {i}"),
+                date: "2026-12-31".into(),
+                hour: None,
+            })
+            .collect();
+        fs::write(&many_path, serde_json::to_string(&many).unwrap()).unwrap();
+        let capped = read_calendar_events_from(&[many_path]);
+        assert_eq!(capped.len(), 100);
+        assert_eq!(capped[0].title, "Evento 0");
+        assert_eq!(capped[99].title, "Evento 99");
     }
 }

@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 local DockPins = Zenith.import("core/dock_pins")
@@ -162,19 +163,19 @@ end
 local function file_icon(path: string): string
     local ext = string.lower(string.match(path, "%.([^%.]+)$") or "")
     if ext == "pdf" then
-        return "󰈦"
+        return "file"
     elseif ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" or ext == "gif" or ext == "svg" then
-        return "󰋩"
+        return "image"
     elseif ext == "mp3" or ext == "flac" or ext == "wav" or ext == "ogg" or ext == "m4a" then
-        return "󰝚"
+        return "music"
     elseif ext == "mp4" or ext == "mkv" or ext == "avi" or ext == "webm" then
-        return "󰕧"
+        return "video"
     elseif ext == "zip" or ext == "tar" or ext == "gz" or ext == "7z" then
-        return "󰛫"
+        return "folder"
     elseif ext == "sh" or ext == "py" or ext == "lua" or ext == "luau" or ext == "rs" or ext == "js" or ext == "ts" then
-        return "󰅩"
+        return "code"
     end
-    return "󰈔"
+    return "file"
 end
 
 local function DockMenuOverlay(): any
@@ -210,13 +211,13 @@ local function DockMenuOverlay(): any
 
     if not app then
         local body: { any } = {
-            Overlay.title("󱂬", "Dock"),
-            Overlay.empty("󱂬", "Sem seleção"),
-            Overlay.button("dock_menu_settings", "󰒓", "Configurações do dock", if is_prev then nil else function()
+            Overlay.title("grid", "Dock"),
+            Overlay.empty("grid", "Sem seleção"),
+            Overlay.button("dock_menu_settings", "settings", "Configurações do dock", if is_prev then nil else function()
                 Store.set("ui.settings.category", "dock")
                 Zenith.action("popup:toggle:Settings")
             end, { grow = true }),
-            Overlay.button("dock_menu_autohide", "󰘸", "Alternar ocultação", if is_prev then nil else function()
+            Overlay.button("dock_menu_autohide", "pin", "Alternar ocultação", if is_prev then nil else function()
                 if type(Zenith.action) == "function" then
                     Zenith.action("dock:toggle_autohide")
                 else
@@ -224,20 +225,20 @@ local function DockMenuOverlay(): any
                 end
                 Zenith.close()
             end, { grow = true }),
-            Overlay.button("dock_menu_expose", "󰕰", "Visão geral (Exposé)", if is_prev then nil else function()
+            Overlay.button("dock_menu_expose", "grid", "Visão geral (Exposé)", if is_prev then nil else function()
                 Zenith.action("popup:toggle:Expose")
             end, { grow = true }),
-            Overlay.button("dock_menu_scratchpad", "󰖲", "Gaveta de Scratchpad", if is_prev then nil else function()
+            Overlay.button("dock_menu_scratchpad", "window", "Gaveta de Scratchpad", if is_prev then nil else function()
                 Zenith.action("popup:toggle:Scratchpad")
             end, { grow = true }),
-            Overlay.button("dock_menu_save_layout", "󰆓", "Salvar layout da dock", if is_prev then nil else function()
+            Overlay.button("dock_menu_save_layout", "save", "Salvar layout da dock", if is_prev then nil else function()
                 local pins = Store.get("dock.pinned", nil)
                 if type(pins) == "table" then
                     Store.set("dock.saved_layout", pins)
                 end
                 Zenith.close()
             end, { grow = true }),
-            Overlay.button("dock_menu_restore_layout", "󰦛", "Restaurar layout da dock", if is_prev then nil else function()
+            Overlay.button("dock_menu_restore_layout", "refresh", "Restaurar layout da dock", if is_prev then nil else function()
                 local saved = Store.get("dock.saved_layout", nil)
                 if type(saved) == "table" then
                     Store.set("dock.pinned", saved)
@@ -287,9 +288,9 @@ local function DockMenuOverlay(): any
         end
 
         local trash_body: { any } = {
-            Overlay.title("󰩺", "Lixeira", count_label),
-            Overlay.button("dock_menu_open_trash", "󰉋", "Abrir Lixeira", if is_prev then nil else open_path("trash:///"), { grow = true }),
-            Overlay.button("dock_menu_empty_trash", "󰩺", empty_label, on_empty_action, { danger = true, grow = true }),
+            Overlay.title("trash", "Lixeira", count_label),
+            Overlay.button("dock_menu_open_trash", "folder", "Abrir Lixeira", if is_prev then nil else open_path("trash:///"), { grow = true }),
+            Overlay.button("dock_menu_empty_trash", "trash", empty_label, on_empty_action, { danger = true, grow = true }),
         }
         local win_height = PAD_Y + TITLE_H + (2 * BTN_H) + (2 * GAP)
         local card = Zenith.Box({
@@ -323,11 +324,7 @@ local function DockMenuOverlay(): any
                     gap = 8,
                     width = "100%",
                     children = {
-                        Zenith.Text({
-                            text = icon_str,
-                            font_size = Theme.font.label,
-                            color = Theme.primary,
-                        }),
+                        Icons.node(icon_str, Theme.font.label, Theme.primary),
                         Zenith.Text({
                             text = base_name,
                             font_size = Theme.font.label,
@@ -344,7 +341,7 @@ local function DockMenuOverlay(): any
         end
 
         local recent_body: { any } = {
-            Overlay.title("󰉋", "Recentes"),
+            Overlay.title("folder", "Recentes"),
         }
 
         local list_h = 0
@@ -357,11 +354,11 @@ local function DockMenuOverlay(): any
                 children = recent_items,
             }))
         else
-            table.insert(recent_body, Overlay.empty("󰉋", "Sem recentes"))
+            table.insert(recent_body, Overlay.empty("folder", "Sem recentes"))
             list_h = EMPTY_H
         end
 
-        table.insert(recent_body, Overlay.button("dock_menu_open_recent_mgr", "󰉋", "Gerenciador", if is_prev then nil else open_path("recent:///"), { grow = true }))
+        table.insert(recent_body, Overlay.button("dock_menu_open_recent_mgr", "folder", "Gerenciador", if is_prev then nil else open_path("recent:///"), { grow = true }))
 
         local win_height = PAD_Y + TITLE_H + list_h + BTN_H + (3 * GAP)
         local card = Zenith.Box({
@@ -380,7 +377,7 @@ local function DockMenuOverlay(): any
     end
 
     local app_name = tostring(app.name or app.class or "Aplicativo")
-    local app_icon = tostring(app.icon or app.class or "󱂬")
+    local app_icon = tostring(app.icon or app.class or "grid")
     local title_node = Overlay.title(app_icon, app_name, app.class)
     local body: { any } = {}
 
@@ -394,37 +391,37 @@ local function DockMenuOverlay(): any
             then "--private-window"
             else "--incognito"
         local on_private: any = if is_prev then nil else ("launch:" .. (app.exec or app.class) .. " " .. private_flag)
-        table.insert(body, Overlay.button("dock_menu_private_window", "󰈈", "Abrir janela privada", on_private, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_private_window", "eye", "Abrir janela privada", on_private, { grow = true }))
         sections_count += 1
         content_height += BTN_H
     elseif role == "filemanager" then
-        table.insert(body, Overlay.button("dock_menu_folder_home", "󰋜", "Pasta pessoal", if is_prev then nil else open_path("~"), { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_folder_downloads", "󰉍", "Downloads", if is_prev then nil else open_path("~/Downloads"), { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_folder_documents", "󰈙", "Documentos", if is_prev then nil else open_path("~/Documents"), { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_folder_desktop", "󰇄", "Área de trabalho", if is_prev then nil else open_path("~/Desktop"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_folder_home", "home", "Pasta pessoal", if is_prev then nil else open_path("~"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_folder_downloads", "folder_down", "Downloads", if is_prev then nil else open_path("~/Downloads"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_folder_documents", "file", "Documentos", if is_prev then nil else open_path("~/Documents"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_folder_desktop", "monitor", "Área de trabalho", if is_prev then nil else open_path("~/Desktop"), { grow = true }))
         sections_count += 4
         content_height += 4 * BTN_H
     elseif role == "media" or role == "musicstream" then
-        table.insert(body, Overlay.button("dock_menu_media_play", "󰐊", "Reproduzir / Pausar", if is_prev then nil else "media:play_pause", { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_media_prev", "󰒮", "Faixa anterior", if is_prev then nil else "media:previous", { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_media_next", "󰒭", "Próxima faixa", if is_prev then nil else "media:next", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_media_play", "media_play", "Reproduzir / Pausar", if is_prev then nil else "media:play_pause", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_media_prev", "media_prev", "Faixa anterior", if is_prev then nil else "media:previous", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_media_next", "media_next", "Próxima faixa", if is_prev then nil else "media:next", { grow = true }))
         sections_count += 3
         content_height += 3 * BTN_H
     elseif role == "editor" then
-        table.insert(body, Overlay.button("dock_menu_open_home", "󰋜", "Abrir pasta home", if is_prev then nil else ("launch:" .. (app.exec or app.class) .. " ~"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_open_home", "home", "Abrir pasta home", if is_prev then nil else ("launch:" .. (app.exec or app.class) .. " ~"), { grow = true }))
         sections_count += 1
         content_height += BTN_H
     elseif role == "gaming" then
-        table.insert(body, Overlay.button("dock_menu_steam_library", "󰊴", "Biblioteca", if is_prev then nil else "launch:steam steam://open/games", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_steam_library", "gamepad", "Biblioteca", if is_prev then nil else "launch:steam steam://open/games", { grow = true }))
         sections_count += 1
         content_height += BTN_H
     elseif role == "messenger" then
-        table.insert(body, Overlay.button("dock_menu_messenger_bg", "󰈈", "Iniciar em segundo plano", if is_prev then nil else ("launch:" .. (app.exec or app.class) .. " --start-minimized"), { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_messenger_bg", "eye", "Iniciar em segundo plano", if is_prev then nil else ("launch:" .. (app.exec or app.class) .. " --start-minimized"), { grow = true }))
         sections_count += 1
         content_height += BTN_H
     elseif role == "recorder" then
-        table.insert(body, Overlay.button("dock_menu_record_start", "󰑋", "Iniciar gravação", if is_prev then nil else "launch:obs --startrecording", { grow = true }))
-        table.insert(body, Overlay.button("dock_menu_record_stream", "󰕧", "Iniciar stream", if is_prev then nil else "launch:obs --startstreaming", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_record_start", "video", "Iniciar gravação", if is_prev then nil else "launch:obs --startrecording", { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_record_stream", "video", "Iniciar stream", if is_prev then nil else "launch:obs --startstreaming", { grow = true }))
         sections_count += 2
         content_height += 2 * BTN_H
     end
@@ -475,7 +472,7 @@ local function DockMenuOverlay(): any
                 end
                 Zenith.close()
             end
-            table.insert(body, Overlay.button("dock_menu_next_win", "󰁅", "Próxima janela", on_next, { grow = true }))
+            table.insert(body, Overlay.button("dock_menu_next_win", "chevron_down", "Próxima janela", on_next, { grow = true }))
             sections_count += 1
             content_height += BTN_H
 
@@ -490,7 +487,7 @@ local function DockMenuOverlay(): any
                 end
                 Zenith.close()
             end
-            table.insert(body, Overlay.button("dock_menu_prev_win", "󰁝", "Janela anterior", on_prev_win, { grow = true }))
+            table.insert(body, Overlay.button("dock_menu_prev_win", "chevron_up", "Janela anterior", on_prev_win, { grow = true }))
             sections_count += 1
             content_height += BTN_H
         end
@@ -498,13 +495,13 @@ local function DockMenuOverlay(): any
 
     if app.exec and app.exec ~= "" then
         local on_launch: any = if is_prev then nil else ("launch:" .. app.exec)
-        table.insert(body, Overlay.button("dock_menu_new_window", "󰐕", "Nova janela", on_launch, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_new_window", "plus", "Nova janela", on_launch, { grow = true }))
         sections_count += 1
         content_height += BTN_H
 
         local term_bin = resolve_terminal()
         local on_term: any = if is_prev then nil else ("launch:" .. term_bin .. " -e " .. app.exec)
-        table.insert(body, Overlay.button("dock_menu_terminal", "󰞷", "Rodar no Terminal", on_term, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_terminal", "terminal", "Rodar no Terminal", on_term, { grow = true }))
         sections_count += 1
         content_height += BTN_H
     end
@@ -517,7 +514,7 @@ local function DockMenuOverlay(): any
         end
         Zenith.close()
     end
-    table.insert(body, Overlay.button("dock_menu_toggle_pin", "󰐃", pin_label, on_pin, { grow = true }))
+    table.insert(body, Overlay.button("dock_menu_toggle_pin", "pin", pin_label, on_pin, { grow = true }))
     sections_count += 1
     content_height += BTN_H
 
@@ -530,7 +527,7 @@ local function DockMenuOverlay(): any
             end
             Zenith.close()
         end
-        table.insert(body, Overlay.button("dock_menu_toggle_minimize", "󰘸", "Minimizar todas", on_min_all, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_toggle_minimize", "pin", "Minimizar todas", on_min_all, { grow = true }))
         sections_count += 1
         content_height += BTN_H
 
@@ -542,7 +539,7 @@ local function DockMenuOverlay(): any
             end
             Zenith.close()
         end
-        table.insert(body, Overlay.button("dock_menu_toggle_floating", "󰉈", "Tornar flutuante", on_toggle_float, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_toggle_floating", "layers", "Tornar flutuante", on_toggle_float, { grow = true }))
         sections_count += 1
         content_height += BTN_H
 
@@ -554,7 +551,7 @@ local function DockMenuOverlay(): any
             end
             Zenith.close()
         end
-        table.insert(body, Overlay.button("dock_menu_bring_ws", "󰁌", "Trazer para workspace atual", on_bring_ws, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_bring_ws", "chevron_left", "Trazer para workspace atual", on_bring_ws, { grow = true }))
         sections_count += 1
         content_height += BTN_H
 
@@ -566,25 +563,25 @@ local function DockMenuOverlay(): any
             end
             Zenith.close()
         end
-        table.insert(body, Overlay.button("dock_menu_move_empty_ws", "󰒍", "Mover para novo workspace", on_move_empty_ws, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_move_empty_ws", "layers", "Mover para novo workspace", on_move_empty_ws, { grow = true }))
         sections_count += 1
         content_height += BTN_H
     end
 
     if app.exec and app.exec ~= "" then
         local on_gpu: any = if is_prev then nil else ("launch:env DRI_PRIME=1 " .. (app.exec or app.class))
-        table.insert(body, Overlay.button("dock_menu_gpu", "󰢮", "Rodar com GPU dedicada", on_gpu, { grow = true }))
+        table.insert(body, Overlay.button("dock_menu_gpu", "gpu", "Rodar com GPU dedicada", on_gpu, { grow = true }))
         sections_count += 1
         content_height += BTN_H
     end
 
     local on_shortcut_dir: any = if is_prev then nil else open_path("~/.local/share/applications")
-    table.insert(body, Overlay.button("dock_menu_shortcut_dir", "󰉋", "Abrir pasta do atalho", on_shortcut_dir, { grow = true }))
+    table.insert(body, Overlay.button("dock_menu_shortcut_dir", "folder", "Abrir pasta do atalho", on_shortcut_dir, { grow = true }))
     sections_count += 1
     content_height += BTN_H
 
     local on_copy_id: any = if is_prev then nil else ("copy:" .. app.class)
-    table.insert(body, Overlay.button("dock_menu_copy_class", "󰅍", "Copiar ID da classe", on_copy_id, { grow = true }))
+    table.insert(body, Overlay.button("dock_menu_copy_class", "copy", "Copiar ID da classe", on_copy_id, { grow = true }))
     sections_count += 1
     content_height += BTN_H
 
@@ -602,7 +599,7 @@ local function DockMenuOverlay(): any
         if not is_prev and #app_clients == 1 and app_clients[1].address ~= "" then
             on_close_all = "dispatch:closewindow:address:" .. app_clients[1].address
         end
-        table.insert(body, Overlay.button("dock_menu_close_all", "󰅖", "Fechar todas as janelas", on_close_all, { danger = true, grow = true }))
+        table.insert(body, Overlay.button("dock_menu_close_all", "close", "Fechar todas as janelas", on_close_all, { danger = true, grow = true }))
         sections_count += 1
         content_height += BTN_H
     end
@@ -619,7 +616,7 @@ local function DockMenuOverlay(): any
         end
     end
     local kill_label = if is_kill_confirmed then "Confirmar?" else "Forçar encerramento (SIGKILL)"
-    table.insert(body, Overlay.button("dock_menu_kill", "󰚌", kill_label, on_kill, { danger = true, grow = true }))
+    table.insert(body, Overlay.button("dock_menu_kill", "close", kill_label, on_kill, { danger = true, grow = true }))
     sections_count += 1
     content_height += BTN_H
 

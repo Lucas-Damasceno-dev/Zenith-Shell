@@ -6,6 +6,7 @@
 -- Alinhado com modules/canvas/* da Quickshell.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -181,11 +182,7 @@ local function DesktopCanvasOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({
-                            text = "󰻠",
-                            font_size = Theme.font.headline,
-                            color = Theme.primary,
-                        }),
+                        Icons.node("cpu", Theme.font.headline, Theme.primary),
                         Zenith.Box({
                             direction = "column",
                             gap = 2,
@@ -211,11 +208,7 @@ local function DesktopCanvasOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({
-                            text = "󰍛",
-                            font_size = Theme.font.headline,
-                            color = Theme.warning,
-                        }),
+                        Icons.node("memory", Theme.font.headline, Theme.warning),
                         Zenith.Box({
                             direction = "column",
                             gap = 2,
@@ -241,11 +234,7 @@ local function DesktopCanvasOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({
-                            text = "󰋊",
-                            font_size = Theme.font.headline,
-                            color = Theme.success,
-                        }),
+                        Icons.node("disk", Theme.font.headline, Theme.success),
                         Zenith.Box({
                             direction = "column",
                             gap = 2,
@@ -323,13 +312,13 @@ local function DesktopCanvasOverlay()
     local weather_snap = if is_preview then {
         temp = 22,
         condition = "Ensolarado",
-        icon = "󰖐",
+        icon = "weather_cloud",
         city = "São Paulo",
     } else (Common.service("Weather") or {})
 
     local w_temp = tonumber(weather_snap.temp)
     local w_cond = tostring(weather_snap.condition or "")
-    local w_icon = tostring(weather_snap.icon or "󰖐")
+    local w_icon = tostring(weather_snap.icon or "weather_cloud")
     local units = Store.get("services.weatherUnits", "metric")
     local unit = if units == "imperial" then "°F" else "°C"
 
@@ -347,12 +336,7 @@ local function DesktopCanvasOverlay()
             gap = 10,
             width = "100%",
             children = {
-                Zenith.Text({
-                    id = "desktop_canvas_weather_icon",
-                    text = w_icon,
-                    font_size = Theme.font.display,
-                    color = Theme.primary,
-                }),
+                Icons.resolve(w_icon, Theme.font.display, Theme.primary, "desktop_canvas_weather_icon"),
                 Zenith.Box({
                     direction = "column",
                     gap = 2,
@@ -409,11 +393,7 @@ local function DesktopCanvasOverlay()
                         }),
                     },
                 }),
-                Zenith.Text({
-                    text = "󰄲",
-                    font_size = Theme.font.label,
-                    color = Theme.success,
-                }),
+                Icons.node("check_square", Theme.font.label, Theme.success),
             },
         }),
         Zenith.Text({
@@ -430,7 +410,7 @@ local function DesktopCanvasOverlay()
     local show_notes = Store.get("overlays.desktop_canvas.show_notes", true) ~= false
 
     local body: { any } = {
-        Overlay.title("󰧨", "Área de Trabalho", "Canvas ambiental"),
+        Overlay.title("monitor", "Área de Trabalho", "Canvas ambiental"),
     }
 
     local items_h = 0

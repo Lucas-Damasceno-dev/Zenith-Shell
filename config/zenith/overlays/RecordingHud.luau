@@ -5,6 +5,7 @@
 -- botão de finalizar gravação e alternância para modo colapsado (paridade Quickshell RecordingHudOverlay).
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -45,12 +46,7 @@ local function RecordingHudOverlay()
                     align_items = "center",
                     gap = 6,
                     children = {
-                        Zenith.Text({
-                            id = "recording_hud_dot",
-                            text = "󰑊",
-                            font_size = Theme.font.label,
-                            color = status_color,
-                        }),
+                        Icons.node("video", Theme.font.label, status_color, "recording_hud_dot"),
                         Zenith.Text({
                             id = "recording_hud_collapsed_timer",
                             text = duration_label,
@@ -80,11 +76,7 @@ local function RecordingHudOverlay()
                         Store.set("ephemeral:recording_hud.collapsed", false)
                     end,
                     children = {
-                        Zenith.Text({
-                            text = "󰅃",
-                            font_size = Theme.font.caption,
-                            color = Theme.text_muted,
-                        }),
+                        Icons.node("chevron_up", Theme.font.caption, Theme.text_muted),
                     },
                 }),
             },
@@ -107,12 +99,7 @@ local function RecordingHudOverlay()
         align_items = "center",
         gap = 6,
         children = {
-            Zenith.Text({
-                id = "recording_hud_indicator_icon",
-                text = "󰑊",
-                font_size = Theme.font.title,
-                color = status_color,
-            }),
+            Icons.node("video", Theme.font.title, status_color, "recording_hud_indicator_icon"),
             Zenith.Text({
                 id = "recording_hud_badge",
                 text = status_text,
@@ -208,11 +195,7 @@ local function RecordingHudOverlay()
                 cursor = "pointer",
                 on_click = pause_action,
                 children = {
-                    Zenith.Text({
-                        text = if is_paused then "󰐊" else "󰏤",
-                        font_size = Theme.font.label,
-                        color = if is_paused then Theme.warning else Theme.text,
-                    }),
+                    Icons.node(if is_paused then "media_play" else "media_pause", Theme.font.label, if is_paused then Theme.warning else Theme.text),
                 },
             }),
             -- Botão Microfone
@@ -232,11 +215,7 @@ local function RecordingHudOverlay()
                 cursor = "pointer",
                 on_click = mic_action,
                 children = {
-                    Zenith.Text({
-                        text = if mic_enabled then "󰍬" else "󰍭",
-                        font_size = Theme.font.label,
-                        color = if mic_enabled then Theme.primary else Theme.text_muted,
-                    }),
+                    Icons.node(if mic_enabled then "mic" else "mic_off", Theme.font.label, if mic_enabled then Theme.primary else Theme.text_muted),
                 },
             }),
             -- Botão Finalizar (Stop pill vermelho)
@@ -254,11 +233,7 @@ local function RecordingHudOverlay()
                 cursor = "pointer",
                 on_click = stop_action,
                 children = {
-                    Zenith.Text({
-                        text = "󰓛",
-                        font_size = Theme.font.caption,
-                        color = Theme.on_primary,
-                    }),
+                    Icons.node("media_stop", Theme.font.caption, Theme.on_primary),
                     Zenith.Text({
                         text = "Finalizar",
                         font_size = Theme.font.caption,
@@ -286,11 +261,7 @@ local function RecordingHudOverlay()
                     Store.set("ephemeral:recording_hud.collapsed", true)
                 end,
                 children = {
-                    Zenith.Text({
-                        text = "󰅀",
-                        font_size = Theme.font.caption,
-                        color = Theme.text_muted,
-                    }),
+                    Icons.node("chevron_down", Theme.font.caption, Theme.text_muted),
                 },
             }),
         },

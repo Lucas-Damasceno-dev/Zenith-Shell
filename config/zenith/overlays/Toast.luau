@@ -8,6 +8,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -66,7 +67,15 @@ local function Toast()
                 background = Theme.alpha(Theme.error, 0.18),
                 border_radius = Theme.radius.xs,
                 children = {
-                    Zenith.Text({ text = "󰀦 Crítica", font_size = Theme.font.caption, font_weight = "bold", color = Theme.error }),
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = 4,
+                        children = {
+                            Icons.node("warning", Theme.font.caption, Theme.error),
+                            Zenith.Text({ text = "Crítica", font_size = Theme.font.caption, font_weight = "bold", color = Theme.error }),
+                        },
+                    }),
                 },
             }))
         end
@@ -81,7 +90,7 @@ local function Toast()
             }))
         end
         table.insert(header_row, Zenith.Box({ flex_grow = 1 }))
-        table.insert(header_row, Overlay.icon_button("toast_close", "󰅖", if Overlay.is_preview() then nil else "popup:close", "Fechar"))
+        table.insert(header_row, Overlay.icon_button("toast_close", "close", if Overlay.is_preview() then nil else "popup:close", "Fechar"))
 
         local app_icon_str = tostring(n.app_icon or "")
         local is_image_path = string.sub(app_icon_str, 1, 1) == "/" or string.find(app_icon_str, "%.png") ~= nil or string.find(app_icon_str, "%.svg") ~= nil
@@ -105,7 +114,7 @@ local function Toast()
                 background = if urgent then Theme.alpha(Theme.error, 0.18) else Theme.primary_container,
                 border_radius = Theme.radius.md,
                 children = {
-                    Zenith.Text({ text = if urgent then "󰀦" else "󰂚", font_size = Theme.font.headline, color = if urgent then Theme.error else Theme.primary }),
+                    Icons.node(if urgent then "warning" else "bell", Theme.font.headline, if urgent then Theme.error else Theme.primary),
                 },
             })
         end
@@ -143,7 +152,7 @@ local function Toast()
             },
         }))
     else
-        table.insert(body, Overlay.empty("󰂜", "Sem notificações"))
+        table.insert(body, Overlay.empty("bell", "Sem notificações"))
         win_height = PAD_Y + EMPTY_H
     end
 

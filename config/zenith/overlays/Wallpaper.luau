@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
@@ -472,7 +473,7 @@ local function WallpaperOverlay()
                         border_color = Theme.primary,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({ text = "󰸉", font_size = Theme.font.title, color = Theme.primary }),
+                            Icons.node("image", Theme.font.title, Theme.primary),
                         },
                     }),
                     Zenith.Box({
@@ -496,7 +497,7 @@ local function WallpaperOverlay()
                             Overlay.search("wallpaper_search_input", QUERY_KEY, "Buscar wallpapers..."),
                         },
                     }),
-                    Overlay.icon_button("wallpaper_close_btn", "󰅖", function()
+                    Overlay.icon_button("wallpaper_close_btn", "close", function()
                         Zenith.action("popup:toggle:Wallpaper")
                     end, "Fechar"),
                 },
@@ -559,7 +560,7 @@ local function WallpaperOverlay()
                                     align_items = "center",
                                     justify_content = "center",
                                     children = {
-                                        Zenith.Text({ text = "󰋩", font_size = Theme.font.title, color = Theme.text_muted }),
+                                        Icons.node("image", Theme.font.title, Theme.text_muted),
                                     },
                                 }),
                         },
@@ -641,7 +642,7 @@ local function WallpaperOverlay()
                             toggle_favorite(if current_item then current_item.path else nil)
                         end,
                         children = {
-                            Zenith.Text({ text = "󰓎", font_size = Theme.font.label, color = if curr_fav then Theme.warning else Theme.text_muted }),
+                            Icons.node("star", Theme.font.label, if curr_fav then Theme.warning else Theme.text_muted),
                             Zenith.Text({ text = if curr_fav then "Favoritado" else "Favoritar", font_size = Theme.font.label, font_weight = "bold", color = if curr_fav then Theme.warning else Theme.text }),
                         },
                     }),
@@ -660,7 +661,7 @@ local function WallpaperOverlay()
                         cursor = "pointer",
                         on_click = prev_wallpaper,
                         children = {
-                            Zenith.Text({ text = "󰒮", font_size = Theme.font.label, color = Theme.text_muted }),
+                            Icons.node("media_prev", Theme.font.label, Theme.text_muted),
                             Zenith.Text({ text = "Anterior", font_size = Theme.font.label, color = Theme.text }),
                         },
                     }),
@@ -679,14 +680,14 @@ local function WallpaperOverlay()
                         cursor = "pointer",
                         on_click = next_wallpaper,
                         children = {
-                            Zenith.Text({ text = "󰒭", font_size = Theme.font.label, color = Theme.primary }),
+                            Icons.node("media_next", Theme.font.label, Theme.primary),
                             Zenith.Text({ text = "Próximo", font_size = Theme.font.label, font_weight = "bold", color = Theme.primary }),
                         },
                     }),
-                    Overlay.icon_button("hero_fav_random_btn", "󰄬", random_fav_wallpaper, "Favorito aleatório"),
-                    Overlay.icon_button("hero_folder_btn", "󰉋", open_wallpaper_folder, "Pasta"),
+                    Overlay.icon_button("hero_fav_random_btn", "check", random_fav_wallpaper, "Favorito aleatório"),
+                    Overlay.icon_button("hero_folder_btn", "folder", open_wallpaper_folder, "Pasta"),
                     if current_item and #current_item.path > 0 then
-                        Overlay.icon_button("hero_copy_btn", "󰆏", function()
+                        Overlay.icon_button("hero_copy_btn", "copy", function()
                             copy_current_path(current_item.path)
                         end, "Copiar caminho")
                     else nil,
@@ -698,11 +699,11 @@ local function WallpaperOverlay()
 
     -- ─── 3. Toolbar 1: Categorias e Ações de Cache ───────────
     local categories = {
-        { id = "all", label = "Todos", icon = "󰋩", count = total_count },
-        { id = "favorite", label = "Favoritos", icon = "󰓎", count = fav_count },
-        { id = "bing", label = "Natureza", icon = "󰅂", count = bing_count },
-        { id = "anime", label = "Anime", icon = "󰅴", count = anime_count },
-        { id = "live", label = "Live", icon = "󰐊", count = live_count },
+        { id = "all", label = "Todos", icon = "image", count = total_count },
+        { id = "favorite", label = "Favoritos", icon = "star", count = fav_count },
+        { id = "bing", label = "Natureza", icon = "chevron_right", count = bing_count },
+        { id = "anime", label = "Anime", icon = "sparkles", count = anime_count },
+        { id = "live", label = "Live", icon = "media_play", count = live_count },
     }
 
     local cat_chips: { any } = {}
@@ -726,7 +727,7 @@ local function WallpaperOverlay()
                 Store.set(CATEGORY_KEY, c.id)
             end,
             children = {
-                Zenith.Text({ text = c.icon, font_size = Theme.font.caption, color = if is_sel then Theme.on_primary else Theme.text_muted }),
+                Icons.node(c.icon, Theme.font.caption, if is_sel then Theme.on_primary else Theme.text_muted),
                 Zenith.Text({ text = c.label, font_size = Theme.font.caption, font_weight = if is_sel then "bold" else "medium", color = if is_sel then Theme.on_primary else Theme.text }),
                 Zenith.Box({
                     padding = { horizontal = 5, vertical = 1 },
@@ -774,11 +775,11 @@ local function WallpaperOverlay()
                         cursor = "pointer",
                         on_click = generate_thumbnails,
                         children = {
-                            Zenith.Text({ text = "󰄀", font_size = Theme.font.caption, color = Theme.primary }),
+                            Icons.node("camera", Theme.font.caption, Theme.primary),
                             Zenith.Text({ text = "Miniaturas", font_size = Theme.font.caption, color = Theme.text }),
                         },
                     }),
-                    Overlay.icon_button("btn_refresh_wallpapers", "󰑐", fetch_wallpapers, "Atualizar"),
+                    Overlay.icon_button("btn_refresh_wallpapers", "refresh", fetch_wallpapers, "Atualizar"),
                 },
             }),
         },
@@ -859,9 +860,9 @@ local function WallpaperOverlay()
     end
 
     local mode_options = {
-        { id = "auto", label = "Auto", icon = "󰔚" },
-        { id = "dark", label = "Dark", icon = "󰖔" },
-        { id = "light", label = "Light", icon = "󰖨" },
+        { id = "auto", label = "Auto", icon = "sparkles" },
+        { id = "dark", label = "Dark", icon = "moon" },
+        { id = "light", label = "Light", icon = "sun" },
     }
     local mode_chips: { any } = {}
     for _, m in ipairs(mode_options) do
@@ -885,7 +886,7 @@ local function WallpaperOverlay()
                 retheme()
             end,
             children = {
-                Zenith.Text({ text = m.icon, font_size = Theme.font.caption, color = if is_sel then Theme.primary else Theme.text_muted }),
+                Icons.node(m.icon, Theme.font.caption, if is_sel then Theme.primary else Theme.text_muted),
                 Zenith.Text({ text = m.label, font_size = Theme.font.caption, font_weight = if is_sel then "bold" else "normal", color = if is_sel then Theme.primary else Theme.text }),
             },
         }))
@@ -954,7 +955,7 @@ local function WallpaperOverlay()
                         cursor = "pointer",
                         on_click = retheme,
                         children = {
-                            Zenith.Text({ text = "󰏘", font_size = Theme.font.caption, color = Theme.on_primary }),
+                            Icons.node("palette", Theme.font.caption, Theme.on_primary),
                             Zenith.Text({ text = "Reaplicar", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
                         },
                     }),
@@ -968,7 +969,7 @@ local function WallpaperOverlay()
 
     -- ─── 5. Wallpaper Grid ───────────────────────────────────
     if is_loading then
-        table.insert(children, Overlay.empty("󰑐", "Carregando..."))
+        table.insert(children, Overlay.empty("refresh", "Carregando..."))
     elseif #filtered == 0 then
         local empty_view = Zenith.Box({
             direction = "column",
@@ -978,7 +979,7 @@ local function WallpaperOverlay()
             width = "100%",
             flex_grow = 1,
             children = {
-                Zenith.Text({ text = "󰍉", font_size = Theme.font.display, color = Theme.text_muted }),
+                Icons.node("search", Theme.font.display, Theme.text_muted),
                 Zenith.Text({ text = "Sem resultados", font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
                 Zenith.Box({
                     id = "btn_clear_filters",
@@ -1089,7 +1090,15 @@ local function WallpaperOverlay()
                                                     border_radius = Theme.radius.xs,
                                                     background = Theme.surface_container_high,
                                                     children = {
-                                                        Zenith.Text({ text = "󰐊 LIVE", font_size = Theme.font.caption, font_weight = "bold", color = Theme.warning }),
+                                                        Zenith.Box({
+                                                            direction = "row",
+                                                            align_items = "center",
+                                                            gap = 3,
+                                                            children = {
+                                                                Icons.node("media_play", Theme.font.caption, Theme.warning),
+                                                                Zenith.Text({ text = "LIVE", font_size = Theme.font.caption, font_weight = "bold", color = Theme.warning }),
+                                                            },
+                                                        }),
                                                     },
                                                 })
                                             elseif item.category ~= "other" then
@@ -1130,11 +1139,7 @@ local function WallpaperOverlay()
                                     toggle_favorite(item.path)
                                 end,
                                 children = {
-                                    Zenith.Text({
-                                        text = "󰓎",
-                                        font_size = Theme.font.label,
-                                        color = if item.favorite then Theme.warning else Theme.text_muted,
-                                    }),
+                                    Icons.node("star", Theme.font.label, if item.favorite then Theme.warning else Theme.text_muted),
                                 },
                             }),
                         },

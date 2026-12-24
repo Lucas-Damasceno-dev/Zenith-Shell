@@ -3792,3 +3792,67 @@ fn test_all_concave_bar_presets_eval() {
             .exec()
             .expect("Zenith.dispatch deve executar sem erro/panic em runtime isolado");
     }
+
+    #[test]
+    fn test_zero_subprocess_v2_native_bindings() {
+        for name in [
+            "UsbMount",
+            "usb_mount",
+            "UsbUnmount",
+            "usb_unmount",
+            "UsbPowerOff",
+            "usb_power_off",
+            "EmptyTrash",
+            "empty_trash",
+        ] {
+            assert!(
+                native_actions::MUTATING_ACTIONS.contains(&name),
+                "{name} deve estar em MUTATING_ACTIONS"
+            );
+        }
+        assert!(!native_actions::MUTATING_ACTIONS.contains(&"CalendarEvents"));
+        assert!(!native_actions::MUTATING_ACTIONS.contains(&"calendar_events"));
+
+        let runtime = LuauRuntime::new_isolated().expect("runtime");
+        let script = r#"
+            local S = Zenith.Services
+            for _, n in ipairs({
+                "UsbMount", "usb_mount",
+                "UsbUnmount", "usb_unmount",
+                "UsbPowerOff", "usb_power_off",
+                "EmptyTrash", "empty_trash",
+                "CalendarEvents", "calendar_events",
+            }) do
+                assert(type(S[n]) == "function", "faltando binding: " .. n)
+            end
+
+            for _, n in ipairs({
+                "UsbMount", "usb_mount",
+                "UsbUnmount", "usb_unmount",
+                "UsbPowerOff", "usb_power_off",
+                "EmptyTrash", "empty_trash",
+            }) do
+                local p = S[n]("/dev/../etc/passwd")
+                assert(type(p) == "table" and type(p.andThen) == "function", n .. " deve devolver Promise")
+                local resolved = false
+                local value = "sentinel"
+                p:andThen(function(v)
+                    resolved = true
+                    value = v
+                end)
+                assert(resolved and value == nil, n .. " deve ser inerte em runtime isolado")
+            end
+
+            for _, n in ipairs({ "CalendarEvents", "calendar_events" }) do
+                local p = S[n]()
+                assert(type(p) == "table" and type(p.andThen) == "function", n .. " deve devolver Promise")
+            end
+            return true
+        "#;
+        let ok: bool = runtime
+            .lua
+            .load(script)
+            .eval()
+            .expect("zero-subprocess v2 native bindings");
+        assert!(ok);
+    }

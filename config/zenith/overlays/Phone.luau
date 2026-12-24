@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
@@ -256,11 +257,7 @@ local function quick_action_item(
                 border_radius = Theme.radius.sm,
                 background = Theme.alpha(Theme.primary, 0.16),
                 children = {
-                    Zenith.Text({
-                        text = icon,
-                        font_size = Theme.font.title,
-                        color = Theme.primary,
-                    }),
+                    Icons.node(icon, Theme.font.title, Theme.primary),
                 },
             }),
             Zenith.Box({
@@ -330,9 +327,9 @@ local function PhoneOverlay()
     local children: { any } = {}
 
     if not is_prev and dev.id == "" then
-        table.insert(children, Overlay.title("󰄡", "KDE Connect"))
-        table.insert(children, Overlay.empty("󰄡", "Nenhum smartphone pareado no KDE Connect"))
-        table.insert(children, Overlay.button("phone_action_settings", "󰒓", "Configurar", trigger_settings, { grow = true }))
+        table.insert(children, Overlay.title("phone", "KDE Connect"))
+        table.insert(children, Overlay.empty("phone", "Nenhum smartphone pareado no KDE Connect"))
+        table.insert(children, Overlay.button("phone_action_settings", "settings", "Configurar", trigger_settings, { grow = true }))
         return Overlay.window({
             side = "right",
             overlay_name = "kdeconnect",
@@ -383,11 +380,7 @@ local function PhoneOverlay()
                             then Theme.alpha(Theme.primary, 0.18)
                             else Theme.alpha(Theme.text_muted, 0.12),
                         children = {
-                            Zenith.Text({
-                                text = "󰄡",
-                                font_size = Theme.font.headline,
-                                color = if dev.connected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node("phone", Theme.font.headline, if dev.connected then Theme.primary else Theme.text_muted),
                         },
                     }),
                     Zenith.Box({
@@ -425,7 +418,7 @@ local function PhoneOverlay()
                     }),
                 },
             }),
-            Overlay.icon_button("phone_refresh_btn", "󰑐", if is_prev then nil else trigger_refresh, "Atualizar"),
+            Overlay.icon_button("phone_refresh_btn", "refresh", if is_prev then nil else trigger_refresh, "Atualizar"),
         },
     })
     table.insert(children, hero_card)
@@ -445,11 +438,7 @@ local function PhoneOverlay()
             border_color = Theme.primary,
             border_radius = Theme.radius.sm,
             children = {
-                Zenith.Text({
-                    text = "󰋼",
-                    font_size = Theme.font.caption,
-                    color = Theme.primary,
-                }),
+                Icons.node("info", Theme.font.caption, Theme.primary),
                 Zenith.Text({
                     text = dev.status_msg,
                     font_size = Theme.font.caption,
@@ -464,11 +453,11 @@ local function PhoneOverlay()
     -- 3. Card de Bateria (se conectado e nível válido >= 0)
     if dev.connected and dev.battery >= 0 then
         local batt_icon = if dev.charging
-            then "󰂄"
-            elseif dev.battery > 80 then "󰁹"
-            elseif dev.battery > 50 then "󰁾"
-            elseif dev.battery > 20 then "󰁼"
-            else "󰁺"
+            then "battery_charging"
+            elseif dev.battery > 80 then "battery"
+            elseif dev.battery > 50 then "battery_mid"
+            elseif dev.battery > 20 then "battery_low"
+            else "battery_low"
 
         local batt_color = if dev.battery <= 20 then Theme.warning else Theme.primary
 
@@ -507,11 +496,19 @@ local function PhoneOverlay()
                                 }),
                             },
                         }),
-                        Zenith.Text({
-                            text = string.format("%d%%%s", dev.battery, if dev.charging then " ⚡" else ""),
-                            font_size = Theme.font.label,
-                            font_weight = "bold",
-                            color = batt_color,
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 4,
+                            children = {
+                                Zenith.Text({
+                                    text = string.format("%d%%", dev.battery),
+                                    font_size = Theme.font.label,
+                                    font_weight = "bold",
+                                    color = batt_color,
+                                }),
+                                if dev.charging then Icons.node("zap", Theme.font.caption, batt_color) else nil,
+                            },
                         }),
                     },
                 }),
@@ -532,11 +529,7 @@ local function PhoneOverlay()
             border_color = Theme.hairline,
             border_radius = Theme.radius.md,
             children = {
-                Zenith.Text({
-                    text = "󰤩",
-                    font_size = Theme.font.headline,
-                    color = Theme.warning,
-                }),
+                Icons.node("smartphone", Theme.font.headline, Theme.warning),
                 Zenith.Box({
                     direction = "column",
                     gap = 2,
@@ -583,10 +576,10 @@ local function PhoneOverlay()
                 gap = 8,
                 width = "100%",
                 children = {
-                    quick_action_item("phone_action_ring", "󰂚", "Tocar Celular", "Localizar", dev.connected, if is_prev then nil else function()
+                    quick_action_item("phone_action_ring", "bell", "Tocar Celular", "Localizar", dev.connected, if is_prev then nil else function()
                         trigger_ring(dev_id)
                     end),
-                    quick_action_item("phone_action_clip", "󰅌", "Enviar Clipboard", "Sincronizar", dev.connected, if is_prev then nil else function()
+                    quick_action_item("phone_action_clip", "clipboard", "Enviar Clipboard", "Sincronizar", dev.connected, if is_prev then nil else function()
                         trigger_clipboard(dev_id)
                     end),
                 },
@@ -597,8 +590,8 @@ local function PhoneOverlay()
                 gap = 8,
                 width = "100%",
                 children = {
-                    quick_action_item("phone_action_sms", "󰭹", "SMS", "Mensagens", dev.connected, if is_prev then nil else trigger_sms),
-                    quick_action_item("phone_action_ping", "󰒍", "Enviar Ping", "Testar", dev.connected, if is_prev then nil else function()
+                    quick_action_item("phone_action_sms", "message", "SMS", "Mensagens", dev.connected, if is_prev then nil else trigger_sms),
+                    quick_action_item("phone_action_ping", "layers", "Enviar Ping", "Testar", dev.connected, if is_prev then nil else function()
                         trigger_ping(dev_id)
                     end),
                 },
@@ -609,10 +602,10 @@ local function PhoneOverlay()
                 gap = 8,
                 width = "100%",
                 children = {
-                    quick_action_item("phone_action_files", "󰉋", "Arquivos e Fotos", "Montar", dev.connected, if is_prev then nil else function()
+                    quick_action_item("phone_action_files", "folder", "Arquivos e Fotos", "Montar", dev.connected, if is_prev then nil else function()
                         trigger_mount(dev_id)
                     end),
-                    quick_action_item("phone_action_settings", "󰒓", "Ajustes", "KDE Connect", true, if is_prev then nil else trigger_settings),
+                    quick_action_item("phone_action_settings", "settings", "Ajustes", "KDE Connect", true, if is_prev then nil else trigger_settings),
                 },
             }),
         },
@@ -654,7 +647,7 @@ local function PhoneOverlay()
                     trigger_share_text(text, dev_id)
                 end,
             } :: any),
-            Overlay.icon_button("phone_share_send_btn", "󰅂", if is_prev then nil else function()
+            Overlay.icon_button("phone_share_send_btn", "chevron_right", if is_prev then nil else function()
                 trigger_share_text(share_query, dev_id)
             end, "Enviar"),
         },

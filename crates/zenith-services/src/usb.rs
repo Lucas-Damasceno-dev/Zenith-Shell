@@ -21,6 +21,94 @@ impl UsbService {
     pub fn list_devices() -> Vec<UsbDevice> {
         list_usb_devices()
     }
+
+    /// Mount a block device partition via UDisks2 D-Bus (`org.freedesktop.UDisks2.Filesystem.Mount`).
+    pub fn mount(dev: &str) -> Result<String, String> {
+        let obj_path = dev_path_to_udisks_object_path(dev)?;
+        let conn = zbus::blocking::Connection::system()
+            .map_err(|e| format!("Failed to connect to system D-Bus: {e}"))?;
+        let proxy = zbus::blocking::Proxy::new(
+            &conn,
+            "org.freedesktop.UDisks2",
+            obj_path.as_str(),
+            "org.freedesktop.UDisks2.Filesystem",
+        )
+        .map_err(|e| format!("Failed to create UDisks2 Filesystem proxy for {dev}: {e}"))?;
+        let options: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
+        let reply = proxy
+            .call_method("Mount", &(options,))
+            .map_err(|e| format!("UDisks2 Mount failed for {dev}: {e}"))?;
+        reply
+            .body()
+            .deserialize::<String>()
+            .map_err(|e| format!("Invalid UDisks2 Mount response for {dev}: {e}"))
+    }
+
+    /// Unmount a block device partition via UDisks2 D-Bus (`org.freedesktop.UDisks2.Filesystem.Unmount`).
+    pub fn unmount(dev: &str) -> Result<(), String> {
+        let obj_path = dev_path_to_udisks_object_path(dev)?;
+        let conn = zbus::blocking::Connection::system()
+            .map_err(|e| format!("Failed to connect to system D-Bus: {e}"))?;
+        let proxy = zbus::blocking::Proxy::new(
+            &conn,
+            "org.freedesktop.UDisks2",
+            obj_path.as_str(),
+            "org.freedesktop.UDisks2.Filesystem",
+        )
+        .map_err(|e| format!("Failed to create UDisks2 Filesystem proxy for {dev}: {e}"))?;
+        let options: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
+        proxy
+            .call_method("Unmount", &(options,))
+            .map_err(|e| format!("UDisks2 Unmount failed for {dev}: {e}"))?;
+        Ok(())
+    }
+
+    /// Power off the underlying drive of a block device via UDisks2 D-Bus (`org.freedesktop.UDisks2.Drive.PowerOff`).
+    pub fn power_off(dev: &str) -> Result<(), String> {
+        let obj_path = dev_path_to_udisks_object_path(dev)?;
+        let conn = zbus::blocking::Connection::system()
+            .map_err(|e| format!("Failed to connect to system D-Bus: {e}"))?;
+        let block_proxy = zbus::blocking::Proxy::new(
+            &conn,
+            "org.freedesktop.UDisks2",
+            obj_path.as_str(),
+            "org.freedesktop.UDisks2.Block",
+        )
+        .map_err(|e| format!("Failed to create UDisks2 Block proxy for {dev}: {e}"))?;
+        let drive_path = block_proxy
+            .get_property::<zbus::zvariant::OwnedObjectPath>("Drive")
+            .map_err(|e| format!("Failed to read UDisks2 Drive property for {dev}: {e}"))?;
+        if drive_path.as_str() == "/" || drive_path.as_str().is_empty() {
+            return Err(format!("Device {dev} has no associated UDisks2 Drive"));
+        }
+        let drive_proxy = zbus::blocking::Proxy::new(
+            &conn,
+            "org.freedesktop.UDisks2",
+            drive_path.as_str(),
+            "org.freedesktop.UDisks2.Drive",
+        )
+        .map_err(|e| format!("Failed to create UDisks2 Drive proxy for {dev}: {e}"))?;
+        let options: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
+        drive_proxy
+            .call_method("PowerOff", &(options,))
+            .map_err(|e| format!("UDisks2 PowerOff failed for {dev}: {e}"))?;
+        Ok(())
+    }
+}
+
+/// Converts a validated `/dev/<name>` block device path to its UDisks2 D-Bus object path.
+pub fn dev_path_to_udisks_object_path(dev: &str) -> Result<String, String> {
+    let name = dev
+        .strip_prefix("/dev/")
+        .ok_or_else(|| format!("invalid device path (expected /dev/...): {dev}"))?;
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!("invalid block device name: {dev}"));
+    }
+    Ok(format!("/org/freedesktop/UDisks2/block_devices/{name}"))
 }
 
 /// Format sectors (512 bytes each) into a human-readable size string.
@@ -401,5 +489,44 @@ mod tests {
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].device, "/dev/sde");
         assert_eq!(devices[0].name, "sde"); // fallback to block name when vendor/model empty
+    }
+
+    #[test]
+    fn test_dev_path_to_udisks_object_path() {
+        assert_eq!(
+            dev_path_to_udisks_object_path("/dev/sdb1").unwrap(),
+            "/org/freedesktop/UDisks2/block_devices/sdb1"
+        );
+        assert_eq!(
+            dev_path_to_udisks_object_path("/dev/nvme0n1p2").unwrap(),
+            "/org/freedesktop/UDisks2/block_devices/nvme0n1p2"
+        );
+        assert_eq!(
+            dev_path_to_udisks_object_path("/dev/disk_a-1").unwrap(),
+            "/org/freedesktop/UDisks2/block_devices/disk_a-1"
+        );
+
+        for invalid in [
+            "",
+            "sdb1",
+            "/dev/",
+            "/dev/.",
+            "/dev/..",
+            "/dev/../etc/passwd",
+            "/dev/sdb1;rm",
+            "/dev/sdb/1",
+            "/dev/sdb 1",
+            "/dev/sdb$1",
+        ] {
+            assert!(
+                dev_path_to_udisks_object_path(invalid).is_err(),
+                "expected error for invalid device path: {invalid:?}"
+            );
+        }
+
+        // Validation must fail fast before touching D-Bus
+        assert!(UsbService::mount("/dev/../etc/passwd").is_err());
+        assert!(UsbService::unmount("sdb1").is_err());
+        assert!(UsbService::power_off("/dev/sdb1;rm").is_err());
     }
 }

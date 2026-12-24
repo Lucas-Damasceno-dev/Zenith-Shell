@@ -8,7 +8,7 @@ Validates:
 4. WindowLayout.luau: No active window outside preview shows Overlay.empty and guards dispatches against nil/empty address.
 5. Bluetooth.luau: Powered off state shows Overlay.empty plus turn-on button reusing 'bluetooth:toggle'.
 6. Power.luau: Does not contain 'hyprctl dispatch'; logout uses 'dispatch:exit:' with confirm = true.
-7. Media.luau & Translator.luau: Do not invoke bash alongside wl-copy; use direct Zenith.spawn("wl-copy", ...).
+7. Media.luau & Translator.luau: Do not invoke bash alongside wl-copy; use native Zenith.action("copy:" .. ...).
 """
 
 import re
@@ -95,13 +95,13 @@ class TestOverlayNoFakeData(unittest.TestCase):
     def test_phone_no_fake_device(self):
         """Phone.luau shows Overlay.empty when device id is empty outside preview."""
         self.assertIn("if not is_prev and dev.id == \"\" then", self.phone_src)
-        self.assertIn('Overlay.empty("󰄡", "Nenhum smartphone pareado no KDE Connect")', self.phone_src)
+        self.assertIn('Overlay.empty("phone", "Nenhum smartphone pareado no KDE Connect")', self.phone_src)
         self.assertIn('Overlay.button("phone_action_settings"', self.phone_src)
 
     def test_window_layout_empty_state_and_safe_dispatch(self):
         """WindowLayout.luau shows Overlay.empty when no active window and prevents null address dispatches."""
         self.assertIn("if not is_prev and active == nil then", self.winlayout_src)
-        self.assertIn('Overlay.empty("󰖲", "Foque uma janela para aplicar arranjos e FancyZones")', self.winlayout_src)
+        self.assertIn('Overlay.empty("window", "Foque uma janela para aplicar arranjos e FancyZones")', self.winlayout_src)
 
         # Check guards against nil/empty address in dispatch functions and key hook
         self.assertIn('if addr == nil or addr == "" then', self.winlayout_src)
@@ -134,7 +134,7 @@ class TestOverlayNoFakeData(unittest.TestCase):
 
         # Translator.luau
         self.assertNotIn('"bash", { "-c", "printf \'%s\' \\"$1\\" | wl-copy"', self.translator_src)
-        self.assertIn('Zenith.spawn("wl-copy", { "--", trimmed }, 2000)', self.translator_src)
+        self.assertIn('Zenith.action("copy:" .. trimmed)', self.translator_src)
 
 
 if __name__ == "__main__":

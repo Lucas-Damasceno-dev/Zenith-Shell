@@ -8,6 +8,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
@@ -46,14 +47,14 @@ local MODELS: { ModelSpec } = {
         id = "gemini",
         name = "Gemini (agy)",
         provider = "Google",
-        icon = "󰚩",
+        icon = "bot",
         cmd = "agy",
     },
     {
         id = "ollama",
         name = "Llama 3.2",
         provider = "Ollama",
-        icon = "󰡄",
+        icon = "bot",
         cmd = "ollama",
     },
 }
@@ -344,7 +345,7 @@ local function AiChatOverlay(): any
 
     -- ── Cabeçalho do Overlay ──
     local header_children: { any } = {
-        Overlay.badge("✨"),
+        Overlay.badge("sparkles"),
         Zenith.Box({
             direction = "column",
             gap = 1,
@@ -366,16 +367,16 @@ local function AiChatOverlay(): any
     }
 
     if confirm_clear then
-        table.insert(header_children, Overlay.button("aichat_clear_confirm", "󰆴", "Confirmar?", if is_preview then nil else clear_chat, { danger = true, accent = true }))
+        table.insert(header_children, Overlay.button("aichat_clear_confirm", "trash", "Confirmar?", if is_preview then nil else clear_chat, { danger = true, accent = true }))
     else
-        table.insert(header_children, Overlay.icon_button("aichat_clear_btn", "󰆴", if is_preview then nil else function()
+        table.insert(header_children, Overlay.icon_button("aichat_clear_btn", "trash", if is_preview then nil else function()
             if #messages > 0 then
                 Store.set("ephemeral:aichat.confirm_clear", true)
             end
         end, "Limpar"))
     end
 
-    table.insert(header_children, Overlay.icon_button("aichat_close_btn", "󰅖", "popup:close", "Fechar"))
+    table.insert(header_children, Overlay.icon_button("aichat_close_btn", "close", "popup:close", "Fechar"))
 
     local header = Zenith.Box({
         direction = "row",
@@ -407,11 +408,7 @@ local function AiChatOverlay(): any
                 Store.set("overlays.aichat.model", m.id)
             end,
             children = {
-                Zenith.Text({
-                    text = m.icon,
-                    font_size = Theme.font.caption,
-                    color = if is_sel then Theme.on_primary else Theme.primary,
-                }),
+                Icons.node(m.icon, Theme.font.caption, if is_sel then Theme.on_primary else Theme.primary),
                 Zenith.Text({
                     text = m.name,
                     font_size = Theme.font.caption,
@@ -455,7 +452,7 @@ local function AiChatOverlay(): any
                     end
                 end,
                 children = {
-                    Zenith.Text({ text = "󰘳", font_size = Theme.font.body, color = Theme.primary }),
+                    Icons.node("sparkles", Theme.font.body, Theme.primary),
                     Zenith.Text({ text = sug, font_size = Theme.font.body, color = Theme.text, flex_grow = 1, truncate = true }),
                 },
             })
@@ -470,10 +467,7 @@ local function AiChatOverlay(): any
             flex_grow = 1,
             padding = { horizontal = 16, vertical = 24 },
             children = {
-                Zenith.Text({
-                    text = "💬",
-                    font_size = Theme.font.display,
-                }),
+                Icons.node("message", Theme.font.display, Theme.primary),
                 Zenith.Text({
                     text = "Como posso ajudar?",
                     font_size = Theme.font.title,
@@ -590,7 +584,7 @@ local function AiChatOverlay(): any
                                         Zenith.Box({ flex_grow = 1 }),
                                         Overlay.icon_button(
                                             "aichat_code_copy_" .. i .. "_" .. j,
-                                            if is_code_copied then "✓" else "󰆏",
+                                            if is_code_copied then "check" else "copy",
                                             if is_preview then nil else function()
                                                 copy_to_clipboard(block.content, code_copied_key)
                                             end,
@@ -644,7 +638,7 @@ local function AiChatOverlay(): any
                                 Zenith.Box({ flex_grow = 1 }),
                                 Overlay.icon_button(
                                     "aichat_copy_resp_" .. i,
-                                    if is_copied then "✓" else "󰆏",
+                                    if is_copied then "check" else "copy",
                                     if is_preview then nil else function()
                                         copy_to_clipboard(m.text, copied_key)
                                     end,
@@ -682,11 +676,7 @@ local function AiChatOverlay(): any
             border_color = Theme.warning,
             border_radius = Theme.radius.lg,
             children = {
-                Zenith.Text({
-                    text = "󱚤",
-                    font_size = Theme.font.title,
-                    color = Theme.warning,
-                }),
+                Icons.node("bot", Theme.font.title, Theme.warning),
                 Zenith.Text({
                     text = "Pensando…",
                     font_size = Theme.font.body,
@@ -736,7 +726,7 @@ local function AiChatOverlay(): any
     if is_generating then
         table.insert(input_bar_children, Overlay.button(
             "aichat_stop_btn",
-            "󰓛",
+            "media_stop",
             "Parar",
             if is_preview then nil else stop_generating,
             { danger = true, accent = true }
@@ -744,7 +734,7 @@ local function AiChatOverlay(): any
     else
         table.insert(input_bar_children, Overlay.button(
             "aichat_send_btn",
-            "󰅂",
+            "chevron_right",
             "Enviar",
             if is_preview then nil else function()
                 send_prompt(prompt_input)

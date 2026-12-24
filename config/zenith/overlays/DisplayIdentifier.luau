@@ -168,7 +168,7 @@ local function DisplayIdentifierOverlay()
     local win_height = PAD_Y + TITLE_H + GAP + content_cards_h
 
     local body: { any } = {
-        Overlay.title("󰍹", "Identificador de Telas"),
+        Overlay.title("monitor", "Identificador de Telas"),
     }
     for _, c in ipairs(cards) do
         table.insert(body, c)

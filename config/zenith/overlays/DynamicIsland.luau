@@ -4,6 +4,7 @@
 -- gravação de tela, bateria crítica, notificações, estado de mídia MPRIS e estado idle/fallback.
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -65,7 +66,7 @@ local function icon_badge(icon: string, bg_color: string, fg_color: string)
         shadow = Theme.glow(bg_color, 0.38),
         border_radius = Theme.radius.md,
         children = {
-            Zenith.Text({ text = icon, font_size = Theme.font.title, color = if bg_color == Theme.primary then Theme.on_primary else fg_color }),
+            Icons.resolve(icon, Theme.font.title, if bg_color == Theme.primary then Theme.on_primary else fg_color),
         },
     })
 end
@@ -159,7 +160,7 @@ local function DynamicIslandOverlay()
 
     if is_alert_state then
         -- Estado OSD / Gravação / Bateria / Notificação / Alerta
-        local icon = "󰂚"
+        local icon = "bell"
         local summary = "Alerta"
         local badge_text = "Alerta"
         local badge_color = Theme.warning
@@ -168,66 +169,66 @@ local function DynamicIslandOverlay()
         if is_recording then
             local rec_label = tostring(Store.get("ephemeral:recording.duration_label", "") or "")
             local time_tag = if rec_label ~= "" and rec_label ~= "00:00" then (" (" .. rec_label .. ")") else ""
-            icon = "󰑋"
+            icon = "video"
             summary = "Gravando tela" .. time_tag
             badge_text = "REC"
             badge_color = Theme.error
-            right_action_widget = Overlay.button("island_rec_stop", "󰓛", "Parar", if is_prev then nil else "record:toggle", { danger = true })
+            right_action_widget = Overlay.button("island_rec_stop", "media_stop", "Parar", if is_prev then nil else "record:toggle", { danger = true })
         elseif is_battery_critical then
-            icon = "󰂃"
+            icon = "battery_low"
             summary = string.format("Bateria Fraca: %d%%", math.floor(bat_pct))
             badge_text = "Energia"
             badge_color = Theme.error
-            right_action_widget = Overlay.button("island_bat_open", "󰂄", "Ver", "popup:toggle:Battery")
+            right_action_widget = Overlay.button("island_bat_open", "battery_charging", "Ver", "popup:toggle:Battery")
         elseif kde_alert ~= nil then
-            icon = "󰏲"
+            icon = "smartphone"
             summary = if type(kde_alert) == "table" then tostring(kde_alert.summary or kde_alert.title or "Chamada / SMS") else tostring(kde_alert)
             badge_text = "Telefone"
             badge_color = Theme.warning
-            right_action_widget = Overlay.button("island_phone_open", "󰏲", "Ver", "popup:toggle:Phone")
+            right_action_widget = Overlay.button("island_phone_open", "smartphone", "Ver", "popup:toggle:Phone")
         elseif active_notif ~= nil then
             local urgent_notif = (tonumber(active_notif.urgency) or 1) >= 2
-            icon = if urgent_notif then "󰀦" else "󰂚"
+            icon = if urgent_notif then "warning" else "bell"
             summary = tostring(active_notif.summary or active_notif.body or "Notificação")
             badge_text = tostring(active_notif.app_name or "Notificação")
             badge_color = if urgent_notif then Theme.error else Theme.primary
             local notif_id = tonumber(active_notif.id)
             if not is_prev and notif_id then
-                right_action_widget = Overlay.button("island_notif_invoke", "󰅖", "Abrir", "notification:invoke:" .. tostring(notif_id), { accent = true })
+                right_action_widget = Overlay.button("island_notif_invoke", "external", "Abrir", "notification:invoke:" .. tostring(notif_id), { accent = true })
             end
         elseif osd_data ~= nil and type(osd_data) == "table" then
             local kind = tostring(osd_data.kind or "osd")
             local val = tonumber(osd_data.value) or 0
             if kind == "volume" then
-                icon = if val <= 0 then "󰝟" elseif val < 50 then "󰕿" else "󰕾"
+                icon = if val <= 0 then "volume_mute" elseif val < 50 then "volume_low" else "volume"
                 summary = string.format("Volume: %d%%", math.floor(val))
                 badge_text = "Áudio"
                 badge_color = Theme.primary
             elseif kind == "brightness" then
-                icon = "󰃠"
+                icon = "sun"
                 summary = string.format("Brilho: %d%%", math.floor(val))
                 badge_text = "Tela"
                 badge_color = Theme.warning
             else
-                icon = tostring(osd_data.icon or "󰂚")
+                icon = tostring(osd_data.icon or "bell")
                 summary = tostring(osd_data.summary or "Ajuste")
                 badge_text = tostring(osd_data.badge or "OSD")
                 badge_color = Theme.primary
             end
         elseif privacy_active then
-            icon = "󰍬"
+            icon = "mic"
             summary = "Mic / Câmera em uso"
             badge_text = "Privacidade"
             badge_color = Theme.warning
-            right_action_widget = Overlay.button("island_privacy_open", "󰍬", "Ver", "popup:toggle:Audio")
+            right_action_widget = Overlay.button("island_privacy_open", "mic", "Ver", "popup:toggle:Audio")
         elseif pomodoro_active then
-            icon = "󰄉"
+            icon = "timer"
             summary = "Pomodoro ativo"
             badge_text = "Pomodoro"
             badge_color = Theme.primary
         elseif alert ~= nil then
             if type(alert) == "table" then
-                icon = tostring(alert.icon or "󰂚")
+                icon = tostring(alert.icon or "bell")
                 summary = tostring(alert.summary or alert.title or "Alerta")
                 badge_text = tostring(alert.badge or "Alerta")
                 badge_color = if alert.urgent == true then Theme.error else Theme.warning
@@ -334,7 +335,7 @@ local function DynamicIslandOverlay()
                 object_fit = "cover",
             })
         else
-            art_badge = icon_badge("󰝚", dynamic_accent, dynamic_accent)
+            art_badge = icon_badge("music", dynamic_accent, dynamic_accent)
         end
 
         -- Mini Equalizer Waveform reativo (4 barras, Paridade Quickshell DynamicIsland.qml)
@@ -501,7 +502,7 @@ local function DynamicIslandOverlay()
                     border_color = Theme.hairline,
                     border_radius = Theme.radius.sm,
                     children = {
-                        Zenith.Text({ text = "󱑂", font_size = Theme.font.body, color = Theme.primary }),
+                        Icons.node("clock", Theme.font.body, Theme.primary),
                         Zenith.Text({
                             id = "island_idle_clock",
                             text = clock_str,

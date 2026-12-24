@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Keys = Zenith.import("core/keys")
 
@@ -119,7 +120,7 @@ local function copy_translation(text: string, is_preview: boolean)
         return
     end
     if not is_preview then
-        Zenith.spawn("wl-copy", { "--", trimmed }, 2000)
+        Zenith.action("copy:" .. trimmed)
     end
     Store.set(KEY_STATUS, "Copiado!")
 end
@@ -267,11 +268,7 @@ local function TranslatorOverlay()
                     swap_languages(is_preview)
                 end,
                 children = {
-                    Zenith.Text({
-                        text = "󰯬",
-                        font_size = Theme.font.caption,
-                        color = Theme.primary,
-                    }),
+                    Icons.node("translate", Theme.font.caption, Theme.primary),
                 },
             }),
 
@@ -309,11 +306,7 @@ local function TranslatorOverlay()
         cursor = "pointer",
         on_click = "popup:close",
         children = {
-            Zenith.Text({
-                text = "󰅖",
-                font_size = Theme.font.caption,
-                color = Theme.text_muted,
-            }),
+            Icons.node("close", Theme.font.caption, Theme.text_muted),
         },
     })
 
@@ -329,7 +322,7 @@ local function TranslatorOverlay()
                 align_items = "center",
                 gap = 8,
                 children = {
-                    Overlay.badge("󰗊"),
+                    Overlay.badge("translate"),
                     Zenith.Box({
                         direction = "column",
                         gap = 1,
@@ -404,7 +397,7 @@ local function TranslatorOverlay()
                             paste_from_clipboard(true, is_preview)
                         end,
                         children = {
-                            Zenith.Text({ text = "󰅌", font_size = Theme.font.caption, color = Theme.primary }),
+                            Icons.node("clipboard", Theme.font.caption, Theme.primary),
                             Zenith.Text({ text = "Seleção", font_size = Theme.font.caption, color = Theme.text }),
                         },
                     }),
@@ -426,7 +419,7 @@ local function TranslatorOverlay()
                             paste_from_clipboard(false, is_preview)
                         end,
                         children = {
-                            Zenith.Text({ text = "󰅍", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            Icons.node("copy", Theme.font.caption, Theme.text_muted),
                             Zenith.Text({ text = "Clipboard", font_size = Theme.font.caption, color = Theme.text }),
                         },
                     }),
@@ -586,7 +579,7 @@ local function TranslatorOverlay()
                     translate_text(cur, t_lang, s_lang, is_preview)
                 end,
                 children = {
-                    Zenith.Text({ text = "󰗊", font_size = Theme.font.caption, color = Theme.primary }),
+                    Icons.node("translate", Theme.font.caption, Theme.primary),
                     Zenith.Text({ text = "Traduzir", font_size = Theme.font.caption, font_weight = "bold", color = Theme.text }),
                 },
             }),
@@ -609,7 +602,7 @@ local function TranslatorOverlay()
                     copy_translation(t_to_copy, is_preview)
                 end,
                 children = {
-                    Zenith.Text({ text = "󰆏", font_size = Theme.font.caption, color = Theme.on_primary }),
+                    Icons.node("copy", Theme.font.caption, Theme.on_primary),
                     Zenith.Text({ text = "Copiar", font_size = Theme.font.caption, font_weight = "bold", color = Theme.on_primary }),
                 },
             }),

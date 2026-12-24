@@ -5,6 +5,7 @@
 -- e ações de janela ativa (tela cheia, flutuante, fixar/pin, mover para outro monitor).
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -57,31 +58,31 @@ export type ActiveWindowInfo = {
 
 -- Catálogo oficial das 16 zonas do WindowSnapUtils.js
 local ZONES: { ZoneDef } = {
-    { id = "left-half", name = "Esquerda", icon = "󰖲", category = "half", shortcut = "1" },
-    { id = "right-half", name = "Direita", icon = "󰖲", category = "half", shortcut = "2" },
-    { id = "top-half", name = "Topo", icon = "󰖲", category = "half", shortcut = "3" },
-    { id = "bottom-half", name = "Base", icon = "󰖲", category = "half", shortcut = "4" },
-    { id = "top-left", name = "Sup. Esquerdo", icon = "󰕰", category = "corner", shortcut = "Q" },
-    { id = "top-right", name = "Sup. Direito", icon = "󰕰", category = "corner", shortcut = "W" },
-    { id = "bottom-left", name = "Inf. Esquerdo", icon = "󰕰", category = "corner", shortcut = "A" },
-    { id = "bottom-right", name = "Inf. Direito", icon = "󰕰", category = "corner", shortcut = "S" },
-    { id = "left-third", name = "1/3 Esquerdo", icon = "󰘸", category = "third", shortcut = "5" },
-    { id = "center-third", name = "1/3 Central", icon = "󰘸", category = "third", shortcut = "6" },
-    { id = "right-third", name = "1/3 Direito", icon = "󰘸", category = "third", shortcut = "7" },
-    { id = "left-two-thirds", name = "2/3 Esquerda", icon = "󰘸", category = "third", shortcut = "8" },
-    { id = "right-two-thirds", name = "2/3 Direita", icon = "󰘸", category = "third", shortcut = "9" },
-    { id = "center-pip", name = "PIP Centro", icon = "󰍹", category = "pip", shortcut = "C" },
-    { id = "corner-pip", name = "PIP Canto", icon = "󰖯", category = "pip", shortcut = "P" },
-    { id = "maximize", name = "Maximizar (margem)", icon = "󰊓", category = "maximize", shortcut = "M" },
+    { id = "left-half", name = "Esquerda", icon = "window", category = "half", shortcut = "1" },
+    { id = "right-half", name = "Direita", icon = "window", category = "half", shortcut = "2" },
+    { id = "top-half", name = "Topo", icon = "window", category = "half", shortcut = "3" },
+    { id = "bottom-half", name = "Base", icon = "window", category = "half", shortcut = "4" },
+    { id = "top-left", name = "Sup. Esquerdo", icon = "grid", category = "corner", shortcut = "Q" },
+    { id = "top-right", name = "Sup. Direito", icon = "grid", category = "corner", shortcut = "W" },
+    { id = "bottom-left", name = "Inf. Esquerdo", icon = "grid", category = "corner", shortcut = "A" },
+    { id = "bottom-right", name = "Inf. Direito", icon = "grid", category = "corner", shortcut = "S" },
+    { id = "left-third", name = "1/3 Esquerdo", icon = "layers", category = "third", shortcut = "5" },
+    { id = "center-third", name = "1/3 Central", icon = "layers", category = "third", shortcut = "6" },
+    { id = "right-third", name = "1/3 Direito", icon = "layers", category = "third", shortcut = "7" },
+    { id = "left-two-thirds", name = "2/3 Esquerda", icon = "layers", category = "third", shortcut = "8" },
+    { id = "right-two-thirds", name = "2/3 Direita", icon = "layers", category = "third", shortcut = "9" },
+    { id = "center-pip", name = "PIP Centro", icon = "monitor", category = "pip", shortcut = "C" },
+    { id = "corner-pip", name = "PIP Canto", icon = "window", category = "pip", shortcut = "P" },
+    { id = "maximize", name = "Maximizar (margem)", icon = "maximize", category = "maximize", shortcut = "M" },
 }
 
 -- Ações complementares de controle da janela ativa
 local WINDOW_ACTIONS: { WindowActionDef } = {
-    { id = "maximize", name = "Maximizar", icon = "󰊓", shortcut = "M" },
-    { id = "fullscreen", name = "Tela Cheia", icon = "󰊓", shortcut = "F" },
-    { id = "togglefloating", name = "Flutuante", icon = "󰉈", shortcut = "T" },
-    { id = "pin", name = "Fixar", icon = "󰤱", shortcut = "K" },
-    { id = "move_monitor", name = "Próx. monitor", icon = "󰍹", shortcut = "O" },
+    { id = "maximize", name = "Maximizar", icon = "maximize", shortcut = "M" },
+    { id = "fullscreen", name = "Tela Cheia", icon = "maximize", shortcut = "F" },
+    { id = "togglefloating", name = "Flutuante", icon = "layers", shortcut = "T" },
+    { id = "pin", name = "Fixar", icon = "pin", shortcut = "K" },
+    { id = "move_monitor", name = "Próx. monitor", icon = "monitor", shortcut = "O" },
 }
 
 -- Amostras isoladas estritamente para o modo de prévia (Overlay.is_preview)
@@ -472,11 +473,7 @@ local function render_zone_button(zone: ZoneDef, target_addr: string?, is_previe
                 flex_shrink = 1,
                 min_width = 0,
                 children = {
-                    Zenith.Text({
-                        text = zone.icon,
-                        font_size = Theme.font.label,
-                        color = Theme.primary,
-                    }),
+                    Icons.node(zone.icon, Theme.font.label, Theme.primary),
                     Zenith.Text({
                         text = Strings.truncate(zone.name, 19),
                         font_size = Theme.font.caption,
@@ -523,11 +520,7 @@ local function render_action_button(act: WindowActionDef, target_addr: string?, 
                 flex_shrink = 1,
                 min_width = 0,
                 children = {
-                    Zenith.Text({
-                        text = act.icon,
-                        font_size = Theme.font.label,
-                        color = Theme.primary,
-                    }),
+                    Icons.node(act.icon, Theme.font.label, Theme.primary),
                     Zenith.Text({
                         text = Strings.truncate(act.name, 19),
                         font_size = Theme.font.caption,
@@ -554,8 +547,8 @@ local function WindowLayoutOverlay(): any
 
     if not is_prev and active == nil then
         local empty_body = {
-            Overlay.title("󰖲", "Arranjos", nil, true),
-            Overlay.empty("󰖲", "Foque uma janela para aplicar arranjos e FancyZones"),
+            Overlay.title("window", "Arranjos", nil, true),
+            Overlay.empty("window", "Foque uma janela para aplicar arranjos e FancyZones"),
         }
         local empty_h = PAD_Y + TITLE_H + EMPTY_H + GAP
         return Overlay.window({
@@ -573,7 +566,7 @@ local function WindowLayoutOverlay(): any
     local current_tab = tostring(Store.get(TAB_KEY, "quick") or "quick")
 
     local body: { any } = {
-        Overlay.title("󰖲", "Arranjos", active_subtitle, true),
+        Overlay.title("window", "Arranjos", active_subtitle, true),
     }
 
     -- Barra de alternância de abas (Arranjos Rápidos vs Grade FancyZones)
@@ -594,11 +587,7 @@ local function WindowLayoutOverlay(): any
                 Store.set(TAB_KEY, "quick")
             end,
             children = {
-                Zenith.Text({
-                    text = "󰖲",
-                    font_size = Theme.font.label,
-                    color = if current_tab == "quick" then Theme.primary else Theme.text_muted,
-                }),
+                Icons.node("window", Theme.font.label, if current_tab == "quick" then Theme.primary else Theme.text_muted),
                 Zenith.Text({
                     text = "Rápidos",
                     font_size = Theme.font.caption,
@@ -623,11 +612,7 @@ local function WindowLayoutOverlay(): any
                 Store.set(TAB_KEY, "fancyzones")
             end,
             children = {
-                Zenith.Text({
-                    text = "󰕰",
-                    font_size = Theme.font.label,
-                    color = if current_tab == "fancyzones" then Theme.primary else Theme.text_muted,
-                }),
+                Icons.node("grid", Theme.font.label, if current_tab == "fancyzones" then Theme.primary else Theme.text_muted),
                 Zenith.Text({
                     text = "FancyZones",
                     font_size = Theme.font.caption,

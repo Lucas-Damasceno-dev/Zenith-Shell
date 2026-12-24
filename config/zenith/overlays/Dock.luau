@@ -6,6 +6,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Overlay = Zenith.import("core/overlay")
 local DockPins = Zenith.import("core/dock_pins")
@@ -341,11 +342,7 @@ local function Dock()
             tooltip = tooltip_text,
             on_click = if is_prev then nil else action,
             children = {
-                Zenith.Text({
-                    text = icon,
-                    font_size = Theme.font.headline,
-                    color = Theme.text_muted,
-                }),
+                Icons.node(icon, Theme.font.headline, Theme.text_muted),
             },
         })
     end
@@ -371,12 +368,7 @@ local function Dock()
             on_click = if is_prev then nil else "popup:toggle:Scratchpad",
             on_right_click = if is_prev then nil else "dispatch:togglespecialworkspace",
             children = {
-                Zenith.Text({
-                    text = "󰖲",
-                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
-                    font_size = math.floor(icon_size * 0.55),
-                    color = Theme.primary,
-                }),
+                Icons.node("window", math.floor(icon_size * 0.55), Theme.primary),
                 Zenith.Box({
                     direction = "row",
                     align_items = "center",
@@ -424,18 +416,13 @@ local function Dock()
                 Store.set("ephemeral:dock.menu", {
                     class = "recent_files",
                     name = "Arquivos Recentes",
-                    icon = "󰉋",
+                    icon = "folder",
                     is_pinned = false,
                 })
                 Zenith.action("popup:toggle:DockMenu")
             end,
             children = {
-                Zenith.Text({
-                    text = "󰉋",
-                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
-                    font_size = math.floor(icon_size * 0.55),
-                    color = Theme.text,
-                }),
+                Icons.node("folder", math.floor(icon_size * 0.55), Theme.text),
                 Zenith.Box({
                     width = 4,
                     height = 4,
@@ -471,18 +458,13 @@ local function Dock()
                 Store.set("ephemeral:dock.menu", {
                     class = "trash",
                     name = "Lixeira",
-                    icon = "󰩺",
+                    icon = "trash",
                     is_pinned = false,
                 })
                 Zenith.action("popup:toggle:DockMenu")
             end,
             children = {
-                Zenith.Text({
-                    text = if has_trash then "󰩺" else "󰩹",
-                    -- glifo na escala dos ícones de app (14 px fixo sumia ao lado deles)
-                    font_size = math.floor(icon_size * 0.55),
-                    color = if has_trash then Theme.warning else Theme.text_muted,
-                }),
+                Icons.node(if has_trash then "trash" else "trash_empty", math.floor(icon_size * 0.55), if has_trash then Theme.warning else Theme.text_muted),
                 Zenith.Box({
                     width = 4,
                     height = 4,
@@ -526,11 +508,7 @@ local function Dock()
             on_scroll_up = if is_prev then nil else "media:previous",
             on_scroll_down = if is_prev then nil else "media:next",
             children = {
-                Zenith.Text({
-                    text = "󰝚",
-                    font_size = Theme.font.label,
-                    color = Theme.primary,
-                }),
+                Icons.node("music", Theme.font.label, Theme.primary),
                 Zenith.Text({
                     text = title_str,
                     font_size = Theme.font.caption,
@@ -538,11 +516,7 @@ local function Dock()
                     truncate = true,
                     max_width = 110,
                 }),
-                Zenith.Text({
-                    text = if is_playing then "󰏤" else "󰐊",
-                    font_size = Theme.font.label,
-                    color = Theme.primary,
-                }),
+                Icons.node(if is_playing then "media_pause" else "media_play", Theme.font.label, Theme.primary),
             },
         })
     end
@@ -607,10 +581,10 @@ local function Dock()
 
     if show_utilities then
         local utils: { any } = {
-            utility_item(id_prefix .. "util_colorpicker", "󰈊", "Seletor de cor", "cmd:hyprpicker -a -f hex"),
-            utility_item(id_prefix .. "util_snip", "󰄄", "Captura de tela", "cmd:hyprshot -m region --clipboard-only"),
-            utility_item(id_prefix .. "util_kill", "󰅙", "Fechar janela", "dispatch:killactive"),
-            utility_item(id_prefix .. "util_term", "󰞷", "Terminal rápido", "dispatch:togglespecialworkspace:quick-term"),
+            utility_item(id_prefix .. "util_colorpicker", "eyedropper", "Seletor de cor", "cmd:hyprpicker -a -f hex"),
+            utility_item(id_prefix .. "util_snip", "camera", "Captura de tela", "cmd:hyprshot -m region --clipboard-only"),
+            utility_item(id_prefix .. "util_kill", "close", "Fechar janela", "dispatch:killactive"),
+            utility_item(id_prefix .. "util_term", "terminal", "Terminal rápido", "dispatch:togglespecialworkspace:quick-term"),
         }
         local sep = math.floor(icon_size * 0.7)
         local util_sep = Zenith.Box({ width = if vertical then sep else 1, height = if vertical then 1 else sep, background = Theme.border })

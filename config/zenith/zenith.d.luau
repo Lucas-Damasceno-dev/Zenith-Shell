@@ -667,6 +667,17 @@ type ZenithStatic = {
         dominant_color: (src: string) -> Promise<string?>,
         HyprKeybinds: () -> Promise<string?>,
         hypr_keybinds: () -> Promise<string?>,
+        -- Ações nativas USB (UDisks2 D-Bus), lixeira e calendário (substituem udisksctl/gio/bash)
+        UsbMount: (dev: string) -> Promise<string?>,
+        usb_mount: (dev: string) -> Promise<string?>,
+        UsbUnmount: (dev: string) -> Promise<nil>,
+        usb_unmount: (dev: string) -> Promise<nil>,
+        UsbPowerOff: (dev: string) -> Promise<nil>,
+        usb_power_off: (dev: string) -> Promise<nil>,
+        EmptyTrash: () -> Promise<number?>,
+        empty_trash: () -> Promise<number?>,
+        CalendarEvents: () -> Promise<{ { title: string, date: string, hour: string? } }?>,
+        calendar_events: () -> Promise<{ { title: string, date: string, hour: string? } }?>,
 
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },
