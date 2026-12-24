@@ -135,11 +135,8 @@ class TestQSParityDock(unittest.TestCase):
         self.assertIn('"dock_menu_empty_trash"', self.menu_src)
         self.assertIn('"ephemeral:dock.trash_confirm"', self.menu_src)
         self.assertIn('"Confirmar esvaziamento"', self.menu_src)
-        self.assertTrue(
-            "gio trash --empty" in self.menu_src
-            or ('"gio"' in self.menu_src and '"trash"' in self.menu_src and '"--empty"' in self.menu_src),
-            "DockMenu deve esvaziar a lixeira via gio trash --empty (argv seguro)",
-        )
+        self.assertIn("EmptyTrash", self.menu_src, "DockMenu deve esvaziar a lixeira via serviço nativo EmptyTrash")
+        self.assertIsNone(re.search(r"\bgio\b", self.menu_src), "DockMenu não deve invocar gio")
         # Recentes: lista com itens e botão de abrir gerenciador
         self.assertIn('"dock_recent_file_"', self.menu_src)
         self.assertIn('"dock_menu_open_recent_mgr"', self.menu_src)

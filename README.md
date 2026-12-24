@@ -8,10 +8,10 @@
 [![Hyprland](https://img.shields.io/badge/Hyprland-Wayland-00c8ff.svg)](https://hyprland.org)
 [![Rust Engine](https://img.shields.io/badge/Engine-Rust_v3-red.svg)](crates/)
 [![Luau](https://img.shields.io/badge/Scripting-Luau-blue.svg)](config/zenith/)
-[![Memory](https://img.shields.io/badge/Memory-~21_MB_RSS_(SHM)-brightgreen.svg)](#-desempenho-medido)
+[![Memory](https://img.shields.io/badge/Memory-~31.5_MB_RSS_(SHM)-brightgreen.svg)](#-desempenho-medido)
 [![Luau](https://img.shields.io/badge/Luau-strict_0_erros-blue.svg)](#-testes--verificação-contínua)
 
-**Zenith-Shell** é uma engine e shell de desktop para Wayland (multi-compositor: Hyprland, Sway e Niri; otimizada para Hyprland), em Rust com UI declarativa em Luau. A release **v0.4.0** entrega a shell clean slate com **15 formatos** estáveis e **29 widgets** (28 widgets de status + `app_launcher`), Identidade Visual v1.0 (**Matte Velvet · Rounded 2.0px · Sextante**), launcher, dock, menu de configurações e 35+ overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard, central de controle, monitor do sistema, dispositivos USB, exposé, scratchpad...), com hot-reload, pipeline gráfico dual EGL/GLES 3.0 por padrão em sessões com GPU real (`auto`) com fallback automático para SHM `tiny-skia` (~21 MB VmRSS em headless/CPU; `ZENITH_RENDERER=shm|gpu`), telemetria 100% real (zero mocks falsos em produção), zero-subprocess `python3`/`hyprctl` em `config/zenith/` e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
+**Zenith-Shell** é uma engine e shell de desktop para Wayland (multi-compositor: Hyprland, Sway e Niri; otimizada para Hyprland), em Rust com UI declarativa em Luau. A release **v0.5.0** entrega a shell clean slate com **15 formatos** estáveis e **29 widgets** (28 widgets de status + `app_launcher`), Identidade Visual v1.0 (**Matte Velvet · Rounded 2.0px · Sextante**, **100% dos 37 overlays migrados**), launcher, dock, menu de configurações e 35+ overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard, central de controle, monitor do sistema, dispositivos USB, exposé, scratchpad...), com hot-reload, pipeline gráfico dual EGL/GLES 3.0 por padrão em sessões com GPU real (`auto`) com fallback automático para SHM `tiny-skia` (`31.5 MB VmRSS` / `24.3 MB PSS`, CPU ociosa `0.6%` em headless/CPU com 148 SVGs `resvg`; `ZENITH_RENDERER=shm|gpu`), telemetria 100% real (zero mocks falsos em produção), **Zero-Subprocess v2** (`UDisks2` D-Bus, `EmptyTrash`, `CalendarEvents`, `Translator` com `copy:`), roteamento multi-compositor `CompositorService::dispatch` de ponta a ponta (Hyprland/Sway/Niri), backoff anti crash-loop em `bar/kdeconnect.luau`, cache SVG/SHM compacto com chave FNV-1a e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
 
 </div>
 
@@ -24,11 +24,12 @@
 - 📐 **15 Formatos da Barra (15 presets estáveis):** todos os 15 presets têm status estável (`status = "stable"`): os 11 normativos originais (`quickshell` como padrão, `continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + os 4 experimentais promovidos para `stable` (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` ([`CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md)).
 - 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, **29 widgets** (28 widgets de status + `app_launcher`: workspaces, visão geral, janela, barra de tarefas, mídia, notificações, relógio, pomodoro, clima, utilidades, privacidade, kdeconnect, bandeja, usb, clipboard, telemetria, disco, rede, volume, bateria, brilho, bluetooth, teclado, estado do sistema, gravação, cafeína, central de controle, energia — além de suporte a N widgets personalizados `custom_<n>`) organizados em **6 domínios balanceados** (`Visual`, `Barra & Dock`, `Painéis & Tela`, `Widgets`, `Hyprland`, `Sistema`) com 45 páginas dedicadas em `settings/pages/` (incl. `Início`, `Superfícies & Vidro`, `Movimento`, `Área de Trabalho`, `Painéis Laterais`, `Bolhas & OSD`, `Ilha Dinâmica`, `Janelas & Ferramentas`, `Monitores` e `windowrulev2`) ou genérica (`C.auto_page`) e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca profunda, resumo de modificações, restauração por página, modo Baixo Consumo / Reduced Motion, perfis nomeados, desfazer/refazer e arrastar-e-soltar.
 - 🪟 **Overlays declarativos & Slots Independentes (`OSD` + `DesktopCanvas`):** cada overlay declara sua `Zenith.Window` (âncora, tamanho, camada, teclado, foco, `auto_close_ms`), com aliases amigáveis (`AudioPopup` → `Audio`, `PowerMenu` → `Power`, etc.). `OSD` e `Toast` rodam no slot dedicado `zenith-osd` (`Layer::Overlay`, `KeyboardInteractivity::None`), e `DesktopCanvas` roda no slot persistente `self.desktop` (`Layer::Bottom`, `KeyboardInteractivity::None`), nunca fechando ao abrir `Launcher`, `Settings` ou outros popups.
-- 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Por padrão (`auto`) utiliza aceleração por hardware via Wayland EGL + OpenGL ES 3.0 (`glow` + SDF shaders com gradiente linear/radial e micro-bevel especular + Texture Atlas + `ImageCache` com `object_fit` e recorte arredondado + `eglSwapBuffersWithDamageEXT/KHR`) em sessões com GPU real, com fallback automático para o rasterizador SHM em CPU (`tiny-skia` + `cosmic-text`, ~21 MB VmRSS) em ambientes headless/pixman ou via `ZENITH_RENDERER=shm`. Suporta cursor UTF-8 posicional de 2px, retângulo de seleção, passe flutuante de tooltips, `DamageRing` incremental por superfície e blur Dual-Kawase nativo do compositor via `layerrule` (`zenith-bar`, `zenith-popup-.*`, `zenith-osd`, `zenith-dock`).
+- 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Por padrão (`auto`) utiliza aceleração por hardware via Wayland EGL + OpenGL ES 3.0 (`glow` + SDF shaders com gradiente linear/radial e micro-bevel especular + Texture Atlas + `ImageCache` com `object_fit` e recorte arredondado + `eglSwapBuffersWithDamageEXT/KHR`) em sessões com GPU real, com fallback automático para o rasterizador SHM em CPU (`tiny-skia` + `cosmic-text`, `31.5 MB VmRSS` / `24.3 MB PSS` com 148 SVGs `resvg`) em ambientes headless/pixman ou via `ZENITH_RENDERER=shm`. Inclui caches SVG/SHM compactos com chave **FNV-1a** (`16 MB`/96 entradas no `ImageCache` e `8 MB`/64 entradas no `SHM_IMAGE_CACHE`), cursor UTF-8 posicional de 2px, retângulo de seleção, passe flutuante de tooltips, `DamageRing` incremental por superfície e blur Dual-Kawase nativo do compositor via `layerrule` (`zenith-bar`, `zenith-popup-.*`, `zenith-osd`, `zenith-dock`).
 - 🔍 **Telemetria Honesta & Serviços Standalone:** Bandeja SNI completa (assume `org.kde.StatusNotifierWatcher` standalone na sessão D-Bus quando livre ou anexa-se como `StatusNotifierHost`, limpa clientes via `NameOwnerChanged`, converte `IconPixmap` ARGB32 em PNG RGBA8 `0700` e respeita `ItemIsMenu`), clima confiável via **Open-Meteo HTTPS** (geocoding + códigos WMO `0..99`, fallback Feira de Santana), rede (`NetworkService`), áudio (`AudioService`), janelas (`HyprlandService`) e clipboard retornam estados reais — dados demonstrativos existem apenas em `Overlay.is_preview()` e fixtures de teste.
-- 🎨 **Identidade Visual v1.0 & Cores Dinâmicas ([`docs/DESIGN.md`](docs/DESIGN.md)):** Superfície **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), biblioteca vetorial própria **Rounded 2.0px** (`core/icons.luau` via `resvg`: **148 SVGs**, **301 entradas** no `GLYPH_BRIDGE`, **12 overlays diários migrados** — 15 arquivos em `overlays/` usam `Icons.*`), emblema **Zênite de Sextante Orgânico** (`S2`) e motor cromático dinâmico **`palette = "zenith"`** integrado ao **Matugen** (temperatura contínua pelo matiz + intensidade Sóbrio↔Vivo pela saturação do wallpaper + proteção **Anti-VGA** no modo claro `L ≤ 0.862`), com recarga automática via `theme_watcher`.
-- 🧹 **Zero-Subprocess em `config/zenith/` (v0.4.0):** catálogos e utilitários migrados para serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`) sem spawns de `python3`/`hyprctl`, letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de dados via `copy:`/`open:` (argv, sem shell).
-- 🌐 **Multi-Compositor (v0.4.0):** `WindowAction` em [`crates/zenith-services/src/compositor.rs`](crates/zenith-services/src/compositor.rs) abstrai ações de janela (`CloseActive`, `ToggleFloating`, `ToggleFullscreen`, `MoveToWorkspace`) para **Hyprland**, **Sway** e **Niri**, com degradação graciosa nas Configurações quando `supports_hypr_config = false`.
+- 🎨 **Identidade Visual v1.0 & Cores Dinâmicas ([`docs/DESIGN.md`](docs/DESIGN.md)):** Superfície **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), biblioteca vetorial própria **Rounded 2.0px** (`core/icons.luau` via `resvg`: **148 SVGs**, **301 entradas** no `GLYPH_BRIDGE`, **100% dos 37 overlays migrados** — 12 diários + 19 secundários + demais), emblema **Zênite de Sextante Orgânico** (`S2`) e motor cromático dinâmico **`palette = "zenith"`** integrado ao **Matugen** (temperatura contínua pelo matiz + intensidade Sóbrio↔Vivo pela saturação do wallpaper + proteção **Anti-VGA** no modo claro `L ≤ 0.862`), com recarga automática via `theme_watcher`.
+- 🧹 **Zero-Subprocess v2 em `config/zenith/` (v0.5.0):** catálogos e utilitários migrados para serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `EmptyTrash`, `CalendarEvents`, `DominantColor`, `HyprKeybinds`), operações de mídia removível via **UDisks2 D-Bus** (`org.freedesktop.UDisks2`), sem spawns de `python3`/`hyprctl`, letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de dados via `copy:`/`open:` (argv, sem shell — incluindo `overlays/Translator.luau` migrado para `copy:`).
+- 🌐 **Multi-Compositor (v0.5.0):** `CompositorService::dispatch` de ponta a ponta e `WindowAction` em [`crates/zenith-services/src/compositor.rs`](crates/zenith-services/src/compositor.rs) abstraem comandos e ações de janela (`CloseActive`, `ToggleFloating`, `ToggleFullscreen`, `MoveToWorkspace`) para **Hyprland**, **Sway** e **Niri**, com degradação graciosa nas Configurações quando `supports_hypr_config = false`.
+- 🛡️ **Resiliência de Widgets (v0.5.0):** backoff exponencial anti crash-loop em `bar/kdeconnect.luau` (`tests/test_kdeconnect_no_crash_spam.py`) para evitar tempestades de spawn quando o daemon KDE Connect não está disponível.
 - 🔍 **Launcher Inteligente & Editor Interativo:** Busca rápida de aplicativos XDG com fuzzy search, navegação por teclado e editor de texto multilinhas integrado em `zenith-layout` com cursor, seleção e histórico undo/redo.
 - 🖥️ **Multi-Monitor:** uma barra por monitor ou só no primário (`bar.monitor_mode`), recriada em runtime ao mudar camada/modo; tracking de janelas via `zwlr_foreign_toplevel_manager_v1` e DPMS.
 - 🔒 **Lock:** `ext-session-lock-v1` com `SecurePasswordBuffer` e `LockoutManager`; sem o protocolo, delega a `loginctl lock-session` (hypridle/hyprlock) em vez de falhar em silêncio.
@@ -113,7 +114,26 @@ Veja a seção abaixo. É o caminho mantido e testado (pacote + serviço systemd
 
 ---
 
-### Opção 2: Build from source (qualquer distro)
+### Opção 2: Arch Linux / AUR (`packaging/aur/PKGBUILD`)
+
+Os manifests AUR estão versionados em [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) (release estável `0.5.0`) e [`packaging/aur/PKGBUILD-git`](packaging/aur/PKGBUILD-git) (branch principal):
+
+```bash
+# Release estável (ou copie packaging/aur/PKGBUILD-git para PKGBUILD)
+cd packaging/aur
+makepkg -si
+
+# Bootstrap dos templates em ~/.config/zenith (de /usr/share/zenith-shell/config/zenith) e diagnóstico
+zenith init
+zenith doctor
+
+# Habilitar serviços systemd do usuário
+systemctl --user enable --now zenith-shell.service zenith-cliphist.service
+```
+
+---
+
+### Opção 3: Build from source (qualquer distro)
 
 Dependências de build: `rust`/`cargo`, `pkg-config`, `wayland`, `libxkbcommon`, `libGL`/EGL, `dbus`, `pipewire`, `fontconfig`, `freetype`.
 
@@ -216,7 +236,8 @@ Medições reprodutíveis (`just measure-rss`, `cargo test -p zenith-tests --tes
 
 | Métrica | Valor | Como |
 |---|---|---|
-| Memória do daemon (pipeline SHM) | VmRSS ≈ 21 MB, PSS ≈ 16 MB | release, sway headless, barra completa |
+| Memória do daemon (pipeline SHM) | VmRSS = 31.5 MB, PSS = 24.3 MB | `meu-nixos`, release, sway headless, 148 SVGs `resvg` |
+| CPU ociosa do daemon (SHM) | 0.6% | `meu-nixos`, release, sway headless |
 | Memória com GPU (EGL/Mesa) | ≈ 88 MB VmRSS (v0.2.0 em Hyprland) | drivers Mesa dominam; medir com `inspect` |
 | Re-render da barra real (sem limpar cache) | média 4,5 ms • p95 6,0 ms (release) | bench `bench_real_shell_bar_hot_reload` |
 | Hot-reload da barra real (cache limpo) | média 6,1 ms • p95 7,5 ms (release) | idem, módulos recarregados do disco |

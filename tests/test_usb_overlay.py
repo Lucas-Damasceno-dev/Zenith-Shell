@@ -76,12 +76,12 @@ class TestUSBOverlay(unittest.TestCase):
         self.assertIn('"close"', self.overlay_text)
 
     def test_udisksctl_actions_via_zenith_spawn(self):
-        """Overlay must configure mount, unmount, and eject actions using udisksctl via Zenith.spawn with argv."""
-        self.assertIn('Zenith.spawn("udisksctl", { "mount", "-b", dev }, 10000)', self.overlay_text)
-        self.assertIn('Zenith.spawn("udisksctl", { "unmount", "-b", dev }, 10000)', self.overlay_text)
-        self.assertIn('Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)', self.overlay_text)
+        """Overlay must configure mount, unmount, and eject actions via native UDisks2 D-Bus services."""
+        self.assertIn("UsbMount", self.overlay_text)
+        self.assertIn("UsbUnmount", self.overlay_text)
+        self.assertIn("UsbPowerOff", self.overlay_text)
         self.assertIn('^/dev/[%w%-_]+$', self.overlay_text)
-        self.assertNotIn('exec("udisksctl', self.overlay_text)
+        self.assertNotIn("udisksctl", self.overlay_text)
 
     def test_device_regex_validation(self):
         """Device path must strictly match ^/dev/[%w%-_]+$ pattern to prevent shell injection or traversal."""

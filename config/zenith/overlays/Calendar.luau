@@ -149,7 +149,7 @@ local function format_stopwatch(secs: number): string
     return string.format("%02d:%02d", m, rem_s)
 end
 
--- Carregamento de eventos reais de arquivos locais do sistema (~/.local/state/{zenith,quickshell}/calendar-events.json)
+-- Carregamento de eventos reais via serviço nativo CalendarEvents (~/.local/state/{zenith,quickshell}/calendar-events.json)
 local function refresh_events(is_prev: boolean)
     if is_prev then return end
     local now = os.time()
@@ -157,29 +157,36 @@ local function refresh_events(is_prev: boolean)
     if now - last_ts < 5 then return end
     Store.set("ephemeral:calendar.events_ts", now)
 
-    local p = Zenith.spawn("bash", {
-        "-c",
-        "cat ~/.local/state/zenith/calendar-events.json ~/.local/state/quickshell/calendar-events.json 2>/dev/null | head -n 100",
-    })
+    local services = (Zenith :: any).Services
+    local fn = if type(services) == "table" then services.CalendarEvents else nil
+    if type(fn) ~= "function" then
+        return
+    end
+    local ok, p = pcall(fn)
+    if not ok or type(p) ~= "table" or type(p.andThen) ~= "function" then
+        return
+    end
     p:andThen(function(res: any): any
-        local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-        if stdout ~= "" then
-            local list: { CalendarEvent } = {}
-            for block in string.gmatch(stdout, "%b{}") do
-                local title = string.match(block, '"title":%s*"([^"]*)"') or ""
-                local date = string.match(block, '"date":%s*"([^"]*)"') or ""
-                local hour = string.match(block, '"hour":%s*"([^"]*)"') or ""
+        if type(res) ~= "table" then
+            return nil
+        end
+        local list: { CalendarEvent } = {}
+        for _, ev in ipairs(res) do
+            if type(ev) == "table" then
+                local title = if type(ev.title) == "string" then ev.title else ""
+                local date = if type(ev.date) == "string" then ev.date else ""
+                local hour = if type(ev.hour) == "string" and ev.hour ~= "" then ev.hour else nil
                 if title ~= "" and date ~= "" then
                     table.insert(list, {
                         title = title,
                         date = date,
-                        hour = if hour ~= "" then hour else nil,
+                        hour = hour,
                     })
                 end
             end
-            if #list > 0 then
-                Store.set("ephemeral:calendar.events", list)
-            end
+        end
+        if #list > 0 then
+            Store.set("ephemeral:calendar.events", list)
         end
         return nil
     end)

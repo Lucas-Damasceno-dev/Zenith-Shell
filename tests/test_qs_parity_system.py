@@ -250,11 +250,11 @@ class TestQSParitySystem(unittest.TestCase):
         # Safe device regex validation
         self.assertIn(r"^/dev/[%w%-_]+$", src)
 
-        # Actions via udisksctl
-        self.assertIn('"udisksctl"', src)
-        self.assertIn('"mount"', src)
-        self.assertIn('"unmount"', src)
-        self.assertIn('"power-off"', src)
+        # Actions via native UDisks2 D-Bus services (zero udisksctl)
+        self.assertNotIn("udisksctl", src)
+        self.assertIn("UsbMount", src)
+        self.assertIn("UsbUnmount", src)
+        self.assertIn("UsbPowerOff", src)
 
         # Header actions
         self.assertIn("usb_eject_all", src)

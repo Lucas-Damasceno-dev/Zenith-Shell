@@ -208,11 +208,12 @@ class TestQSParitySysmon(unittest.TestCase):
         self.assertIn("usb_eject_", src)
         self.assertIn('"xdg-open"', src)
 
-        # Safe device regex and udisksctl
+        # Safe device regex and native UDisks2 D-Bus actions (zero udisksctl)
         self.assertIn(r"^/dev/[%w%-_]+$", src)
-        self.assertIn('Zenith.spawn("udisksctl", { "mount", "-b", dev }, 10000)', src)
-        self.assertIn('Zenith.spawn("udisksctl", { "unmount", "-b", dev }, 10000)', src)
-        self.assertIn('Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)', src)
+        self.assertNotIn("udisksctl", src)
+        self.assertIn("UsbMount", src)
+        self.assertIn("UsbUnmount", src)
+        self.assertIn("UsbPowerOff", src)
 
         # Absent state & Keys
         self.assertIn("Nenhum dispositivo USB detectado", src)

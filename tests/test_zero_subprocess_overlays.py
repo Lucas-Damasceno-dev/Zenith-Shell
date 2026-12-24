@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Anti-regressão: elimina subprocessos residuais (python3/gio/hyprctl/wl-copy) nos overlays.
+"""Anti-regressão: elimina subprocessos residuais (python3/gio/hyprctl/udisksctl/wl-copy) nos overlays.
 
 Garante:
 1. Nenhum `.luau` em `config/zenith/` chama `Zenith.spawn("python3"` ou `Zenith.exec("python3"`.
-2. Nenhum `.luau` em `config/zenith/overlays/` chama `Zenith.spawn("hyprctl"` ou `Zenith.spawn("gio"`.
+2. Nenhum `.luau` em `config/zenith/overlays/` chama `Zenith.spawn/exec` com `hyprctl`, `gio` ou `udisksctl`.
 3. `Media.luau`, `CheatSheet.luau` e `Wallpaper.luau` não chamam `Zenith.spawn("wl-copy"` (usam `Zenith.action("copy:...")`).
 4. `Media.luau` mantém o parser de letras sincronizadas `[mm:ss]` e não contém `EXTRACT_ALBUM_COLOR_PY` nem `FETCH_LYRICS_PY`.
-5. `Dock.luau`, `Wallpaper.luau`, `Media.luau`, `CheatSheet.luau` e `WindowLayout.luau` preservam os serviços nativos.
+5. `Dock.luau`, `Wallpaper.luau`, `Media.luau`, `CheatSheet.luau`, `WindowLayout.luau`, `USB.luau`, `DockMenu.luau` e `Calendar.luau` preservam os serviços nativos.
 """
 
 import re
@@ -18,7 +18,8 @@ ZENITH = ROOT / "config" / "zenith"
 OVERLAYS = ZENITH / "overlays"
 
 PYTHON_SPAWN_RE = re.compile(r'Zenith\.(?:spawn|exec)\s*(?:\(|,)\s*["\']python3["\']')
-OVERLAY_FORBIDDEN_RE = re.compile(r'Zenith\.(?:spawn|exec)\s*(?:\(|,)\s*["\'](hyprctl|gio)["\']')
+OVERLAY_FORBIDDEN_RE = re.compile(r'Zenith\.(?:spawn|exec)\s*(?:\(|,)\s*["\'](hyprctl|gio|udisksctl)["\']')
+BASH_SPAWN_RE = re.compile(r'Zenith\.(?:spawn|exec)\s*(?:\(|,)\s*["\']bash["\']')
 WL_COPY_SPAWN_RE = re.compile(r'Zenith\.(?:spawn|exec)\s*(?:\(|,)\s*["\']wl-copy["\']')
 
 
@@ -31,16 +32,13 @@ class TestZeroSubprocessOverlays(unittest.TestCase):
                     hits.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
         self.assertEqual(hits, [], "Zenith.spawn/exec('python3') encontrado:\n" + "\n".join(hits))
 
-    def test_no_hyprctl_or_gio_spawn_in_overlays(self):
+    def test_no_hyprctl_gio_or_udisksctl_spawn_in_overlays(self):
         hits = []
         for f in sorted(OVERLAYS.glob("*.luau")):
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
                 if OVERLAY_FORBIDDEN_RE.search(line):
-                    # Único uso legítimo de gio: esvaziar lixeira (sem serviço nativo EmptyTrash)
-                    if f.name == "DockMenu.luau" and '"trash", "--empty"' in line:
-                        continue
                     hits.append(f"{f.relative_to(ROOT)}:{n}: {line.strip()}")
-        self.assertEqual(hits, [], "Zenith.spawn/exec('hyprctl'|'gio') em overlays:\n" + "\n".join(hits))
+        self.assertEqual(hits, [], "Zenith.spawn/exec('hyprctl'|'gio'|'udisksctl') em overlays:\n" + "\n".join(hits))
 
     def test_no_wl_copy_spawn_in_migrated_overlays(self):
         hits = []
@@ -83,6 +81,20 @@ class TestZeroSubprocessOverlays(unittest.TestCase):
         winlayout = (OVERLAYS / "WindowLayout.luau").read_text(encoding="utf-8")
         self.assertIn('Common.service("Outputs")', winlayout)
         self.assertIn('Common.service("Monitors")', winlayout)
+
+        usb = (OVERLAYS / "USB.luau").read_text(encoding="utf-8")
+        self.assertNotIn("udisksctl", usb)
+        self.assertIn("UsbMount", usb)
+        self.assertIn("UsbUnmount", usb)
+        self.assertIn("UsbPowerOff", usb)
+
+        dock_menu = (OVERLAYS / "DockMenu.luau").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"\bgio\b", dock_menu))
+        self.assertIn("EmptyTrash", dock_menu)
+
+        calendar = (OVERLAYS / "Calendar.luau").read_text(encoding="utf-8")
+        self.assertIsNone(BASH_SPAWN_RE.search(calendar))
+        self.assertIn("CalendarEvents", calendar)
 
 
 if __name__ == "__main__":

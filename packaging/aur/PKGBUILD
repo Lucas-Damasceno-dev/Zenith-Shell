@@ -1,0 +1,66 @@
+# Maintainer: Lucas Damasceno <lucas.damasceno.dev@gmail.com>
+pkgname=zenith-shell
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Wayland desktop shell and standalone engine in Rust + Luau (Hyprland, Sway, Niri)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Lucas-Damasceno-dev/Zenith-Shell"
+license=('MIT')
+depends=(
+  'wayland'
+  'libxkbcommon'
+  'mesa'
+  'dbus'
+  'fontconfig'
+  'freetype2'
+)
+makedepends=(
+  'cargo'
+  'pkgconf'
+)
+optdepends=(
+  'hyprland: full Hyprland IPC, live config overrides and compositor integration'
+  'niri: Niri multi-compositor window dispatch support'
+  'sway: Sway multi-compositor window dispatch support'
+  'wireplumber: PipeWire audio volume, mute and sink management'
+  'cliphist: clipboard history backend for the Clipboard overlay'
+  'wl-clipboard: clipboard watcher and copy: data actions'
+  'matugen: dynamic wallpaper palette generation (Zenith Matte Velvet)'
+  'grim: full/region screenshots in Utility menu'
+  'slurp: region selection for screenshots and recording'
+  'swappy: screenshot annotation editor'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "Zenith-Shell-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "Zenith-Shell-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked -p zenith-cli
+}
+
+package() {
+  cd "Zenith-Shell-${pkgver}"
+  install -Dm755 "target/release/zenith" "${pkgdir}/usr/bin/zenith"
+  ln -s zenith "${pkgdir}/usr/bin/zenith-cli"
+
+  install -d "${pkgdir}/usr/share/zenith-shell/config/zenith"
+  cp -r config/zenith/. "${pkgdir}/usr/share/zenith-shell/config/zenith/"
+
+  install -Dm644 "systemd/user/zenith-shell.service" \
+    "${pkgdir}/usr/lib/systemd/user/zenith-shell.service"
+  sed -i 's|%h/.local/bin/zenith|/usr/bin/zenith|g' \
+    "${pkgdir}/usr/lib/systemd/user/zenith-shell.service"
+  install -Dm644 "systemd/user/zenith-cliphist.service" \
+    "${pkgdir}/usr/lib/systemd/user/zenith-cliphist.service"
+
+  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}

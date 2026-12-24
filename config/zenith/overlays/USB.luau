@@ -1,6 +1,6 @@
 --!strict
 -- Zenith Desktop Shell — Overlay USB e Armazenamento Removível
--- Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem/ejeção via udisksctl).
+-- Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem/ejeção via UDisks2 nativo).
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
@@ -56,7 +56,13 @@ local function mount_device(dev: string)
     if not string.match(dev, "^/dev/[%w%-_]+$") then
         return
     end
-    Zenith.spawn("udisksctl", { "mount", "-b", dev }, 10000)
+    if type(Zenith.Services) ~= "table" then
+        return
+    end
+    local fn = (Zenith.Services :: any).UsbMount
+    if type(fn) == "function" then
+        pcall(fn, dev)
+    end
 end
 
 local function unmount_device(dev: string)
@@ -66,7 +72,13 @@ local function unmount_device(dev: string)
     if not string.match(dev, "^/dev/[%w%-_]+$") then
         return
     end
-    Zenith.spawn("udisksctl", { "unmount", "-b", dev }, 10000)
+    if type(Zenith.Services) ~= "table" then
+        return
+    end
+    local fn = (Zenith.Services :: any).UsbUnmount
+    if type(fn) == "function" then
+        pcall(fn, dev)
+    end
 end
 
 local function eject_device(dev: string)
@@ -76,7 +88,13 @@ local function eject_device(dev: string)
     if not string.match(dev, "^/dev/[%w%-_]+$") then
         return
     end
-    Zenith.spawn("udisksctl", { "power-off", "-b", dev }, 10000)
+    if type(Zenith.Services) ~= "table" then
+        return
+    end
+    local fn = (Zenith.Services :: any).UsbPowerOff
+    if type(fn) == "function" then
+        pcall(fn, dev)
+    end
 end
 
 local function open_in_file_manager(mount_point: string?)

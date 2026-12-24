@@ -277,8 +277,11 @@ local function DockMenuOverlay(): any
                 Store.set("ephemeral:dock.trash_confirm", false)
                 Store.set("ephemeral:dock.trash_count", 0)
                 pcall(function()
-                    if type(Zenith.spawn) == "function" then
-                        Zenith.spawn("gio", { "trash", "--empty" }, 5000)
+                    if type(Zenith.Services) == "table" then
+                        local fn = (Zenith.Services :: any).EmptyTrash
+                        if type(fn) == "function" then
+                            fn()
+                        end
                     end
                 end)
                 Zenith.close()

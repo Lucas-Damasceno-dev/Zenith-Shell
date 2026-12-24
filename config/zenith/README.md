@@ -41,7 +41,7 @@ config/zenith/
 │   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe, reset/overrides/sync
 │   ├── actions.luau        # Catálogo de ações de clique configuráveis por widget
 │   ├── keys.luau           # Atalhos de teclado por overlay (gancho __zenith_on_key)
-│   ├── icons.luau          # Biblioteca vetorial Rounded 2.0px (148 SVGs/resvg, 301 entradas GLYPH_BRIDGE) + Sextante (`Icons.emblem`)
+│   ├── icons.luau          # Biblioteca vetorial Rounded 2.0px (148 SVGs/resvg, 301 entradas GLYPH_BRIDGE; 37/37 overlays migrados) + Sextante (`Icons.emblem`)
 │   ├── theme.luau          # Design system v1.0 (`docs/DESIGN.md`): Matte Velvet dinâmico (`palette = "zenith"`, Anti-VGA), escalas e destaque ao vivo
 │   ├── overlay.luau        # Janela, título, botão, rótulo, item, estado vazio e medidor dos overlays
 │   └── strings.luau        # Truncamento UTF-8
@@ -227,10 +227,12 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Animações:** páginas entram deslizando, toggles com fade (mola no engine).
 - **Polimento & Acessibilidade:** descrições quebram linha; seções e cartões com responsividade fluida (`width = "100%"`, `max_width = content_width`, sem corte horizontal em 720–900px); contraste WCAG 2.1 no modo claro (bordas `#7c7f93` com razão ≥ 3.0:1 contra `#eff1f5` e acentos Latte calibrados); rolagem por container; `appearance.uiScale` escala overlays e este menu.
 
-### 3.10. Marcos da Release `v0.4.0`
-- **Identidade Visual v1.0:** `core/icons.luau` com **148 SVGs Rounded 2.0px**, **301 entradas** no `GLYPH_BRIDGE`, emblema **Sextante Orgânico (`S2`)** e **12 overlays diários migrados** (15 arquivos em `overlays/` usam `Icons.*`).
-- **Zero-Subprocess `python3`/`hyprctl`:** serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`), letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de cópia via `copy:`.
-- **Multi-Compositor:** `WindowAction` em `crates/zenith-services/src/compositor.rs` para Hyprland, Sway e Niri + degradação graciosa nas Configurações quando `supports_hypr_config = false`.
+### 3.10. Marcos da Release `v0.5.0`
+- **Identidade Visual v1.0 (100%):** `core/icons.luau` com **148 SVGs Rounded 2.0px**, **301 entradas** no `GLYPH_BRIDGE`, emblema **Sextante Orgânico (`S2`)** e **100% dos 37 overlays migrados** (12 diários + 19 secundários + demais; guarda `tests/test_icons_v1_coverage.py`).
+- **Zero-Subprocess v2:** serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `EmptyTrash`, `CalendarEvents`, `DominantColor`, `HyprKeybinds`) + **UDisks2 D-Bus** (`Mount`/`Unmount`/`PowerOff`), letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de cópia via `copy:` (incluindo `overlays/Translator.luau`).
+- **Multi-Compositor de ponta a ponta:** `CompositorService::dispatch` e `WindowAction` em `crates/zenith-services/src/compositor.rs` para Hyprland, Sway e Niri + degradação graciosa nas Configurações quando `supports_hypr_config = false`.
+- **Resiliência & Caches Compactos:** backoff exponencial anti crash-loop em `bar/kdeconnect.luau` (`tests/test_kdeconnect_no_crash_spam.py`) e caches SVG/SHM compactos com chave **FNV-1a** (`16 MB`/96 entradas em `image.rs`, `8 MB`/64 entradas em `shm.rs`).
+- **Empacotamento & Métricas (`meu-nixos`):** `packaging/aur/PKGBUILD`, `packaging/aur/PKGBUILD-git`, workflow `.github/workflows/release.yml`; SHM/sway headless medido em **`31.5 MB VmRSS / 24.3 MB PSS`** com 148 SVGs `resvg` e CPU ociosa **`0.6%`**.
 - **CLI & Verificação:** `zenith doctor [--json]`, `zenith init [dir] [--force]`, `test_visual_antivga_and_render_contracts` (`tests/tests/visual_snapshots.rs`) e `test_theme_switch_and_svg_icons_memory_stability` (`tests/tests/memory_vmrss.rs`).
 
 ---
