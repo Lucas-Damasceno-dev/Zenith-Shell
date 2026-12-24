@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-mode="dark" data-preset="slate" data-view-mode="context">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zenith Design Lab — Rodada 1 · 1366×768</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="zdl-header">
+    <div class="zdl-header-inner">
+      <div class="zdl-brand">
+        <span class="zdl-emblem" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M10.4 6.8L4.9 15.4M12 7.0V16.0M13.6 6.8L19.1 15.4" stroke="var(--z-text)" stroke-width="1.95" stroke-linecap="round"/>
+            <path d="M7.8 11.0Q12 13.0 16.2 11.0" stroke="var(--z-primary)" stroke-width="1.85" stroke-linecap="round"/>
+            <path d="M3.4 15.6A11.5 11.5 0 0 0 20.6 15.6" stroke="var(--z-primary)" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M4.1 14.4A11.2 11.2 0 0 0 19.9 14.4" stroke="var(--z-text)" stroke-width="2.05" stroke-linecap="round"/>
+            <circle cx="12" cy="18.5" r="3.0" fill="var(--z-surface-var)"/>
+            <circle cx="12" cy="18.5" r="1.85" fill="var(--z-text)"/>
+            <circle cx="12" cy="3.7" r="2.35" fill="var(--z-primary)"/>
+          </svg>
+        </span>
+        <div class="zdl-title-group">
+          <h1 class="zdl-title">Zenith Design Lab</h1>
+          <span class="zdl-badge">Rodada 1 · 1366×768</span>
+        </div>
+      </div>
+
+      <div class="zdl-controls">
+        <div class="zdl-control-group" role="group" aria-label="Modo de cor">
+          <button type="button" class="zdl-chip-btn is-active" data-set-mode="dark" aria-pressed="true">Dark</button>
+          <button type="button" class="zdl-chip-btn" data-set-mode="light" aria-pressed="false">Light Anti-VGA</button>
+        </div>
+
+        <div class="zdl-control-group" role="group" aria-label="Temperatura do wallpaper">
+          <button type="button" class="zdl-chip-btn is-active" data-set-preset="slate" aria-pressed="true" title="Slate 216° (sóbrio)">
+            <span class="zdl-swatch" style="background:#5d7496"></span>Slate
+          </button>
+          <button type="button" class="zdl-chip-btn" data-set-preset="espresso" aria-pressed="false" title="Espresso 28° (quente)">
+            <span class="zdl-swatch" style="background:#b87849"></span>Espresso
+          </button>
+          <button type="button" class="zdl-chip-btn" data-set-preset="botanical" aria-pressed="false" title="Botanical 148° (floresta)">
+            <span class="zdl-swatch" style="background:#4f9470"></span>Botanical
+          </button>
+          <button type="button" class="zdl-chip-btn" data-set-preset="violet" aria-pressed="false" title="Violet 268° (noturno vivo)">
+            <span class="zdl-swatch" style="background:#8a61cf"></span>Violet
+          </button>
+        </div>
+
+        <div class="zdl-control-group" role="group" aria-label="Modo de visualização">
+          <button type="button" class="zdl-chip-btn is-active" data-set-view="context" aria-pressed="true">Contexto 1366×768</button>
+          <button type="button" class="zdl-chip-btn" data-set-view="grid" aria-pressed="false">Grade Comparativa</button>
+        </div>
+
+        <span class="zdl-progress" id="zdl-progress">0/4 pilares</span>
+        <button type="button" class="zdl-btn zdl-btn-primary" id="zdl-save-vps">Salvar na VPS</button>
+        <button type="button" class="zdl-btn" id="zdl-export-json">Exportar JSON</button>
+      </div>
+    </div>
+
+    <div class="zdl-tabs-wrap">
+      <div class="zdl-tabs" role="tablist" aria-label="Abas do Design Lab">
+        <button type="button" class="zdl-tab" role="tab" id="tab-current" aria-controls="panel-current" aria-selected="true" data-tab="current">
+          Estado Atual (v0.5.0)
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-bar" aria-controls="panel-bar" aria-selected="false" data-tab="bar">
+          <span class="zdl-tab-dot" data-dot="bar"></span>Pilar 1 — Barra
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-control_center" aria-controls="panel-control_center" aria-selected="false" data-tab="control_center">
+          <span class="zdl-tab-dot" data-dot="control_center"></span>Pilar 2 — Central de Controle
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-launcher" aria-controls="panel-launcher" aria-selected="false" data-tab="launcher">
+          <span class="zdl-tab-dot" data-dot="launcher"></span>Pilar 3 — Launcher
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" data-tab="settings">
+          <span class="zdl-tab-dot" data-dot="settings"></span>Pilar 4 — Configurações
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-summary" aria-controls="panel-summary" aria-selected="false" data-tab="summary">
+          Mix &amp; Match / Decisões
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="zdl-main">
+    <section class="zdl-panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current"></section>
+    <section class="zdl-panel" id="panel-bar" role="tabpanel" aria-labelledby="tab-bar" hidden></section>
+    <section class="zdl-panel" id="panel-control_center" role="tabpanel" aria-labelledby="tab-control_center" hidden></section>
+    <section class="zdl-panel" id="panel-launcher" role="tabpanel" aria-labelledby="tab-launcher" hidden></section>
+    <section class="zdl-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
+    <section class="zdl-panel" id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" hidden></section>
+  </main>
+
+  <div class="zdl-lightbox" id="zdl-lightbox" hidden role="dialog" aria-modal="true" aria-label="Visualizador de snapshot">
+    <div class="zdl-lightbox-dialog">
+      <div class="zdl-lightbox-head">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <strong id="zdl-lb-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Snapshot</strong>
+          <span class="zdl-badge" id="zdl-lb-meta">—</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="zdl-btn" id="zdl-lb-toggle-mode">Alternar Dark/Light</button>
+          <button type="button" class="zdl-btn" id="zdl-lb-prev" aria-label="Snapshot anterior">← Anterior</button>
+          <button type="button" class="zdl-btn" id="zdl-lb-next" aria-label="Próximo snapshot">Próximo →</button>
+          <button type="button" class="zdl-btn" id="zdl-lb-close" aria-label="Fechar visualizador">Fechar</button>
+        </div>
+      </div>
+      <div class="zdl-lightbox-stage">
+        <img id="zdl-lb-img" alt="Snapshot real da Zenith-Shell v0.5.0" />
+      </div>
+      <div class="zdl-lightbox-foot">
+        <label for="zdl-lb-note" style="font-size:11px;font-weight:600;color:var(--z-text-muted);">O que melhorar aqui?</label>
+        <textarea id="zdl-lb-note" class="zdl-textarea" placeholder="Registre problemas de espaçamento, contraste, hierarquia ou alinhamento…"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="zdl-toast" id="zdl-toast" role="status" aria-live="polite"></div>
+
+  <script src="data/pillars-bar-cc.js"></script>
+  <script src="data/pillars-launcher-settings.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
