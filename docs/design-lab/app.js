@@ -59,12 +59,15 @@
   ];
 
   const state = {
-    tab: "current",
+    tab: "compare",
     mode: "dark",
     preset: "slate",
     viewMode: "context",
     snapCategory: "all",
     snapSearch: "",
+    qsSearch: "",
+    craftSearch: "",
+    craftGalleryOpen: false,
     mixOverlay: "control_center",
     selections: {
       bar: null,
@@ -283,6 +286,20 @@
     return `/snapshots/${m}/${encodeURIComponent(name)}`;
   }
 
+  function craftSnapshotUrl(name, modeOverride) {
+    const m = modeOverride || state.mode;
+    return `/snapshots/craft-${m}/${encodeURIComponent(name)}`;
+  }
+
+  function resolveLightboxSrc(item) {
+    if (!item) return "";
+    if (item.urlByMode) {
+      return item.urlByMode[state.mode] || item.urlByMode.dark || item.urlByMode.light || "";
+    }
+    if (item.url) return item.url;
+    return snapshotUrl(item.name);
+  }
+
   function buildPayload() {
     return {
       round: 1,
@@ -439,12 +456,25 @@
         img.setAttribute("src", desired);
       }
     });
+    document.querySelectorAll("img[data-craft-snap-name]").forEach((img) => {
+      const name = img.getAttribute("data-craft-snap-name");
+      if (!name) return;
+      const desired = craftSnapshotUrl(name);
+      if (img.getAttribute("src") !== desired) {
+        img.setAttribute("src", desired);
+      }
+    });
+    document.querySelectorAll("[data-compare-mode-label]").forEach((el) => {
+      el.textContent = state.mode === "light" ? "LIGHT" : "DARK";
+    });
     const lb = document.getElementById("zdl-lightbox");
     if (lb && !lb.hidden && state.lightboxIndex >= 0) {
       const item = state.lightboxList[state.lightboxIndex];
       if (item) {
-        document.getElementById("zdl-lb-img").setAttribute("src", snapshotUrl(item.name));
-        document.getElementById("zdl-lb-meta").textContent = `${state.mode.toUpperCase()} · ${item.category_label}`;
+        const src = resolveLightboxSrc(item);
+        if (src) document.getElementById("zdl-lb-img").setAttribute("src", src);
+        const modeTag = item.fixedModeLabel || state.mode.toUpperCase();
+        document.getElementById("zdl-lb-meta").textContent = `${modeTag} · ${item.category_label} (${state.lightboxIndex + 1}/${state.lightboxList.length})`;
       }
     }
   }
@@ -458,7 +488,8 @@
     document.querySelectorAll(".zdl-panel").forEach((panel) => {
       panel.hidden = panel.id !== `panel-${tabKey}`;
     });
-    if (tabKey === "current") renderCurrentPanel();
+    if (tabKey === "compare") renderComparePanel();
+    else if (tabKey === "current") renderCurrentPanel();
     else if (tabKey === "quickshell") renderQuickshellPanel();
     else if (tabKey === "summary") renderSummaryPanel();
     else renderPillarPanel(tabKey);
@@ -475,8 +506,233 @@
       state.snapshotsData = null;
       state.snapshotsError = err && err.message ? err.message : "falha ao consultar /api/snapshots";
     }
-    if (state.tab === "current") renderCurrentPanel();
+    if (state.tab === "compare") renderComparePanel();
+    else if (state.tab === "current") renderCurrentPanel();
     else if (state.tab === "quickshell") renderQuickshellPanel();
+  }
+
+  /* ---------- Panel: Comparador 3 Vias (Nova Versão feat/quickshell-craft) ---------- */
+  const CRAFT_METRICS = [
+    { label: "luau-lsp 0 erros", tone: "ok" },
+    { label: "139/139 test-fast", tone: "ok" },
+    { label: "cargo test --workspace ok", tone: "ok" },
+    { label: "Anti-VGA L <= 0.862", tone: "info" },
+    { label: "VmRSS 31.4 MB / PSS 20.7 MB", tone: "info" },
+    { label: "CPU ociosa 0.4%", tone: "info" }
+  ];
+
+  function renderComparePanel() {
+    const panel = document.getElementById("panel-compare");
+    if (!panel) return;
+    const data = state.snapshotsData;
+    const modeLabel = state.mode === "light" ? "LIGHT" : "DARK";
+    const metricsHtml = CRAFT_METRICS.map(
+      (m) => `<span class="zdl-metric-pill is-${escapeHtml(m.tone)}">${escapeHtml(m.label)}</span>`
+    ).join("");
+
+    const modeSwitchHtml = `
+      <div class="zdl-control-group" role="group" aria-label="Tema do Comparador 3 Vias">
+        <button type="button" class="zdl-chip-btn ${state.mode === "dark" ? "is-active" : ""}" data-set-mode="dark" aria-pressed="${String(state.mode === "dark")}">Dark</button>
+        <button type="button" class="zdl-chip-btn ${state.mode === "light" ? "is-active" : ""}" data-set-mode="light" aria-pressed="${String(state.mode === "light")}">Light Anti-VGA</button>
+      </div>`;
+
+    let bodyHtml = "";
+    if (state.snapshotsError) {
+      bodyHtml = `<div class="zdl-empty-data"><strong>API de snapshots indisponível</strong><br/>` +
+        `Erro: ${escapeHtml(state.snapshotsError)}. Inicie via <code>python3 scripts/serve-design-lab.py --host 127.0.0.1</code>.</div>`;
+    } else if (!data) {
+      bodyHtml = `<div class="zdl-empty-data">Carregando comparador 3 vias (Quickshell × v0.5.0 × feat/quickshell-craft)…</div>`;
+    } else {
+      const rows = Array.isArray(data.compare_rows) ? data.compare_rows : [];
+      const craftItems = Array.isArray(data.craft_items) ? data.craft_items : [];
+      const craftCounts = data.craft_counts || { dark: 0, light: 0, total: 0 };
+      const lbList = [];
+
+      const pushLb = (entry) => {
+        const idx = lbList.length;
+        lbList.push(entry);
+        return idx;
+      };
+
+      const renderCol = (opts) => {
+        const note = state.snapshotNotes[opts.noteKey] || "";
+        const hasNote = note.trim().length > 0;
+        const headBadge = opts.modeBadge
+          ? `<span class="zdl-snap-cat" data-compare-mode-label>${escapeHtml(opts.modeBadge)}</span>`
+          : `<span class="zdl-snap-cat">REF</span>`;
+        let mediaHtml;
+        if (opts.currentUrl) {
+          const lbIdx = pushLb(opts.lbEntry);
+          const dynamicAttr = opts.dynamicAttr || "";
+          mediaHtml = `
+            <button type="button" class="zdl-compare-thumb-btn" data-open-lightbox="${lbIdx}" aria-label="Ampliar ${escapeHtml(opts.lbEntry.label)}">
+              <img ${dynamicAttr} src="${escapeHtml(opts.currentUrl)}" alt="${escapeHtml(opts.lbEntry.label)}" loading="lazy" />
+            </button>`;
+        } else {
+          mediaHtml = `<div class="zdl-compare-empty">Snapshot ausente: <code>${escapeHtml(opts.fileName)}</code></div>`;
+        }
+        return `
+          <div class="zdl-compare-col ${opts.isCraft ? "is-craft" : ""}">
+            <div class="zdl-compare-col-head">
+              <span class="zdl-compare-col-title">${escapeHtml(opts.colTitle)}</span>
+              ${headBadge}
+            </div>
+            ${mediaHtml}
+            <div class="zdl-compare-col-foot">
+              <code class="zdl-compare-file" title="${escapeHtml(opts.fileName)}">${escapeHtml(opts.fileName)}</code>
+              ${hasNote ? `<span class="zdl-snap-note-indicator">Com anotação</span>` : `<span class="zdl-compare-zoom-hint">Clique p/ ampliar</span>`}
+            </div>
+          </div>`;
+      };
+
+      const rowsHtml = rows.length === 0
+        ? `<div class="zdl-empty-data">Nenhuma linha de comparação retornada por <code>/api/snapshots</code>.</div>`
+        : `<div class="zdl-compare-list">${rows.map((row, rIdx) => {
+            const num = String(rIdx + 1).padStart(2, "0");
+            const v050Url = state.mode === "light" ? row.v050_light_url : row.v050_dark_url;
+            const craftUrl = state.mode === "light" ? row.craft_light_url : row.craft_dark_url;
+            const qsKey = `quickshell:${row.qs_file}`;
+            const v050Key = row.zenith_file;
+            const craftKey = `craft:${row.zenith_file}`;
+            const noteCount = [qsKey, v050Key, craftKey].filter((k) => String(state.snapshotNotes[k] || "").trim()).length;
+
+            const colQs = renderCol({
+              colTitle: "Quickshell (Sua Ref.)",
+              fileName: row.qs_file,
+              currentUrl: row.qs_url,
+              noteKey: qsKey,
+              isCraft: false,
+              modeBadge: null,
+              dynamicAttr: "",
+              lbEntry: {
+                name: qsKey,
+                label: `${row.title} — Quickshell (Ref.)`,
+                category_label: "Quickshell Ref. · 1366×768",
+                fixedModeLabel: "QUICKSHELL",
+                url: row.qs_url
+              }
+            });
+
+            const colV050 = renderCol({
+              colTitle: "Zenith v0.5.0",
+              fileName: row.zenith_file,
+              currentUrl: v050Url,
+              noteKey: v050Key,
+              isCraft: false,
+              modeBadge: modeLabel,
+              dynamicAttr: `data-snap-name="${escapeHtml(row.zenith_file)}"`,
+              lbEntry: {
+                name: v050Key,
+                label: `${row.title} — Zenith v0.5.0`,
+                category_label: "Zenith v0.5.0 (Atual)",
+                urlByMode: { dark: row.v050_dark_url, light: row.v050_light_url }
+              }
+            });
+
+            const colCraft = renderCol({
+              colTitle: "Zenith Nova Versão (feat/quickshell-craft)",
+              fileName: row.zenith_file,
+              currentUrl: craftUrl,
+              noteKey: craftKey,
+              isCraft: true,
+              modeBadge: modeLabel,
+              dynamicAttr: `data-craft-snap-name="${escapeHtml(row.zenith_file)}"`,
+              lbEntry: {
+                name: craftKey,
+                label: `${row.title} — Nova Versão (feat/quickshell-craft)`,
+                category_label: "feat/quickshell-craft",
+                urlByMode: { dark: row.craft_dark_url, light: row.craft_light_url }
+              }
+            });
+
+            return `
+              <article class="zdl-compare-row" data-compare-id="${escapeHtml(row.id)}">
+                <div class="zdl-compare-row-head">
+                  <div class="zdl-compare-row-meta">
+                    <div class="zdl-card-title-row">
+                      <span class="zdl-ref-badge">${num}</span>
+                      <h3 class="zdl-card-title">${escapeHtml(row.title)}</h3>
+                      ${noteCount > 0 ? `<span class="zdl-snap-note-indicator">${noteCount} anot.</span>` : ""}
+                    </div>
+                    <p class="zdl-compare-summary">${escapeHtml(row.summary || "")}</p>
+                  </div>
+                </div>
+                <div class="zdl-compare-grid">
+                  ${colQs}
+                  ${colV050}
+                  ${colCraft}
+                </div>
+              </article>`;
+          }).join("")}</div>`;
+
+      const q = normalizeText(state.craftSearch);
+      const filteredCraft = craftItems.filter((item) => {
+        if (!q) return true;
+        return normalizeText(`${item.name} ${item.label} ${item.category_label}`).includes(q);
+      });
+
+      const craftCardsHtml = craftItems.length === 0
+        ? `<div class="zdl-empty-data">Nenhum snapshot encontrado em <code>target/snapshots-quickshell-craft-{dark,light}/</code>.</div>`
+        : filteredCraft.length === 0
+          ? `<div class="zdl-empty-data">Nenhum snapshot da Nova Versão corresponde à busca atual.</div>`
+          : `<div class="zdl-snap-grid">${filteredCraft.map((item) => {
+              const noteKey = `craft:${item.name}`;
+              const note = state.snapshotNotes[noteKey] || "";
+              const currentUrl = state.mode === "light" ? (item.light_url || item.dark_url) : (item.dark_url || item.light_url);
+              const lbIdx = pushLb({
+                name: noteKey,
+                label: `${item.label} — feat/quickshell-craft`,
+                category_label: `Nova Versão · ${item.category_label}`,
+                urlByMode: { dark: item.dark_url, light: item.light_url }
+              });
+              return `
+                <article class="zdl-snap-card">
+                  <button type="button" class="zdl-snap-thumb-btn" data-open-lightbox="${lbIdx}" aria-label="Ampliar ${escapeHtml(item.label)}">
+                    <img data-craft-snap-name="${escapeHtml(item.name)}" src="${escapeHtml(currentUrl || craftSnapshotUrl(item.name))}" alt="${escapeHtml(item.label)}" loading="lazy" />
+                  </button>
+                  <div class="zdl-snap-body">
+                    <div class="zdl-snap-title-row">
+                      <span class="zdl-snap-name" title="${escapeHtml(item.name)}">${escapeHtml(item.label)}</span>
+                      <span class="zdl-snap-cat">${escapeHtml(item.is_pillar ? "Pilar" : item.category_label)}</span>
+                    </div>
+                    ${note.trim() ? `<span class="zdl-snap-note-indicator">Com anotação</span>` : ""}
+                    <input type="text" class="zdl-snap-input" data-snap-note-input="${escapeHtml(noteKey)}" value="${escapeHtml(note)}" placeholder="Nota sobre a Nova Versão…" />
+                  </div>
+                </article>`;
+            }).join("")}</div>`;
+
+      state.lightboxList = lbList;
+
+      const galleryHtml = `
+        <details class="zdl-ref-banner zdl-craft-gallery" id="zdl-craft-gallery" ${state.craftGalleryOpen ? "open" : ""}>
+          <summary>
+            <span>Galeria completa da Nova Versão (<code>feat/quickshell-craft</code> · ${craftItems.length} superfícies / ${craftCounts.total} PNGs)</span>
+            <span class="zdl-badge"><span data-compare-mode-label>${modeLabel}</span> · dark ${craftCounts.dark} / light ${craftCounts.light}</span>
+          </summary>
+          <div class="zdl-craft-gallery-body">
+            <div class="zdl-snap-toolbar">
+              <span class="zdl-muted" style="font-size:12px;">Mostrando ${filteredCraft.length} de ${craftItems.length} snapshots</span>
+              <input type="search" class="zdl-search-input" id="zdl-craft-search" value="${escapeHtml(state.craftSearch)}" placeholder="Buscar snapshot (ex.: Weather, bar_01, Settings)…" />
+            </div>
+            ${craftCardsHtml}
+          </div>
+        </details>`;
+
+      bodyHtml = `${rowsHtml}${galleryHtml}`;
+    }
+
+    panel.innerHTML = `
+      <div class="zdl-panel-head">
+        <div>
+          <h2>Comparador 3 Vias — Nova Versão (feat/quickshell-craft)</h2>
+          <p class="zdl-panel-sub">Lado a lado: Quickshell (sua ref.) × Zenith v0.5.0 (atual) × Nova Versão. Clique em qualquer captura para abrir o zoom e registrar notas persistidas.</p>
+        </div>
+        ${modeSwitchHtml}
+      </div>
+      <div class="zdl-metrics-banner" role="region" aria-label="Métricas verificadas da branch feat/quickshell-craft">
+        ${metricsHtml}
+      </div>
+      ${bodyHtml}`;
   }
 
   function getFilteredSnapshots() {
@@ -630,9 +886,10 @@
     state.lightboxIndex = idx;
     const item = list[idx];
     const lb = document.getElementById("zdl-lightbox");
+    const modeTag = item.fixedModeLabel || state.mode.toUpperCase();
     document.getElementById("zdl-lb-title").textContent = item.label;
-    document.getElementById("zdl-lb-meta").textContent = `${item.url ? "QUICKSHELL" : state.mode.toUpperCase()} · ${item.category_label} (${idx + 1}/${list.length})`;
-    document.getElementById("zdl-lb-img").setAttribute("src", item.url || snapshotUrl(item.name));
+    document.getElementById("zdl-lb-meta").textContent = `${modeTag} · ${item.category_label} (${idx + 1}/${list.length})`;
+    document.getElementById("zdl-lb-img").setAttribute("src", resolveLightboxSrc(item));
     document.getElementById("zdl-lb-note").value = state.snapshotNotes[item.name] || "";
     lb.hidden = false;
   }
@@ -641,7 +898,11 @@
     const lb = document.getElementById("zdl-lightbox");
     lb.hidden = true;
     state.lightboxIndex = -1;
-    if (state.tab === "current") renderCurrentPanel();
+    if (state.tab === "compare") {
+      const galleryEl = document.getElementById("zdl-craft-gallery");
+      if (galleryEl) state.craftGalleryOpen = galleryEl.open;
+      renderComparePanel();
+    } else if (state.tab === "current") renderCurrentPanel();
     else if (state.tab === "quickshell") renderQuickshellPanel();
   }
 
@@ -838,7 +1099,13 @@
       state.mode = modeBtn.getAttribute("data-set-mode");
       applyTheme();
       persistLocal();
-      if (state.tab === "quickshell") renderQuickshellPanel();
+      if (state.tab === "compare") {
+        const rows = state.snapshotsData && Array.isArray(state.snapshotsData.compare_rows) ? state.snapshotsData.compare_rows : [];
+        const needsRerender = rows.some(
+          (r) => Boolean(r.v050_dark_url) !== Boolean(r.v050_light_url) || Boolean(r.craft_dark_url) !== Boolean(r.craft_light_url)
+        );
+        if (needsRerender) renderComparePanel();
+      } else if (state.tab === "quickshell") renderQuickshellPanel();
       else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
@@ -848,7 +1115,7 @@
       applyTheme();
       persistLocal();
       if (state.tab === "quickshell") renderQuickshellPanel();
-      else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
+      else if (state.tab !== "compare" && state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
     const viewBtn = target.closest("[data-set-view]");
@@ -856,7 +1123,7 @@
       state.viewMode = viewBtn.getAttribute("data-set-view");
       applyTheme();
       if (state.tab === "quickshell") renderQuickshellPanel();
-      else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
+      else if (state.tab !== "compare" && state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
 
@@ -1033,6 +1300,20 @@
     const target = ev.target;
     if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
 
+    // Busca na galeria da Nova Versão (feat/quickshell-craft)
+    if (target.id === "zdl-craft-search") {
+      state.craftSearch = target.value;
+      state.craftGalleryOpen = true;
+      const pos = target.selectionStart;
+      renderComparePanel();
+      const restored = document.getElementById("zdl-craft-search");
+      if (restored) {
+        restored.focus();
+        if (typeof pos === "number") restored.setSelectionRange(pos, pos);
+      }
+      return;
+    }
+
     // Busca na galeria Quickshell
     if (target.id === "zdl-qs-search") {
       state.qsSearch = target.value;
@@ -1143,12 +1424,19 @@
     document.addEventListener("click", handleClick);
     document.addEventListener("input", handleInput);
     document.addEventListener("keydown", handleKeydown);
+    document.addEventListener("toggle", (ev) => {
+      if (ev.target instanceof HTMLDetailsElement && ev.target.id === "zdl-craft-gallery") {
+        state.craftGalleryOpen = ev.target.open;
+      }
+    }, true);
 
-    renderCurrentPanel();
+    renderComparePanel();
     await Promise.all([loadFromServer(), fetchSnapshots()]);
     applyTheme();
     updateProgressUI();
-    if (state.tab === "current") renderCurrentPanel();
+    if (state.tab === "compare") renderComparePanel();
+    else if (state.tab === "current") renderCurrentPanel();
+    else if (state.tab === "quickshell") renderQuickshellPanel();
     else if (state.tab === "summary") renderSummaryPanel();
     else renderPillarPanel(state.tab);
   }

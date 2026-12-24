@@ -18,13 +18,20 @@ E valida condicionalmente os arquivos irmãos quando estiverem presentes:
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import py_compile
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 LAB = ROOT / "docs" / "design-lab"
@@ -260,12 +267,251 @@ def validate_optional_siblings(node_bin: str | None) -> list[str]:
     return checked
 
 
+def _load_serve_module():
+    spec = importlib.util.spec_from_file_location("serve_design_lab", SERVE_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+EXPECTED_COMPARE_IDS = [
+    "bar",
+    "lockscreen",
+    "power",
+    "weather",
+    "media",
+    "calendar",
+    "audio",
+    "clipboard",
+    "system_monitor",
+    "control_center",
+    "dynamic_island",
+    "settings",
+]
+
+REQUIRED_COMPARE_METRICS = [
+    "luau-lsp 0 erros",
+    "139/139 test-fast",
+    "cargo test --workspace ok",
+    "Anti-VGA L <= 0.862",
+    "VmRSS 31.4 MB / PSS 20.7 MB",
+    "CPU ociosa 0.4%",
+]
+
+
+class DesignLabThreeWayTests(unittest.TestCase):
+    def _make_mock_dirs(self, tmp_path: Path) -> dict[str, Path]:
+        dirs = {
+            "dark": tmp_path / "dark",
+            "light": tmp_path / "light",
+            "qs": tmp_path / "qs",
+            "craft_dark": tmp_path / "craft-dark",
+            "craft_light": tmp_path / "craft-light",
+        }
+        for d in dirs.values():
+            d.mkdir(parents=True, exist_ok=True)
+        return dirs
+
+    def test_serve_snapshot_craft_routes_and_traversal(self) -> None:
+        mod = _load_serve_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dirs = self._make_mock_dirs(tmp_path)
+            secret = tmp_path / "secret.png"
+            secret.write_bytes(b"SECRET_PNG")
+            dark_bytes = b"\x89PNG\r\n\x1a\nCRAFT_DARK"
+            light_bytes = b"\x89PNG\r\n\x1a\nCRAFT_LIGHT"
+            (dirs["craft_dark"] / "bar_01_quickshell.png").write_bytes(dark_bytes)
+            (dirs["craft_light"] / "bar_01_quickshell.png").write_bytes(light_bytes)
+
+            with (
+                mock.patch.object(mod, "SNAP_DARK_DIR", dirs["dark"].resolve()),
+                mock.patch.object(mod, "SNAP_LIGHT_DIR", dirs["light"].resolve()),
+                mock.patch.object(mod, "SNAP_QS_DIR", dirs["qs"].resolve()),
+                mock.patch.object(mod, "SNAP_CRAFT_DARK_DIR", dirs["craft_dark"].resolve()),
+                mock.patch.object(mod, "SNAP_CRAFT_LIGHT_DIR", dirs["craft_light"].resolve()),
+            ):
+                server = mod.ReusableThreadingHTTPServer(("127.0.0.1", 0), mod.DesignLabHandler)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{port}"
+                    for route, expected in (
+                        ("/snapshots/craft-dark/bar_01_quickshell.png", dark_bytes),
+                        ("/snapshots/craft-light/bar_01_quickshell.png", light_bytes),
+                    ):
+                        with urllib.request.urlopen(base + route, timeout=5) as resp:
+                            self.assertEqual(resp.status, 200)
+                            self.assertEqual(resp.headers.get("Content-Type"), "image/png")
+                            self.assertEqual(resp.read(), expected)
+
+                    for bad in (
+                        "/snapshots/craft-dark/../secret.png",
+                        "/snapshots/craft-dark/%2e%2e/secret.png",
+                        "/snapshots/craft-light/..%2fsecret.png",
+                        "/snapshots/craft-light/sub/bar_01_quickshell.png",
+                        "/snapshots/craft-dark/missing.png",
+                    ):
+                        with self.assertRaises(urllib.error.HTTPError) as ctx:
+                            urllib.request.urlopen(base + bad, timeout=5)
+                        self.assertIn(ctx.exception.code, (400, 403, 404))
+                        ctx.exception.close()
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
+    def test_build_snapshots_payload_compare_rows_and_craft_items(self) -> None:
+        mod = _load_serve_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = self._make_mock_dirs(Path(tmp))
+            (dirs["dark"] / "bar_01_quickshell.png").write_bytes(b"png")
+            (dirs["light"] / "bar_01_quickshell.png").write_bytes(b"png")
+            (dirs["qs"] / "qs_bar.png").write_bytes(b"png")
+            (dirs["craft_dark"] / "bar_01_quickshell.png").write_bytes(b"png")
+            (dirs["craft_light"] / "bar_01_quickshell.png").write_bytes(b"png")
+            (dirs["craft_dark"] / "overlay_Weather.png").write_bytes(b"png")
+
+            with (
+                mock.patch.object(mod, "SNAP_DARK_DIR", dirs["dark"].resolve()),
+                mock.patch.object(mod, "SNAP_LIGHT_DIR", dirs["light"].resolve()),
+                mock.patch.object(mod, "SNAP_QS_DIR", dirs["qs"].resolve()),
+                mock.patch.object(mod, "SNAP_CRAFT_DARK_DIR", dirs["craft_dark"].resolve()),
+                mock.patch.object(mod, "SNAP_CRAFT_LIGHT_DIR", dirs["craft_light"].resolve()),
+            ):
+                payload = mod._build_snapshots_payload()
+
+                for legacy_key in (
+                    "dark",
+                    "light",
+                    "dark_count",
+                    "light_count",
+                    "total_unique",
+                    "categories",
+                    "category_labels",
+                    "items",
+                    "quickshell",
+                    "quickshell_count",
+                    "quickshell_items",
+                ):
+                    self.assertIn(legacy_key, payload)
+
+                self.assertEqual(payload["craft_counts"], {"dark": 2, "light": 1, "total": 3})
+                craft_by_name = {it["name"]: it for it in payload["craft_items"]}
+                self.assertEqual(set(craft_by_name), {"bar_01_quickshell.png", "overlay_Weather.png"})
+                self.assertEqual(craft_by_name["bar_01_quickshell.png"]["dark_url"], "/snapshots/craft-dark/bar_01_quickshell.png")
+                self.assertEqual(craft_by_name["bar_01_quickshell.png"]["light_url"], "/snapshots/craft-light/bar_01_quickshell.png")
+                self.assertEqual(craft_by_name["overlay_Weather.png"]["dark_url"], "/snapshots/craft-dark/overlay_Weather.png")
+                self.assertIsNone(craft_by_name["overlay_Weather.png"]["light_url"])
+
+                rows = payload["compare_rows"]
+                self.assertEqual([r["id"] for r in rows], EXPECTED_COMPARE_IDS)
+                required_keys = {
+                    "id",
+                    "title",
+                    "summary",
+                    "qs_file",
+                    "zenith_file",
+                    "qs_url",
+                    "v050_dark_url",
+                    "v050_light_url",
+                    "craft_dark_url",
+                    "craft_light_url",
+                }
+                for row in rows:
+                    self.assertTrue(required_keys.issubset(row.keys()))
+                    self.assertTrue(row["title"].strip())
+                    self.assertTrue(row["summary"].strip())
+
+                bar_row = rows[0]
+                self.assertEqual(bar_row["qs_url"], "/snapshots/quickshell/qs_bar.png")
+                self.assertEqual(bar_row["v050_dark_url"], "/snapshots/dark/bar_01_quickshell.png")
+                self.assertEqual(bar_row["v050_light_url"], "/snapshots/light/bar_01_quickshell.png")
+                self.assertEqual(bar_row["craft_dark_url"], "/snapshots/craft-dark/bar_01_quickshell.png")
+                self.assertEqual(bar_row["craft_light_url"], "/snapshots/craft-light/bar_01_quickshell.png")
+
+                weather_row = next(r for r in rows if r["id"] == "weather")
+                self.assertIsNone(weather_row["qs_url"])
+                self.assertEqual(weather_row["craft_dark_url"], "/snapshots/craft-dark/overlay_Weather.png")
+                self.assertIsNone(weather_row["craft_light_url"])
+
+                server = mod.ReusableThreadingHTTPServer(("127.0.0.1", 0), mod.DesignLabHandler)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/snapshots", timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        api_payload = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(api_payload["craft_counts"], payload["craft_counts"])
+                    self.assertEqual(len(api_payload["compare_rows"]), 12)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+
+    def test_real_craft_snapshots_payload_when_present(self) -> None:
+        mod = _load_serve_module()
+        payload = mod._build_snapshots_payload()
+        self.assertEqual(len(payload["compare_rows"]), 12)
+        if mod.SNAP_CRAFT_DARK_DIR.is_dir() and mod.SNAP_CRAFT_LIGHT_DIR.is_dir():
+            self.assertEqual(payload["craft_counts"]["dark"], 55)
+            self.assertEqual(payload["craft_counts"]["light"], 55)
+            self.assertEqual(payload["craft_counts"]["total"], 110)
+            self.assertEqual(len(payload["craft_items"]), 55)
+            for row in payload["compare_rows"]:
+                for url_key in ("qs_url", "v050_dark_url", "v050_light_url", "craft_dark_url", "craft_light_url"):
+                    self.assertIsNotNone(row[url_key], f"{row['id']}.{url_key} nulo")
+
+    def test_index_and_app_compare_tab_wiring(self) -> None:
+        index_src = (LAB / "index.html").read_text(encoding="utf-8")
+        app_src = (LAB / "app.js").read_text(encoding="utf-8")
+        css_src = (LAB / "styles.css").read_text(encoding="utf-8")
+
+        check_clean_text("index.html", index_src)
+        check_clean_text("app.js", app_src)
+        check_clean_text("styles.css", css_src)
+
+        self.assertIn('id="tab-compare"', index_src)
+        self.assertIn('data-tab="compare"', index_src)
+        self.assertIn('id="panel-compare"', index_src)
+        self.assertIn("Comparador 3 Vias (Nova Versão)", index_src)
+        self.assertRegex(
+            index_src,
+            r'id="tab-compare"[^>]*aria-selected="true"',
+        )
+        self.assertRegex(
+            index_src,
+            r'id="tab-current"[^>]*aria-selected="false"',
+        )
+        self.assertLess(index_src.index('id="tab-compare"'), index_src.index('id="tab-current"'))
+        for tab_id in ("current", "quickshell", "bar", "control_center", "launcher", "settings", "summary"):
+            self.assertIn(f'id="tab-{tab_id}"', index_src)
+            self.assertIn(f'id="panel-{tab_id}"', index_src)
+
+        self.assertIn("function renderComparePanel()", app_src)
+        self.assertIn("/snapshots/craft-", app_src)
+        self.assertIn('tab: "compare"', app_src)
+        for metric in REQUIRED_COMPARE_METRICS:
+            self.assertIn(metric, app_src)
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            check_js_syntax(LAB / "app.js", node_bin)
+
+
 def main() -> int:
     node_bin = shutil.which("node")
     validate_pillars_ls(node_bin)
     extras = validate_optional_siblings(node_bin)
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(DesignLabThreeWayTests)
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    if not result.wasSuccessful():
+        return 1
     extra_msg = f" + irmãos ({', '.join(extras)})" if extras else " (módulos irmãos ainda ausentes)"
-    print(f"design-lab OK: 5 launchers + 5 settings (5 refKeys cada, Anti-VGA, SVG 2.0px){extra_msg}")
+    print(f"design-lab OK: 5 launchers + 5 settings (5 refKeys cada, Anti-VGA, SVG 2.0px) + {result.testsRun} testes 3-way{extra_msg}")
     return 0
 
 

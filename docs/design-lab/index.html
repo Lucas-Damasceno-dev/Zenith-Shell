@@ -61,7 +61,10 @@
 
     <div class="zdl-tabs-wrap">
       <div class="zdl-tabs" role="tablist" aria-label="Abas do Design Lab">
-        <button type="button" class="zdl-tab" role="tab" id="tab-current" aria-controls="panel-current" aria-selected="true" data-tab="current">
+        <button type="button" class="zdl-tab" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="true" data-tab="compare">
+          Comparador 3 Vias (Nova Versão)
+        </button>
+        <button type="button" class="zdl-tab" role="tab" id="tab-current" aria-controls="panel-current" aria-selected="false" data-tab="current">
           Estado Atual (v0.5.0)
         </button>
         <button type="button" class="zdl-tab" role="tab" id="tab-quickshell" aria-controls="panel-quickshell" aria-selected="false" data-tab="quickshell">
@@ -87,7 +90,8 @@
   </header>
 
   <main class="zdl-main">
-    <section class="zdl-panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current"></section>
+    <section class="zdl-panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare"></section>
+    <section class="zdl-panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current" hidden></section>
     <section class="zdl-panel" id="panel-quickshell" role="tabpanel" aria-labelledby="tab-quickshell" hidden></section>
     <section class="zdl-panel" id="panel-bar" role="tabpanel" aria-labelledby="tab-bar" hidden></section>
     <section class="zdl-panel" id="panel-control_center" role="tabpanel" aria-labelledby="tab-control_center" hidden></section>

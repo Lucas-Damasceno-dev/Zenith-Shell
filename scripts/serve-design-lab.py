@@ -5,7 +5,10 @@ Serve:
   - / e arquivos estaticos -> docs/design-lab/
   - /snapshots/dark/<nome>.png -> target/snapshots-v0.5.0-dark/<nome>.png
   - /snapshots/light/<nome>.png -> target/snapshots-v0.5.0-light/<nome>.png
-  - GET  /api/snapshots -> listas categorizadas dos PNGs disponiveis
+  - /snapshots/quickshell/<nome>.png -> target/snapshots-quickshell/<nome>.png
+  - /snapshots/craft-dark/<nome>.png -> target/snapshots-quickshell-craft-dark/<nome>.png
+  - /snapshots/craft-light/<nome>.png -> target/snapshots-quickshell-craft-light/<nome>.png
+  - GET  /api/snapshots -> listas categorizadas + compare_rows + craft_items
   - GET  /api/selections -> target/design-lab-selections.json (ou {})
   - POST /api/selections -> validacao (<=256 KB) + gravacao atomica JSON
 """
@@ -30,6 +33,8 @@ LAB_DIR = (ROOT_DIR / "docs" / "design-lab").resolve()
 SNAP_DARK_DIR = (ROOT_DIR / "target" / "snapshots-v0.5.0-dark").resolve()
 SNAP_LIGHT_DIR = (ROOT_DIR / "target" / "snapshots-v0.5.0-light").resolve()
 SNAP_QS_DIR = (ROOT_DIR / "target" / "snapshots-quickshell").resolve()
+SNAP_CRAFT_DARK_DIR = (ROOT_DIR / "target" / "snapshots-quickshell-craft-dark").resolve()
+SNAP_CRAFT_LIGHT_DIR = (ROOT_DIR / "target" / "snapshots-quickshell-craft-light").resolve()
 SELECTIONS_PATH = (ROOT_DIR / "target" / "design-lab-selections.json").resolve()
 
 MAX_SELECTIONS_BYTES = 256 * 1024
@@ -89,6 +94,93 @@ CATEGORY_LABELS = {
     "secondary": "Overlays Secundários",
     "settings": "Configurações",
 }
+
+COMPARE_SPECS: list[tuple[str, str, str, str, str]] = [
+    (
+        "bar",
+        "Barra (Preset Quickshell)",
+        "qs_bar.png",
+        "bar_01_quickshell.png",
+        "Pílulas refinadas (bar/common), relógio ativo, mídia SVG e ring gauges de telemetria.",
+    ),
+    (
+        "lockscreen",
+        "LockScreen",
+        "qs_lockscreen.png",
+        "overlay_LockScreen.png",
+        "Relógio editorial 84px, emblema Sextante 52px, pílula de clima e justify_content corrigido.",
+    ),
+    (
+        "power",
+        "Power Menu",
+        "qs_power.png",
+        "overlay_Power.png",
+        "Modal centralizado com relógio hero, 6 anéis semânticos, keycaps SVG e confirmação em 2 cliques.",
+    ),
+    (
+        "weather",
+        "Weather (Clima)",
+        "qs_weather.png",
+        "overlay_Weather.png",
+        "Amplitude térmica, sparkline horária SVG (Charts.sparkline) e barras de faixa para 3 dias.",
+    ),
+    (
+        "media",
+        "Media (MPRIS)",
+        "qs_media.png",
+        "overlay_Media.png",
+        "Waveform seek bar SVG (1 nó), botão Play/Pause circular 40×40 e ações secundárias compactas.",
+    ),
+    (
+        "calendar",
+        "Calendar",
+        "qs_calendar.png",
+        "overlay_Calendar.png",
+        "Hero editorial com 4 chips de contagem, badges Sem/Dia e aba dedicada de Notas.",
+    ),
+    (
+        "audio",
+        "Audio",
+        "qs_audio.png",
+        "overlay_Audio.png",
+        "Abas Tudo/Saídas/Mixer com contagem de streams, destaque tonal e steppers finos -/+.",
+    ),
+    (
+        "clipboard",
+        "Clipboard",
+        "qs_clipboard.png",
+        "overlay_Clipboard.png",
+        "Badges por categoria (CODE/COLOR/URL/TEXT) e swatch visual nativo para cores hex.",
+    ),
+    (
+        "system_monitor",
+        "System Monitor",
+        "qs_system_monitor.png",
+        "overlay_SystemMonitor.png",
+        "Até 4 sparklines SVG suaves com área gradiente em linha (CPU, RAM, GPU, TEMP).",
+    ),
+    (
+        "control_center",
+        "Control Center",
+        "qs_control_center.png",
+        "overlay_ControlCenter.png",
+        "Split-tiles Wi-Fi/Bluetooth com chevron de acesso rápido e steppers -/+ no slider de volume.",
+    ),
+    (
+        "dynamic_island",
+        "Dynamic Island",
+        "qs_bar.png",
+        "overlay_DynamicIsland.png",
+        "Largura adaptativa por estado (idle 220px, alertas 216–308px, mídia 376px) e truncamento limpo.",
+    ),
+    (
+        "settings",
+        "Settings",
+        "qs_settings.png",
+        "overlay_Settings.png",
+        "Sem alteração direta na feat/quickshell-craft — referência v0.5.0 preservada para comparação.",
+    ),
+]
 
 
 def _safe_child(base: Path, rel_parts: str) -> Path | None:
@@ -180,6 +272,7 @@ def _build_snapshots_payload() -> dict[str, Any]:
         )
 
     qs_files = _list_pngs(SNAP_QS_DIR)
+    qs_set = set(qs_files)
     qs_to_zenith = {
         "qs_bar.png": "bar_01_quickshell.png",
         "qs_launcher.png": "overlay_Launcher.png",
@@ -222,6 +315,47 @@ def _build_snapshots_payload() -> dict[str, Any]:
         for name in qs_files
     ]
 
+    craft_dark_files = _list_pngs(SNAP_CRAFT_DARK_DIR)
+    craft_light_files = _list_pngs(SNAP_CRAFT_LIGHT_DIR)
+    craft_dark_set = set(craft_dark_files)
+    craft_light_set = set(craft_light_files)
+    craft_all_files = sorted(craft_dark_set | craft_light_set)
+
+    craft_items: list[dict[str, Any]] = []
+    for name in craft_all_files:
+        cat = _classify_snapshot(name)
+        is_pillar = name in PILLAR_FILENAMES
+        craft_items.append(
+            {
+                "name": name,
+                "label": _human_label(name),
+                "category": cat,
+                "category_label": CATEGORY_LABELS[cat],
+                "is_pillar": is_pillar,
+                "has_dark": name in craft_dark_set,
+                "has_light": name in craft_light_set,
+                "dark_url": f"/snapshots/craft-dark/{name}" if name in craft_dark_set else None,
+                "light_url": f"/snapshots/craft-light/{name}" if name in craft_light_set else None,
+            }
+        )
+
+    compare_rows: list[dict[str, Any]] = []
+    for row_id, title, qs_file, zenith_file, summary in COMPARE_SPECS:
+        compare_rows.append(
+            {
+                "id": row_id,
+                "title": title,
+                "summary": summary,
+                "qs_file": qs_file,
+                "zenith_file": zenith_file,
+                "qs_url": f"/snapshots/quickshell/{qs_file}" if qs_file in qs_set else None,
+                "v050_dark_url": f"/snapshots/dark/{zenith_file}" if zenith_file in dark_set else None,
+                "v050_light_url": f"/snapshots/light/{zenith_file}" if zenith_file in light_set else None,
+                "craft_dark_url": f"/snapshots/craft-dark/{zenith_file}" if zenith_file in craft_dark_set else None,
+                "craft_light_url": f"/snapshots/craft-light/{zenith_file}" if zenith_file in craft_light_set else None,
+            }
+        )
+
     return {
         "dark": dark_files,
         "light": light_files,
@@ -234,6 +368,13 @@ def _build_snapshots_payload() -> dict[str, Any]:
         "quickshell": qs_files,
         "quickshell_count": len(qs_files),
         "quickshell_items": qs_items,
+        "craft_counts": {
+            "dark": len(craft_dark_files),
+            "light": len(craft_light_files),
+            "total": len(craft_dark_files) + len(craft_light_files),
+        },
+        "craft_items": craft_items,
+        "compare_rows": compare_rows,
     }
 
 
@@ -321,6 +462,10 @@ class DesignLabHandler(http.server.BaseHTTPRequestHandler):
             base_dir = SNAP_DARK_DIR
         elif mode == "light":
             base_dir = SNAP_LIGHT_DIR
+        elif mode == "craft-dark":
+            base_dir = SNAP_CRAFT_DARK_DIR
+        elif mode == "craft-light":
+            base_dir = SNAP_CRAFT_LIGHT_DIR
         else:
             base_dir = SNAP_QS_DIR
         target = (base_dir / decoded).resolve()
@@ -352,6 +497,14 @@ class DesignLabHandler(http.server.BaseHTTPRequestHandler):
 
         if req_path.startswith("/snapshots/light/"):
             self._serve_snapshot("light", req_path[len("/snapshots/light/"):])
+            return
+
+        if req_path.startswith("/snapshots/craft-dark/"):
+            self._serve_snapshot("craft-dark", req_path[len("/snapshots/craft-dark/"):])
+            return
+
+        if req_path.startswith("/snapshots/craft-light/"):
+            self._serve_snapshot("craft-light", req_path[len("/snapshots/craft-light/"):])
             return
 
         if req_path.startswith("/snapshots/quickshell/"):
@@ -442,6 +595,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Dark snapshots:  {len(_list_pngs(SNAP_DARK_DIR))} em {SNAP_DARK_DIR}", flush=True)
     print(f"  Light snapshots: {len(_list_pngs(SNAP_LIGHT_DIR))} em {SNAP_LIGHT_DIR}", flush=True)
     print(f"  Quickshell refs: {len(_list_pngs(SNAP_QS_DIR))} em {SNAP_QS_DIR}", flush=True)
+    print(f"  Craft dark:      {len(_list_pngs(SNAP_CRAFT_DARK_DIR))} em {SNAP_CRAFT_DARK_DIR}", flush=True)
+    print(f"  Craft light:     {len(_list_pngs(SNAP_CRAFT_LIGHT_DIR))} em {SNAP_CRAFT_LIGHT_DIR}", flush=True)
     print(f"  Selections file: {SELECTIONS_PATH}", flush=True)
     try:
         server.serve_forever()

@@ -2038,6 +2038,199 @@ svg {
   font-size: 11px;
 }
 
+/* ---------- Comparador 3 Vias (feat/quickshell-craft) ---------- */
+.zdl-metrics-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  background: var(--z-surface);
+  border: 1px solid var(--z-hairline);
+  border-radius: var(--z-radius-xl);
+}
+
+.zdl-metric-pill {
+  font-family: var(--z-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--z-radius-pill);
+  background: var(--z-surface-low);
+  border: 1px solid var(--z-hairline);
+  color: var(--z-text);
+  white-space: nowrap;
+}
+
+.zdl-metric-pill.is-ok {
+  border-color: var(--z-success);
+  color: var(--z-success);
+}
+
+.zdl-metric-pill.is-info {
+  border-color: var(--z-primary);
+  color: var(--z-primary);
+  background: var(--z-primary-container);
+}
+
+.zdl-compare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.zdl-compare-row {
+  background: var(--z-surface);
+  border: 1px solid var(--z-hairline);
+  border-radius: var(--z-radius-xl);
+  overflow: hidden;
+}
+
+.zdl-compare-row-head {
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--z-surface-low);
+  border-bottom: 1px solid var(--z-hairline);
+}
+
+.zdl-compare-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.zdl-compare-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--z-text-muted);
+}
+
+.zdl-compare-grid {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.zdl-compare-col {
+  background: var(--z-surface-low);
+  border: 1px solid var(--z-hairline);
+  border-radius: var(--z-radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zdl-compare-col.is-craft {
+  border-color: var(--z-primary);
+  box-shadow: 0 0 0 1px var(--z-primary-container);
+}
+
+.zdl-compare-col-head {
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--z-hairline);
+  background: var(--z-surface);
+}
+
+.zdl-compare-col.is-craft .zdl-compare-col-head {
+  background: var(--z-primary-container);
+}
+
+.zdl-compare-col-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--z-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zdl-compare-col.is-craft .zdl-compare-col-title {
+  color: var(--z-primary);
+}
+
+.zdl-compare-thumb-btn {
+  border: none;
+  padding: 6px;
+  margin: 0;
+  width: 100%;
+  background: var(--z-bg);
+  cursor: zoom-in;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.zdl-compare-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.zdl-compare-empty {
+  aspect-ratio: 16 / 10;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11px;
+  color: var(--z-text-muted);
+  background: var(--z-bg);
+}
+
+.zdl-compare-col-foot {
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--z-hairline);
+  background: var(--z-surface);
+  font-size: 10px;
+}
+
+.zdl-compare-file {
+  font-family: var(--z-font-mono);
+  font-size: 10px;
+  color: var(--z-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zdl-compare-zoom-hint {
+  color: var(--z-text-muted);
+  flex-shrink: 0;
+}
+
+.zdl-craft-gallery-body {
+  padding: 14px;
+  border-top: 1px solid var(--z-hairline);
+  background: var(--z-bg);
+}
+
+@media (max-width: 960px) {
+  .zdl-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   [data-view-mode="grid"] .zdl-cards {
     grid-template-columns: 1fr;
