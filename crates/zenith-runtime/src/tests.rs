@@ -1836,7 +1836,7 @@ fn test_all_concave_bar_presets_eval() {
 
         let media = eval_widget(&runtime, &format!(r#"{} Store.set("bar.media.max_chars", 12)"#, enable("media")), "bar/media");
         let texts = texts_of(&media);
-        assert!(texts.iter().any(|t| t == "󰏤"), "ícone de pausa quando tocando: {:?}", texts);
+        assert!(!svgs_of(&media).is_empty(), "ícone SVG de pausa quando tocando");
         assert!(texts.iter().any(|t| t.chars().count() <= 13 && t.ends_with('…')), "título truncado: {:?}", texts);
         match &media {
             UiNode::Box { on_click, on_scroll_down, .. } => {
@@ -3854,5 +3854,41 @@ fn test_all_concave_bar_presets_eval() {
             .load(script)
             .eval()
             .expect("zero-subprocess v2 native bindings");
+        assert!(ok);
+    }
+
+    #[test]
+    fn test_core_charts_svg_primitives() {
+        let runtime = LuauRuntime::new_isolated().unwrap();
+        let script = r##"
+            local Charts = Zenith.import("core/charts")
+            local svgs = {
+                Charts.ring_gauge_svg(24, 65, { icon = "cpu", icon_size = 12 }),
+                Charts.ring_gauge_svg(48, -10),
+                Charts.ring_gauge_svg(48, 150),
+                Charts.sparkline_svg(280, 42, { 21, 23, 25, 24, 22, 20, 19 }, { dots = true }),
+                Charts.sparkline_svg(120, 32, {}),
+                Charts.sparkline_svg(120, 32, { 50 }),
+                Charts.sparkline_svg(120, 32, { 20, 20, 20 }),
+                Charts.range_bar_svg(72, 6, 18, 29, 15, 32),
+                Charts.range_bar_svg(72, 6, 20, 20, 20, 20),
+                Charts.waveform_svg(340, 24, "Artist::Track", 0.42),
+                Charts.waveform_svg(340, 24, "Artist::Track", 0.421),
+            }
+            for i, s in ipairs(svgs) do
+                assert(type(s) == "string" and string.sub(s, 1, 4) == "<svg", "svg " .. i)
+                assert(string.find(s, "viewBox='", 1, true) ~= nil, "viewBox " .. i)
+                assert(string.match(s, "#%x%x%x%x%x%x%x%x") == nil, "no #rrggbbaa in svg " .. i)
+            end
+            assert(svgs[10] == svgs[11], "waveform quantization + determinism")
+            local kc = Charts.keycap("Esc", { accent = true })
+            assert(type(kc) == "table", "keycap returns UiNode table")
+            return true
+        "##;
+        let ok: bool = runtime
+            .lua
+            .load(script)
+            .eval()
+            .expect("core/charts.luau primitives evaluate cleanly in mlua");
         assert!(ok);
     }

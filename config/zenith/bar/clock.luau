@@ -161,6 +161,7 @@ local function Clock(props: ClockWidgetProps?)
     )
 
     return Common.frame("zenith_clock_widget", props, {
+        active = true,
         tooltip = tooltip_str,
         on_click = click_action,
         children = children,

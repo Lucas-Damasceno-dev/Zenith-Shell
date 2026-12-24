@@ -5,6 +5,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
@@ -49,7 +50,7 @@ local function Media(props: any?)
         return Common.frame("zenith_media_widget", props, {
             tooltip = "Nenhum player MPRIS ativo",
             children = {
-                Zenith.Text({ id = "media_widget_icon", text = "󰝛", font_size = Common.icon_size(compact), color = Theme.text_muted }),
+                Icons.node("music", Common.svg_icon_size(compact), Theme.text_muted, "media_widget_icon"),
             },
         })
     end
@@ -66,24 +67,83 @@ local function Media(props: any?)
 
     local art_url = snap.art_url
     local icon_or_art: any = nil
-    if type(art_url) == "string" and art_url ~= "" and not compact then
+    if type(art_url) == "string" and art_url ~= "" then
         icon_or_art = Zenith.Image({
             id = "media_widget_art",
             src = art_url,
             width = 16,
             height = 16,
-            border_radius = Theme.radius.xs,
+            border_radius = Theme.radius.full,
+            object_fit = "cover",
         })
     else
-        icon_or_art = Zenith.Text({
-            id = "media_widget_icon",
-            text = if playing then "󰏤" else "󰐊",
-            font_size = Common.icon_size(compact),
-            color = if playing then Theme.primary else Theme.text_muted,
-        })
+        icon_or_art = Icons.node(
+            if playing then "media_pause" else "media_play",
+            Common.svg_icon_size(compact),
+            if playing then Theme.primary else Theme.text_muted,
+            "media_widget_icon"
+        )
+    end
+
+    local content_row = {
+        icon_or_art,
+        Zenith.Text({
+            id = "media_widget_text",
+            text = Strings.truncate(label, max_chars),
+            font_size = Common.text_size(compact),
+            font_weight = "medium",
+            color = if playing then Theme.text else Theme.text_muted,
+            truncate = true,
+        }),
+    }
+
+    local length_s = tonumber(snap.length) or 0
+    local pos_s = tonumber(snap.position)
+    local has_progress = playing and length_s > 0 and pos_s ~= nil and pos_s >= 0
+    local frame_children: { any }
+    if has_progress then
+        local ratio = math.max(0, math.min(1, (pos_s :: number) / length_s))
+        local pct = string.format("%.1f%%", ratio * 100)
+        frame_children = {
+            Zenith.Box({
+                direction = "column",
+                align_items = "stretch",
+                justify_content = "center",
+                gap = Common.px(2),
+                children = {
+                    Zenith.Box({
+                        direction = "row",
+                        align_items = "center",
+                        gap = Common.px(if compact then 4 else 6),
+                        children = content_row,
+                    }),
+                    Zenith.Box({
+                        id = "media_widget_progress",
+                        width = "100%",
+                        height = 2,
+                        border_radius = Theme.radius.full,
+                        background = Theme.alpha(Theme.outline, 0.25),
+                        overflow = "hidden",
+                        children = {
+                            Zenith.Box({
+                                id = "media_widget_progress_fill",
+                                width = pct,
+                                height = 2,
+                                border_radius = Theme.radius.full,
+                                background = Theme.primary,
+                                children = {},
+                            }),
+                        },
+                    }),
+                },
+            }),
+        }
+    else
+        frame_children = content_row
     end
 
     return Common.frame("zenith_media_widget", props, {
+        active = playing,
         tooltip = string.format("%s\n%s%s\nClique: %s • Rolar: %s",
             tostring(snap.player_name or "Player"), snap.title, if artist ~= "" then " — " .. artist else "",
             if click_action == "popup" then "abrir controles" else "play/pause",
@@ -93,17 +153,7 @@ local function Media(props: any?)
         on_middle_click = "popup:toggle:Media",
         on_scroll_up = on_scroll_up,
         on_scroll_down = on_scroll_down,
-        children = {
-            icon_or_art,
-            Zenith.Text({
-                id = "media_widget_text",
-                text = Strings.truncate(label, max_chars),
-                font_size = Common.text_size(compact),
-                font_weight = "medium",
-                color = if playing then Theme.text else Theme.text_muted,
-                truncate = true,
-            }),
-        },
+        children = frame_children,
     })
 end
 

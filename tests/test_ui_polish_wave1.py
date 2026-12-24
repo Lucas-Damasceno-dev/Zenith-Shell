@@ -59,7 +59,7 @@ class TestUIPolishWave1(unittest.TestCase):
         )
         self.assertRegex(
             self.bar_common_text,
-            r'gradient\s*=\s*if\s+widget_bg\s+then\s+Theme\.gradient\("control"\)\s+else\s+nil',
+            r'gradient\s*=\s*if\s+widget_bg(?:\s+and\s+Theme\.surface_style\s*~=\s*"matte_velvet")?\s+then\s+Theme\.gradient\("control"\)\s+else\s+nil',
         )
         self.assertRegex(
             self.bar_common_text,

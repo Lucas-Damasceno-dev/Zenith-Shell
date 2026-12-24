@@ -21,6 +21,7 @@ export type FrameOpts = {
     on_scroll_up: any?,
     on_scroll_down: any?,
     gap: number?,
+    active: boolean?,
 }
 
 local Common = {}
@@ -152,6 +153,7 @@ end
 -- bar.<id>.style.tooltip (bool, quando bar.tooltips = true) e bar.<id>.actions.* (core/actions)
 function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
     local compact, widget_bg = Common.style(props)
+    local active = opts.active == true
     local widget_id = string.match(id, "^zenith_(.+)_widget$")
     if widget_id then
         local bg_mode = Store.get("bar." .. widget_id .. ".style.background", "auto")
@@ -161,29 +163,60 @@ function Common.frame(id: string, props: BarWidgetProps?, opts: FrameOpts)
             widget_bg = false
         end
     end
+    local pad = {
+        horizontal = Common.px(if widget_bg or active then (if compact then 8 else 10) else (if compact then 4 else 6)),
+        vertical = Common.px(if compact then 2 else 4),
+    }
+    local gap = Common.px(opts.gap or (if compact then 4 else 6))
+    local resolved_tooltip = Common.tooltip(widget_id, opts.tooltip)
+    local on_click = pick_action(widget_id, "click", opts.on_click)
+    local on_right_click = pick_action(widget_id, "right_click", opts.on_right_click or "popup:toggle:Settings")
+    local on_middle_click = pick_action(widget_id, "middle_click", opts.on_middle_click)
+    if active then
+        return Zenith.Box({
+            id = id,
+            direction = "row",
+            align_items = "center",
+            justify_content = "center",
+            gap = gap,
+            padding = pad,
+            background = Theme.alpha(Theme.primary_container, 0.52),
+            inner_highlight = Theme.specular,
+            hover_background = Theme.alpha(Theme.primary_container, 0.68),
+            border_width = 1,
+            border_color = Theme.alpha(Theme.primary, 0.34),
+            hover_border_color = Theme.alpha(Theme.primary, 0.48),
+            border_radius = Theme.radius.full,
+            cursor = "pointer",
+            tooltip = resolved_tooltip,
+            on_click = on_click,
+            on_right_click = on_right_click,
+            on_middle_click = on_middle_click,
+            on_scroll_up = opts.on_scroll_up,
+            on_scroll_down = opts.on_scroll_down,
+            children = opts.children,
+        })
+    end
     return Zenith.Box({
         id = id,
         direction = "row",
         align_items = "center",
         justify_content = "center",
-        gap = Common.px(opts.gap or (if compact then 4 else 6)),
-        padding = {
-            horizontal = Common.px(if widget_bg then (if compact then 8 else 10) else (if compact then 4 else 6)),
-            vertical = Common.px(if compact then 2 else 4),
-        },
-        background = if widget_bg then Theme.alpha(Theme.surface, 0.85) else "transparent",
-        gradient = if widget_bg then Theme.gradient("control") else nil,
+        gap = gap,
+        padding = pad,
+        background = if widget_bg then Theme.alpha(Theme.surface_container_low, 0.42) else "transparent",
+        gradient = if widget_bg and Theme.surface_style ~= "matte_velvet" then Theme.gradient("control") else nil,
         inner_highlight = if widget_bg then Theme.specular else nil,
         hover_background = if widget_bg then Theme.surface_container_high else Theme.hover,
-        border_width = if widget_bg then 1 else 0,
+        border_width = 0,
         border_color = if widget_bg then Theme.hairline else "transparent",
         hover_border_color = if widget_bg then Theme.alpha(Theme.outline, 0.42) else nil,
-        border_radius = if widget_bg then Theme.radius.md else Theme.radius.sm,
+        border_radius = if widget_bg then Theme.radius.full else Theme.radius.sm,
         cursor = "pointer",
-        tooltip = Common.tooltip(widget_id, opts.tooltip),
-        on_click = pick_action(widget_id, "click", opts.on_click),
-        on_right_click = pick_action(widget_id, "right_click", opts.on_right_click or "popup:toggle:Settings"),
-        on_middle_click = pick_action(widget_id, "middle_click", opts.on_middle_click),
+        tooltip = resolved_tooltip,
+        on_click = on_click,
+        on_right_click = on_right_click,
+        on_middle_click = on_middle_click,
         on_scroll_up = opts.on_scroll_up,
         on_scroll_down = opts.on_scroll_down,
         children = opts.children,
