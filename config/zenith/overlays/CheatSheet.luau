@@ -1,7 +1,7 @@
 --!strict
 -- Zenith Desktop Shell — Overlay CheatSheet & Datasheet de Atalhos
 -- Paridade visual e funcional estrita com overlays/CheatSheet.qml e shared/KeycapBadge.qml da Quickshell.
--- Deriva atalhos reais de `hyprctl binds -j` via Zenith.spawn com agrupamento inteligente por tags,
+-- Deriva atalhos reais de `Zenith.Services.HyprKeybinds` com agrupamento inteligente por tags,
 -- badges táteis de teclas (<kbd>), busca ao vivo, filtros por categoria e execução direta.
 
 local Theme = Zenith.import("core/theme")
@@ -289,7 +289,7 @@ local STATIC_SHEETS: { [string]: { ShortcutEntry } } = {
     },
 }
 
--- Dispara atualização assíncrona de `hyprctl binds -j`
+-- Dispara atualização assíncrona via serviço nativo `Zenith.Services.HyprKeybinds`
 local function refresh_hyprland_binds()
     if Overlay.is_preview() then
         return
@@ -311,19 +311,7 @@ local function refresh_hyprland_binds()
             end
             return nil
         end)
-        return
     end
-    local p = Zenith.spawn("hyprctl", { "-j", "binds" }, 3000)
-    p:andThen(function(res: any): any
-        local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-        if stdout ~= "" then
-            local parsed = parse_hyprctl_binds(stdout)
-            if #parsed > 0 then
-                Store.set(BINDS_KEY, parsed)
-            end
-        end
-        return nil
-    end)
 end
 
 -- Componente de crachá de tecla tátil (<kbd> KeycapBadge)
@@ -714,7 +702,7 @@ local function CheatSheetOverlay(): any
                         function()
                             local full_key = (if entry.mod ~= "" then (entry.mod .. " + ") else "") .. entry.key
                             if not is_preview then
-                                Zenith.spawn("wl-copy", { full_key }, 2000)
+                                Zenith.action("copy:" .. full_key)
                             end
                         end,
                         "Copiar"

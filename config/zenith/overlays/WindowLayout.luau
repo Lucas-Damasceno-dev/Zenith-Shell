@@ -264,7 +264,7 @@ local function snap_window(zone_id: string, addr: string?)
         gaps = hg.outer
     end
 
-    -- Coordenadas do Hyprland são globais: soma a origem do monitor focado ("at XxY" em `hyprctl monitors`).
+    -- Coordenadas do Hyprland são globais: soma a origem do monitor focado (Outputs / Monitors).
     -- Zenith.dispatch traduz para a API Lua do Hyprland 0.57 (hl.dsp.window.float/resize/move).
     local function apply(origin_x: number, origin_y: number)
         local cmds = generate_hyprland_dispatch_commands(zone_id, addr, sw, sh, bar_clearance, dock_clearance, gaps)
@@ -279,36 +279,23 @@ local function snap_window(zone_id: string, addr: string?)
         end
     end
 
-    local outputs = Common.service("Outputs")
-    local resolved_sync = false
-    if type(outputs) == "table" then
-        for _, mon in ipairs(outputs) do
-            if type(mon) == "table" and mon.focused == true and type(mon.x) == "number" and type(mon.y) == "number" then
-                apply(mon.x, mon.y)
-                resolved_sync = true
-                break
+    local function find_focused_origin(list: any): (number?, number?)
+        if type(list) ~= "table" then
+            return nil, nil
+        end
+        for _, mon in ipairs(list) do
+            if type(mon) == "table" and (mon.focused == true or mon.focused == "yes") and type(mon.x) == "number" and type(mon.y) == "number" then
+                return mon.x, mon.y
             end
         end
+        return nil, nil
     end
 
-    if not resolved_sync then
-        Zenith.spawn("hyprctl", { "monitors" }, 2000):andThen(function(res: any): any
-            local out = tostring(res and res.stdout or "")
-            local ox, oy = 0, 0
-            for block in string.gmatch(out .. "\nMonitor ", "(.-)\nMonitor ") do
-                if string.find(block, "focused: yes", 1, true) then
-                    local bx, by = string.match(block, " at (%-?%d+)x(%-?%d+)")
-                    ox, oy = tonumber(bx) or 0, tonumber(by) or 0
-                    break
-                end
-            end
-            apply(ox, oy)
-            return nil
-        end, function(_err: any): any
-            apply(0, 0)
-            return nil
-        end)
+    local ox, oy = find_focused_origin(Common.service("Outputs"))
+    if ox == nil or oy == nil then
+        ox, oy = find_focused_origin(Common.service("Monitors"))
     end
+    apply(ox or 0, oy or 0)
 
     Zenith.close()
 end

@@ -48,10 +48,11 @@ class TestQSParityMedia(unittest.TestCase):
         self.assertTrue(self.bar_src.startswith("--!strict"), "bar/media.luau must start with --!strict")
 
     def test_media_overlay_lyrics_integration(self):
-        """Media.luau must implement real lyrics fetching via Zenith.spawn, lrclib.net, and ephemeral: cache."""
-        self.assertIn("FETCH_LYRICS_PY", self.media_src)
+        """Media.luau must implement real lyrics fetching via curl + lrclib.net and ephemeral: cache."""
+        self.assertIn("parse_lrclib_lyrics", self.media_src)
         self.assertIn("lrclib.net", self.media_src)
         self.assertIn("Zenith.spawn", self.media_src)
+        self.assertIn('"curl"', self.media_src)
         self.assertIn("ephemeral:media.lyrics_status", self.media_src)
         self.assertIn("ephemeral:media.lyrics_data", self.media_src)
         self.assertIn("ephemeral:media.lyrics_track", self.media_src)
@@ -67,9 +68,8 @@ class TestQSParityMedia(unittest.TestCase):
         self.assertIn("active_idx", self.media_src)
 
     def test_media_overlay_dynamic_album_colors(self):
-        """Media.luau must extract dynamic album accent color via matugen into ephemeral:media.dynamic_accent."""
-        self.assertIn("EXTRACT_ALBUM_COLOR_PY", self.media_src)
-        self.assertIn("matugen", self.media_src)
+        """Media.luau must extract dynamic album accent color via native DominantColor into ephemeral:media.dynamic_accent."""
+        self.assertIn("DominantColor", self.media_src)
         self.assertIn("ephemeral:media.dynamic_accent", self.media_src)
         self.assertIn("dynamic_accent", self.media_src)
 

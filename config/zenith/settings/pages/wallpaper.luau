@@ -182,77 +182,7 @@ local function WallpaperPage()
                 end)
                 return
             end
-            local scan_py = [[
-import os, sys
-d = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else os.path.expanduser('~/.local/share/wallpapers')
-curr_link = os.path.expanduser('~/.cache/wallpaper/current-media')
-curr = ''
-if os.path.islink(curr_link):
-    try: curr = os.path.realpath(curr_link)
-    except OSError: pass
-img_exts = ('.jpg', '.jpeg', '.png', '.webp')
-vid_exts = ('.gif', '.mp4', '.webm')
-imgs = []
-n = 0
-if os.path.isdir(d):
-    for root, _, files in os.walk(d):
-        for f in files:
-            fl = f.lower()
-            if fl.endswith(img_exts) or fl.endswith(vid_exts):
-                n += 1
-                if fl.endswith(img_exts) and not f.startswith('.'):
-                    p = os.path.join(root, f)
-                    try:
-                        imgs.append((os.path.getmtime(p), p, f))
-                    except OSError:
-                        pass
-imgs.sort(key=lambda x: x[0], reverse=True)
-print(f"{n}\t{curr}")
-for _, p, f in imgs[:12]:
-    print(f"{p}\t{f}")
-]]
-            local p = Zenith.spawn("python3", { "-c", scan_py, wp_dir_display }, 3000)
-            if p and type(p.andThen) == "function" then
-                p:andThen(function(res: any): any
-                    Store.set("ephemeral:wallpaper.settings_counting", false)
-                    local raw = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                    local parsed_thumbs: { { path: string, name: string, current: boolean } } = {}
-                    local count_val = 0
-                    local current_path = ""
-                    local first = true
-                    for line in string.gmatch(raw, "[^\r\n]+") do
-                        if first then
-                            local cnt_s, curr_s = string.match(line, "^(%d+)\t?(.*)$")
-                            count_val = tonumber(cnt_s or line) or 0
-                            current_path = curr_s or ""
-                            first = false
-                        else
-                            local img_p, img_n = string.match(line, "^([^\t]+)\t(.+)$")
-                            if img_p and img_n then
-                                table.insert(parsed_thumbs, {
-                                    path = img_p,
-                                    name = img_n,
-                                    current = current_path ~= "" and img_p == current_path,
-                                })
-                            end
-                        end
-                    end
-                    if current_path ~= "" then
-                        Store.set("ephemeral:wallpaper.current", current_path)
-                    end
-                    Store.set("ephemeral:wallpaper.settings_count", count_val)
-                    Store.set("ephemeral:wallpaper.settings_thumbs", parsed_thumbs)
-                    return nil
-                end)
-                if type(p.catch) == "function" then
-                    p:catch(function(_err: any): any
-                        Store.set("ephemeral:wallpaper.settings_counting", false)
-                        return nil
-                    end)
-                end
-            else
-                Store.set("ephemeral:wallpaper.settings_counting", false)
-            end
+            Store.set("ephemeral:wallpaper.settings_counting", false)
         end)
     end
 

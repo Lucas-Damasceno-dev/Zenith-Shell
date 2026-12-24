@@ -57,6 +57,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             send_socket_command(&format!("eval {}", code))
         }
         "repl" => run_repl(),
+        "doctor" => {
+            let json = args.iter().skip(2).any(|a| a == "--json");
+            match zenith_cli::run_doctor(json) {
+                Ok(0) => Ok(()),
+                Ok(code) => std::process::exit(code),
+                Err(e) => {
+                    eprintln!("{}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "init" => {
+            let force = args.iter().skip(2).any(|a| a == "--force");
+            let target = args.iter().skip(2).find(|a| !a.starts_with("--")).map(PathBuf::from);
+            if let Err(e) = zenith_cli::run_init(target.as_deref(), force) {
+                eprintln!("{}", e);
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         "sync" => send_socket_command("settings:sync"),
         "reset-defaults" => send_socket_command("settings:reset_defaults"),
         "bluetooth-toggle" => {
@@ -178,6 +198,8 @@ fn print_help() {
     println!("    settings profile save|load|delete <nome>  Save/apply/remove a named set of overrides");
     println!("    eval <code>               Evaluate arbitrary Luau expression via daemon");
     println!("    repl                      Start interactive live Luau shell session");
+    println!("    doctor [--json]           Check Wayland session, compositor, config, fonts and optional tools");
+    println!("    init [dir] [--force]      Bootstrap config/zenith templates into target directory");
     println!("    help                      Show this help message");
 }
 

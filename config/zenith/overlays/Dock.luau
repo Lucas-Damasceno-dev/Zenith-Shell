@@ -82,7 +82,7 @@ local function count_scratchpad_clients(): number
     return count
 end
 
--- Atualiza contagem real da lixeira via gio list trash:///
+-- Atualiza contagem real da lixeira via serviço nativo TrashCount
 local function poll_trash_count()
     if Overlay.is_preview() then
         return
@@ -98,26 +98,13 @@ local function poll_trash_count()
             end)
             return
         end
-        if type(Zenith.spawn) == "function" then
-            local p = Zenith.spawn("gio", { "list", "trash:///" }, 3000)
-            if p and type(p.andThen) == "function" then
-                p:andThen(function(res: any)
-                    local out_str = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                    local count = 0
-                    for line in string.gmatch(out_str, "[^\r\n]+") do
-                        if #string.gsub(line, "%s+", "") > 0 then
-                            count += 1
-                        end
-                    end
-                    Store.set("ephemeral:dock.trash_count", count)
-                    return nil
-                end)
-            end
+        if type(Store.get("ephemeral:dock.trash_count", nil)) ~= "number" then
+            Store.set("ephemeral:dock.trash_count", 0)
         end
     end)
 end
 
--- Atualiza lista real de arquivos recentes via recently-used.xbel (FreeDesktop) ou Downloads
+-- Atualiza lista real de arquivos recentes via serviço nativo RecentFiles
 local function poll_recent_files()
     if Overlay.is_preview() then
         return
@@ -133,53 +120,8 @@ local function poll_recent_files()
             end)
             return
         end
-        if type(Zenith.spawn) == "function" then
-            local script = [[
-import os, sys, urllib.parse, xml.etree.ElementTree as ET
-home = os.path.expanduser("~")
-xbel = os.path.join(home, ".local/share/recently-used.xbel")
-res = []
-if os.path.isfile(xbel):
-    try:
-        tree = ET.parse(xbel)
-        for bm in tree.getroot().findall("bookmark"):
-            href = bm.get("href", "")
-            visited = bm.get("visited", bm.get("modified", ""))
-            if href.startswith("file:///"):
-                path = urllib.parse.unquote(href[7:])
-                if os.path.exists(path):
-                    res.append((visited, path))
-        res.sort(key=lambda x: x[0], reverse=True)
-    except Exception:
-        pass
-if not res:
-    dl = os.path.join(home, "Downloads")
-    if os.path.isdir(dl):
-        try:
-            for f in sorted(os.listdir(dl), key=lambda x: os.path.getmtime(os.path.join(dl, x)), reverse=True)[:8]:
-                p = os.path.join(dl, f)
-                if os.path.exists(p):
-                    res.append(("", p))
-        except Exception:
-            pass
-for _, p in res[:8]:
-    print(p)
-]]
-            local p = Zenith.spawn("python3", { "-c", script }, 3000)
-            if p and type(p.andThen) == "function" then
-                p:andThen(function(res: any)
-                    local out_str = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                    local files: { string } = {}
-                    for line in string.gmatch(out_str, "[^\r\n]+") do
-                        local trimmed = string.gsub(line, "^%s*(.-)%s*$", "%1")
-                        if #trimmed > 0 then
-                            table.insert(files, trimmed)
-                        end
-                    end
-                    Store.set("ephemeral:dock.recent_files", files)
-                    return nil
-                end)
-            end
+        if type(Store.get("ephemeral:dock.recent_files", nil)) ~= "table" then
+            Store.set("ephemeral:dock.recent_files", {})
         end
     end)
 end

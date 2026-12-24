@@ -193,13 +193,14 @@ class TestQSParityLauncher(unittest.TestCase):
         self.assertIn('"launcher_clip_"', self.view_src)
 
     def test_real_recent_files_and_projects_spawning(self):
-        """Módulo recent.luau deve usar Zenith.spawn com python3/fd e estado ephemeral:."""
-        self.assertIn('Zenith.spawn("python3"', self.recent_src)
+        """Módulo recent.luau deve usar serviços nativos RecentFiles/RecentProjects + fd e estado ephemeral:."""
+        self.assertIn("RecentFiles", self.recent_src)
+        self.assertIn("RecentProjects", self.recent_src)
+        self.assertNotIn('Zenith.spawn("python3"', self.recent_src)
         self.assertIn('Zenith.spawn("fd"', self.recent_src)
         self.assertIn('"ephemeral:launcher.recent_files"', self.recent_src)
         self.assertIn('"ephemeral:launcher.recent_projects"', self.recent_src)
         self.assertIn('"ephemeral:launcher.fd_files"', self.recent_src)
-        self.assertIn("recently-used.xbel", self.recent_src)
 
     def test_safe_file_open_action(self):
         """Ações de abertura de arquivo devem usar Zenith.spawn com xdg-open em callback sem injeção shell."""

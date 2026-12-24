@@ -307,8 +307,8 @@ class TestQSParityDock(unittest.TestCase):
         self.assertIn('"Restaurar layout da dock"', self.menu_src)
 
     def test_dock_recent_files_xbel_and_audio_and_scroll(self):
-        """Dock.luau deve integrar leitura de recently-used.xbel, scroll cycling de janelas e autohide/magnification."""
-        self.assertIn("recently-used.xbel", self.dock_src)
+        """Dock.luau deve integrar serviço nativo RecentFiles, scroll cycling de janelas e autohide/magnification."""
+        self.assertIn("RecentFiles", self.dock_src)
         self.assertIn("poll_recent_files", self.dock_src)
         self.assertIn("on_scroll_up", self.dock_src)
         self.assertIn("on_scroll_down", self.dock_src)

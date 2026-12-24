@@ -22,7 +22,7 @@ class TestPopupDockWallpaperFixes(unittest.TestCase):
     def test_wallpaper_overlay_reads_configured_directory(self):
         src = (ROOT / "config/zenith/overlays/Wallpaper.luau").read_text(encoding="utf-8")
         self.assertIn('Store.get("wallpaper.directory"', src)
-        self.assertIn("sys.argv[1]", src)
+        self.assertIn("ScanWallpapers", src)
 
     def test_wallpaper_settings_page_displays_real_library_count_banner(self):
         src = (ROOT / "config/zenith/settings/pages/wallpaper.luau").read_text(encoding="utf-8")

@@ -126,9 +126,9 @@ class TestQSParityWindowLayout(unittest.TestCase):
         """Zenith.dispatch (traduzido para hl.dsp.* no Hyprland 0.57); sem `hyprctl dispatch` clássico."""
         self.assertIn("pcall(Zenith.dispatch, c.dispatcher, c.arg)", self.src)
         self.assertNotIn('Zenith.spawn("hyprctl", { "dispatch"', self.src)
-        # Coordenadas globais: origem do monitor focado somada ao movewindowpixel
-        self.assertIn('Zenith.spawn("hyprctl", { "monitors" }', self.src)
-        self.assertIn('"focused: yes"', self.src)
+        # Coordenadas globais: origem do monitor focado via Outputs/Monitors nativos (sem spawn hyprctl)
+        self.assertNotIn('Zenith.spawn("hyprctl", { "monitors" }', self.src)
+        self.assertIn('Common.service("Monitors")', self.src)
         self.assertIn("Zenith.close()", self.src)
 
     def test_services_telemetry_integration(self):

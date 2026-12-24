@@ -27,144 +27,150 @@ local ACTIONS_H = 34 -- altura da linha de ações secundárias (copiar info, vo
 local SPECTRUM_H = 22 -- altura do visualizador de áudio FFT
 local LYRICS_H = 140 -- altura da gaveta de letras sincronizadas rolável
 
-local FETCH_LYRICS_PY = [=[
-import sys, json, urllib.request, urllib.parse, urllib.error, re
+-- Helpers puros em Luau para busca e parse de letras (lrclib.net via curl)
+local function clean_lyrics_meta(raw: string): string
+    local s = raw
+    local suffixes = { "spotify", "youtube", "brave", "vivaldi", "chrome", "chromium" }
+    local lower = string.lower(s)
+    for _, name in ipairs(suffixes) do
+        local needle = " - " .. name
+        local start_i, end_i = string.find(lower, needle, 1, true)
+        while start_i and end_i do
+            s = string.sub(s, 1, start_i - 1) .. string.sub(s, end_i + 1)
+            lower = string.lower(s)
+            start_i, end_i = string.find(lower, needle, 1, true)
+        end
+    end
+    s = string.gsub(s, "%b()", "")
+    s = string.gsub(s, "%b[]", "")
+    s = string.gsub(s, "^%s*(.-)%s*$", "%1")
+    if string.lower(s) == "spotify" then
+        return ""
+    end
+    return s
+end
 
-def clean(s):
-    s = re.sub(r" - (Spotify|YouTube|Brave|Vivaldi|Chrome|Chromium)", "", s, flags=re.I)
-    s = re.sub(r"\(.*?\)", "", s)
-    s = re.sub(r"\[.*?\]", "", s)
-    s = re.sub(r"^Spotify$", "", s, flags=re.I)
-    return s.strip()
+local function decode_json_string_at(raw: string, open_quote: number): string?
+    local len = #raw
+    local i = open_quote + 1
+    local out: { string } = {}
+    while i <= len do
+        local ch = string.sub(raw, i, i)
+        if ch == '"' then
+            return table.concat(out)
+        elseif ch == "\\" then
+            i += 1
+            if i > len then
+                return nil
+            end
+            local esc = string.sub(raw, i, i)
+            if esc == '"' then
+                table.insert(out, '"')
+            elseif esc == "\\" then
+                table.insert(out, "\\")
+            elseif esc == "/" then
+                table.insert(out, "/")
+            elseif esc == "b" then
+                table.insert(out, "\b")
+            elseif esc == "f" then
+                table.insert(out, "\f")
+            elseif esc == "n" then
+                table.insert(out, "\n")
+            elseif esc == "r" then
+                table.insert(out, "\r")
+            elseif esc == "t" then
+                table.insert(out, "\t")
+            elseif esc == "u" then
+                local hex = string.sub(raw, i + 1, i + 4)
+                local cp = tonumber(hex, 16)
+                if #hex == 4 and cp then
+                    i += 4
+                    if cp >= 0xD800 and cp <= 0xDBFF then
+                        if string.sub(raw, i + 1, i + 2) == "\\u" then
+                            local low_hex = string.sub(raw, i + 3, i + 6)
+                            local low = tonumber(low_hex, 16)
+                            if #low_hex == 4 and low and low >= 0xDC00 and low <= 0xDFFF then
+                                local full_cp = 0x10000 + (cp - 0xD800) * 0x400 + (low - 0xDC00)
+                                table.insert(out, utf8.char(full_cp))
+                                i += 6
+                            end
+                        end
+                    elseif cp < 0xDC00 or cp > 0xDFFF then
+                        table.insert(out, utf8.char(cp))
+                    end
+                end
+            else
+                table.insert(out, esc)
+            end
+        else
+            table.insert(out, ch)
+        end
+        i += 1
+    end
+    return nil
+end
 
-artist_raw = sys.argv[1] if len(sys.argv) > 1 else ""
-track_raw = sys.argv[2] if len(sys.argv) > 2 else ""
+local function extract_json_string(raw: string, key: string): string?
+    local pattern = '"' .. key .. '"%s*:%s*'
+    local init = 1
+    while true do
+        local start_pos, end_pos = string.find(raw, pattern, init)
+        if not start_pos or not end_pos then
+            return nil
+        end
+        local prev = if start_pos > 1 then string.sub(raw, start_pos - 1, start_pos - 1) else ""
+        if prev ~= "\\" then
+            local q = end_pos + 1
+            if string.sub(raw, q, q) ~= '"' then
+                return nil
+            end
+            return decode_json_string_at(raw, q)
+        end
+        init = end_pos + 1
+    end
+end
 
-artist = clean(artist_raw)
-track = clean(track_raw)
+local function parse_lrclib_lyrics(raw: string): (string, { { time: number, text: string } })
+    local synced = extract_json_string(raw, "syncedLyrics")
+    if type(synced) == "string" and synced ~= "" then
+        local lines: { { time: number, text: string } } = {}
+        for raw_line in string.gmatch(synced, "[^\r\n]+") do
+            local trimmed = string.gsub(raw_line, "^%s*(.-)%s*$", "%1")
+            if trimmed ~= "" then
+                local m_str, s_str, body = string.match(trimmed, "^%[(%d+):(%d+%.?%d*)%](.*)$")
+                if m_str and s_str and body then
+                    local txt = string.gsub(body, "^%s*(.-)%s*$", "%1")
+                    if txt ~= "" then
+                        local mins = tonumber(m_str) or 0
+                        local secs = tonumber(s_str) or 0
+                        table.insert(lines, { time = mins * 60 + secs, text = txt })
+                    end
+                elseif string.sub(trimmed, 1, 1) ~= "[" then
+                    table.insert(lines, { time = -1, text = trimmed })
+                end
+            end
+        end
+        if #lines > 0 then
+            return "OK_SYNCED", lines
+        end
+    end
 
-if (not artist or artist.lower() == "brave") and " - " in track_raw:
-    parts = track_raw.split(" - ", 1)
-    artist = clean(parts[0])
-    track = clean(parts[1])
+    local plain = extract_json_string(raw, "plainLyrics")
+    if type(plain) == "string" and plain ~= "" then
+        local lines: { { time: number, text: string } } = {}
+        for raw_line in string.gmatch(plain, "[^\r\n]+") do
+            local trimmed = string.gsub(raw_line, "^%s*(.-)%s*$", "%1")
+            if trimmed ~= "" then
+                table.insert(lines, { time = -1, text = trimmed })
+            end
+        end
+        if #lines > 0 then
+            return "OK_PLAIN", lines
+        end
+    end
 
-if not track:
-    print("ERROR\nSem mídia ativa.")
-    sys.exit(0)
-
-headers = {"User-Agent": "Zenith-Shell-Media/1.0"}
-data = None
-
-if artist:
-    url = "https://lrclib.net/api/get?artist_name=" + urllib.parse.quote(artist) + "&track_name=" + urllib.parse.quote(track)
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            if resp.status == 200:
-                data = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            pass
-    except urllib.error.URLError:
-        print("ERROR\nSem conexao de rede.")
-        sys.exit(0)
-    except Exception:
-        pass
-
-if not data or not (data.get("syncedLyrics") or data.get("plainLyrics")):
-    q = (artist + " " + track).strip() if artist else track
-    url = "https://lrclib.net/api/search?q=" + urllib.parse.quote(q)
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            if resp.status == 200:
-                res = json.loads(resp.read().decode())
-                if isinstance(res, list) and len(res) > 0:
-                    data = res[0]
-    except urllib.error.URLError:
-        print("ERROR\nSem conexao de rede.")
-        sys.exit(0)
-    except Exception:
-        pass
-
-if not data or not (data.get("syncedLyrics") or data.get("plainLyrics")):
-    print("NOT_FOUND\nLetra nao encontrada.")
-    sys.exit(0)
-
-synced = data.get("syncedLyrics")
-if synced:
-    pat = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)")
-    lines = []
-    for line in synced.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        m = pat.match(line)
-        if m:
-            mins = int(m.group(1))
-            secs = float(m.group(2))
-            t = mins * 60.0 + secs
-            txt = m.group(3).strip()
-            if txt:
-                lines.append(f"{t:.2f}|{txt}")
-        elif not line.startswith("["):
-            lines.append(f"-1|{line}")
-    if lines:
-        print("OK_SYNCED\n" + "\n".join(lines))
-        sys.exit(0)
-
-plain = data.get("plainLyrics")
-if plain:
-    lines = [f"-1|{l.strip()}" for l in plain.splitlines() if l.strip()]
-    if lines:
-        print("OK_PLAIN\n" + "\n".join(lines))
-        sys.exit(0)
-
-print("NOT_FOUND\nLetra não encontrada.")
-]=]
-
-local EXTRACT_ALBUM_COLOR_PY = [=[
-import sys, os, subprocess, json, urllib.request, hashlib
-
-art = sys.argv[1] if len(sys.argv) > 1 else ""
-if not art:
-    sys.exit(0)
-
-cache_dir = os.path.expanduser("~/.cache/zenith/album_colors")
-os.makedirs(cache_dir, exist_ok=True)
-img = ""
-
-if art.startswith("http://") or art.startswith("https://"):
-    h = hashlib.md5(art.encode()).hexdigest()
-    img = os.path.join(cache_dir, h + ".img")
-    if not os.path.exists(img) or os.path.getsize(img) == 0:
-        try:
-            req = urllib.request.Request(art, headers={"User-Agent": "Zenith-Shell/1.0"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                with open(img, "wb") as f:
-                    f.write(resp.read())
-        except Exception:
-            sys.exit(0)
-elif art.startswith("file://"):
-    c = art[7:]
-    if os.path.exists(c) and os.path.getsize(c) > 0:
-        img = c
-elif os.path.exists(art) and os.path.getsize(art) > 0:
-    img = art
-
-if not img or not os.path.exists(img):
-    sys.exit(0)
-
-try:
-    res = subprocess.run(["matugen", "image", img, "--dry-run", "--source-color-index", "0", "-j", "hex"], capture_output=True, text=True, timeout=3)
-    if res.returncode == 0 and res.stdout:
-        d = json.loads(res.stdout)
-        c = d.get("colors", {}).get("primary", {}).get("default", {}).get("color") or d.get("colors", {}).get("primary", {}).get("dark", {}).get("color")
-        if c:
-            print(c.strip())
-except Exception:
-    pass
-]=]
+    return "not_found", {}
+end
 
 Keys.on("media", function(key: string, mods: any): any
     if key == "Escape" or key == "Esc" then
@@ -194,7 +200,7 @@ Keys.on("media", function(key: string, mods: any): any
     if key == "c" or key == "C" then
         local snap = Common.service("Media") or {}
         local text = string.format("%s - %s", snap.artist or "", snap.title or "")
-        Zenith.spawn("wl-copy", { "--", text })
+        Zenith.action("copy:" .. text)
         Store.set("ephemeral:media.copied", true)
         return true
     end
@@ -279,7 +285,7 @@ local function MediaOverlay()
     local available = snap.is_available == true and type(snap.title) == "string" and snap.title ~= ""
     local playing = snap.status == "Playing"
 
-    -- Cor de destaque dinâmica da capa (Paridade Quickshell extract_album_colors.sh / matugen)
+    -- Cor de destaque dinâmica da capa via serviço nativo DominantColor
     local dynamic_accent = Theme.primary
     local art_url = snap.art_url
     if not is_prev and type(art_url) == "string" and art_url ~= "" then
@@ -291,21 +297,12 @@ local function MediaOverlay()
 
         if cached_art ~= art_url then
             Store.set("ephemeral:media.cached_art_url", art_url)
+            Store.set("ephemeral:media.dynamic_accent", "")
             local native_dom = (Zenith.Services :: any).DominantColor
             if type(native_dom) == "function" and not string.find(art_url, "^https?://") then
                 native_dom(art_url):andThen(function(hex: any): any
                     if type(hex) == "string" and hex ~= "" then
                         Store.set("ephemeral:media.dynamic_accent", hex)
-                    end
-                    return nil
-                end)
-            else
-                local p_art = Zenith.spawn("python3", { "-c", EXTRACT_ALBUM_COLOR_PY, art_url }, 4000)
-                p_art:andThen(function(res: any): any
-                    local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                    local color_str = string.match(stdout, "%S+")
-                    if color_str and color_str ~= "" then
-                        Store.set("ephemeral:media.dynamic_accent", color_str)
                     end
                     return nil
                 end)
@@ -581,7 +578,7 @@ local function MediaOverlay()
             children = {
                 Overlay.button("media_copy_info", if copied_toast then "󰄬" else "󰆏", if copied_toast then "Copiado!" else "Copiar", if is_prev then nil else function()
                     local txt = string.format("%s - %s", snap.artist or "", snap.title or "")
-                    Zenith.spawn("wl-copy", { "--", txt })
+                    Zenith.action("copy:" .. txt)
                     Store.set("ephemeral:media.copied", true)
                 end, { grow = true, accent = copied_toast }),
                 Overlay.button("media_lyrics_toggle", "󰎆", if show_lyrics then "Fechar" else "Letra", function()
@@ -632,45 +629,63 @@ local function MediaOverlay()
                         Store.set("ephemeral:media.lyrics_track", current_track_key)
                         Store.set("ephemeral:media.lyrics_status", "loading")
                         Store.set("ephemeral:media.lyrics_msg", "Buscando letras...")
-                        local p_lyr = Zenith.spawn("python3", { "-c", FETCH_LYRICS_PY, tostring(snap.artist or ""), tostring(snap.title or "") }, 6000)
-                        p_lyr:andThen(function(res: any): any
-                            local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
-                            if stdout == "" then
-                                Store.set("ephemeral:media.lyrics_status", "error")
-                                Store.set("ephemeral:media.lyrics_msg", "Erro na busca.")
-                                return nil
+                        local artist_raw = tostring(snap.artist or "")
+                        local track_raw = tostring(snap.title or "")
+                        local artist = clean_lyrics_meta(artist_raw)
+                        local track = clean_lyrics_meta(track_raw)
+                        if artist == "" or string.lower(artist) == "brave" then
+                            local sep_s, sep_e = string.find(track_raw, " - ", 1, true)
+                            if sep_s and sep_e then
+                                artist = clean_lyrics_meta(string.sub(track_raw, 1, sep_s - 1))
+                                track = clean_lyrics_meta(string.sub(track_raw, sep_e + 1))
                             end
-                            local first_line = string.match(stdout, "^([^\r\n]+)") or ""
-                            if first_line == "OK_SYNCED" or first_line == "OK_PLAIN" then
-                                local lines: { { time: number, text: string } } = {}
-                                local is_first = true
-                                for raw_line in string.gmatch(stdout, "[^\r\n]+") do
-                                    if is_first then
-                                        is_first = false
-                                    else
-                                        local t_str, txt = string.match(raw_line, "^(%-?%d*%.?%d+)|(.*)$")
-                                        if t_str and txt then
-                                            table.insert(lines, { time = tonumber(t_str) or -1, text = txt })
-                                        end
-                                    end
-                                end
-                                Store.set("ephemeral:media.lyrics_status", first_line)
-                                Store.set("ephemeral:media.lyrics_data", lines)
-                            elseif first_line == "NOT_FOUND" then
-                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Letra nao encontrada."
-                                Store.set("ephemeral:media.lyrics_status", "not_found")
-                                Store.set("ephemeral:media.lyrics_msg", msg)
-                            else
-                                local msg = string.match(stdout, "\n([^\r\n]+)") or "Erro na busca."
-                                Store.set("ephemeral:media.lyrics_status", "error")
-                                Store.set("ephemeral:media.lyrics_msg", msg)
-                            end
-                            return nil
-                        end, function(_err: any): any
+                        end
+                        if track == "" then
                             Store.set("ephemeral:media.lyrics_status", "error")
-                            Store.set("ephemeral:media.lyrics_msg", "Erro na busca.")
-                            return nil
-                        end)
+                            Store.set("ephemeral:media.lyrics_msg", "Sem mídia ativa.")
+                        else
+                            local p_lyr = Zenith.spawn(
+                                "curl",
+                                {
+                                    "-fsSL",
+                                    "--max-time",
+                                    "5",
+                                    "--get",
+                                    "--data-urlencode",
+                                    "artist_name=" .. artist,
+                                    "--data-urlencode",
+                                    "track_name=" .. track,
+                                    "https://lrclib.net/api/get",
+                                },
+                                6000
+                            )
+                            p_lyr:andThen(function(res: any): any
+                                local code = if type(res) == "table" and type(res.code) == "number" then res.code else -1
+                                local stdout = if type(res) == "table" and type(res.stdout) == "string" then res.stdout else ""
+                                if code == 22 then
+                                    Store.set("ephemeral:media.lyrics_status", "not_found")
+                                    Store.set("ephemeral:media.lyrics_msg", "Letra nao encontrada.")
+                                    return nil
+                                elseif code ~= 0 or stdout == "" then
+                                    Store.set("ephemeral:media.lyrics_status", "error")
+                                    Store.set("ephemeral:media.lyrics_msg", "Sem conexao de rede.")
+                                    return nil
+                                end
+                                local status, lines = parse_lrclib_lyrics(stdout)
+                                if status == "OK_SYNCED" or status == "OK_PLAIN" then
+                                    Store.set("ephemeral:media.lyrics_status", status)
+                                    Store.set("ephemeral:media.lyrics_data", lines)
+                                else
+                                    Store.set("ephemeral:media.lyrics_status", "not_found")
+                                    Store.set("ephemeral:media.lyrics_msg", "Letra nao encontrada.")
+                                end
+                                return nil
+                            end, function(_err: any): any
+                                Store.set("ephemeral:media.lyrics_status", "error")
+                                Store.set("ephemeral:media.lyrics_msg", "Sem conexao de rede.")
+                                return nil
+                            end)
+                        end
                     end
                 end
 

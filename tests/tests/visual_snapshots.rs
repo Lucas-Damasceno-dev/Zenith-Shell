@@ -175,5 +175,149 @@ fn render_visual_snapshots() {
     let dock = std::fs::read_to_string(root.join("overlays/Dock.luau")).expect("Dock");
     let buffer = engine.render_to_buffer(&dock, width, 58).expect("render do dock");
     save_png(buffer, width, 58, &out.join("dock.png"));
+
+    // LockScreen: superfície de tela cheia (`anchor = "all"`, sem width/height fixos)
+    engine.runtime.clear_module_cache();
+    let lock = std::fs::read_to_string(root.join("overlays/LockScreen.luau")).expect("LockScreen");
+    let buffer = engine.render_to_buffer(&lock, width, 768).expect("render do LockScreen");
+    save_png(buffer, width, 768, &out.join("overlay_LockScreen.png"));
     eprintln!("snapshots em {}", out.display());
+}
+
+fn assert_render_contracts(name: &str, dark: bool, width: u32, height: u32, buffer: &[u8]) {
+    use std::collections::HashSet;
+
+    let expected_len = (width as usize) * (height as usize) * 4;
+    assert_eq!(
+        buffer.len(),
+        expected_len,
+        "{} ({}): tamanho de buffer inesperado",
+        name,
+        if dark { "dark" } else { "light" }
+    );
+
+    let total_pixels = (width as usize) * (height as usize);
+    let mut visible_pixels = 0usize;
+    let mut distinct_rgb = HashSet::new();
+    let mut min_lum = f64::INFINITY;
+    let mut max_lum = f64::NEG_INFINITY;
+    let mut opaque_luminances = Vec::new();
+
+    for px in buffer.chunks_exact(4) {
+        let a = px[3];
+        if a > 0 {
+            visible_pixels += 1;
+            let af = a as f64;
+            let r = ((px[0] as f64 * 255.0) / af).round().clamp(0.0, 255.0) as u8;
+            let g = ((px[1] as f64 * 255.0) / af).round().clamp(0.0, 255.0) as u8;
+            let b = ((px[2] as f64 * 255.0) / af).round().clamp(0.0, 255.0) as u8;
+            distinct_rgb.insert((r, g, b));
+
+            let max_c = r.max(g).max(b) as f64;
+            let min_c = r.min(g).min(b) as f64;
+            let lum = (max_c + min_c) / (2.0 * 255.0);
+            if lum < min_lum {
+                min_lum = lum;
+            }
+            if lum > max_lum {
+                max_lum = lum;
+            }
+            if a >= 240 {
+                opaque_luminances.push(lum);
+            }
+        }
+    }
+
+    let visible_ratio = visible_pixels as f64 / total_pixels as f64;
+    assert!(
+        visible_ratio > 0.10,
+        "{} ({}): poucos pixels visíveis ({:.2}% <= 10%)",
+        name,
+        if dark { "dark" } else { "light" },
+        visible_ratio * 100.0
+    );
+    assert!(
+        distinct_rgb.len() >= 10 && (max_lum - min_lum) > 0.05,
+        "{} ({}): variância de cor insuficiente (cores distintas={}, delta_L={:.3})",
+        name,
+        if dark { "dark" } else { "light" },
+        distinct_rgb.len(),
+        max_lum - min_lum
+    );
+
+    if !dark {
+        assert!(
+            !opaque_luminances.is_empty(),
+            "{} (light): nenhum pixel opaco (a >= 240) para verificar contrato Anti-VGA",
+            name
+        );
+        opaque_luminances.sort_by(f64::total_cmp);
+        let p98_idx = (((opaque_luminances.len() - 1) as f64) * 0.98).round() as usize;
+        let p98_lum = opaque_luminances[p98_idx];
+        assert!(
+            p98_lum <= 0.89,
+            "{} (light): violação Anti-VGA — percentil 98 de L = {:.4} > 0.89",
+            name,
+            p98_lum
+        );
+        eprintln!(
+            "visual contract {} [light]: {}x{}, visible={:.1}%, distinct={}, p98_L={:.4}",
+            name,
+            width,
+            height,
+            visible_ratio * 100.0,
+            distinct_rgb.len(),
+            p98_lum
+        );
+    } else {
+        eprintln!(
+            "visual contract {} [dark]: {}x{}, visible={:.1}%, distinct={}, L=[{:.3},{:.3}]",
+            name,
+            width,
+            height,
+            visible_ratio * 100.0,
+            distinct_rgb.len(),
+            min_lum,
+            max_lum
+        );
+    }
+}
+
+#[test]
+fn test_visual_antivga_and_render_contracts() {
+    let root = use_repo_config();
+    let bar_src = std::fs::read_to_string(root.join("bar.luau")).expect("bar.luau");
+    let control_center_src =
+        std::fs::read_to_string(root.join("overlays/ControlCenter.luau")).expect("ControlCenter.luau");
+    let osd_src = std::fs::read_to_string(root.join("overlays/OSD.luau")).expect("OSD.luau");
+
+    let mut engine = HeadlessEngine::new().expect("HeadlessEngine");
+    engine.runtime.eval_code(SAMPLE_SERVICES).expect("serviços de amostra");
+
+    for dark in [true, false] {
+        engine
+            .runtime
+            .eval_code(&format!(
+                "Zenith.Storage.set(\"appearance.palette\", \"zenith\") \
+                 Zenith.Storage.set(\"appearance.darkMode\", {})",
+                dark
+            ))
+            .expect("configurar paleta e modo");
+        engine.runtime.clear_module_cache();
+
+        let bar_buf = engine.render_to_buffer(&bar_src, 1366, 44).expect("render bar");
+        assert_render_contracts("bar", dark, 1366, 44, &bar_buf);
+
+        for (name, src) in [
+            ("ControlCenter", control_center_src.as_str()),
+            ("OSD", osd_src.as_str()),
+        ] {
+            engine.runtime.clear_module_cache();
+            let node = engine.runtime.eval_ui(src).unwrap_or_else(|e| panic!("{}: {:?}", name, e));
+            let meta = node.window_meta().expect("overlay declara Zenith.Window");
+            let (w, h) = (meta.width.unwrap_or(400), meta.height.unwrap_or(300));
+            let buf = engine.render_to_buffer(src, w, h).expect("render overlay");
+            assert_render_contracts(name, dark, w, h, &buf);
+        }
+    }
 }

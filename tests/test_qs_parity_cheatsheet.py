@@ -16,8 +16,8 @@ def test_cheatsheet():
     src = read("CheatSheet.luau")
     assert src.startswith("--!strict")
     assert "Overlay.window(" in src and "Overlay.register(" in src
-    # Fonte real: hyprctl -j binds por argv
-    assert re.search(r'Zenith\.spawn\("hyprctl",\s*\{\s*"-j",\s*"binds"\s*\}', src), "atalhos de hyprctl -j binds"
+    # Fonte real: serviço nativo HyprKeybinds (sem spawn hyprctl)
+    assert "HyprKeybinds" in src, "atalhos via Zenith.Services.HyprKeybinds"
     assert "parse_hyprctl_binds" in src
     # Amostra só na prévia: fora dela, sem binds -> lista vazia (estado de carregamento)
     block = src[src.index('if active_cat == "hyprland" then'):]

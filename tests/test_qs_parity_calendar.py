@@ -152,7 +152,7 @@ class TestQSParityCalendarAndMedia(unittest.TestCase):
         self.assertIn("media_next", self.media_text)
         self.assertIn("media_loop", self.media_text)
         self.assertIn("media_copy_info", self.media_text)
-        self.assertIn("wl-copy", self.media_text)
+        self.assertIn('Zenith.action("copy:"', self.media_text)
         self.assertIn("media_lyrics_toggle", self.media_text)
         self.assertIn("media_vol_shortcut", self.media_text)
         self.assertIn("media_lyrics_box", self.media_text)

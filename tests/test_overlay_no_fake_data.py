@@ -123,11 +123,11 @@ class TestOverlayNoFakeData(unittest.TestCase):
         )
 
     def test_media_and_translator_safe_clipboard(self):
-        """Media.luau and Translator.luau must not execute bash with wl-copy; use direct wl-copy spawn."""
+        """Media.luau uses native copy: action and Translator.luau avoids bash with wl-copy."""
         # Media.luau
         self.assertNotIn('"bash", { "-c", "printf \'%s\' \\"$1\\" | wl-copy"', self.media_src)
-        self.assertIn('Zenith.spawn("wl-copy", { "--", text })', self.media_src)
-        self.assertIn('Zenith.spawn("wl-copy", { "--", txt })', self.media_src)
+        self.assertIn('Zenith.action("copy:" .. text)', self.media_src)
+        self.assertIn('Zenith.action("copy:" .. txt)', self.media_src)
 
         # Configurable player command documented as full user command
         self.assertIn("Comando completo fornecido pelo usuário", self.media_src)

@@ -180,3 +180,50 @@ fn test_headless_render_buffer_memory_stability() {
         rss_delta
     );
 }
+
+#[test]
+fn test_theme_switch_and_svg_icons_memory_stability() {
+    let _lock = MEMORY_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+    let root = zenith_tests::use_repo_config();
+    let bar_src = std::fs::read_to_string(root.join("bar.luau")).expect("bar.luau");
+    let mut engine = HeadlessEngine::new().expect("Failed to initialize HeadlessEngine");
+
+    // Warmup 4 cycles (2 dark, 2 light)
+    for i in 0..4 {
+        let dark = i % 2 == 0;
+        engine
+            .runtime
+            .eval_code(&format!("Zenith.Storage.set(\"appearance.darkMode\", {})", dark))
+            .expect("Set darkMode warmup");
+        engine.runtime.clear_module_cache();
+        let buf = engine.render_to_buffer(&bar_src, 1366, 44).expect("Warmup render failed");
+        assert_eq!(buf.len(), 1366 * 44 * 4);
+    }
+
+    let (initial_rss, _) = read_self_memory();
+
+    for i in 0..30 {
+        let dark = i % 2 == 0;
+        engine
+            .runtime
+            .eval_code(&format!("Zenith.Storage.set(\"appearance.darkMode\", {})", dark))
+            .expect("Set darkMode cycle");
+        engine.runtime.clear_module_cache();
+        let buf = engine.render_to_buffer(&bar_src, 1366, 44).expect("Cycle render failed");
+        assert_eq!(buf.len(), 1366 * 44 * 4);
+    }
+
+    let (final_rss, _) = read_self_memory();
+    let rss_delta = final_rss - initial_rss;
+
+    println!(
+        "Theme Switch & SVG Icons (30 cycles) -> VmRSS: {:.2} MB -> {:.2} MB (Δ: {:+.2} MB)",
+        initial_rss, final_rss, rss_delta
+    );
+
+    assert!(
+        rss_delta < 20.0,
+        "Theme switch / SVG icon cache memory delta ({:.2} MB) exceeded 20.0 MB threshold",
+        rss_delta
+    );
+}

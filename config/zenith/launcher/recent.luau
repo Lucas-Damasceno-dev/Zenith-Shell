@@ -21,65 +21,6 @@ local SAMPLE_PROJECTS = {
 }
 Recent.SAMPLE_PROJECTS = SAMPLE_PROJECTS
 
-local PYTHON_RECENT_FILES = [[
-import os, sys, urllib.parse, xml.etree.ElementTree as ET
-xbel = os.path.expanduser('~/.local/share/recently-used.xbel')
-term = sys.argv[1].lower() if len(sys.argv) > 1 else ''
-max_items = 30
-if not os.path.exists(xbel): sys.exit(0)
-try:
-    tree = ET.parse(xbel)
-    items = []
-    for bm in tree.getroot().findall('bookmark'):
-        href = bm.get('href', '')
-        v = bm.get('visited', bm.get('modified', ''))
-        if href.startswith('file:///'):
-            p = urllib.parse.unquote(href[7:])
-            items.append((v, p))
-    items.sort(key=lambda x: x[0], reverse=True)
-    c = 0
-    for _, p in items:
-        if not os.path.exists(p): continue
-        if term and term not in os.path.basename(p).lower(): continue
-        print(p)
-        c += 1
-        if c >= max_items: break
-except Exception: pass
-]]
-
-local PYTHON_RECENT_PROJECTS = [[
-import os, sys
-term = sys.argv[1].lower() if len(sys.argv) > 1 else ''
-home = os.path.expanduser('~')
-roots = [os.path.join(home, 'Documents'), '/etc/nixos', os.path.join(home, '.local/state/agy-delegate/worktrees')]
-projs = []
-seen = set()
-def check(p):
-    if p in seen: return
-    g = os.path.join(p, '.git')
-    if os.path.isdir(g) or os.path.isfile(g):
-        seen.add(p)
-        if not term or term in p.lower():
-            try: m = os.stat(p).st_mtime
-            except OSError: m = 0
-            projs.append((m, p))
-for r in roots:
-    if not os.path.isdir(r): continue
-    check(r)
-    for root, dirs, _ in os.walk(r, followlinks=False):
-        rel = os.path.relpath(root, r)
-        d = 0 if rel == '.' else rel.count(os.sep) + 1
-        if d >= 4:
-            dirs.clear()
-            continue
-        if '.git' in dirs:
-            check(root)
-            dirs.remove('.git')
-projs.sort(key=lambda x: x[0], reverse=True)
-for _, p in projs[:30]:
-    print(p)
-]]
-
 local function split_lines(raw: string): { string }
     local lines: { string } = {}
     for line in string.gmatch(raw, "[^\r\n]+") do
@@ -116,20 +57,8 @@ function Recent.get_recent_files(query: string, is_preview: boolean): { string }
                     return nil
                 end)
             else
-                local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_FILES, query }, 3000)
-                p:andThen(function(res: any): any
-                    Store.set("ephemeral:launcher.rf_fetching", false)
-                    if res and type(res.stdout) == "string" then
-                        local parsed = split_lines(res.stdout)
-                        Store.set("ephemeral:launcher.recent_files", parsed)
-                    else
-                        Store.set("ephemeral:launcher.recent_files", {})
-                    end
-                    return nil
-                end):catch(function(_err: any): any
-                    Store.set("ephemeral:launcher.rf_fetching", false)
-                    return nil
-                end)
+                Store.set("ephemeral:launcher.rf_fetching", false)
+                Store.set("ephemeral:launcher.recent_files", {})
             end
         end
     end
@@ -204,20 +133,8 @@ function Recent.get_recent_projects(query: string, is_preview: boolean): { strin
                     return nil
                 end)
             else
-                local p = Zenith.spawn("python3", { "-c", PYTHON_RECENT_PROJECTS, query }, 3000)
-                p:andThen(function(res: any): any
-                    Store.set("ephemeral:launcher.rp_fetching", false)
-                    if res and type(res.stdout) == "string" then
-                        local parsed = split_lines(res.stdout)
-                        Store.set("ephemeral:launcher.recent_projects", parsed)
-                    else
-                        Store.set("ephemeral:launcher.recent_projects", {})
-                    end
-                    return nil
-                end):catch(function(_err: any): any
-                    Store.set("ephemeral:launcher.rp_fetching", false)
-                    return nil
-                end)
+                Store.set("ephemeral:launcher.rp_fetching", false)
+                Store.set("ephemeral:launcher.recent_projects", {})
             end
         end
     end

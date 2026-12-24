@@ -60,7 +60,7 @@ class TestQSParityNotif(unittest.TestCase):
         self.assertIn("media_shuffle", self.media_text)
         self.assertIn("media_loop", self.media_text)
         self.assertIn("media_copy_info", self.media_text)
-        self.assertIn("wl-copy", self.media_text)
+        self.assertIn('Zenith.action("copy:"', self.media_text)
         self.assertIn("media_vol_shortcut", self.media_text)
         self.assertIn("Overlay.meter", self.media_text)
         self.assertIn("fmt_time", self.media_text)

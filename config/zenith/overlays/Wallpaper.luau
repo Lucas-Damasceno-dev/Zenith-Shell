@@ -114,81 +114,6 @@ local SAMPLE_WALLPAPERS: { WallpaperItem } = {
     },
 }
 
--- Python parser compacto para extrair catálogo com altíssima velocidade e emitir TSV
-local PYTHON_CATALOG_FETCHER = [[
-import os, sys, json
-
-home = os.path.expanduser('~')
-wp_dir = os.path.expanduser(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].strip() else os.path.join(home, '.local/share/wallpapers')
-cache_dir = os.path.join(home, '.cache/wallpaper')
-cat_file = os.path.join(cache_dir, 'catalog.json')
-fav_file = os.path.join(cache_dir, 'favorites.log')
-curr_link = os.path.join(cache_dir, 'current-media')
-
-current = ''
-if os.path.islink(curr_link):
-    try: current = os.path.realpath(curr_link)
-    except Exception: pass
-
-favs = set()
-if os.path.exists(fav_file):
-    try:
-        with open(fav_file) as f:
-            favs = set(l.strip() for l in f if l.strip())
-    except Exception: pass
-
-wallpapers = []
-if os.path.exists(cat_file):
-    try:
-        with open(cat_file) as f:
-            data = json.load(f)
-            wallpapers = data.get('wallpapers', [])
-            if not current:
-                current = data.get('current', '')
-    except Exception: pass
-
-if not wallpapers and os.path.isdir(wp_dir):
-    valid = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm')
-    for root, _, files in os.walk(wp_dir):
-        for fn in files:
-            if fn.lower().endswith(valid):
-                fp = os.path.join(root, fn)
-                is_fav = (fp in favs or '/favorites/' in fp)
-                cat = 'other'
-                l = fn.lower()
-                if l.endswith(('.mp4', '.webm', '.gif')): cat = 'live'
-                elif 'bing' in l: cat = 'bing'
-                elif any(k in l for k in ('konachan', 'anime', 'danbooru', 'yande', 'wh_')): cat = 'anime'
-                wallpapers.append({
-                    'path': fp,
-                    'thumb': fp,
-                    'name': fn,
-                    'title': fn.replace('_', ' ').replace('%20', ' '),
-                    'favorite': is_fav,
-                    'category': cat,
-                    'isVideo': cat == 'live',
-                    'size': os.path.getsize(fp) if os.path.exists(fp) else 0
-                })
-
-# Header line: current path
-print('CURRENT\t' + (current or ''))
-
-# Entries lines
-for it in wallpapers:
-    p = it.get('path', '')
-    t = it.get('thumb', '') or p
-    nm = it.get('name', '')
-    ti = it.get('title', nm) or nm
-    ti = ti.replace('\t', ' ').replace('\n', ' ')
-    nm = nm.replace('\t', ' ').replace('\n', ' ')
-    fav = '1' if (it.get('favorite') or p in favs or '/favorites/' in p) else '0'
-    cat = it.get('category', 'other')
-    is_curr = '1' if (current and (p == current or os.path.basename(p) == os.path.basename(current))) else '0'
-    is_vid = '1' if (it.get('isVideo') or cat == 'live') else '0'
-    sz = str(it.get('size', 0))
-    print(f'{p}\t{t}\t{ti}\t{nm}\t{fav}\t{cat}\t{is_curr}\t{is_vid}\t{sz}')
-]]
-
 local function expand_home(path: string): string
     local home = (if type(Zenith.env) == "function" then Zenith.env("HOME") else nil)
         or ("/home/" .. tostring(if type(Zenith.user) == "function" then Zenith.user() else "user"))
@@ -290,76 +215,7 @@ local function fetch_wallpapers()
         end)
         return
     end
-    local p = Zenith.spawn("python3", { "-c", PYTHON_CATALOG_FETCHER, wp_dir }, 5000)
-    p:andThen(function(res: any): any
-        Store.set(FETCHING_KEY, false)
-        if not res or type(res.stdout) ~= "string" then
-            return nil
-        end
-
-        local items: { WallpaperItem } = {}
-        local current_path = ""
-        local total_c = 0
-        local fav_c = 0
-        local bing_c = 0
-        local anime_c = 0
-        local live_c = 0
-
-        for line in string.gmatch(res.stdout, "[^\r\n]+") do
-            if string.sub(line, 1, 8) == "CURRENT\t" then
-                current_path = string.sub(line, 9)
-            else
-                local parts = string.split(line, "\t")
-                if #parts >= 9 then
-                    local p_path = parts[1]
-                    local p_thumb = parts[2]
-                    local p_title = parts[3]
-                    local p_name = parts[4]
-                    local p_fav = parts[5] == "1"
-                    local p_cat = parts[6]
-                    local p_curr = parts[7] == "1"
-                    local p_vid = parts[8] == "1"
-                    local p_sz = tonumber(parts[9]) or 0
-
-                    if p_curr and current_path == "" then
-                        current_path = p_path
-                    end
-
-                    total_c += 1
-                    if p_fav then fav_c += 1 end
-                    if p_cat == "bing" then bing_c += 1
-                    elseif p_cat == "anime" then anime_c += 1
-                    elseif p_cat == "live" or p_vid then live_c += 1 end
-
-                    table.insert(items, {
-                        path = p_path,
-                        thumb = p_thumb,
-                        title = p_title,
-                        name = p_name,
-                        favorite = p_fav,
-                        category = p_cat,
-                        isCurrent = p_curr,
-                        isVideo = p_vid,
-                        size = p_sz,
-                    })
-                end
-            end
-        end
-
-        Store.set(LIST_KEY, items)
-        if current_path ~= "" then
-            Store.set(CURRENT_KEY, current_path)
-        end
-        Store.set(TOTAL_KEY, total_c)
-        Store.set(FAV_COUNT_KEY, fav_c)
-        Store.set(BING_COUNT_KEY, bing_c)
-        Store.set(ANIME_COUNT_KEY, anime_c)
-        Store.set(LIVE_COUNT_KEY, live_c)
-        return nil
-    end):catch(function(_err: any): any
-        Store.set(FETCHING_KEY, false)
-        return nil
-    end)
+    Store.set(FETCHING_KEY, false)
 end
 
 -- Ações de controle com random-wallpaper.sh
@@ -474,8 +330,10 @@ local function open_wallpaper_folder()
 end
 
 local function copy_current_path(path: string)
-    if Overlay.is_preview() then return end
-    pcall(Zenith.spawn, "wl-copy", { path }, 3000)
+    if Overlay.is_preview() or path == "" then return end
+    if type(Zenith.action) == "function" then
+        Zenith.action("copy:" .. path)
+    end
 end
 
 -- Atalhos de teclado no overlay
