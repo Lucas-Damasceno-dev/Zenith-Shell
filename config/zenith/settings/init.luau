@@ -21,12 +21,12 @@ local SAVE_MSG_KEY = "ephemeral:settings.footer_save_msg"
 -- Domínios do rail lateral (Tríade: Folha Flutuante + 6 Domínios + Sublista + Árvore e Widgets)
 type DomainDef = { id: string, icon: string, label: string, rail_label: string?, default_cat: string }
 local DOMAINS: { DomainDef } = {
-    { id = "visual", icon = "󰏘", label = "Visual", default_cat = "home" },
-    { id = "barra", icon = "󰘵", label = "Barra & Dock", rail_label = "Barra", default_cat = "bar" },
-    { id = "paineis", icon = "󰕮", label = "Painéis & Tela", rail_label = "Painéis", default_cat = "desktop" },
-    { id = "widgets", icon = "󰀻", label = "Widgets", default_cat = "clock" },
-    { id = "hypr", icon = "", label = "Hyprland", rail_label = "Hypr", default_cat = "hyprland" },
-    { id = "system", icon = "󰒓", label = "Sistema", default_cat = "system" },
+    { id = "visual", icon = "palette", label = "Visual", default_cat = "home" },
+    { id = "barra", icon = "panel_top", label = "Barra & Dock", rail_label = "Barra", default_cat = "bar" },
+    { id = "paineis", icon = "sliders", label = "Painéis & Tela", rail_label = "Painéis", default_cat = "desktop" },
+    { id = "widgets", icon = "grid", label = "Widgets", default_cat = "clock" },
+    { id = "hypr", icon = "window", label = "Hyprland", rail_label = "Hypr", default_cat = "hyprland" },
+    { id = "system", icon = "settings", label = "Sistema", default_cat = "system" },
 }
 
 local CAT_DOMAIN: { [string]: string } = {
@@ -644,7 +644,7 @@ local function Settings()
                 Store.undo()
             end,
             children = {
-                Zenith.Text({ text = "󰕌", font_size = Theme.font.title, color = Theme.primary }),
+                Icons.node("undo", Theme.font.title, Theme.primary),
                 Zenith.Text({ text = "Desfazer: " .. undo_label, font_size = Theme.font.caption, font_weight = "bold", color = Theme.text, truncate = true }),
             },
         }))
@@ -668,11 +668,11 @@ local function Settings()
             on_click = function()
                 Store.redo()
             end,
-            children = { Zenith.Text({ text = "󰑎", font_size = Theme.font.title, color = Theme.primary }) },
+            children = { Icons.node("redo", Theme.font.title, Theme.primary) },
         }))
     end
     if active and page_modified > 0 then
-        table.insert(header_actions, C.confirm_button("settings_reset_page_btn", "󰑓", string.format("Restaurar (%d)", page_modified), function()
+        table.insert(header_actions, C.confirm_button("settings_reset_page_btn", "refresh", string.format("Restaurar (%d)", page_modified), function()
             Registry.reset(active)
         end))
     end
@@ -858,7 +858,7 @@ local function Settings()
                                                 border_radius = Theme.radius.md,
                                                 hover_border_color = Theme.alpha(Theme.outline, 0.45),
                                                 children = {
-                                                    Zenith.Text({ text = "󰍉", font_size = Theme.font.label, color = if query ~= "" then Theme.primary else Theme.text_muted }),
+                                                    Icons.node("search", Theme.font.label, if query ~= "" then Theme.primary else Theme.text_muted),
                                                     Zenith.TextInput({
                                                         id = "settings_search_input",
                                                         placeholder = "Buscar…",
@@ -887,7 +887,7 @@ local function Settings()
                                                         on_click = function()
                                                             Store.set(SEARCH_KEY, "")
                                                         end,
-                                                        children = { Zenith.Text({ text = "󰅖", font_size = Theme.font.caption, color = Theme.text_muted }) },
+                                                        children = { Icons.node("close", Theme.font.caption, Theme.text_muted) },
                                                     }) else Zenith.Box({ width = 0, height = 0 }),
                                                 },
                                             }),

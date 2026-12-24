@@ -11,7 +11,7 @@
 [![Memory](https://img.shields.io/badge/Memory-~21_MB_RSS_(SHM)-brightgreen.svg)](#-desempenho-medido)
 [![Luau](https://img.shields.io/badge/Luau-strict_0_erros-blue.svg)](#-testes--verificação-contínua)
 
-**Zenith-Shell** é uma engine e shell de desktop para Wayland (otimizada para Hyprland), em Rust com UI declarativa em Luau. A shell clean slate traz barra com 15 formatos e 28 widgets, launcher, dock, menu de configurações e 35+ overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard, central de controle, monitor do sistema, dispositivos USB, exposé, scratchpad...), com hot-reload, pipeline gráfico dual EGL/GLES 3.0 por padrão em sessões com GPU real (`auto`) com fallback automático para SHM `tiny-skia` (~21 MB VmRSS em headless/CPU; `ZENITH_RENDERER=shm|gpu`), telemetria 100% real (zero mocks falsos em produção) e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
+**Zenith-Shell** é uma engine e shell de desktop para Wayland (multi-compositor: Hyprland, Sway e Niri; otimizada para Hyprland), em Rust com UI declarativa em Luau. A release **v0.4.0** entrega a shell clean slate com **15 formatos** estáveis e **29 widgets** (28 widgets de status + `app_launcher`), Identidade Visual v1.0 (**Matte Velvet · Rounded 2.0px · Sextante**), launcher, dock, menu de configurações e 35+ overlays (calendário, mídia, mixer, energia, notificações, OSD, clipboard, central de controle, monitor do sistema, dispositivos USB, exposé, scratchpad...), com hot-reload, pipeline gráfico dual EGL/GLES 3.0 por padrão em sessões com GPU real (`auto`) com fallback automático para SHM `tiny-skia` (~21 MB VmRSS em headless/CPU; `ZENITH_RENDERER=shm|gpu`), telemetria 100% real (zero mocks falsos em produção), zero-subprocess `python3`/`hyprctl` em `config/zenith/` e zero Qt/Electron. Números de memória/latência: ver [Desempenho medido](#-desempenho-medido).
 
 </div>
 
@@ -21,12 +21,14 @@
 
 - ⚡ **Engine Rust (v3) & Luau:** hot-reload por inotify/IPC, sinais reativos (`Zenith.signal`, `Zenith.effect`) e persistência em duas camadas (`config.json` declarativo + overrides de runtime em `storage.json`).
 - 🛡️ **VM Luau com limites:** heap limitado (128 MB) e orçamento de execução por entrada (1 s): um loop infinito num widget é interrompido em vez de congelar a shell (`pcall` não suprime). A stdlib Luau não tem `io`/`os.execute`; `Zenith.exec` é a capacidade explícita de spawn.
-- 📐 **15 Formatos da Barra:** 11 normativos (`quickshell` como padrão, `continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + 4 experimentais (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` ([`CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md)).
-- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, 28 widgets (workspaces, visão geral, janela, barra de tarefas, mídia, notificações, relógio, pomodoro, clima, utilidades, privacidade, kdeconnect, bandeja, usb, clipboard, telemetria, disco, rede, volume, bateria, brilho, bluetooth, teclado, estado do sistema, gravação, cafeína, central de controle, energia — além de suporte a N widgets personalizados `custom_<n>`) organizados em **6 domínios balanceados** (`Visual`, `Barra & Dock`, `Painéis & Tela`, `Widgets`, `Hyprland`, `Sistema`) com 45 páginas dedicadas em `settings/pages/` (incl. `Início`, `Superfícies & Vidro`, `Movimento`, `Área de Trabalho`, `Painéis Laterais`, `Bolhas & OSD`, `Ilha Dinâmica`, `Janelas & Ferramentas`, `Monitores` e `windowrulev2`) ou genérica (`C.auto_page`) e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca profunda, resumo de modificações, restauração por página, modo Baixo Consumo / Reduced Motion, perfis nomeados, desfazer/refazer e arrastar-e-soltar.
+- 📐 **15 Formatos da Barra (15 presets estáveis):** todos os 15 presets têm status estável (`status = "stable"`): os 11 normativos originais (`quickshell` como padrão, `continuous`, `floating`, `island`, `compact`, `split_islands`, `segmented`, `corner_hud`, `notch_hugger`, `asymmetric`, `autohide_dock`) + os 4 experimentais promovidos para `stable` (`caelestia`, `split_notches`, `bezel_concave`, `bezel_rails`), renderizados por `shape` ([`CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md)).
+- 🧩 **Clean Slate Settings-First:** 3 seções × 3 vagas, **29 widgets** (28 widgets de status + `app_launcher`: workspaces, visão geral, janela, barra de tarefas, mídia, notificações, relógio, pomodoro, clima, utilidades, privacidade, kdeconnect, bandeja, usb, clipboard, telemetria, disco, rede, volume, bateria, brilho, bluetooth, teclado, estado do sistema, gravação, cafeína, central de controle, energia — além de suporte a N widgets personalizados `custom_<n>`) organizados em **6 domínios balanceados** (`Visual`, `Barra & Dock`, `Painéis & Tela`, `Widgets`, `Hyprland`, `Sistema`) com 45 páginas dedicadas em `settings/pages/` (incl. `Início`, `Superfícies & Vidro`, `Movimento`, `Área de Trabalho`, `Painéis Laterais`, `Bolhas & OSD`, `Ilha Dinâmica`, `Janelas & Ferramentas`, `Monitores` e `windowrulev2`) ou genérica (`C.auto_page`) e opções comuns (fundo, tooltip, ações de clique, ordem na vaga). Menu derivado de registros, com busca profunda, resumo de modificações, restauração por página, modo Baixo Consumo / Reduced Motion, perfis nomeados, desfazer/refazer e arrastar-e-soltar.
 - 🪟 **Overlays declarativos & Slots Independentes (`OSD` + `DesktopCanvas`):** cada overlay declara sua `Zenith.Window` (âncora, tamanho, camada, teclado, foco, `auto_close_ms`), com aliases amigáveis (`AudioPopup` → `Audio`, `PowerMenu` → `Power`, etc.). `OSD` e `Toast` rodam no slot dedicado `zenith-osd` (`Layer::Overlay`, `KeyboardInteractivity::None`), e `DesktopCanvas` roda no slot persistente `self.desktop` (`Layer::Bottom`, `KeyboardInteractivity::None`), nunca fechando ao abrir `Launcher`, `Settings` ou outros popups.
 - 🚀 **Pipeline Gráfico Dual Standalone (`zenith-render`):** Por padrão (`auto`) utiliza aceleração por hardware via Wayland EGL + OpenGL ES 3.0 (`glow` + SDF shaders com gradiente linear/radial e micro-bevel especular + Texture Atlas + `ImageCache` com `object_fit` e recorte arredondado + `eglSwapBuffersWithDamageEXT/KHR`) em sessões com GPU real, com fallback automático para o rasterizador SHM em CPU (`tiny-skia` + `cosmic-text`, ~21 MB VmRSS) em ambientes headless/pixman ou via `ZENITH_RENDERER=shm`. Suporta cursor UTF-8 posicional de 2px, retângulo de seleção, passe flutuante de tooltips, `DamageRing` incremental por superfície e blur Dual-Kawase nativo do compositor via `layerrule` (`zenith-bar`, `zenith-popup-.*`, `zenith-osd`, `zenith-dock`).
 - 🔍 **Telemetria Honesta & Serviços Standalone:** Bandeja SNI completa (assume `org.kde.StatusNotifierWatcher` standalone na sessão D-Bus quando livre ou anexa-se como `StatusNotifierHost`, limpa clientes via `NameOwnerChanged`, converte `IconPixmap` ARGB32 em PNG RGBA8 `0700` e respeita `ItemIsMenu`), clima confiável via **Open-Meteo HTTPS** (geocoding + códigos WMO `0..99`, fallback Feira de Santana), rede (`NetworkService`), áudio (`AudioService`), janelas (`HyprlandService`) e clipboard retornam estados reais — dados demonstrativos existem apenas em `Overlay.is_preview()` e fixtures de teste.
-- 🎨 **Identidade Visual v1.0 & Cores Dinâmicas ([`docs/DESIGN.md`](docs/DESIGN.md)):** Superfície **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais próprios **Rounded 2.0px** (`core/icons.luau` via `resvg`) com emblema **Zênite de Sextante Orgânico**, e motor cromático dinâmico **`palette = "zenith"`** integrado ao **Matugen** (temperatura contínua pelo matiz + intensidade Sóbrio↔Vivo pela saturação do wallpaper + proteção **Anti-VGA** no modo claro `L ≤ 0.862`), com recarga automática via `theme_watcher`.
+- 🎨 **Identidade Visual v1.0 & Cores Dinâmicas ([`docs/DESIGN.md`](docs/DESIGN.md)):** Superfície **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), biblioteca vetorial própria **Rounded 2.0px** (`core/icons.luau` via `resvg`: **148 SVGs**, **301 entradas** no `GLYPH_BRIDGE`, **12 overlays diários migrados** — 15 arquivos em `overlays/` usam `Icons.*`), emblema **Zênite de Sextante Orgânico** (`S2`) e motor cromático dinâmico **`palette = "zenith"`** integrado ao **Matugen** (temperatura contínua pelo matiz + intensidade Sóbrio↔Vivo pela saturação do wallpaper + proteção **Anti-VGA** no modo claro `L ≤ 0.862`), com recarga automática via `theme_watcher`.
+- 🧹 **Zero-Subprocess em `config/zenith/` (v0.4.0):** catálogos e utilitários migrados para serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`) sem spawns de `python3`/`hyprctl`, letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de dados via `copy:`/`open:` (argv, sem shell).
+- 🌐 **Multi-Compositor (v0.4.0):** `WindowAction` em [`crates/zenith-services/src/compositor.rs`](crates/zenith-services/src/compositor.rs) abstrai ações de janela (`CloseActive`, `ToggleFloating`, `ToggleFullscreen`, `MoveToWorkspace`) para **Hyprland**, **Sway** e **Niri**, com degradação graciosa nas Configurações quando `supports_hypr_config = false`.
 - 🔍 **Launcher Inteligente & Editor Interativo:** Busca rápida de aplicativos XDG com fuzzy search, navegação por teclado e editor de texto multilinhas integrado em `zenith-layout` com cursor, seleção e histórico undo/redo.
 - 🖥️ **Multi-Monitor:** uma barra por monitor ou só no primário (`bar.monitor_mode`), recriada em runtime ao mudar camada/modo; tracking de janelas via `zwlr_foreign_toplevel_manager_v1` e DPMS.
 - 🔒 **Lock:** `ext-session-lock-v1` com `SecurePasswordBuffer` e `LockoutManager`; sem o protocolo, delega a `loginctl lock-session` (hypridle/hyprlock) em vez de falhar em silêncio.
@@ -51,18 +53,18 @@ Zenith-Shell/
 │   ├── zenith/                 # Nova Arquitetura Limpa Luau (Clean Slate / Settings-First)
 │   │   ├── bar.luau            # Entrypoint direto da barra de status
 │   │   ├── settings.luau       # Entrypoint direto para a janela de configurações
-│   │   ├── bar/                # Orquestrador (shape do preset), catálogo de 15 formatos e 28 widgets (+ custom_<n>)
+│   │   ├── bar/                # Orquestrador (shape do preset), catálogo de 15 formatos e 29 widgets (28 de status + app_launcher; + custom_<n>)
 │   │   │   ├── init.luau       # Montagem dos clusters (3 seções × 3 vagas)
-│   │   │   ├── formats.luau    # 11 presets normativos (padrão: quickshell) + 4 experimentais; Formats.apply em lote
+│   │   │   ├── formats.luau    # 15 presets estáveis (padrão: quickshell); Formats.apply em lote
 │   │   │   ├── widgets.luau    # Registro único de widgets (id, módulo, seção/vaga padrão)
-│   │   │   └── <widget>.luau   # clock, telemetry, workspaces, overview, window, taskbar, volume, network,
-│   │   │                       # battery, media, notifications, pomodoro, weather, utility, privacy,
+│   │   │   └── <widget>.luau   # app_launcher, clock, telemetry, workspaces, overview, window, taskbar, volume,
+│   │   │                       # network, battery, media, notifications, pomodoro, weather, utility, privacy,
 │   │   │                       # kdeconnect, tray, usb, clipboard, disk, brightness, bluetooth, keyboard,
 │   │   │                       # degraded, recorder, caffeine, control_center, power, custom
 │   │   ├── overlays/           # 35+ overlays (37 arquivos: Launcher, Settings, Calendar, Media, Audio, Power,
 │   │   │                       # Notifications, OSD, Clipboard, ControlCenter, SystemMonitor, USB, Expose...)
 │   │   ├── settings/           # registry (6 domínios, navegação única) + hub + components + 45 páginas em pages/
-│   │   ├── core/               # Store, ícones Rounded 2.0px + Sextante (`icons.luau`), tema Matte Velvet (`theme.luau`), overlay e primitivas UI
+│   │   ├── core/               # Store, ícones Rounded 2.0px (148 SVGs, 301 GLYPH_BRIDGE) + Sextante (`icons.luau`), tema Matte Velvet (`theme.luau`), overlay e primitivas UI
 │   │   ├── config.json         # Configuração declarativa (overrides de runtime ficam em storage.json)
 │   │   ├── zenith.d.luau       # Arquivo de definições do global Zenith (`just luau-check`)
 │   │   └── README.md           # Guia completo da arquitetura limpa da shell
@@ -73,7 +75,7 @@ Zenith-Shell/
 └── nix/home-manager.nix        # Módulo declarativo para Home Manager
 ```
 
-> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
+> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico `backup/zenith-luau-v1`.
 
 ---
 
@@ -97,6 +99,8 @@ zenith settings reload            # Recarrega o config.json do disco (também au
 zenith settings reset-defaults    # Descarta os overrides: volta exatamente ao config.json
 zenith eval <code>                # Avalia expressão Luau no daemon
 zenith repl                       # REPL Luau conectado ao daemon
+zenith doctor [--json]            # Diagnóstico de Wayland, compositor, config, fontes e ferramentas opcionais
+zenith init [dir] [--force]       # Bootstrap seguro de templates config/zenith no diretório alvo
 ```
 
 ---
@@ -200,7 +204,9 @@ nix flake check    # pacote + Luau strict + asserts estáticos (o mesmo roda no 
 
 O comportamento da shell é coberto no engine (`crates/zenith-runtime/src/tests.rs`): cada widget com
 serviços mockados, cada overlay com sua `Zenith.Window`, forma de cada preset, storage em duas camadas,
-limites da VM Luau. Layout real em `tests/tests/headless_suites.rs`.
+limites da VM Luau. Layout real em `tests/tests/headless_suites.rs`, contratos visuais Anti-VGA em
+`tests/tests/visual_snapshots.rs` (`test_visual_antivga_and_render_contracts`) e estabilidade de memória
+na troca de tema + ícones SVG em `tests/tests/memory_vmrss.rs` (`test_theme_switch_and_svg_icons_memory_stability`).
 
 ---
 

@@ -32,3 +32,6 @@ jobs:
 
       - name: Testes do workspace
         run: nix develop --command cargo test --workspace
+
+      - name: Contratos visuais Anti-VGA e estabilidade de memória (tema/SVG)
+        run: nix develop --command cargo test -p zenith-tests --test visual_snapshots --test memory_vmrss -- --nocapture

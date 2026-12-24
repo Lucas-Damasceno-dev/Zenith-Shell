@@ -212,6 +212,7 @@ local function build_output_row(o: any)
 end
 
 local function render(): { any }
+    local hypr_enabled = Shared.compositor().supports_hypr_config ~= false
     local pending = HyprApply.pending_entries()
     local pending_nodes: { any } = {}
     if #pending == 0 then
@@ -244,15 +245,15 @@ local function render(): { any }
                     C.button("btn_hypr_save_now", "󰆓", "Salvar", function()
                         HyprApply.save_overrides()
                     end, true),
-                    C.button("btn_hypr_apply_all", "󰑮", "Aplicar tudo", function()
+                    C.button("btn_hypr_apply_all", "󰑮", if hypr_enabled then "Aplicar tudo" else "Aplicar tudo (somente leitura)", if hypr_enabled then function()
                         HyprApply.apply_all()
-                    end),
+                    end else function() end),
                     C.button("btn_hypr_sync_from", "󰓦", "Importar do Hyprland", function()
                         HyprApply.sync_from_hyprland()
                     end),
-                    C.button("btn_hypr_reload_comp", "󰑓", "Recarregar", function()
+                    C.button("btn_hypr_reload_comp", "󰑓", if hypr_enabled then "Recarregar" else "Recarregar (somente leitura)", if hypr_enabled then function()
                         HyprApply.reload()
-                    end),
+                    end else function() end),
                     C.confirm_button("btn_hypr_reset_defaults", "󰦛", "Restaurar", function()
                         Store.reset("hyprland")
                         HyprApply.save_overrides()

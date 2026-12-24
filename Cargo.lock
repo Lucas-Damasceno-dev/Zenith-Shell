@@ -2505,7 +2505,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "calloop",
  "calloop-wayland-source",
@@ -2523,7 +2523,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "thiserror",
  "tracing",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-layout"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cosmic-text",
  "taffy",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-render"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cosmic-text",
  "glow",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "mlua",
@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-services"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "png",
@@ -2587,7 +2587,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-tests"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "zenith-wayland"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "calloop",
  "calloop-wayland-source",

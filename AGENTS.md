@@ -25,7 +25,7 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 2. **Zenith Shell (Configuração do Usuário em Luau):**
    - Localizada em [`config/zenith/`](config/zenith/).
    - Segue a **Nova Arquitetura Limpa (Clean Slate)**: estrutura rasa, reativa, orientada ao menu de configurações (*Settings-First*), sem código legado bloated.
-   - O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
+   - O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch histórico `backup/zenith-luau-v1`.
 
 ---
 
@@ -34,14 +34,14 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 ```text
 crates/
 ├── zenith-core/        # Tipos compartilhados, física de molas (Springs), KineticScroll, tratamento de erros
-├── zenith-services/    # Telemetria de hardware, áudio PipeWire, zbus (D-Bus), Compositor agnóstico (Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather, CAVA
+├── zenith-services/    # Telemetria de hardware, áudio PipeWire, zbus (D-Bus), Compositor agnóstico (`WindowAction`: Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather, CAVA
 ├── zenith-layout/      # Flexbox/Grid via Taffy 0.14, cosmic-text sizing, TextEditorEngine, bounded scrolling
 ├── zenith-render/      # Pipeline gráfico standalone (GLES 3.0 shader blur, tiny-skia SHM, texture atlas, image cache)
 ├── zenith-runtime/     # Luau VM (mlua), parser, security/lockout, sinais reativos (Zenith.signal), Storage (Zenith.Storage), async worker pool
 ├── zenith-wayland/     # SCTK 0.19, wlr-layer-shell, pointer, keyboard, gestures, monitor DPMS, headless test engine
 │                       # lib.rs = WaylandApp + init; impl por área: bar, autohide, dock, popup, osd, focus,
 │                       # draw (pipeline/damage), actions, session_lock (+PAM), protocols (Dispatch), handlers (SCTK)
-└── zenith-cli/         # Daemon binário principal, socket IPC UNIX, inotify watcher, inspeção de telemetria
+└── zenith-cli/         # Daemon binário principal, socket IPC UNIX, inotify watcher, `doctor`/`init` (`doctor.rs`), inspeção de telemetria
 ```
 
 ---
@@ -58,7 +58,7 @@ config/zenith/
 │
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas; desenha pelo `shape` do preset (nunca por id)
-│   ├── formats.luau        # 11 presets normativos (padrão: `quickshell`) + 4 experimentais (`status = "construction"`); Formats.apply
+│   ├── formats.luau        # 15 presets estáveis (padrão: `quickshell`; `status = "stable"`); Formats.apply
 │   ├── widgets.luau        # Registro: id, módulo, vaga padrão e `deps` (serviços); render memoizado por assinatura
 │   ├── common.luau         # Common.frame (moldura ÚNICA de todo widget), separator, tamanhos, serviços
 │   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
@@ -74,7 +74,7 @@ config/zenith/
 │   │                       # histórico undo/redo/batch; perfis (save/load/delete_profile)
 │   ├── actions.luau        # Catálogo de ações de clique (popup:toggle:X, media:, cmd:...) por widget
 │   ├── keys.luau           # Atalhos por overlay (Keys.on) sobre o gancho __zenith_on_key do engine
-│   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (SVG via resvg em cache) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (148 SVGs via resvg, 301 entradas GLYPH_BRIDGE) + emblema Sextante Orgânico (`Icons.emblem`)
 │   ├── theme.luau          # Papéis de cor + escalas + motor Matte Velvet Dinâmico Anti-VGA (`palette = "zenith"`); ver §4.3 Design System e docs/DESIGN.md
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter
 │   │                       # (segue bar.position; list = rolável com scroll_id; search = filtro em ephemeral:)
@@ -141,7 +141,7 @@ config/zenith/
 - **Documentação & Design Showcase (`docs/`):** [`docs/DESIGN.md`](docs/DESIGN.md) (identidade visual oficial v1.0: Matte Velvet Orgânico, Rounded 2.0px, Sextante Orgânico, motor cromático dinâmico Anti-VGA), [`docs/CONCAVE_BEZEL_SPEC.md`](docs/CONCAVE_BEZEL_SPEC.md) (geometria côncava) e `docs/design-showcase/` (catálogo HTML/JS interativo com 250 variações: 28×5 widgets, 20×5 popups, 5 launchers e 5 docks, validado por `tests/test_design_showcase.py`).
 
 ### 4.1. Catálogo de Presets da Barra (`bar/formats.luau`)
-Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. Normativos:
+Cada preset declara `shape`; `bar/init` (e `ScreenFrame`) desenham pela forma. **15 presets estáveis** (os 4 antigos experimentais — `caelestia`, `split_notches`, `bezel_concave`, `bezel_rails` — estão promovidos para `status = "stable"`):
 0. `quickshell` (bar, **padrão do `config.json`**): paridade com a barra da antiga shell Quickshell (`/etc/nixos`, branch
    `hyprland&&quickshell`): flutuante r16, gap 6, pílulas por widget. `styling_scope.auto_compact_width = 1366` liga o
    modo compacto em saídas com largura lógica ≤ 1366 px (Bar.qml `isCompactResolution`).
@@ -178,7 +178,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Vagas vazias:** não desenham nada; entre vagas com widget visível há respiro extra (`module_gap` + 4, caixa `<cluster>_slot_gap_<n>`); seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
 
 ### 4.3. Design System (`core/theme.luau`, `core/icons.luau`, `docs/DESIGN.md`)
-- **Identidade Visual v1.0:** **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais **Rounded 2.0px** (`core/icons.luau`, `viewBox 0 0 24 24`, `stroke-width=2.0`, `round/round` via `resvg`) e emblema oficial **Zênite de Sextante Orgânico** (`Icons.emblem`, usado por padrão em `bar/app_launcher.luau`, `overlays/LockScreen.luau` e `settings/`). Especificação completa em [`docs/DESIGN.md`](docs/DESIGN.md).
+- **Identidade Visual v1.0:** **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais **Rounded 2.0px** (`core/icons.luau`, `viewBox 0 0 24 24`, `stroke-width=2.0`, `round/round` via `resvg`: **148 SVGs**, **301 entradas** no `GLYPH_BRIDGE`, **12 overlays diários migrados** — 15 arquivos em `overlays/` usam `Icons.*`) e emblema oficial **Zênite de Sextante Orgânico (`S2`)** (`Icons.emblem`, usado por padrão em `bar/app_launcher.luau`, `overlays/LockScreen.luau` e `settings/`). Especificação completa em [`docs/DESIGN.md`](docs/DESIGN.md).
 - **Papéis de cor** (únicos nomes permitidos): `background`, `surface`, `surface_container_low`, `surface_variant` (cartões), `surface_container_high`, `primary`/`on_primary`, `primary_container` (seleção = destaque translúcido), `text`/`text_muted`, `border`/`outline`, `error`/`warning`/`success`.
 - **Fonte:** `appearance.palette` = `"zenith"` (**padrão — Matte Velvet Dinâmico**: deriva temperatura contínua pelo matiz + intensidade **Sóbrio↔Vivo** pela saturação do wallpaper via Matugen, com `appearance.tone = "auto"|"sober"|"vibrant"`, proteção **Anti-VGA** no Claro `L ≤ 0.862` e fallback Zenith Slate `216°`), `"matugen"` (M3 direto via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso. No modo claro, bordas cumprem WCAG 2.1 (contraste ≥ 3.0:1).
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.
@@ -217,7 +217,10 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Texto dinâmico sem dança:** número que muda (sinais `Cpu`/`Memory`, %, relógio) declara `width_template = "100%"`/`"00:00"` no `Text` — largura reservada pelo modelo; sem isso a pílula/cápsula muda de largura a cada tick. `apply_layout_animations` não anima variações ≤ `SNAP_PX` (2 px).
 - **Smoke de uso diário:** `just smoke` (sway headless + D-Bus isolados; todo overlay, notificação real, serviços nativos, log sem ERROR/panic). Rode antes de deploy de mudança de engine.
 - **Filhos opcionais:** `children = { if c then A else nil, B }` é válido: o parser (`ordered_child_tables`) percorre os índices em ordem e pula buracos (antes `sequence_values` parava no 1º `nil` e descartava B).
-- **Ações a partir de callbacks e timers:** função Luau em `on_click`/`on_right_click`, `Zenith.delay` ou `Promise:andThen` não abre popup com `Zenith.exec` (isso roda shell); use `Zenith.action("popup:toggle:X")` — o engine drena a fila tanto após cliques quanto após `poll_async_tasks` no event loop. Catálogos de arquivos/imagens usam `Zenith.Services` nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`) em vez de invocar `python3 -c`.
+- **Ações a partir de callbacks e timers:** função Luau em `on_click`/`on_right_click`, `Zenith.delay` ou `Promise:andThen` não abre popup com `Zenith.exec` (isso roda shell); use `Zenith.action("popup:toggle:X")` — o engine drena a fila tanto após cliques quanto após `poll_async_tasks` no event loop. Catálogos de arquivos/imagens usam `Zenith.Services` nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`) — zero-subprocess `python3`/`hyprctl` em `config/zenith/`. Letras em `overlays/Media.luau` usam `curl` + parser JSON/LRC puro em Luau e cópia segura usa `copy:`.
+- **CLI de Diagnóstico & Bootstrap (v0.4.0):** `zenith doctor [--json]` diagnostica sessão Wayland, compositor, config, fontes e ferramentas opcionais; `zenith init [dir] [--force]` faz bootstrap seguro dos templates de `config/zenith` (`crates/zenith-cli/src/doctor.rs`).
+- **Multi-Compositor (`WindowAction`, v0.4.0):** `CompositorService::dispatch_window_action(WindowAction)` (`CloseActive`, `ToggleFloating`, `ToggleFullscreen`, `MoveToWorkspace`) em [`crates/zenith-services/src/compositor.rs`](crates/zenith-services/src/compositor.rs) suporta Hyprland, Sway e Niri; nas Configurações, páginas exclusivas de Hyprland degradam graciosamente quando `supports_hypr_config = false`.
+- **Contratos Visuais Anti-VGA & Estabilidade de Memória (v0.4.0):** `test_visual_antivga_and_render_contracts` (`tests/tests/visual_snapshots.rs`) e `test_theme_switch_and_svg_icons_memory_stability` (`tests/tests/memory_vmrss.rs`) validam luminância Anti-VGA, contratos de renderização e ausência de vazamento em trocas repetidas de tema + ícones SVG.
 - **Cliques seguros e dados reais:** clique de widget nunca executa ação destrutiva direta (suspender, matar janela/processo) — abre o overlay que confirma (guarda: `tests/test_click_defaults.py`); fora de `Overlay.is_preview()` dado ausente vira `Overlay.empty`/"Carregando…", nunca amostra (`tests/test_overlay_no_fake_data.py`); todo controle das Configurações tem consumidor (`tests/test_settings_options_wired.py`).
 - **Prévia de overlay:** overlays chamam `Overlay.register(nome, construtor)`; `C.overlay_preview` renderiza o cartão (sem `Zenith.Window`) com `Overlay.is_preview()` = true — use dados de amostra e **ações inertes** (Energia não pode suspender a partir da prévia).
 - **Regras:** sem hex fixo fora de `core/theme` (texto sobre `primary` = `Theme.on_primary`); widgets da barra só via `Common.frame`; overlays só via `Overlay.*`; páginas via `settings/components`. Revise visualmente com `just snapshots` (PNG por preset e overlay, serviços com dados fixos).

@@ -210,8 +210,20 @@
   --shadow-aurora: 0 0 24px rgba(56, 189, 248, 0.35);
 }
 
-/* Constantes Geométricas & Escalas */
+/* Constantes Geométricas, Matte Velvet v1.0 & Escalas */
 :root {
+  --velvet-opacity: 0.96;
+  --velvet-bg: #12141a;
+  --velvet-surface-low: #161920;
+  --velvet-surface: #1b1f27;
+  --velvet-surface-variant: #252a34;
+  --velvet-surface-high: #303643;
+  --velvet-border: #3d4554;
+  --velvet-radius-overlay: 18px;
+  --velvet-radius-card: 16px;
+  --velvet-radius-tile: 14px;
+  --velvet-radius-pill: 9999px;
+
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -230,6 +242,16 @@
 
   --control-height: 32px;
   --control-height-sm: 26px;
+}
+
+/* Rampa Matte Velvet Anti-VGA para modo claro (L <= 0.862, sem #ffffff puro) */
+[data-theme="latte"] {
+  --velvet-bg: #c8cdd8;
+  --velvet-surface-low: #c1c7d3;
+  --velvet-surface: #d6dae2;
+  --velvet-surface-variant: #b8bfcc;
+  --velvet-surface-high: #a9b1c1;
+  --velvet-border: #7f899d;
 }
 
 /* --------------------------------------------------------------------------
@@ -334,14 +356,39 @@ body.zs-body {
 .zs-logo-mark {
   width: 38px;
   height: 38px;
-  border-radius: var(--radius-md);
-  background: var(--aurora);
-  color: var(--on-primary);
+  border-radius: var(--velvet-radius-tile, 14px);
+  background: var(--surface-variant);
+  border: 1px solid var(--border);
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--shadow-aurora);
+  box-shadow: var(--shadow-sm);
   flex-shrink: 0;
+}
+
+.zs-emblem-svg {
+  display: block;
+}
+
+.zs-emblem-fg {
+  stroke: var(--text);
+}
+
+.zs-emblem-accent {
+  stroke: var(--primary);
+}
+
+.zs-emblem-cut {
+  fill: var(--surface-variant);
+}
+
+.zs-emblem-fg-fill {
+  fill: var(--text);
+}
+
+.zs-emblem-accent-fill {
+  fill: var(--primary);
 }
 
 .zs-brand-title {
@@ -363,6 +410,18 @@ body.zs-body {
   color: var(--primary);
   font-weight: 600;
   border: 1px solid var(--primary);
+}
+
+.zs-brand-version {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: var(--velvet-radius-pill, 9999px);
+  background: var(--surface-variant);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-weight: 500;
 }
 
 .zs-brand-subtitle {

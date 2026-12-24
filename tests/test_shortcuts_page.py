@@ -30,7 +30,7 @@ class TestShortcutsPage(unittest.TestCase):
         self.assertIn('module = "settings/pages/shortcuts"', reg, "shortcuts deve apontar para settings/pages/shortcuts")
         self.assertIn('breadcrumb = "Atalhos de Teclado"', reg, "breadcrumb incorreto")
         self.assertIn('label = "Atalhos"', reg, "label incorreto")
-        self.assertIn('icon = "󰌌"', reg, "ícone de teclado ausente")
+        self.assertIn('icon = "keyboard"', reg, "ícone de teclado ausente")
 
         # shortcuts deve vir antes de system no Registry.general
         pos_shortcuts = reg.find('id = "shortcuts"')

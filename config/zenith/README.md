@@ -1,6 +1,6 @@
 # Zenith Shell — Nova Arquitetura Limpa (Clean Slate)
 
-> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch git [`backup/zenith-luau-v1`](file:///home/lucas/Documents/03_Desenvolvimento/projects/personal/portfolio/desktop/Zenith-Shell).
+> **Snapshot de Segurança:** O código legado com os 140+ arquivos e widgets anteriores está 100% preservado no branch git `backup/zenith-luau-v1`.
 
 ---
 
@@ -28,18 +28,20 @@ config/zenith/
 │
 ├── bar/
 │   ├── init.luau           # Orquestrador: clusters × vagas, renderização guiada por `shape` do preset
-│   ├── formats.luau        # Catálogo: 10 presets normativos + 4 experimentais; Formats.apply (lote)
+│   ├── formats.luau        # Catálogo: 15 presets estáveis (padrão: quickshell); Formats.apply (lote)
 │   ├── widgets.luau        # Registro único (id, módulo, seção/vaga padrão), render isolado por pcall
 │   ├── common.luau         # Common.frame (moldura única dos widgets), separator, tamanhos, serviços
-│   ├── clock / telemetry / workspaces / window / volume / network / battery.luau
-│   ├── media / tray / bluetooth / brightness / keyboard / notifications / power.luau
-│   └── weather / clipboard / recorder / caffeine / disk.luau
+│   ├── custom.luau         # Widget personalizado: saída de comando (sh -c via Zenith.spawn), N instâncias
+│   └── <id>.luau           # 29 widgets: app_launcher, clock, telemetry, workspaces, overview, window,
+│                           # taskbar, volume, network, battery, media, tray, bluetooth, brightness,
+│                           # keyboard, notifications, pomodoro, power, weather, utility, privacy,
+│                           # kdeconnect, usb, clipboard, recorder, caffeine, disk, control_center, degraded
 │
 ├── core/
 │   ├── store.luau          # Store sobre Zenith.Storage (sem cache próprio) + subscribe/unsubscribe, reset/overrides/sync
 │   ├── actions.luau        # Catálogo de ações de clique configuráveis por widget
 │   ├── keys.luau           # Atalhos de teclado por overlay (gancho __zenith_on_key)
-│   ├── icons.luau          # Biblioteca vetorial Rounded 2.0px (SVG/resvg em cache) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── icons.luau          # Biblioteca vetorial Rounded 2.0px (148 SVGs/resvg, 301 entradas GLYPH_BRIDGE) + Sextante (`Icons.emblem`)
 │   ├── theme.luau          # Design system v1.0 (`docs/DESIGN.md`): Matte Velvet dinâmico (`palette = "zenith"`, Anti-VGA), escalas e destaque ao vivo
 │   ├── overlay.luau        # Janela, título, botão, rótulo, item, estado vazio e medidor dos overlays
 │   └── strings.luau        # Truncamento UTF-8
@@ -75,10 +77,11 @@ config/zenith/
 ## 3. Estado Atual da Entrega: Catálogo de Formatos & Controles Interativos
 
 ### 3.1. Catálogo de Formatos da Barra (`bar/formats.luau`)
-10 presets normativos + 4 experimentais (`status = "construction"`). Cada preset declara um `shape`
+**15 presets estáveis** (`status = "stable"`). Cada preset declara um `shape`
 (`bar`, `capsule`, `notch`, `flush`, `split_notches`, `bezel_concave`, `bezel_rails`) e `bar/init`
 desenha pela forma, nunca comparando ids. Formas `notch`/`flush` têm topo reto colado à tela via raio por
-canto (`border_radius = { top = 0, bottom = r }`). Os 10 normativos:
+canto (`border_radius = { top = 0, bottom = r }`). Presets:
+0. **Quickshell (`quickshell`, padrão do `config.json`):** flutuante r16, gap 6, pílulas por widget e `auto_compact_width = 1366`.
 1. **Contínua (`continuous` / Edge-to-Edge):** 100% de largura, sem margens, sem raio, fundo contínuo.
 2. **Flutuante (`floating` / Docked Pill):** Destacada das bordas com margens simétricas (`8px 12px 0 12px`) e cantos arredondados (`14px`).
 3. **Ilha Dinâmica (`island` / Dynamic Island):** Cápsula centralizada com bordas em pílula completa (`999px`) e largura ajustada ao conteúdo.
@@ -89,8 +92,7 @@ canto (`border_radius = { top = 0, bottom = r }`). Os 10 normativos:
 8. **Acoplada (`notch_hugger` / Notch Bezel):** Topo reto encostado na moldura superior e base com raio (`16px`) em U invertido.
 9. **Assimétrica (`asymmetric` / Split-Weight):** Lado esquerdo em bloco sólido agrupado e lado direito em ícones flutuantes leves.
 10. **Gaveta Oculta (`autohide_dock` / Trigger Dock):** Cápsula central com `bar.autoHide`: zero reserva de espaço, expande ao aproximar o cursor.
-
-Experimentais: `caelestia` (`flush`), `split_notches` (orelhas côncavas por cluster), `bezel_concave` e `bezel_rails` (cantos côncavos; rails completam a moldura via `ScreenFrame`).
+11. **Bezel Extension (`caelestia`, `flush`, estável)**, **Notchs Independentes (`split_notches`, estável)**, **Bezel Côncava (`bezel_concave`, estável)** e **Bezel + Moldura (`bezel_rails`, estável, completa a moldura via `ScreenFrame`)**.
 
 ### 3.2. Schema de Estado (`config.json`)
 Fonte única por configuração (sem aliases): a altura vive só em `bar.geometry.height`, o auto-hide só em
@@ -124,7 +126,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
   `bar.<id>.style.background` (`auto` segue o formato, `on`/`off` força), `bar.<id>.style.tooltip`,
   `bar.<id>.actions.{click,right_click,middle_click}` (`default`, `none`, ação de `core/actions` ou `custom` +
   `bar.<id>.actions.<gatilho>_command`) e `bar.<id>.order` (ordem entre widgets da mesma vaga).
-- `appearance.palette`: `"matugen"` (cores do wallpaper, na variante de `darkMode`) ou `"catppuccin"` (Mocha/Latte, a família do Stylix). Se o `colors.json` não trouxer a variante pedida, a paleta embutida assume inteira (nunca texto de uma paleta sobre fundo de outra).
+- `appearance.palette`: `"zenith"` (**padrão** — Matte Velvet Dinâmico Anti-VGA derivado do matiz/saturação do Matugen), `"matugen"` (cores M3 diretas do wallpaper, na variante de `darkMode`) ou `"catppuccin"` (Mocha/Latte, a família do Stylix). Se o `colors.json` não trouxer a variante pedida, a paleta embutida assume inteira (nunca texto de uma paleta sobre fundo de outra).
 - `appearance.accentColor`: `"auto"` segue a paleta; um nome (`mauve`, `lavender`, `blue`, `sapphire`, `teal`, `green`, `yellow`, `peach`, `red`, `pink`) usa o tom Catppuccin do modo atual; um hex sobrescreve a cor primária.
 - Tudo de `appearance.*` é editável em **Configurações › Aparência** e aplica na hora (o tema se recalcula sem hot-reload).
 - `appearance.fontUI`: fonte padrão do renderer (aplicada ao iniciar o daemon). `fontSizeScale` (0,75–1,5) escala textos e ícones da barra.
@@ -135,7 +137,7 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 
 ### 3.3. Painel Interativo de Configurações (`settings/pages/bar.luau`)
 - **Vitrine do Preset Ativo:** Banner superior destacando ícone, nome, subtítulo, descrição e métricas instantâneas.
-- **Grade dos 10 Presets:** Cards interativos em 2 colunas com ativação ao clique (`Store.set("bar.format_preset", ...)`).
+- **Grade dos 15 Presets:** Cards interativos em 2 colunas com ativação ao clique (`Store.set("bar.format_preset", ...)`).
 - **Ajustes Finos de Geometria:** Steppers táteis (`−` / `+`) para ajuste dinâmico de Altura, Margem Lateral, Margem Superior, Arredondamento e Espaço entre Módulos, com botão para Restaurar Padrões do Preset.
 - **Toggles de Escopo:** Controles diretos para Modo Compacto e Centralização de Cápsula.
 
@@ -224,6 +226,12 @@ resolvidos para o caminho canônico (`StorageEngine::canonical_key`).
 - **Widget personalizado** (`bar/custom`): saída de qualquer comando na barra; várias instâncias; página própria com catálogo de modelos.
 - **Animações:** páginas entram deslizando, toggles com fade (mola no engine).
 - **Polimento & Acessibilidade:** descrições quebram linha; seções e cartões com responsividade fluida (`width = "100%"`, `max_width = content_width`, sem corte horizontal em 720–900px); contraste WCAG 2.1 no modo claro (bordas `#7c7f93` com razão ≥ 3.0:1 contra `#eff1f5` e acentos Latte calibrados); rolagem por container; `appearance.uiScale` escala overlays e este menu.
+
+### 3.10. Marcos da Release `v0.4.0`
+- **Identidade Visual v1.0:** `core/icons.luau` com **148 SVGs Rounded 2.0px**, **301 entradas** no `GLYPH_BRIDGE`, emblema **Sextante Orgânico (`S2`)** e **12 overlays diários migrados** (15 arquivos em `overlays/` usam `Icons.*`).
+- **Zero-Subprocess `python3`/`hyprctl`:** serviços nativos em Rust (`ScanWallpapers`, `RecentFiles`, `RecentProjects`, `TrashCount`, `DominantColor`, `HyprKeybinds`), letras em `overlays/Media.luau` via `curl` + parser JSON/LRC puro em Luau e ações seguras de cópia via `copy:`.
+- **Multi-Compositor:** `WindowAction` em `crates/zenith-services/src/compositor.rs` para Hyprland, Sway e Niri + degradação graciosa nas Configurações quando `supports_hypr_config = false`.
+- **CLI & Verificação:** `zenith doctor [--json]`, `zenith init [dir] [--force]`, `test_visual_antivga_and_render_contracts` (`tests/tests/visual_snapshots.rs`) e `test_theme_switch_and_svg_icons_memory_stability` (`tests/tests/memory_vmrss.rs`).
 
 ---
 
