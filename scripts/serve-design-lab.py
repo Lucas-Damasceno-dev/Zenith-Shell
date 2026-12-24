@@ -29,6 +29,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 LAB_DIR = (ROOT_DIR / "docs" / "design-lab").resolve()
 SNAP_DARK_DIR = (ROOT_DIR / "target" / "snapshots-v0.5.0-dark").resolve()
 SNAP_LIGHT_DIR = (ROOT_DIR / "target" / "snapshots-v0.5.0-light").resolve()
+SNAP_QS_DIR = (ROOT_DIR / "target" / "snapshots-quickshell").resolve()
 SELECTIONS_PATH = (ROOT_DIR / "target" / "design-lab-selections.json").resolve()
 
 MAX_SELECTIONS_BYTES = 256 * 1024
@@ -178,6 +179,49 @@ def _build_snapshots_payload() -> dict[str, Any]:
             }
         )
 
+    qs_files = _list_pngs(SNAP_QS_DIR)
+    qs_to_zenith = {
+        "qs_bar.png": "bar_01_quickshell.png",
+        "qs_launcher.png": "overlay_Launcher.png",
+        "qs_control_center.png": "overlay_ControlCenter.png",
+        "qs_settings.png": "overlay_Settings.png",
+        "qs_audio.png": "overlay_Audio.png",
+        "qs_network.png": "overlay_Network.png",
+        "qs_media.png": "overlay_Media.png",
+        "qs_calendar.png": "overlay_Calendar.png",
+        "qs_weather.png": "overlay_Weather.png",
+        "qs_notifications.png": "overlay_Notifications.png",
+        "qs_battery.png": "overlay_Battery.png",
+        "qs_system_monitor.png": "overlay_SystemMonitor.png",
+        "qs_usb.png": "overlay_USB.png",
+        "qs_clipboard.png": "overlay_Clipboard.png",
+        "qs_power.png": "overlay_Power.png",
+        "qs_wallpaper.png": "overlay_Wallpaper.png",
+        "qs_utility.png": "overlay_Utility.png",
+        "qs_cheatsheet.png": "overlay_CheatSheet.png",
+        "qs_workspaces.png": "overlay_WorkspaceSwitcher.png",
+        "qs_expose.png": "overlay_Expose.png",
+        "qs_phone.png": "overlay_Phone.png",
+        "qs_error_log.png": "overlay_ErrorLog.png",
+        "qs_window_layout.png": "overlay_WindowLayout.png",
+        "qs_ai_chat.png": "overlay_AiChat.png",
+        "qs_translator.png": "overlay_Translator.png",
+        "qs_scratchpad.png": "overlay_Scratchpad.png",
+        "qs_dynamic_island.png": "overlay_DynamicIsland.png",
+        "qs_osd.png": "overlay_OSD.png",
+        "qs_lockscreen.png": "overlay_LockScreen.png",
+    }
+    qs_items = [
+        {
+            "name": name,
+            "label": name.removeprefix("qs_").removesuffix(".png").replace("_", " ").title(),
+            "url": f"/snapshots/quickshell/{name}",
+            "zenith_match": qs_to_zenith.get(name),
+            "category_label": "Quickshell (Sua Ref.)",
+        }
+        for name in qs_files
+    ]
+
     return {
         "dark": dark_files,
         "light": light_files,
@@ -187,6 +231,9 @@ def _build_snapshots_payload() -> dict[str, Any]:
         "categories": grouped,
         "category_labels": CATEGORY_LABELS,
         "items": items,
+        "quickshell": qs_files,
+        "quickshell_count": len(qs_files),
+        "quickshell_items": qs_items,
     }
 
 
@@ -270,7 +317,12 @@ class DesignLabHandler(http.server.BaseHTTPRequestHandler):
         if not decoded or decoded != Path(decoded).name or not VALID_PNG_RE.match(decoded):
             self._send_json(400, {"error": "nome de snapshot invalido"})
             return
-        base_dir = SNAP_DARK_DIR if mode == "dark" else SNAP_LIGHT_DIR
+        if mode == "dark":
+            base_dir = SNAP_DARK_DIR
+        elif mode == "light":
+            base_dir = SNAP_LIGHT_DIR
+        else:
+            base_dir = SNAP_QS_DIR
         target = (base_dir / decoded).resolve()
         try:
             target.relative_to(base_dir)
@@ -300,6 +352,10 @@ class DesignLabHandler(http.server.BaseHTTPRequestHandler):
 
         if req_path.startswith("/snapshots/light/"):
             self._serve_snapshot("light", req_path[len("/snapshots/light/"):])
+            return
+
+        if req_path.startswith("/snapshots/quickshell/"):
+            self._serve_snapshot("quickshell", req_path[len("/snapshots/quickshell/"):])
             return
 
         if req_path == "/" or req_path == "/index.html":
@@ -385,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Static: {LAB_DIR}", flush=True)
     print(f"  Dark snapshots:  {len(_list_pngs(SNAP_DARK_DIR))} em {SNAP_DARK_DIR}", flush=True)
     print(f"  Light snapshots: {len(_list_pngs(SNAP_LIGHT_DIR))} em {SNAP_LIGHT_DIR}", flush=True)
+    print(f"  Quickshell refs: {len(_list_pngs(SNAP_QS_DIR))} em {SNAP_QS_DIR}", flush=True)
     print(f"  Selections file: {SELECTIONS_PATH}", flush=True)
     try:
         server.serve_forever()

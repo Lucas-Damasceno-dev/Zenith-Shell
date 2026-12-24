@@ -459,6 +459,7 @@
       panel.hidden = panel.id !== `panel-${tabKey}`;
     });
     if (tabKey === "current") renderCurrentPanel();
+    else if (tabKey === "quickshell") renderQuickshellPanel();
     else if (tabKey === "summary") renderSummaryPanel();
     else renderPillarPanel(tabKey);
   }
@@ -475,6 +476,7 @@
       state.snapshotsError = err && err.message ? err.message : "falha ao consultar /api/snapshots";
     }
     if (state.tab === "current") renderCurrentPanel();
+    else if (state.tab === "quickshell") renderQuickshellPanel();
   }
 
   function getFilteredSnapshots() {
@@ -564,6 +566,63 @@
       ${bodyHtml}`;
   }
 
+  /* ---------- Panel: Quickshell (Sua Referência) ---------- */
+  function renderQuickshellPanel() {
+    const panel = document.getElementById("panel-quickshell");
+    if (!panel) return;
+    const data = state.snapshotsData;
+    const items = data && Array.isArray(data.quickshell_items) ? data.quickshell_items : [];
+    const q = normalizeText(state.qsSearch || "");
+    const filtered = items.filter((it) => !q || normalizeText(`${it.label} ${it.name}`).includes(q));
+    state.lightboxList = filtered.map((it) => ({
+      name: `quickshell:${it.name}`,
+      rawName: it.name,
+      label: `Quickshell — ${it.label}`,
+      category_label: "Quickshell (Sua Ref.)",
+      url: it.url,
+    }));
+
+    const cardsHtml = filtered.length === 0
+      ? `<div class="zdl-empty-data">Nenhum snapshot Quickshell encontrado em <code>target/snapshots-quickshell/</code>.</div>`
+      : `<div class="zdl-snap-grid" style="grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));">${filtered.map((it, idx) => {
+          const noteKey = `quickshell:${it.name}`;
+          const note = state.snapshotNotes[noteKey] || "";
+          const zMatch = it.zenith_match
+            ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--z-hairline);">
+                 <div style="font-size:11px;color:var(--z-text-muted);margin-bottom:4px;">Equivalente Zenith v0.5.0 (${state.mode}): <code>${escapeHtml(it.zenith_match)}</code></div>
+                 <img data-snap-name="${escapeHtml(it.zenith_match)}" src="${snapshotUrl(it.zenith_match)}" alt="Zenith ${escapeHtml(it.label)}" loading="lazy" style="max-height:140px;width:100%;object-fit:contain;border-radius:8px;background:var(--z-surface-low);padding:4px;" />
+               </div>`
+            : "";
+          return `
+            <article class="zdl-snap-card">
+              <button type="button" class="zdl-snap-thumb-btn" data-open-lightbox="${idx}" aria-label="Ampliar Quickshell ${escapeHtml(it.label)}" style="height:240px;">
+                <img src="${escapeHtml(it.url)}" alt="Quickshell ${escapeHtml(it.label)}" loading="lazy" style="object-fit:contain;width:100%;height:100%;" />
+              </button>
+              <div class="zdl-snap-body">
+                <div class="zdl-snap-title-row">
+                  <span class="zdl-snap-name">${escapeHtml(it.label)}</span>
+                  <span class="zdl-snap-cat">Quickshell · 1366×768</span>
+                </div>
+                ${note.trim() ? `<span class="zdl-snap-note-indicator">Com anotação</span>` : ""}
+                <input type="text" class="zdl-snap-input" data-snap-note-input="${escapeHtml(noteKey)}" value="${escapeHtml(note)}" placeholder="O que você gostava aqui e quer trazer pra Zenith?" />
+                ${zMatch}
+              </div>
+            </article>`;
+        }).join("")}</div>`;
+
+    panel.innerHTML = `
+      <div class="zdl-panel-head">
+        <div>
+          <h2>Sua Customização Quickshell (${items.length} capturas reais em 1366×768)</h2>
+          <p class="zdl-panel-sub">Capturadas diretamente do branch <code>archive/hyprland-quickshell</code> (<code>954a33b</code>) em <code>1366×768</code> com sua paleta Matugen real, com o equivalente da Zenith v0.5.0 logo abaixo para comparação direta.</p>
+        </div>
+      </div>
+      <div class="zdl-snap-toolbar">
+        <input type="search" class="zdl-search-input" id="zdl-qs-search" value="${escapeHtml(state.qsSearch || "")}" placeholder="Filtrar tela Quickshell (ex.: weather, calendar, bar, media, audio)…" />
+      </div>
+      ${cardsHtml}`;
+  }
+
   /* ---------- Lightbox ---------- */
   function openLightbox(idx) {
     const list = state.lightboxList;
@@ -572,8 +631,8 @@
     const item = list[idx];
     const lb = document.getElementById("zdl-lightbox");
     document.getElementById("zdl-lb-title").textContent = item.label;
-    document.getElementById("zdl-lb-meta").textContent = `${state.mode.toUpperCase()} · ${item.category_label} (${idx + 1}/${list.length})`;
-    document.getElementById("zdl-lb-img").setAttribute("src", snapshotUrl(item.name));
+    document.getElementById("zdl-lb-meta").textContent = `${item.url ? "QUICKSHELL" : state.mode.toUpperCase()} · ${item.category_label} (${idx + 1}/${list.length})`;
+    document.getElementById("zdl-lb-img").setAttribute("src", item.url || snapshotUrl(item.name));
     document.getElementById("zdl-lb-note").value = state.snapshotNotes[item.name] || "";
     lb.hidden = false;
   }
@@ -583,6 +642,7 @@
     lb.hidden = true;
     state.lightboxIndex = -1;
     if (state.tab === "current") renderCurrentPanel();
+    else if (state.tab === "quickshell") renderQuickshellPanel();
   }
 
   function stepLightbox(delta) {
@@ -778,7 +838,8 @@
       state.mode = modeBtn.getAttribute("data-set-mode");
       applyTheme();
       persistLocal();
-      if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
+      if (state.tab === "quickshell") renderQuickshellPanel();
+      else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
     const presetBtn = target.closest("[data-set-preset]");
@@ -786,14 +847,16 @@
       state.preset = presetBtn.getAttribute("data-set-preset");
       applyTheme();
       persistLocal();
-      if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
+      if (state.tab === "quickshell") renderQuickshellPanel();
+      else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
     const viewBtn = target.closest("[data-set-view]");
     if (viewBtn) {
       state.viewMode = viewBtn.getAttribute("data-set-view");
       applyTheme();
-      if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
+      if (state.tab === "quickshell") renderQuickshellPanel();
+      else if (state.tab !== "current" && state.tab !== "summary") renderPillarPanel(state.tab);
       return;
     }
 
@@ -969,6 +1032,19 @@
   function handleInput(ev) {
     const target = ev.target;
     if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+
+    // Busca na galeria Quickshell
+    if (target.id === "zdl-qs-search") {
+      state.qsSearch = target.value;
+      const pos = target.selectionStart;
+      renderQuickshellPanel();
+      const restored = document.getElementById("zdl-qs-search");
+      if (restored) {
+        restored.focus();
+        if (typeof pos === "number") restored.setSelectionRange(pos, pos);
+      }
+      return;
+    }
 
     // Busca na galeria de snapshots
     if (target.id === "zdl-snap-search") {
