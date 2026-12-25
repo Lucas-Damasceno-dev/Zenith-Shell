@@ -26,6 +26,9 @@ local DEFAULT_MAX_ITEMS = 8
 local DEFAULT_WIDTH = 400
 local QUERY_KEY = "ephemeral:clipboard.query"
 local CATEGORY_KEY = "ephemeral:clipboard.category"
+local SELECTED_IDX_KEY = "ephemeral:clipboard.selected_idx"
+local VISIBLE_IDS_KEY = "ephemeral:clipboard.visible_ids"
+local FILTER_SIG_KEY = "ephemeral:clipboard.filter_sig"
 local PINNED_KEY = "clipboard.pinned"
 local PREVIEW_DIR = "/tmp/zenith-cliphist-preview"
 
@@ -82,13 +85,81 @@ local SAMPLE_CLIPS: { ClipItem } = {
     },
 }
 
+local function get_visible_ids(): { string }
+    local raw = Store.get(VISIBLE_IDS_KEY, nil)
+    if type(raw) ~= "table" then
+        return {}
+    end
+    local out: { string } = {}
+    for _, v in ipairs(raw :: { any }) do
+        if v ~= nil then
+            local s = tostring(v)
+            if s ~= "" then
+                table.insert(out, s)
+            end
+        end
+    end
+    return out
+end
+
+local function same_string_list(a: any, b: { string }): boolean
+    if type(a) ~= "table" or #a ~= #b then
+        return false
+    end
+    for i = 1, #b do
+        if tostring(a[i]) ~= b[i] then
+            return false
+        end
+    end
+    return true
+end
+
 Keys.on("clipboard", function(key: string, mods: any): any
     if (key == "f" or key == "F") and mods and mods.ctrl then
         return "focus:clipboard_search_input"
     end
     if (key == "l" or key == "L") and mods and mods.ctrl then
         Store.set(QUERY_KEY, "")
+        Store.set(SELECTED_IDX_KEY, 1)
         return true
+    end
+    if key == "Down" or (key == "j" and not (mods and mods.input)) then
+        local vis = get_visible_ids()
+        if #vis == 0 then
+            return nil
+        end
+        local cur = math.floor(tonumber(Store.get(SELECTED_IDX_KEY, 1)) or 1)
+        local next_idx = if cur >= 1 and cur < #vis then cur + 1 else 1
+        Store.set(SELECTED_IDX_KEY, next_idx)
+        return true
+    end
+    if key == "Up" or (key == "k" and not (mods and mods.input)) then
+        local vis = get_visible_ids()
+        if #vis == 0 then
+            return nil
+        end
+        local cur = math.floor(tonumber(Store.get(SELECTED_IDX_KEY, 1)) or 1)
+        local prev_idx = if cur > 1 and cur <= #vis then cur - 1 else #vis
+        Store.set(SELECTED_IDX_KEY, prev_idx)
+        return true
+    end
+    if key == "Return" or key == "KP_Enter" then
+        local vis = get_visible_ids()
+        if #vis == 0 then
+            return nil
+        end
+        local cur = math.floor(tonumber(Store.get(SELECTED_IDX_KEY, 1)) or 1)
+        if cur < 1 then
+            cur = 1
+        elseif cur > #vis then
+            cur = #vis
+        end
+        local id = vis[cur]
+        if id and id ~= "" then
+            Zenith.action("clipboard:copy:" .. id)
+            return "close"
+        end
+        return nil
     end
     if key == "Escape" or key == "Esc" then
         if Store.get("ui.clipboard.confirm_clear", false) == true then
@@ -98,6 +169,7 @@ Keys.on("clipboard", function(key: string, mods: any): any
         local q = tostring(Store.get(QUERY_KEY, "") or "")
         if #q > 0 then
             Store.set(QUERY_KEY, "")
+            Store.set(SELECTED_IDX_KEY, 1)
             return true
         end
         return "close"
@@ -418,10 +490,10 @@ local function ClipboardOverlay()
         return false
     end)
 
-    local rows: { any } = {}
-    local first_item_id: string? = nil
+    local visible_entries: { { orig_idx: number, item: any, raw_text: string, is_img: boolean, cat: string, display_text: string } } = {}
+    local visible_ids: { string } = {}
     for i, item in ipairs(sorted_items) do
-        if #rows >= MAX_ITEMS then
+        if #visible_entries >= MAX_ITEMS then
             break
         end
         local raw_text = tostring(item.text or "")
@@ -431,15 +503,54 @@ local function ClipboardOverlay()
 
         local display_text = if is_img then "[Imagem]" else string.gsub(raw_text, "%s+", " ")
         if matches_cat and (query == "" or string.find(fold(display_text), query, 1, true)) then
-            if not first_item_id then
-                first_item_id = item.id
-            end
+            table.insert(visible_entries, {
+                orig_idx = i,
+                item = item,
+                raw_text = raw_text,
+                is_img = is_img,
+                cat = cat,
+                display_text = display_text,
+            })
+            table.insert(visible_ids, tostring(item.id))
+        end
+    end
 
-            local it_pinned = is_item_pinned(pinned_map, tostring(item.id), raw_text)
-            local item_id_str = tostring(item.id)
+    local filter_sig = active_cat .. "::" .. query
+    local prev_sig = tostring(Store.get(FILTER_SIG_KEY, "") or "")
+    local filter_changed = prev_sig ~= filter_sig
+    local raw_sel = if filter_changed then 1 else math.floor(tonumber(Store.get(SELECTED_IDX_KEY, 1)) or 1)
+    local selected_idx = if #visible_entries > 0
+        then math.max(1, math.min(#visible_entries, raw_sel))
+        else 1
+    if not is_preview then
+        if filter_changed then
+            Store.set(FILTER_SIG_KEY, filter_sig)
+            Store.set(SELECTED_IDX_KEY, 1)
+        elseif #visible_entries > 0 and raw_sel ~= selected_idx then
+            Store.set(SELECTED_IDX_KEY, selected_idx)
+        end
+        if not same_string_list(Store.get(VISIBLE_IDS_KEY, nil), visible_ids) then
+            Store.set(VISIBLE_IDS_KEY, visible_ids)
+        end
+    end
 
-            local item_content: any
-            if is_img then
+    local rows: { any } = {}
+    local first_item_id: string? = if #visible_entries > 0 then tostring(visible_entries[1].item.id) else nil
+    local selected_item_id: string? = if #visible_entries > 0 then tostring(visible_entries[selected_idx].item.id) else first_item_id
+    for vis_idx, entry in ipairs(visible_entries) do
+        local i = entry.orig_idx
+        local item = entry.item
+        local raw_text = entry.raw_text
+        local is_img = entry.is_img
+        local cat = entry.cat
+        local display_text = entry.display_text
+        local is_selected = vis_idx == selected_idx
+
+        local it_pinned = is_item_pinned(pinned_map, tostring(item.id), raw_text)
+        local item_id_str = tostring(item.id)
+
+        local item_content: any
+        if is_img then
                 local img_path = if is_preview and item.thumb then item.thumb else ensure_image_preview(item_id_str)
                 item_content = Zenith.Box({
                     direction = "row",
@@ -500,7 +611,7 @@ local function ClipboardOverlay()
                         }),
                     },
                 })
-            elseif cat == "url" then
+        elseif cat == "url" then
                 local domain = extract_domain(raw_text)
                 item_content = Zenith.Box({
                     direction = "row",
@@ -545,7 +656,7 @@ local function ClipboardOverlay()
                         }),
                     },
                 })
-            else
+        else
                 local icon = category_icon(cat)
                 local icon_color = if cat == "code" then Theme.warning elseif cat == "color" then Theme.success else Theme.text_muted
                 local swatch_fill: string? = nil
@@ -592,15 +703,14 @@ local function ClipboardOverlay()
                         }),
                     },
                 })
-            end
-
-            local item_h = if is_img then 48 else (if cat == "url" then 40 else 34)
-            table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), { item_content }, {
-                height = item_h,
-                on_click = if is_preview then nil else ("clipboard:copy:" .. item_id_str),
-                highlight = if it_pinned then Theme.primary else nil,
-            }))
         end
+
+        local item_h = if is_img then 48 else (if cat == "url" then 40 else 34)
+        table.insert(rows, Overlay.item("clipboard_item_" .. tostring(i), { item_content }, {
+            height = item_h,
+            on_click = if is_preview then nil else ("clipboard:copy:" .. item_id_str),
+            highlight = if is_selected then Theme.primary elseif it_pinned then Theme.alpha(Theme.primary, 0.55) else nil,
+        }))
     end
 
     local body: { any } = {
@@ -626,8 +736,8 @@ local function ClipboardOverlay()
 
     if #items > 0 then
         table.insert(body, Overlay.search("clipboard_search_input", QUERY_KEY, "Buscar...", function()
-            if first_item_id and not is_preview then
-                Zenith.action("clipboard:copy:" .. tostring(first_item_id))
+            if selected_item_id and not is_preview then
+                Zenith.action("clipboard:copy:" .. tostring(selected_item_id))
                 Zenith.close()
             end
         end))
@@ -659,7 +769,10 @@ local function ClipboardOverlay()
                 border_color = if is_active then Theme.primary else Theme.border,
                 border_radius = Theme.radius.full,
                 cursor = "pointer",
-                on_click = function() Store.set(CATEGORY_KEY, cdef.id) end,
+                on_click = function()
+                    Store.set(CATEGORY_KEY, cdef.id)
+                    Store.set(SELECTED_IDX_KEY, 1)
+                end,
                 children = {
                     Icons.node(cdef.icon, Theme.font.caption, if is_active then Theme.primary else Theme.text_muted),
                     Zenith.Text({ text = cdef.label, font_size = Theme.font.caption, font_weight = if is_active then "bold" else "medium", color = if is_active then Theme.primary else Theme.text }),

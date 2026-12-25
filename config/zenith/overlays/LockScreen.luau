@@ -219,7 +219,7 @@ local function LockScreen()
         -- Emblema Oficial da Zenith: Zênite de Sextante Orgânico em 52px
         Icons.emblem(52, Theme.text, Theme.primary, Theme.background, "lock_sextant_emblem"),
         -- Relógio editorial legível em 1366×768 (Inter Display fina)
-        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = 84, font_weight = "light", font_family = "Inter Display", letter_spacing = -0.03, color = Theme.text }),
+        Zenith.Text({ id = "lock_clock", text = hhmm, font_size = Theme.font.display * 4 + 4, font_weight = "light", font_family = "Inter Display", letter_spacing = -0.03, color = Theme.text }),
     }
     if Store.get("overlays.lock.show_date", true) ~= false then
         table.insert(center_children, Zenith.Text({ id = "lock_date", text = raw_date, font_size = Theme.font.headline, color = Theme.text_muted }))

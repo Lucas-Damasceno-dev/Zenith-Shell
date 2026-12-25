@@ -180,7 +180,7 @@ local function BarPage()
                     badge,
                 } }),
                 wireframe(p, is_active),
-                Zenith.Text({ text = p.description, font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
+                Zenith.Text({ text = p.description, font_size = Theme.font.caption, color = Theme.text_muted, wrap = true, line_height = 1.3 }),
                 Zenith.Text({
                     text = string.format("%dpx • raio %s • %s", p.geometry.height, if p.geometry.radius_top >= 999 then "pílula" else tostring(p.geometry.radius_top), scope_label),
                     font_size = Theme.font.caption,

@@ -91,7 +91,9 @@ class TestQSParityNotif(unittest.TestCase):
         self.assertIn("notifications_clear", self.notif_text)
         self.assertIn("notification:invoke:", self.notif_text)
         self.assertIn("notification:forget:", self.notif_text)
-        self.assertIn("󰀦 Crítica", self.notif_text)
+        self.assertIn('Icons.node("warning"', self.notif_text)
+        self.assertIn('"Crítica"', self.notif_text)
+        self.assertNotIn("󰀦", self.notif_text)
         self.assertIn("Overlay.title", self.notif_text)
         self.assertIn("critical_count", self.notif_text)
 

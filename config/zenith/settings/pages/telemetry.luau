@@ -13,6 +13,10 @@ local function TelemetryPage()
         }),
         C.enable_card("telemetry", ""),
         C.section("Métricas", "", {
+            C.chips("chip_telemetry_style_", "bar.telemetry.style.mode", "gauges", {
+                { value = "gauges", label = "Anéis", hint = "Circular SVG" },
+                { value = "text", label = "Texto", hint = "Ícone + %" },
+            }),
             C.row({
                 C.toggle("toggle_telemetry_cpu", "bar.telemetry.show_cpu", true, "󰍛", "CPU", nil),
                 C.toggle("toggle_telemetry_memory", "bar.telemetry.show_memory", true, "󰘚", "Memória", nil),

@@ -188,7 +188,15 @@ local function NotificationsOverlay()
                     cursor = "pointer",
                     on_click = function() Store.set(FILTER_KEY, "critical") end,
                     children = {
-                        Zenith.Text({ text = "󰀦 Críticas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "critical" then Theme.error else Theme.text }),
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 4,
+                            children = {
+                                Icons.node("warning", Theme.font.caption, if filter_mode == "critical" then Theme.error else Theme.text),
+                                Zenith.Text({ text = "Críticas", font_size = Theme.font.caption, font_weight = "bold", color = if filter_mode == "critical" then Theme.error else Theme.text }),
+                            },
+                        }),
                         Zenith.Text({ text = tostring(critical_count), font_family = Theme.mono, font_size = Theme.font.caption, color = if critical_count > 0 then Theme.error else Theme.text_muted }),
                     },
                 }),
@@ -268,7 +276,15 @@ local function NotificationsOverlay()
                     background = Theme.alpha(Theme.error, 0.18),
                     border_radius = Theme.radius.xs,
                     children = {
-                        Zenith.Text({ text = "󰀦 Crítica", font_size = Theme.font.caption, font_weight = "bold", color = Theme.error }),
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 4,
+                            children = {
+                                Icons.node("warning", Theme.font.caption, Theme.error),
+                                Zenith.Text({ text = "Crítica", font_size = Theme.font.caption, font_weight = "bold", color = Theme.error }),
+                            },
+                        }),
                     },
                 }))
             end

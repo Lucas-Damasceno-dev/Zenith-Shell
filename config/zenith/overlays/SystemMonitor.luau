@@ -347,10 +347,18 @@ local function SystemMonitorOverlay()
     local gpu_color = usage_color(gpu_pct)
 
     -- Temperatura e Alerta Térmico
-    local raw_temp = if is_prev then 48 else tonumber(Store.get("ephemeral:sysmon.temp_c", nil))
+    local cpu_snap = if is_prev then nil else Common.service("Cpu")
+    local sysmon_snap = if is_prev then nil else Common.service("SystemMonitor")
+    local raw_temp: number? = if is_prev
+        then 48
+        else (
+            tonumber(Store.get("ephemeral:sysmon.temp_c", nil))
+            or tonumber(if type(cpu_snap) == "table" then (cpu_snap.temp or cpu_snap.temperature) else nil)
+            or tonumber(if type(sysmon_snap) == "table" then sysmon_snap.temp_c else nil)
+        )
     local has_temp = is_prev or raw_temp ~= nil
-    local temp_c = if raw_temp ~= nil then raw_temp else 42
-    local is_thermal_alert = temp_c >= 80
+    local temp_c = raw_temp or 0
+    local is_thermal_alert = has_temp and temp_c >= 80
 
     -- Atualiza histórico para sparklines (apenas leituras reais fora do preview)
     if not is_prev then
@@ -680,7 +688,8 @@ local function SystemMonitorOverlay()
         end
 
         -- ── Linha de Temperatura e Status ──
-        local temp_color = if temp_c >= 80 then Theme.error elseif temp_c >= 65 then Theme.warning else Theme.success
+        local temp_color = if not has_temp then Theme.text_muted elseif temp_c >= 80 then Theme.error elseif temp_c >= 65 then Theme.warning else Theme.success
+        local temp_label = if has_temp then string.format("Temp: %d°C", math.floor(temp_c + 0.5)) else "Temp: --"
         table.insert(body, Zenith.Box({
             direction = "row",
             justify_content = "space_between",
@@ -694,7 +703,7 @@ local function SystemMonitorOverlay()
                     gap = 6,
                     children = {
                         Icons.node("thermometer", Theme.font.caption, temp_color),
-                        Zenith.Text({ text = string.format("Temp: %d°C", temp_c), font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
+                        Zenith.Text({ text = temp_label, font_family = Theme.mono, font_size = Theme.font.caption, color = temp_color }),
                     },
                 }),
                 Zenith.Box({
@@ -972,7 +981,7 @@ local function SystemMonitorOverlay()
         end
     end
 
-    table.insert(body, Overlay.button("sysmon_htop", "", "Abrir Monitor Completo (htop)", if is_prev then nil else ("cmd:" .. term_cmd)))
+    table.insert(body, Overlay.button("sysmon_htop", "terminal", "Abrir Monitor Completo (htop)", if is_prev then nil else ("cmd:" .. term_cmd)))
 
     local win_height = PAD_Y + TITLE_H + TABS_H + BTN_H + 3 * GAP + content_h
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)

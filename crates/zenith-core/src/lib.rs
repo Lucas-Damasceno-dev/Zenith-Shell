@@ -8,6 +8,7 @@ pub mod kinetic_scroll;
 pub mod magnification;
 pub mod paths;
 pub mod process;
+pub mod reload_coalescer;
 pub mod math {
     pub use crate::clamp::*;
 }
@@ -20,6 +21,7 @@ pub use errors::{CoreError, KineticScrollError, SpringError};
 pub use kinetic_scroll::{KineticScroll, KineticScrollEngine};
 pub use magnification::{MagnificationConfig, MagnificationCurve, MagnificationModel, MagnificationSpringTracker};
 pub use process::{command_in_path, current_uid};
+pub use reload_coalescer::ReloadCoalescer;
 pub use spring::{SpringAnimation, SpringConfig};
 pub use sync::{SharedKineticScroll, SharedSpringAnimation};
 pub use traits::{Animation, ConcurrentAnimation, ConcurrentScrollEngine, ScrollEngine};

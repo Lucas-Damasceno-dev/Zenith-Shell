@@ -25,10 +25,10 @@ local EMPTY_H = 72 -- altura de Overlay.empty
 local ACTIONS = {
     { id = "lock", icon = "lock", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },
     { id = "suspend", icon = "suspend", label = "Suspender", hotkey = "u", action = "power:suspend", confirm = true },
+    { id = "hibernate", icon = "moon", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
     { id = "logout", icon = "logout", label = "Sair", hotkey = "e", action = "dispatch:exit:", confirm = true },
     { id = "reboot", icon = "reboot", label = "Reiniciar", hotkey = "r", action = "power:reboot", confirm = true },
     { id = "poweroff", icon = "power", label = "Desligar", hotkey = "s", action = "power:poweroff", confirm = true },
-    { id = "hibernate", icon = "moon", label = "Hibernar", hotkey = "h", action = "cmd:systemctl hibernate", confirm = true },
 }
 
 local function action_color(action_id: string): string

@@ -540,7 +540,16 @@ local function MediaOverlay()
 
         -- Visualizador de Espectro de Áudio CAVA em Tempo Real (se tocando e com dados ativos)
         local spectrum_raw = if playing then (Common.service("Spectrum", 16) or {}) else {}
-        has_spectrum = playing and (is_prev or (type(spectrum_raw) == "table" and #spectrum_raw > 0))
+        local has_energy = false
+        if not is_prev and type(spectrum_raw) == "table" and #spectrum_raw > 0 then
+            for i = 1, #spectrum_raw do
+                if (tonumber(spectrum_raw[i]) or 0) > 0.02 then
+                    has_energy = true
+                    break
+                end
+            end
+        end
+        has_spectrum = playing and (is_prev or has_energy)
         if has_spectrum then
             local spectrum_boxes: { any } = {}
             for i = 1, 16 do
@@ -580,7 +589,10 @@ local function MediaOverlay()
         play_btn.inner_highlight = nil
         play_btn.hover_background = Theme.alpha(dynamic_accent, 0.88)
         play_btn.pressed_background = Theme.alpha(dynamic_accent, 0.76)
-        play_btn.children = { Icons.resolve(if playing then "media_pause" else "media_play", 18, Theme.on_primary) }
+        local play_icon_color = if Theme.contrast(dynamic_accent, Theme.on_primary) >= Theme.contrast(dynamic_accent, Theme.text)
+            then Theme.on_primary
+            else Theme.text
+        play_btn.children = { Icons.resolve(if playing then "media_pause" else "media_play", 18, play_icon_color) }
 
         table.insert(body, Zenith.Box({
             id = "media_controls_row",

@@ -339,8 +339,9 @@ local function DesktopCanvasOverlay()
 
     -- 5. Bloco de notas rápidas (DesktopNotesWidget da QS com status e persistência)
     local default_note = "Sem notas"
-    local note_content = if is_preview then default_note
-        else tostring(Store.get("ui.desktop_canvas.notes", default_note) or default_note)
+    local raw_note = if is_preview then default_note else Store.get("ui.desktop_canvas.notes", default_note)
+    local note_str = if raw_note == nil then "" else tostring(raw_note)
+    local note_content = if string.match(note_str, "^%s*$") ~= nil then default_note else note_str
 
     local notes_card = Overlay.item("desktop_canvas_notes", {
         Zenith.Box({

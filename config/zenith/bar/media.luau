@@ -80,7 +80,7 @@ local function Media(props: any?)
         icon_or_art = Icons.node(
             if playing then "media_pause" else "media_play",
             Common.svg_icon_size(compact),
-            if playing then Theme.primary else Theme.text_muted,
+            if playing then (if Theme.is_dark then Theme.primary else Theme.text) else Theme.text_muted,
             "media_widget_icon"
         )
     end

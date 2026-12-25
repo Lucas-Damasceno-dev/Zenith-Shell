@@ -5,14 +5,14 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use calloop::EventLoop;
 use calloop_wayland_source::WaylandSource;
 use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tracing::{error, info};
-use zenith_core::init_logging;
+use zenith_core::{init_logging, ReloadCoalescer};
 use zenith_wayland::WaylandApp;
 use zenith_cli::ShellCommand;
 
@@ -299,6 +299,11 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     // Rajadas de eventos (Hyprland/MPRIS/áudio) viram um único re-render por iteração do loop.
     let state_dirty = Arc::new(AtomicBool::new(false));
     let state_dirty_cb = state_dirty.clone();
+    // Coalesce rajadas inotify (git pull, Syncthing, matugen) num único reload de árvores.
+    let reload_coalescer = Arc::new(Mutex::new(ReloadCoalescer::default_fs()));
+    let reload_coalescer_cb = reload_coalescer.clone();
+    let reload_trees_queued = Arc::new(AtomicBool::new(false));
+    let reload_trees_queued_cb = reload_trees_queued.clone();
 
     // Fingerprint de áudio/bateria/rede: re-avalia a barra só quando o estado exibido muda.
     let mut last_status_fp: u64 = 0;
@@ -311,6 +316,9 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     if let Err(e) = app.reload_script(&code) {
                         error!("Luau script error on hot-reload: {}", e);
                     } else {
+                        if let Ok(mut c) = reload_coalescer_cb.lock() {
+                            c.cancel();
+                        }
                         app.sync_autohide_settings();
                         let _ = app.update_bar_visibility();
                         let _ = app.update_dock_visibility();
@@ -320,19 +328,17 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     }
                 }
                 AppEvent::ReloadActiveTrees => {
-                    info!("Hot-reload triggered for module/overlay, refreshing Luau module cache and active trees...");
-                    let start = std::time::Instant::now();
-                    app.sync_autohide_settings();
-                    let _ = app.update_bar_visibility();
-                    let _ = app.update_dock_visibility();
-                    app.reload_active_trees();
-                    let elapsed = start.elapsed();
-                    info!("Active trees and Luau module cache reloaded in {:?}!", elapsed);
-                    needs_redraw_cb.store(true, Ordering::Release);
+                    reload_trees_queued_cb.store(false, Ordering::Release);
+                    if let Ok(mut c) = reload_coalescer_cb.lock() {
+                        c.mark_at(Instant::now());
+                    }
                 }
                 AppEvent::ConfigChanged => {
                     match app.runtime.storage.reload_from_config() {
                         Ok(()) => {
+                            if let Ok(mut c) = reload_coalescer_cb.lock() {
+                                c.cancel();
+                            }
                             info!("config.json alterado no disco; configuração recarregada");
                             app.sync_autohide_settings();
                             let _ = app.update_bar_visibility();
@@ -677,6 +683,7 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
     let _watcher = if let Some(ref path) = script_path {
         let watch_path = path.clone();
         let watcher_sender = event_sender.clone();
+        let reload_trees_queued_watcher = reload_trees_queued.clone();
         let mut watcher = RecommendedWatcher::new(
             move |res: notify::Result<notify::Event>| {
                 let Ok(event) = res else { return };
@@ -688,13 +695,20 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     .iter()
                     .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
                     .collect();
-                // Temporários de escrita atômica (storage/config) nunca disparam reload.
-                if names.iter().all(|n| n.contains(".tmp.") || n.ends_with(".tmp") || *n == "storage.json") {
+                // Temporários de escrita atômica (storage/config), Syncthing e backups de editor nunca disparam reload.
+                if names.iter().all(|n| {
+                    n.contains(".tmp.")
+                        || n.ends_with(".tmp")
+                        || n.starts_with(".syncthing.")
+                        || n.ends_with('~')
+                        || *n == "storage.json"
+                }) {
                     return;
                 }
+                let mut queue_tree_reload = false;
                 if names.iter().any(|n| matches!(*n, "colors.json" | "theme.json" | "palette.json")) {
                     zenith_services::SystemService::invalidate_theme_cache();
-                    let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
+                    queue_tree_reload = true;
                 } else if names.contains(&"config.json") {
                     let _ = watcher_sender.send(AppEvent::ConfigChanged);
                 } else if event.paths.iter().any(|p| p == &watch_path) {
@@ -706,7 +720,13 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
                     .iter()
                     .any(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("luau") | Some("lua")))
                 {
-                    let _ = watcher_sender.send(AppEvent::ReloadActiveTrees);
+                    queue_tree_reload = true;
+                }
+                if queue_tree_reload
+                    && !reload_trees_queued_watcher.swap(true, Ordering::AcqRel)
+                    && watcher_sender.send(AppEvent::ReloadActiveTrees).is_err()
+                {
+                    reload_trees_queued_watcher.store(false, Ordering::Release);
                 }
             },
             Config::default().with_poll_interval(Duration::from_millis(50)),
@@ -745,16 +765,22 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             || app.osd.as_ref().map(|o| o.frame_callback_pending).unwrap_or(false)
             || app.desktop.as_ref().map(|d| d.frame_callback_pending).unwrap_or(false);
 
+        let now = Instant::now();
+        let reload_timeout = reload_coalescer
+            .lock()
+            .ok()
+            .and_then(|c| c.time_until_fire(now));
+
         let next_deadline = [app.popup_deadline, app.osd_deadline].into_iter().flatten().min();
 
-        let timeout = if needs_redraw.load(Ordering::Acquire) {
+        let base_timeout = if needs_redraw.load(Ordering::Acquire) {
             if !any_frame_pending {
                 Some(Duration::ZERO)
             } else {
                 Some(Duration::from_millis(8))
             }
         } else if let Some(deadline) = next_deadline {
-            Some(deadline.saturating_duration_since(std::time::Instant::now()).max(Duration::from_millis(1)))
+            Some(deadline.saturating_duration_since(now).max(Duration::from_millis(1)))
         } else if let Some(lt) = leave_timeout {
             Some(lt.max(Duration::from_millis(1)))
         } else if app.tooltip_hover.is_some() {
@@ -763,7 +789,23 @@ fn run_daemon(custom_path: Option<PathBuf>, inspect_mode: bool) -> Result<(), Bo
             None
         };
 
+        let timeout = [base_timeout, reload_timeout].into_iter().flatten().min();
+
         event_loop.dispatch(timeout, &mut app)?;
+        let should_reload_trees = reload_coalescer
+            .lock()
+            .is_ok_and(|mut c| c.take_ready(Instant::now()));
+        if should_reload_trees {
+            info!("Hot-reload triggered for module/overlay, refreshing Luau module cache and active trees...");
+            let start = Instant::now();
+            app.sync_autohide_settings();
+            let _ = app.update_bar_visibility();
+            let _ = app.update_dock_visibility();
+            app.reload_active_trees();
+            let elapsed = start.elapsed();
+            info!("Active trees and Luau module cache reloaded in {:?}!", elapsed);
+            needs_redraw.store(true, Ordering::Release);
+        }
         if state_dirty.swap(false, Ordering::AcqRel) {
             app.refresh_state();
             needs_redraw.store(true, Ordering::Release);

@@ -651,7 +651,7 @@ local function WeatherOverlay(): any
 
             if feels_like ~= nil then
                 local fl_val = string.format("%d%s", math.floor(feels_like + 0.5), unit)
-                table.insert(pills, metric_pill("weather_pill_feels", "thermometer", "SENSAÇÃO", fl_val, Theme.primary, "Sensação: " .. fl_val))
+                table.insert(pills, metric_pill("weather_pill_feels", "thermometer", "TÉRMICA", fl_val, Theme.primary, "Sensação térmica: " .. fl_val))
             end
 
             if wind_kmh ~= nil then

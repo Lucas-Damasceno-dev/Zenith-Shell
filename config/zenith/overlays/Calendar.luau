@@ -495,7 +495,7 @@ local function Calendar()
                     font_family = Theme.mono,
                     font_size = Theme.font.caption,
                     font_weight = if is_chip_active then "semibold" else "medium",
-                    color = if is_chip_active then Theme.primary else Theme.text_muted,
+                    color = if is_chip_active then (if Theme.is_dark then Theme.primary else Theme.text) else Theme.text_muted,
                     truncate = true,
                 }),
             },
