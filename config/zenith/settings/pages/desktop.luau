@@ -14,6 +14,10 @@ local function DesktopPage()
                     Zenith.action("popup:toggle:DesktopCanvas")
                 end),
             }),
+            C.chips("chip_desktop_canvas_layout_", "overlays.desktop_canvas.layout", "compact", {
+                { value = "compact", label = "Compacto", hint = "Cartão único" },
+                { value = "corners", label = "3 Cantos", hint = "Centro do papel livre" },
+            }),
             C.row({
                 C.toggle("toggle_canvas_persistent", "overlays.desktop_canvas.persistent", true, "󰐃", "Persistente na camada inferior", "Mantém o canvas fixo abaixo das janelas"),
                 C.toggle("toggle_canvas_clock", "overlays.desktop_canvas.show_clock", true, "󰅐", "Relógio", nil),

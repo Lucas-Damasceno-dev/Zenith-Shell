@@ -303,6 +303,7 @@
       "position": "left",
       "scroll_empty": false,
       "scroll_switch": true,
+      "show_app_icons": false,
       "show_occupied": true,
       "show_window_count": false,
       "slot": 1,
@@ -492,6 +493,7 @@
       "show_wifi": true
     },
     "desktop_canvas": {
+      "layout": "compact",
       "persistent": true,
       "show_clock": true,
       "show_notes": true,

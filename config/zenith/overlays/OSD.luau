@@ -9,6 +9,7 @@ local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
+local Strings = Zenith.import("core/strings")
 
 -- Constantes de layout derivadas de core/overlay.luau (padding = 14, gap = 10)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
@@ -67,6 +68,18 @@ local function row(id: string, icon: string, percent: number, color: string?, la
     })
 end
 
+local function active_sink_label(): string
+    local sinks = Common.service("AudioSinks")
+    if type(sinks) == "table" then
+        for _, sink in ipairs(sinks) do
+            if type(sink) == "table" and sink.is_default == true and type(sink.name) == "string" and sink.name ~= "" then
+                return "Volume · " .. Strings.truncate(sink.name, 18)
+            end
+        end
+    end
+    return "Volume"
+end
+
 local function OSD()
     local audio = Common.service("Audio") or {}
     local volume = tonumber(audio.volume) or 0
@@ -77,7 +90,7 @@ local function OSD()
             if muted then 0 else volume,
             if muted then Theme.error elseif volume > 100 then Theme.warning else Theme.primary,
             if muted then "Mudo" else nil,
-            "Volume"),
+            active_sink_label()),
     }
     local bright = Common.service("Brightness") or {}
     if Store.get("overlays.osd.show_brightness", true) ~= false and (tonumber(bright.max) or 0) > 0 then

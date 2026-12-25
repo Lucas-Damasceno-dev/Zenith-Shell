@@ -8,6 +8,7 @@ use serde_json::Value;
 
 static AUDIO_CACHE: OnceLock<RwLock<(AudioSnapshot, Instant)>> = OnceLock::new();
 static MEM_CACHE: OnceLock<RwLock<(MemorySnapshot, Instant)>> = OnceLock::new();
+static GPU_CACHE: OnceLock<RwLock<(GpuSnapshot, Instant)>> = OnceLock::new();
 type CpuPrevSample = (u64, u64, u8, Option<f32>, Instant);
 static CPU_PREV: OnceLock<Mutex<CpuPrevSample>> = OnceLock::new();
 /// JSON bruto do Matugen (None = sem arquivo): cada variante (dark/light) é extraída sob demanda.
@@ -155,6 +156,127 @@ pub struct CpuSnapshot {
     pub temp: Option<f32>,
 }
 
+/// Snapshot of Linux GPU telemetry read from DRM sysfs.
+#[derive(Debug, Clone, Default)]
+pub struct GpuSnapshot {
+    pub available: bool,
+    pub name: String,
+    pub percent: u8,
+    pub vram_used_mb: u64,
+    pub vram_total_mb: u64,
+    pub temp: Option<f32>,
+}
+
+fn read_sysfs_trimmed(path: &Path) -> Option<String> {
+    fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+}
+
+fn gpu_vendor_name(vendor_id: &str) -> &'static str {
+    match vendor_id.to_ascii_lowercase().as_str() {
+        "0x1002" => "AMDGPU",
+        "0x8086" => "Intel GPU",
+        "0x10de" => "NVIDIA",
+        _ => "GPU",
+    }
+}
+
+fn gpu_hwmon_name(driver: &str) -> Option<&'static str> {
+    match driver.to_ascii_lowercase().as_str() {
+        "amdgpu" => Some("AMDGPU"),
+        "i915" | "xe" => Some("Intel GPU"),
+        "nouveau" | "nvidia" => Some("NVIDIA"),
+        _ => None,
+    }
+}
+
+/// Reads GPU telemetry from a DRM sysfs root (e.g. `/sys/class/drm`).
+/// Pure `std::fs` reader with zero subprocesses; ignores connector entries like `card1-DP-1`.
+pub fn read_gpu_from(drm_root: &Path) -> GpuSnapshot {
+    let Ok(entries) = fs::read_dir(drm_root) else {
+        return GpuSnapshot::default();
+    };
+
+    let mut cards: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("card") && !name.contains('-') {
+                Some((name, entry.path()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    cards.sort_by(|a, b| a.0.cmp(&b.0));
+
+    for (_, card_path) in cards {
+        let device_dir = card_path.join("device");
+        if !device_dir.is_dir() {
+            continue;
+        }
+
+        let busy_pct = read_sysfs_trimmed(&device_dir.join("gpu_busy_percent"))
+            .and_then(|s| s.parse::<u8>().ok())
+            .map(|p| p.min(100));
+
+        let vram_used_mb = read_sysfs_trimmed(&device_dir.join("mem_info_vram_used"))
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+            / (1024 * 1024);
+
+        let vram_total_mb = read_sysfs_trimmed(&device_dir.join("mem_info_vram_total"))
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0)
+            / (1024 * 1024);
+
+        if busy_pct.is_none() && vram_total_mb == 0 {
+            continue;
+        }
+
+        let vendor_name = read_sysfs_trimmed(&device_dir.join("vendor"))
+            .map(|v| gpu_vendor_name(&v))
+            .unwrap_or("GPU");
+
+        let mut hwmon_name: Option<&'static str> = None;
+        let mut temp: Option<f32> = None;
+        if let Ok(hwmon_entries) = fs::read_dir(device_dir.join("hwmon")) {
+            let mut hwmons: Vec<(String, PathBuf)> = hwmon_entries
+                .flatten()
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    if name.starts_with("hwmon") {
+                        Some((name, e.path()))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            hwmons.sort_by(|a, b| a.0.cmp(&b.0));
+
+            for (_, hwmon_dir) in hwmons {
+                if hwmon_name.is_none() {
+                    hwmon_name = read_sysfs_trimmed(&hwmon_dir.join("name"))
+                        .and_then(|d| gpu_hwmon_name(&d));
+                }
+                if temp.is_none() {
+                    temp = parse_millidegrees_celsius(&hwmon_dir.join("temp1_input"));
+                }
+            }
+        }
+
+        return GpuSnapshot {
+            available: true,
+            name: hwmon_name.unwrap_or(vendor_name).to_string(),
+            percent: busy_pct.unwrap_or(0),
+            vram_used_mb,
+            vram_total_mb,
+            temp,
+        };
+    }
+
+    GpuSnapshot::default()
+}
+
 const CPU_HWMON_DRIVERS: &[&str] = &[
     "k10temp",
     "zenpower",
@@ -299,15 +421,17 @@ impl<T: Copy + Default, const N: usize> RingBuffer<T, N> {
         }
     }
 
-    /// Read historical entries in chronological order into a fixed array.
+    /// Read historical entries in chronological order into a right-aligned fixed array
+    /// so the newest sample is always at index `N - 1` even before the buffer fills.
     pub fn as_ordered_slice(&self) -> [T; N] {
         let mut out = [T::default(); N];
         if self.count == 0 {
             return out;
         }
         let start = if self.count < N { 0 } else { self.head };
-        for (i, slot) in out.iter_mut().enumerate().take(self.count) {
-            *slot = self.data[(start + i) % N];
+        let offset = N - self.count;
+        for i in 0..self.count {
+            out[offset + i] = self.data[(start + i) % N];
         }
         out
     }
@@ -868,6 +992,28 @@ impl SystemService {
         }
     }
 
+    /// Read Linux GPU telemetry from `/sys/class/drm` with a 1000ms cache.
+    pub fn gpu_snapshot() -> GpuSnapshot {
+        let cache_lock = GPU_CACHE.get_or_init(|| {
+            RwLock::new((
+                GpuSnapshot::default(),
+                Instant::now() - Duration::from_secs(10),
+            ))
+        });
+
+        if let Ok(guard) = cache_lock.read() {
+            if guard.1.elapsed() < Duration::from_millis(1000) {
+                return guard.0.clone();
+            }
+        }
+
+        let snap = read_gpu_from(Path::new("/sys/class/drm"));
+        if let Ok(mut guard) = cache_lock.write() {
+            *guard = (snap.clone(), Instant::now());
+        }
+        snap
+    }
+
     /// Read network bandwidth delta throughput from `/proc/net/dev` with zero heap allocations.
     pub fn network_bandwidth_snapshot() -> NetworkBandwidthSnapshot {
         let stats_lock = NET_STATS.get_or_init(|| {
@@ -1280,5 +1426,66 @@ mod tests {
         // temp1_input inválido mas temp2_input válido dentro do hwmon preferido
         fs::write(hw0.join("temp2_input"), "55400\n").unwrap();
         assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(55.4));
+    }
+
+    #[test]
+    fn test_read_gpu_from_amd_sysfs_ignores_connectors() {
+        let tmp = TempDirGuard::new("gpu_amd");
+        let drm = tmp.0.join("drm");
+
+        // Conector com arquivos falsos deve ser ignorado (contém '-')
+        let conn = drm.join("card1-DP-1").join("device");
+        fs::create_dir_all(&conn).unwrap();
+        fs::write(conn.join("gpu_busy_percent"), "99\n").unwrap();
+
+        // Card sem telemetria deve ser pulado
+        let card0 = drm.join("card0").join("device");
+        fs::create_dir_all(&card0).unwrap();
+
+        // Card AMD real
+        let card1 = drm.join("card1").join("device");
+        let hwmon3 = card1.join("hwmon").join("hwmon3");
+        fs::create_dir_all(&hwmon3).unwrap();
+        fs::write(card1.join("vendor"), "0x1002\n").unwrap();
+        fs::write(card1.join("gpu_busy_percent"), "27\n").unwrap();
+        fs::write(card1.join("mem_info_vram_used"), "536870912\n").unwrap();
+        fs::write(card1.join("mem_info_vram_total"), "4294967296\n").unwrap();
+        fs::write(hwmon3.join("name"), "amdgpu\n").unwrap();
+        fs::write(hwmon3.join("temp1_input"), "58000\n").unwrap();
+
+        let snap = read_gpu_from(&drm);
+        assert!(snap.available);
+        assert_eq!(snap.name, "AMDGPU");
+        assert_eq!(snap.percent, 27);
+        assert_eq!(snap.vram_used_mb, 512);
+        assert_eq!(snap.vram_total_mb, 4096);
+        assert_eq!(snap.temp, Some(58.0));
+    }
+
+    #[test]
+    fn test_read_gpu_from_empty_or_missing_returns_unavailable() {
+        let tmp = TempDirGuard::new("gpu_empty");
+        assert!(!read_gpu_from(&tmp.0.join("missing")).available);
+
+        let drm = tmp.0.join("drm");
+        fs::create_dir_all(&drm).unwrap();
+        let snap = read_gpu_from(&drm);
+        assert!(!snap.available);
+        assert_eq!(snap.percent, 0);
+        assert_eq!(snap.vram_total_mb, 0);
+        assert_eq!(snap.temp, None);
+    }
+
+    #[test]
+    fn test_ring_buffer_as_ordered_slice_is_right_aligned() {
+        let mut rb: RingBuffer<f32, 4> = RingBuffer::default();
+        rb.push(1.0);
+        rb.push(2.0);
+        assert_eq!(rb.as_ordered_slice(), [0.0, 0.0, 1.0, 2.0]);
+
+        rb.push(3.0);
+        rb.push(4.0);
+        rb.push(5.0);
+        assert_eq!(rb.as_ordered_slice(), [2.0, 3.0, 4.0, 5.0]);
     }
 }

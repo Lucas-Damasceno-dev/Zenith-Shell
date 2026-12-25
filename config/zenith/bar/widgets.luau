@@ -40,7 +40,7 @@ local Registry = {}
 Registry.list = {
     -- Esquerda: Launcher, Workspaces & Janelas
     { id = "app_launcher", label = "Launcher", icon = "󰍉", default_position = "left", default_slot = 1, default_enabled = true, module = "bar/app_launcher", deps = {}, keywords = "launcher iniciar menu apps aplicativos buscar" },
-    { id = "workspaces", label = "Workspaces", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/workspaces", deps = { "Workspaces" }, keywords = "área de trabalho desktop espaços hyprland quickshell" },
+    { id = "workspaces", label = "Workspaces", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/workspaces", deps = { "Workspaces", "Clients" }, keywords = "área de trabalho desktop espaços hyprland quickshell" },
     { id = "overview", label = "Visão Geral", icon = "󰕰", default_position = "left", default_slot = 1, module = "bar/overview", deps = { "Workspaces", "Clients" }, keywords = "overview visão geral expose janelas tarefas switcher quickshell" },
     { id = "window", label = "Janela Ativa", icon = "󰖯", default_position = "left", default_slot = 2, module = "bar/window", deps = { "ActiveWindow" }, keywords = "janela título app ativo foco focused app quickshell" },
     { id = "taskbar", label = "Barra de Tarefas", icon = "󰮯", default_position = "left", default_slot = 3, default_enabled = false, module = "bar/taskbar", deps = { "Clients", "ActiveWindow" }, keywords = "taskbar tarefas dock janelas abertas dock in bar quickshell" },

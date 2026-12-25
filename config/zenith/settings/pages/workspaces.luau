@@ -139,6 +139,7 @@ local function WorkspacesPage()
             }),
             C.row({
                 C.toggle("toggle_ws_scroll_empty", "bar.workspaces.scroll_empty", false, "󰍽", "Rolar por vazios", "Modo dinâmico"),
+                C.toggle("toggle_workspaces_app_icons", "bar.workspaces.show_app_icons", false, "grid", "Ícones dos apps", "Mostra até 2 ícones de janelas abertas na pílula"),
             }),
         }),
         C.section("Ações rápidas", "", {

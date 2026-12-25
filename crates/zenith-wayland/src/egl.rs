@@ -7,6 +7,8 @@ use wayland_client::Proxy;
 
 pub type EglInstance = egl::DynamicInstance<egl::EGL1_5>;
 
+const EGL_PLATFORM_WAYLAND_KHR: egl::Enum = 0x31D8;
+
 pub type EglSwapBuffersWithDamageFn = unsafe extern "C" fn(
     *mut std::ffi::c_void,
     *mut std::ffi::c_void,
@@ -52,9 +54,22 @@ impl EglContext {
         let egl_inst = egl::DynamicInstance::<egl::EGL1_5>::load_required()?;
         let egl = Arc::new(egl_inst);
 
-        let display = egl
-            .get_display(wayland_display)
-            .ok_or("Failed to get EGL display from Wayland connection")?;
+        // Prefer EGL 1.5 explicit Wayland platform display (avoids EGL -> SHM fallback on NixOS/Mesa 26.3).
+        let display = match egl.get_platform_display(
+            EGL_PLATFORM_WAYLAND_KHR,
+            wayland_display,
+            &[egl::ATTRIB_NONE],
+        ) {
+            Ok(d) => d,
+            Err(err) => {
+                tracing::debug!(
+                    "eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR) failed ({}), falling back to eglGetDisplay",
+                    err
+                );
+                egl.get_display(wayland_display)
+                    .ok_or("Failed to get EGL display from Wayland connection")?
+            }
+        };
 
         let (major, minor) = egl.initialize(display)?;
         tracing::info!("Initialized EGL {}.{} on Wayland display", major, minor);

@@ -126,7 +126,7 @@
             RUSTC_WRAPPER = "sccache";
             # libEGL/libvulkan são carregados via dlopen: o `just deploy` grava este caminho no RUNPATH
             # do binário release (o serviço roda fora da devShell, sem LD_LIBRARY_PATH).
-            ZENITH_GL_RPATH = pkgs.lib.makeLibraryPath [ pkgs.libGL pkgs.vulkan-loader ];
+            ZENITH_GL_RPATH = "${pkgs.lib.makeLibraryPath [ pkgs.libGL pkgs.vulkan-loader ]}:/run/opengl-driver/lib";
           };
         }
       );

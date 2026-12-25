@@ -105,6 +105,47 @@ pub(crate) fn register_services_bindings(
     services_table.set("cpu", cpu_fn.clone())?;
     services_table.set("Cpu", cpu_fn)?;
 
+    let gpu_fn = lua.create_function(|lua, ()| {
+        let snap = zenith_services::SystemService::gpu_snapshot();
+        let tbl = lua.create_table()?;
+        tbl.set("available", snap.available)?;
+        tbl.set("name", snap.name)?;
+        tbl.set("percent", snap.percent)?;
+        tbl.set("vram_used_mb", snap.vram_used_mb)?;
+        tbl.set("vram_total_mb", snap.vram_total_mb)?;
+        if let Some(temp) = snap.temp {
+            tbl.set("temp", temp)?;
+        }
+        Ok(tbl)
+    })?;
+    services_table.set("gpu", gpu_fn.clone())?;
+    services_table.set("Gpu", gpu_fn)?;
+
+    let net_stats_fn = lua.create_function(|lua, ()| {
+        let snap = zenith_services::SystemService::network_bandwidth_snapshot();
+        let (rx_hist, tx_hist) = zenith_services::SystemService::network_history();
+        let tbl = lua.create_table()?;
+        tbl.set("rx_kbps", snap.rx_kb_sec)?;
+        tbl.set("tx_kbps", snap.tx_kb_sec)?;
+
+        let rx_slice = &rx_hist[rx_hist.len().saturating_sub(20)..];
+        let rx_tbl = lua.create_table_with_capacity(rx_slice.len(), 0)?;
+        for (i, &val) in rx_slice.iter().enumerate() {
+            rx_tbl.raw_set(i + 1, val)?;
+        }
+        tbl.set("rx_history", rx_tbl)?;
+
+        let tx_slice = &tx_hist[tx_hist.len().saturating_sub(20)..];
+        let tx_tbl = lua.create_table_with_capacity(tx_slice.len(), 0)?;
+        for (i, &val) in tx_slice.iter().enumerate() {
+            tx_tbl.raw_set(i + 1, val)?;
+        }
+        tbl.set("tx_history", tx_tbl)?;
+        Ok(tbl)
+    })?;
+    services_table.set("net_stats", net_stats_fn.clone())?;
+    services_table.set("NetStats", net_stats_fn)?;
+
     // Theme palette query with VM-level table memoization
     let theme_fn = lua.create_function(|lua, variant: Option<String>| {
         let variant = variant.filter(|v| v == "dark" || v == "light");

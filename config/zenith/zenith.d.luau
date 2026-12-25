@@ -392,6 +392,22 @@ type IdleState = {
     idle: boolean,
 }
 
+type GpuSnapshot = {
+    available: boolean,
+    name: string,
+    percent: number,
+    vram_used_mb: number,
+    vram_total_mb: number,
+    temp: number?,
+}
+
+type NetStatsSnapshot = {
+    rx_kbps: number,
+    tx_kbps: number,
+    rx_history: { number },
+    tx_history: { number },
+}
+
 type Promise<T> = {
     -- Luau não aceita recursão de tipo com parâmetro diferente (Promise<U> dentro de Promise<T>)
     andThen: (self: Promise<T>, onFulfilled: ((value: T) -> any)?, onRejected: ((error: any) -> any)?) -> any,
@@ -582,6 +598,8 @@ type ZenithStatic = {
         -- Network & Connectivity
         Network: () -> { connected: boolean, type: string, ssid: string, ip: string, signal: number },
         network: () -> { connected: boolean, type: string, ssid: string, ip: string, signal: number },
+        NetStats: () -> NetStatsSnapshot,
+        net_stats: () -> NetStatsSnapshot,
         WifiScan: () -> { { ssid: string, signal: number, security: string, in_use: boolean } },
         wifi_scan: () -> { { ssid: string, signal: number, security: string, in_use: boolean } },
         -- nmcli por argumentos (sem shell) em segundo plano; resultado chega como notificação
@@ -698,6 +716,8 @@ type ZenithStatic = {
         battery: () -> { percentage: number, charging: boolean, time_remaining: string? },
         Cpu: () -> { usage_percent: number, cores: number, model: string, temp: number? },
         cpu: () -> { usage_percent: number, cores: number, model: string, temp: number? },
+        Gpu: () -> GpuSnapshot,
+        gpu: () -> GpuSnapshot,
         Memory: () -> { total_mb: number, used_mb: number, free_mb: number, percent: number },
         memory: () -> { total_mb: number, used_mb: number, free_mb: number, percent: number },
         Disk: () -> { total_gb: number, used_gb: number, free_gb: number, percent: number },

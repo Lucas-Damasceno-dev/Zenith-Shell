@@ -180,6 +180,17 @@ local function DesktopCanvasOverlay()
         end
     end
 
+    local gpu_pct: number? = nil
+    if not is_preview then
+        local gpu = Common.service("Gpu")
+        if type(gpu) == "table" and gpu.available == true then
+            local raw_gpu_pct = tonumber(gpu.percent or gpu.usage_percent or gpu.utilization)
+            if raw_gpu_pct ~= nil then
+                gpu_pct = math.max(0, math.min(100, math.floor(raw_gpu_pct + 0.5)))
+            end
+        end
+    end
+
     local function metric_ring(ring_id: string, pct: number, label: string, value_text: string, color: string, icon_name: string)
         return Zenith.Box({
             id = ring_id,
@@ -210,7 +221,16 @@ local function DesktopCanvasOverlay()
         metric_ring("desktop_canvas_ring_ram", mem_pct, "RAM", string.format("%d%%", mem_pct), Theme.warning, "memory"),
         metric_ring("desktop_canvas_ring_disk", disk_pct, "DISCO", string.format("%d%%", disk_pct), Theme.success, "disk"),
     }
-    if temp_c ~= nil then
+    if gpu_pct ~= nil then
+        table.insert(ring_children, metric_ring(
+            "desktop_canvas_ring_gpu",
+            gpu_pct,
+            "GPU",
+            string.format("%d%%", gpu_pct),
+            Theme.secondary,
+            "gpu"
+        ))
+    elseif temp_c ~= nil then
         local t_val = math.floor(temp_c + 0.5)
         local t_color = if t_val >= 80 then Theme.error elseif t_val >= 65 then Theme.warning else Theme.success
         table.insert(ring_children, metric_ring(
@@ -387,6 +407,96 @@ local function DesktopCanvasOverlay()
     local show_clock = Store.get("overlays.desktop_canvas.show_clock", true) ~= false
     local show_weather = Store.get("overlays.desktop_canvas.show_weather", true) ~= false
     local show_notes = Store.get("overlays.desktop_canvas.show_notes", true) ~= false
+    local layout_mode = tostring(Store.get("overlays.desktop_canvas.layout", "compact") or "compact")
+    local is_persistent = Store.get("overlays.desktop_canvas.persistent", true) ~= false
+
+    if layout_mode == "corners" and not is_preview then
+        local low_power = Store.get("appearance.low_power", false) == true
+        local corner_bg = Theme.alpha(Theme.background, if low_power then 1.0 else 0.88)
+        local corner_border = Theme.alpha(Theme.border, 0.56)
+
+        local top_left_children: { any } = {}
+        if show_clock then
+            table.insert(top_left_children, clock_box)
+        end
+        if show_weather then
+            table.insert(top_left_children, weather_card)
+        end
+
+        local top_left = if #top_left_children > 0
+            then Zenith.Box({
+                id = "desktop_canvas_corner_top_left",
+                direction = "column",
+                gap = 8,
+                width = 340,
+                padding = 14,
+                background = corner_bg,
+                border_width = 1,
+                border_color = corner_border,
+                border_radius = Theme.radius.popup,
+                children = top_left_children,
+            })
+            else Zenith.Box({ width = 0, height = 0 })
+
+        local top_right = Zenith.Box({
+            id = "desktop_canvas_corner_top_right",
+            direction = "column",
+            width = 320,
+            children = { metrics_card },
+        })
+
+        local bottom_left = Zenith.Box({
+            id = "desktop_canvas_corner_bottom_left",
+            direction = "column",
+            width = 220,
+            children = { spectrum_widget },
+        })
+
+        local bottom_right = if show_notes
+            then Zenith.Box({
+                id = "desktop_canvas_corner_bottom_right",
+                direction = "column",
+                width = 280,
+                children = { notes_card },
+            })
+            else Zenith.Box({ width = 0, height = 0 })
+
+        return Zenith.Window({
+            anchor = "all",
+            layer = if is_persistent then "bottom" else "top",
+            keyboard = "none",
+            exclusive_zone = 0,
+            children = {
+                Zenith.Box({
+                    id = "desktop_canvas_corners",
+                    direction = "column",
+                    justify_content = "space_between",
+                    width = "100%",
+                    height = "100%",
+                    padding = 24,
+                    background = "transparent",
+                    children = {
+                        Zenith.Box({
+                            id = "desktop_canvas_top_row",
+                            direction = "row",
+                            justify_content = "space_between",
+                            align_items = "flex_start",
+                            width = "100%",
+                            children = { top_left, top_right },
+                        }),
+                        Zenith.Box({
+                            id = "desktop_canvas_bottom_row",
+                            direction = "row",
+                            justify_content = "space_between",
+                            align_items = "flex_end",
+                            width = "100%",
+                            children = { bottom_left, bottom_right },
+                        }),
+                    },
+                }),
+            },
+        })
+    end
 
     local body: { any } = {
         Overlay.title("monitor", "Área de Trabalho", "Canvas ambiental"),
@@ -410,7 +520,6 @@ local function DesktopCanvasOverlay()
         items_h = items_h + NOTES_H
     end
 
-    local is_persistent = Store.get("overlays.desktop_canvas.persistent", true) ~= false
     local win_height = PAD_Y + TITLE_H + items_h + ((#body - 1) * GAP)
 
     return Overlay.window({

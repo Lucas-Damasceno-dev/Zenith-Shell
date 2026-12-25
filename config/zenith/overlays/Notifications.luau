@@ -259,6 +259,28 @@ local function NotificationsOverlay()
                     },
                 }),
                 Zenith.Box({ flex_grow = 1 }),
+                Zenith.Box({
+                    id = "notif_group_clear_" .. tostring(group_idx),
+                    direction = "row",
+                    align_items = "center",
+                    gap = 4,
+                    padding = { horizontal = 6, vertical = 2 },
+                    border_radius = Theme.radius.xs,
+                    hover_background = Theme.alpha(Theme.error, 0.14),
+                    cursor = "pointer",
+                    on_click = if is_preview then nil else function()
+                        for _, it in ipairs(app_items) do
+                            local it_id = tonumber(it.id)
+                            if it_id then
+                                Zenith.action("notification:forget:" .. tostring(it_id))
+                            end
+                        end
+                    end,
+                    children = {
+                        Icons.node("close", Theme.font.caption, Theme.text_muted),
+                        Zenith.Text({ text = "Dispensar", font_size = Theme.font.caption, color = Theme.text_muted }),
+                    },
+                }),
             },
         }))
 
