@@ -172,7 +172,11 @@ No seu `flake.nix`:
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    zenith-shell.url = "github:Lucas-Damasceno-dev/Zenith-Shell";
+    zenith-shell = {
+      url = "github:Lucas-Damasceno-dev/Zenith-Shell";
+      # Mantém a mesma glibc do host (evita mismatch com /run/opengl-driver/lib no EGL/Mesa)
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, zenith-shell, ... }: {
