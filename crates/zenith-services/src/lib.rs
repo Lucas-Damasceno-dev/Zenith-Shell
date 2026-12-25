@@ -8,7 +8,8 @@ use serde_json::Value;
 
 static AUDIO_CACHE: OnceLock<RwLock<(AudioSnapshot, Instant)>> = OnceLock::new();
 static MEM_CACHE: OnceLock<RwLock<(MemorySnapshot, Instant)>> = OnceLock::new();
-static CPU_PREV: OnceLock<Mutex<(u64, u64, u8, Option<f32>, Instant)>> = OnceLock::new();
+type CpuPrevSample = (u64, u64, u8, Option<f32>, Instant);
+static CPU_PREV: OnceLock<Mutex<CpuPrevSample>> = OnceLock::new();
 /// JSON bruto do Matugen (None = sem arquivo): cada variante (dark/light) é extraída sob demanda.
 static THEME_CACHE: OnceLock<RwLock<(Option<Value>, Instant)>> = OnceLock::new();
 static CPU_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
