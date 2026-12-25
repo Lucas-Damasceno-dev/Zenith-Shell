@@ -139,12 +139,20 @@ local function collect_workspace_app_icons(raw_clients: any): { [number]: { stri
             local wid = tonumber(client.workspace)
             local cls = if type(client.class) == "string" then client.class else ""
             if wid and wid > 0 and cls ~= "" then
-                local list = by_ws[wid]
-                local seen = seen_by_ws[wid]
-                if not list or not seen then
+                local list: { string }
+                local existing_list = by_ws[wid]
+                if existing_list then
+                    list = existing_list
+                else
                     list = {}
-                    seen = {}
                     by_ws[wid] = list
+                end
+                local seen: { [string]: boolean }
+                local existing_seen = seen_by_ws[wid]
+                if existing_seen then
+                    seen = existing_seen
+                else
+                    seen = {}
                     seen_by_ws[wid] = seen
                 end
                 if #list < 2 then
