@@ -22,6 +22,8 @@ pub struct DailyForecast {
     pub min: f32,
     pub max: f32,
     pub icon: String,
+    #[serde(default)]
+    pub precip_prob: Option<u8>,
 }
 
 /// Weather condition snapshot.
@@ -307,7 +309,7 @@ impl WeatherService {
     /// Builds the Open-Meteo HTTPS forecast URL for the given coordinates and units.
     pub fn build_open_meteo_forecast_url(lat: f64, lon: f64, units: &str) -> String {
         let mut url = format!(
-            "https://api.open-meteo.com/v1/forecast?latitude={:.4}&longitude={:.4}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7",
+            "https://api.open-meteo.com/v1/forecast?latitude={:.4}&longitude={:.4}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=7",
             lat, lon
         );
         if units.eq_ignore_ascii_case("imperial") {
@@ -437,6 +439,7 @@ impl WeatherService {
             let mins = d_obj.get("temperature_2m_min").and_then(|a| a.as_array());
             let maxs = d_obj.get("temperature_2m_max").and_then(|a| a.as_array());
             let codes = d_obj.get("weather_code").and_then(|a| a.as_array());
+            let precip_probs = d_obj.get("precipitation_probability_max").and_then(|a| a.as_array());
             let sunrises = d_obj.get("sunrise").and_then(|a| a.as_array());
             let sunsets = d_obj.get("sunset").and_then(|a| a.as_array());
             let uv_maxs = d_obj.get("uv_index_max").and_then(|a| a.as_array());
@@ -469,12 +472,17 @@ impl WeatherService {
                         .and_then(|c| c.as_u64())
                         .unwrap_or(wmo_code as u64) as u32;
                     let (_, d_icon) = Self::wmo_code_to_condition_and_icon(d_code, true);
+                    let precip_prob = precip_probs
+                        .and_then(|a| a.get(idx))
+                        .and_then(|p| p.as_f64())
+                        .map(|p| p.round().clamp(0.0, 100.0) as u8);
 
                     daily.push(DailyForecast {
                         day: day_label,
                         min: min_t,
                         max: max_t,
                         icon: d_icon,
+                        precip_prob,
                     });
                 }
             }
@@ -774,6 +782,7 @@ impl WeatherService {
                     min: min_temp,
                     max: max_temp,
                     icon: d_icon,
+                    precip_prob: None,
                 });
             }
         }
@@ -1201,6 +1210,7 @@ mod tests {
             "metric",
         );
         assert!(forecast_metric.starts_with("https://api.open-meteo.com/v1/forecast?latitude=-12.2664&longitude=-38.9663"));
+        assert!(forecast_metric.contains("precipitation_probability_max"));
         assert!(forecast_metric.contains("timezone=auto"));
         assert!(!forecast_metric.contains("fahrenheit"));
 
@@ -1251,5 +1261,37 @@ mod tests {
         assert_eq!(WeatherService::wmo_code_to_condition_and_icon(63, true).1, "󰖖");
         assert_eq!(WeatherService::wmo_code_to_condition_and_icon(75, true).1, "󰖘");
         assert_eq!(WeatherService::wmo_code_to_condition_and_icon(95, true).1, "󰖓");
+    }
+
+    #[test]
+    fn test_open_meteo_daily_precip_prob_present_absent_and_serde_compat() {
+        // Sem `precipitation_probability_max` na resposta: retrocompatível -> None
+        let snap_absent = WeatherService::parse_open_meteo_forecast(FIXTURE_OPEN_METEO_FORECAST, "", "metric")
+            .expect("fixture without precip_prob must parse");
+        assert!(snap_absent.daily.iter().all(|d| d.precip_prob.is_none()));
+
+        // Com `precipitation_probability_max`, incluindo valores fora da faixa e null
+        let with_precip = r#"{
+            "current": { "time": "2026-11-18T14:00", "temperature_2m": 25.0, "weather_code": 2 },
+            "daily": {
+                "time": ["2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"],
+                "weather_code": [2, 61, 0, 3],
+                "temperature_2m_max": [30.0, 27.0, 31.0, 28.0],
+                "temperature_2m_min": [21.0, 20.0, 21.5, 22.0],
+                "precipitation_probability_max": [65, 135, -10, null]
+            }
+        }"#;
+        let snap = WeatherService::parse_open_meteo_forecast(with_precip, "Recife", "metric")
+            .expect("fixture with precip_prob must parse");
+        assert_eq!(snap.daily.len(), 4);
+        assert_eq!(snap.daily[0].precip_prob, Some(65));
+        assert_eq!(snap.daily[1].precip_prob, Some(100));
+        assert_eq!(snap.daily[2].precip_prob, Some(0));
+        assert_eq!(snap.daily[3].precip_prob, None);
+
+        // Serde retrocompatível sem o campo `precip_prob`
+        let old_json = r#"{"day":"Hoje","min":20.0,"max":30.0,"icon":"󰖙"}"#;
+        let parsed: DailyForecast = serde_json::from_str(old_json).expect("legacy DailyForecast JSON");
+        assert_eq!(parsed.precip_prob, None);
     }
 }

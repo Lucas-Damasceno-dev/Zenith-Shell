@@ -20,9 +20,10 @@ local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
-local BTN_H = 32 -- altura de Overlay.button (power e scan) = Theme.control.height
+local BTN_H = 32 -- altura de Overlay.button = Theme.control.height
+local CONTROLS_H = 2 * BTN_H + 8 -- grade 2x2 de controles rápidos (2 linhas + gap 8)
 local LABEL_H = 16 -- altura de Overlay.label
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 type DiscoveredDevice = { mac: string, name: string }
 
@@ -202,25 +203,39 @@ local function BluetoothOverlay()
         elseif #connected_list > 0 then string.format("%d conectado(s)", #connected_list)
         else "Ligado"
 
-    -- Barra de ferramentas de controle rápido no topo
+    -- Barra de ferramentas de controle rápido em grade 2x2 (sem truncar em 360px)
     local control_row = Zenith.Box({
-        direction = "row",
-        gap = 6,
+        direction = "column",
+        gap = 8,
         width = "100%",
         children = {
-            Overlay.button("bluetooth_power", if powered then "bluetooth" else "bluetooth_off", if powered then "Ligado" else "Desligado", if is_preview then nil else "bluetooth:toggle", { accent = powered, grow = true }),
-            Overlay.button("bluetooth_scan", "refresh", if scanning then "Procurando…" else "Buscar", if is_preview then nil else scan_devices, { accent = scanning, grow = true }),
-            Overlay.button("bluetooth_filter", if filter_unnamed then "filter" else "filter_off", if filter_unnamed then "Filtrado" else "Todos", function()
-                Store.set("ephemeral:bluetooth.filter_unnamed", not filter_unnamed)
-            end, { accent = filter_unnamed }),
-            Overlay.button("bluetooth_advanced", "settings", "Avançado", if is_preview then nil else ("cmd:" .. (function()
-                local raw = tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl"))
-                local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
-                if env_term and env_term ~= "" and env_term ~= "foot" and raw == "foot -e bluetoothctl" then
-                    return env_term .. " -e bluetoothctl"
-                end
-                return raw
-            end)())),
+            Zenith.Box({
+                direction = "row",
+                gap = 8,
+                width = "100%",
+                children = {
+                    Overlay.button("bluetooth_power", if powered then "bluetooth" else "bluetooth_off", if powered then "Ligado" else "Desligado", if is_preview then nil else "bluetooth:toggle", { accent = powered, grow = true }),
+                    Overlay.button("bluetooth_scan", "refresh", if scanning then "Procurando…" else "Buscar", if is_preview then nil else scan_devices, { accent = scanning, grow = true }),
+                },
+            }),
+            Zenith.Box({
+                direction = "row",
+                gap = 8,
+                width = "100%",
+                children = {
+                    Overlay.button("bluetooth_filter", if filter_unnamed then "filter" else "filter_off", if filter_unnamed then "Filtrado" else "Todos", function()
+                        Store.set("ephemeral:bluetooth.filter_unnamed", not filter_unnamed)
+                    end, { accent = filter_unnamed, grow = true }),
+                    Overlay.button("bluetooth_advanced", "settings", "Avançado", if is_preview then nil else ("cmd:" .. (function()
+                        local raw = tostring(Store.get("services.bluetoothSettings", "foot -e bluetoothctl"))
+                        local env_term = if type(Zenith.env) == "function" then Zenith.env("TERMINAL") else nil
+                        if env_term and env_term ~= "" and env_term ~= "foot" and raw == "foot -e bluetoothctl" then
+                            return env_term .. " -e bluetoothctl"
+                        end
+                        return raw
+                    end)()), { grow = true }),
+                },
+            }),
         },
     })
 
@@ -396,9 +411,9 @@ local function BluetoothOverlay()
 
     local win_height = 0
     if not powered then
-        win_height = PAD_Y + TITLE_H + BTN_H + EMPTY_H + BTN_H + 3 * GAP
+        win_height = PAD_Y + TITLE_H + CONTROLS_H + EMPTY_H + BTN_H + 3 * GAP
     else
-        local base_h = PAD_Y + TITLE_H + BTN_H + 2 * GAP
+        local base_h = PAD_Y + TITLE_H + CONTROLS_H + 2 * GAP
         local num_list_items = 0
         local list_items_h = 0
 

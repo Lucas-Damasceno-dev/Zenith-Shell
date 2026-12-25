@@ -21,7 +21,7 @@ local FILTER_H = 28 -- altura dos chips de filtro
 local BTN_ROW_H = 32 -- altura da linha de botões de controle (Overlay.button) = Theme.control.height
 local ITEM_H = 74 -- altura estimada de cada item de notificação com corpo rolável (Overlay.item)
 local GROUP_HEADER_H = 26 -- altura do cabeçalho de grupo por app
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 local SEARCH_KEY = "ephemeral:notifications.search"
 local FILTER_KEY = "ephemeral:notifications.filter"

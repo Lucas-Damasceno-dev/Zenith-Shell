@@ -20,7 +20,7 @@ local RING_CARD_H = 126 -- altura de cada cartão de ação (anel 58 + rótulo +
 local LABEL_H = 16 -- altura de Overlay.label
 local PROFILES_H = 32 -- altura da linha de perfis de energia (Overlay.button) = Theme.control.height
 local FOOTER_H = 22 -- altura do rodapé de atalhos com Charts.keycap
-local EMPTY_H = 72 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 local ACTIONS = {
     { id = "lock", icon = "lock", label = "Bloquear", hotkey = "l", action = "lock", confirm = false },

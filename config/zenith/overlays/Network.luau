@@ -24,7 +24,7 @@ local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local BTN_ROW_H = 32 -- altura da linha de botões de controle (Overlay.button) = Theme.control.height
 local LABEL_H = 16 -- altura de Overlay.label
 local PASSWORD_BOX_H = 34 -- altura do campo inline de senha
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 local RESCAN_BTN_H = 34 -- altura do botão de rescan
 local SEARCH_H = 32 -- altura do campo de filtro de busca
 local ACTIVE_HERO_H = 68 -- altura do cartão de rede ativa

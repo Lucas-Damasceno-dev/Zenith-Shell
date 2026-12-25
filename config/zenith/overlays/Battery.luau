@@ -6,6 +6,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -22,11 +23,12 @@ end)
 local PAD_Y = 28 -- padding vertical do Overlay.window (14 topo + 14 base)
 local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
+local HERO_H = 42 -- altura do cabeçalho com anel Charts.ring_gauge
 local METER_H = 8 -- altura de Overlay.meter
 local LABEL_H = 16 -- altura de Overlay.label
 local ROW_H = 24 -- altura de cada linha em detail_row
 local PROFILES_H = 32 -- altura da linha de perfis de energia (Overlay.button) = Theme.control.height
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 local DETAILS_CARD_H = 16 + 2 + 6 * ROW_H + 5 * 4 -- padding vertical (16) + borda (2) + 6 linhas (144) + 5 gaps (20) = 182
 
 local LEVEL_ICONS = { "battery_low", "battery_low", "battery_low", "battery_mid", "battery_mid", "battery_mid", "battery_mid", "battery", "battery", "battery" }
@@ -96,6 +98,47 @@ local function refresh_health()
             end
         end)
     end
+end
+
+local function profile_button(id: string, icon: string, label: string, on_click: any, active: boolean)
+    local fg = if active then Theme.primary else Theme.text
+    local icon_fg = if active then Theme.primary else Theme.text_muted
+    local bg = if active then Theme.primary_container else Theme.surface_variant
+    local border = if active then Theme.alpha(Theme.primary, 0.6) else Theme.hairline
+    local is_velvet = Theme.surface_style == "matte_velvet"
+    return Zenith.Box({
+        id = id,
+        direction = "row",
+        align_items = "center",
+        justify_content = "center",
+        gap = 3,
+        flex_grow = 1,
+        flex_basis = 0,
+        min_width = 0,
+        height = Theme.control.height,
+        padding = { horizontal = 6, vertical = Theme.space.xs },
+        background = bg,
+        gradient = if is_velvet then nil elseif active then Theme.gradient("soft") else Theme.gradient("control"),
+        inner_highlight = if is_velvet then nil else Theme.alpha(Theme.text, if Theme.is_dark then 0.06 else 0.35),
+        border_width = 1,
+        border_color = border,
+        border_radius = Theme.control.radius,
+        hover_background = if active then nil else Theme.surface_container_high,
+        pressed_background = if active then Theme.alpha(Theme.primary, if Theme.is_dark then 0.28 else 0.24) else Theme.alpha(Theme.text, if Theme.is_dark then 0.14 else 0.12),
+        hover_border_color = if active then Theme.primary else Theme.alpha(Theme.outline, 0.4),
+        cursor = "pointer",
+        on_click = on_click,
+        children = {
+            Icons.resolve(icon, 13, icon_fg),
+            Zenith.Text({
+                text = label,
+                font_size = Theme.font.caption,
+                font_weight = if active then "semibold" else "medium",
+                color = fg,
+                truncate = true,
+            }),
+        },
+    })
 end
 
 local function detail_row(id: string, icon: string, label: string, value: string)
@@ -277,17 +320,53 @@ local function BatteryOverlay()
 
     local profiles: { any } = {}
     for _, p in ipairs(PROFILES) do
-        table.insert(profiles, Overlay.button(
+        table.insert(profiles, profile_button(
             "battery_profile_" .. p.id,
             p.icon,
             p.label,
             if is_preview then nil else "power:profile:" .. p.id,
-            { accent = current_profile == p.id, grow = true }
+            current_profile == p.id
         ))
     end
 
+    local hero = Zenith.Box({
+        direction = "row",
+        align_items = "center",
+        gap = 12,
+        width = "100%",
+        height = HERO_H,
+        children = {
+            Charts.ring_gauge(HERO_H, percent, {
+                color = accent,
+                stroke_w = 3.6,
+                icon = battery_icon(percent, charging),
+                icon_size = 18,
+            }),
+            Zenith.Box({
+                direction = "column",
+                gap = 1,
+                flex_grow = 1,
+                children = {
+                    Zenith.Text({
+                        text = string.format("Bateria %d%%", percent),
+                        font_family = "Inter Display",
+                        font_size = Theme.font.title,
+                        font_weight = "bold",
+                        letter_spacing = -0.015,
+                        color = Theme.text,
+                    }),
+                    Zenith.Text({
+                        text = subtitle,
+                        font_size = Theme.font.caption,
+                        color = Theme.text_muted,
+                    }),
+                },
+            }),
+        },
+    })
+
     local body: { any } = {
-        Overlay.title(battery_icon(percent, charging), string.format("Bateria %d%%", percent), subtitle),
+        hero,
         Overlay.meter(percent, nil, accent), -- fluido (era 312 fixo)
         Overlay.label("Detalhes"),
         Zenith.Box({
@@ -312,7 +391,7 @@ local function BatteryOverlay()
         Zenith.Box({ direction = "row", gap = 6, width = "100%", children = profiles }),
     }
 
-    local win_height = PAD_Y + TITLE_H + METER_H + LABEL_H + DETAILS_CARD_H + LABEL_H + PROFILES_H + 5 * GAP
+    local win_height = PAD_Y + HERO_H + METER_H + LABEL_H + DETAILS_CARD_H + LABEL_H + PROFILES_H + 5 * GAP
     -- 360: mesma largura da Rede e cabe "Desempenho" nos 3 perfis
     return Overlay.window({ side = "right", width = 360, height = win_height }, body)
 end

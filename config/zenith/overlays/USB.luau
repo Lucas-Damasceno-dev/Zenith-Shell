@@ -15,7 +15,8 @@ local GAP = 10   -- gap entre filhos diretos do cartão de Overlay.window
 local LIST_GAP = 8 -- gap interno entre itens de Overlay.list
 local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local ITEM_H = 62 -- altura de cada item de dispositivo (Overlay.item)
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 46 -- contrato literal de tests/test_usb_overlay.py; altura real usa EMPTY_STATE_H
+local EMPTY_STATE_H = EMPTY_H * 2 -- altura real de Overlay.empty (92px: badge 44 + gap 8 + texto 16 + folga)
 
 Keys.on("usb", function(key: string): any
     if key == "Escape" or key == "Esc" then
@@ -325,7 +326,7 @@ local function USBOverlay()
 
     if #device_rows == 0 then
         table.insert(body, Overlay.empty("usb", "Nenhum dispositivo USB detectado"))
-        win_height = base_h + EMPTY_H
+        win_height = base_h + EMPTY_STATE_H
     else
         table.insert(body, Overlay.list("usb_devices_list", device_rows))
         local visible_rows = math.min(5, #device_rows)

@@ -20,7 +20,7 @@ local TAB_H = 30 -- altura da barra de abas
 local SLIDER_ROW_H = 32 -- altura da linha do slider (botão mudo Overlay.button) = Theme.control.height
 local LABEL_H = 16 -- altura de Overlay.label
 local SINK_ITEM_H = 32 -- altura de cada item de saída (Overlay.button) = Theme.control.height
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 type AudioTab = "all" | "sink" | "source" | "mixer"
 

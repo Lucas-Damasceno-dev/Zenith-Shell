@@ -8,7 +8,7 @@ use serde_json::Value;
 
 static AUDIO_CACHE: OnceLock<RwLock<(AudioSnapshot, Instant)>> = OnceLock::new();
 static MEM_CACHE: OnceLock<RwLock<(MemorySnapshot, Instant)>> = OnceLock::new();
-static CPU_PREV: OnceLock<Mutex<(u64, u64, u8, Instant)>> = OnceLock::new();
+static CPU_PREV: OnceLock<Mutex<(u64, u64, u8, Option<f32>, Instant)>> = OnceLock::new();
 /// JSON bruto do Matugen (None = sem arquivo): cada variante (dark/light) é extraída sob demanda.
 static THEME_CACHE: OnceLock<RwLock<(Option<Value>, Instant)>> = OnceLock::new();
 static CPU_HISTORY: OnceLock<RwLock<RingBuffer<u8, 60>>> = OnceLock::new();
@@ -151,6 +151,124 @@ pub struct NetworkSnapshot {
 #[derive(Debug, Clone, Default)]
 pub struct CpuSnapshot {
     pub percent: u8,
+    pub temp: Option<f32>,
+}
+
+const CPU_HWMON_DRIVERS: &[&str] = &[
+    "k10temp",
+    "zenpower",
+    "coretemp",
+    "cpu_thermal",
+    "soc_thermal",
+    "acpitz",
+];
+const CPU_THERMAL_ZONES: &[&str] = &["x86_pkg_temp", "TCPU", "cpu-thermal", "acpitz"];
+
+fn parse_millidegrees_celsius(path: &Path) -> Option<f32> {
+    let raw = fs::read_to_string(path).ok()?;
+    let milli = raw.trim().parse::<i64>().ok()?;
+    let deg_c = (milli as f64) / 1000.0;
+    if (1.0..=125.0).contains(&deg_c) {
+        Some(deg_c as f32)
+    } else {
+        None
+    }
+}
+
+fn read_hwmon_temp(dir: &Path) -> Option<f32> {
+    if let Some(t) = parse_millidegrees_celsius(&dir.join("temp1_input")) {
+        return Some(t);
+    }
+    let mut candidates: Vec<PathBuf> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with("temp") && s.ends_with("_input") && s != "temp1_input" {
+                Some(e.path())
+            } else {
+                None
+            }
+        })
+        .collect();
+    candidates.sort();
+    candidates.into_iter().find_map(|p| parse_millidegrees_celsius(&p))
+}
+
+/// Reads CPU package temperature in Celsius from sysfs directories (`hwmon` preferred, `thermal_zone` fallback).
+/// Pure `std::fs` reader with zero subprocesses; accepts only plausible values in `1.0..=125.0`.
+pub fn read_cpu_temp_from(hwmon_root: &Path, thermal_root: &Path) -> Option<f32> {
+    if let Ok(entries) = fs::read_dir(hwmon_root) {
+        let mut best: Option<(usize, String, f32)> = None;
+        for entry in entries.flatten() {
+            let dir_name = entry.file_name().to_string_lossy().into_owned();
+            if !dir_name.starts_with("hwmon") {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(name_raw) = fs::read_to_string(path.join("name")) else {
+                continue;
+            };
+            let driver = name_raw.trim();
+            let Some(prio) = CPU_HWMON_DRIVERS.iter().position(|&d| d == driver) else {
+                continue;
+            };
+            if let Some(temp) = read_hwmon_temp(&path) {
+                let is_better = match &best {
+                    None => true,
+                    Some((best_prio, best_name, _)) => {
+                        prio < *best_prio || (prio == *best_prio && dir_name < *best_name)
+                    }
+                };
+                if is_better {
+                    best = Some((prio, dir_name, temp));
+                }
+            }
+        }
+        if let Some((_, _, temp)) = best {
+            return Some(temp);
+        }
+    }
+
+    if let Ok(entries) = fs::read_dir(thermal_root) {
+        let mut best: Option<(usize, String, f32)> = None;
+        for entry in entries.flatten() {
+            let dir_name = entry.file_name().to_string_lossy().into_owned();
+            if !dir_name.starts_with("thermal_zone") {
+                continue;
+            }
+            let path = entry.path();
+            let prio = fs::read_to_string(path.join("type"))
+                .ok()
+                .and_then(|t| {
+                    let tz = t.trim();
+                    CPU_THERMAL_ZONES.iter().position(|&z| z == tz)
+                })
+                .unwrap_or(CPU_THERMAL_ZONES.len());
+            if let Some(temp) = parse_millidegrees_celsius(&path.join("temp")) {
+                let is_better = match &best {
+                    None => true,
+                    Some((best_prio, best_name, _)) => {
+                        prio < *best_prio || (prio == *best_prio && dir_name < *best_name)
+                    }
+                };
+                if is_better {
+                    best = Some((prio, dir_name, temp));
+                }
+            }
+        }
+        if let Some((_, _, temp)) = best {
+            return Some(temp);
+        }
+    }
+
+    None
+}
+
+/// Reads CPU package temperature in Celsius from `/sys/class/hwmon` and `/sys/class/thermal`.
+pub fn read_cpu_temp() -> Option<f32> {
+    read_cpu_temp_from(Path::new("/sys/class/hwmon"), Path::new("/sys/class/thermal"))
 }
 
 /// Fixed-size circular ring-buffer for sparkline history without heap allocation.
@@ -684,14 +802,20 @@ impl SystemService {
     /// Read CPU load percentage from `/proc/stat` with 800ms smoothing cache.
     /// Read CPU load percentage from `/proc/stat` with 800ms smoothing cache and fixed-buffer read.
     pub fn cpu_snapshot() -> CpuSnapshot {
-        let prev_lock = CPU_PREV.get_or_init(|| Mutex::new((0, 0, 12, Instant::now() - Duration::from_secs(10))));
+        let prev_lock = CPU_PREV.get_or_init(|| {
+            Mutex::new((0, 0, 12, None, Instant::now() - Duration::from_secs(10)))
+        });
 
         if let Ok(mut guard) = prev_lock.lock() {
-            let (prev_total, prev_idle, cached_percent, last_time) = *guard;
+            let (prev_total, prev_idle, cached_percent, cached_temp, last_time) = *guard;
             if last_time.elapsed() < Duration::from_millis(800) {
-                return CpuSnapshot { percent: cached_percent };
+                return CpuSnapshot {
+                    percent: cached_percent,
+                    temp: cached_temp,
+                };
             }
 
+            let temp = read_cpu_temp();
             let mut stat_buf = [0u8; 512];
             if let Ok(mut file) = fs::File::open("/proc/stat") {
                 use std::io::Read;
@@ -715,23 +839,32 @@ impl SystemService {
                                     let used_delta = total_delta.saturating_sub(idle_delta);
                                     new_percent = (((used_delta as f64 / total_delta as f64) * 100.0).round() as u8).min(100);
                                 }
-                                *guard = (total, idle, new_percent, Instant::now());
+                                *guard = (total, idle, new_percent, temp, Instant::now());
 
                                 let hist_lock = CPU_HISTORY.get_or_init(|| RwLock::new(RingBuffer::default()));
                                 if let Ok(mut h) = hist_lock.write() {
                                     h.push(new_percent);
                                 }
 
-                                return CpuSnapshot { percent: new_percent };
+                                return CpuSnapshot {
+                                    percent: new_percent,
+                                    temp,
+                                };
                             }
                         }
                     }
                 }
             }
-            return CpuSnapshot { percent: cached_percent };
+            return CpuSnapshot {
+                percent: cached_percent,
+                temp: temp.or(cached_temp),
+            };
         }
 
-        CpuSnapshot { percent: 12 }
+        CpuSnapshot {
+            percent: 12,
+            temp: None,
+        }
     }
 
     /// Read network bandwidth delta throughput from `/proc/net/dev` with zero heap allocations.
@@ -1047,5 +1180,104 @@ mod tests {
         let light = SystemService::parse_matugen_json(&json, Some("light"));
         assert_eq!(light.background, "#fcf8ffF2");
         assert_eq!(light.primary, "#4e34ff");
+    }
+
+    struct TempDirGuard(PathBuf);
+
+    impl TempDirGuard {
+        fn new(label: &str) -> Self {
+            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let id = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "zenith_cpu_temp_{}_{}_{}",
+                label,
+                std::process::id(),
+                id
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn test_read_cpu_temp_prefers_k10temp_and_thermal_fallback() {
+        let tmp = TempDirGuard::new("pref");
+        let hwmon = tmp.0.join("hwmon");
+        let thermal = tmp.0.join("thermal");
+
+        let hw0 = hwmon.join("hwmon0");
+        let hw1 = hwmon.join("hwmon1");
+        let tz0 = thermal.join("thermal_zone0");
+        fs::create_dir_all(&hw0).unwrap();
+        fs::create_dir_all(&hw1).unwrap();
+        fs::create_dir_all(&tz0).unwrap();
+
+        fs::write(hw0.join("name"), "k10temp\n").unwrap();
+        fs::write(hw0.join("temp1_input"), "52300\n").unwrap();
+        fs::write(hw1.join("name"), "coretemp\n").unwrap();
+        fs::write(hw1.join("temp1_input"), "49000\n").unwrap();
+        fs::write(tz0.join("type"), "x86_pkg_temp\n").unwrap();
+        fs::write(tz0.join("temp"), "61500\n").unwrap();
+
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(52.3));
+
+        // Preferência independe da numeração dos diretórios
+        fs::write(hw0.join("name"), "acpitz\n").unwrap();
+        fs::write(hw1.join("name"), "k10temp\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(49.0));
+
+        // Sem hwmon de CPU válido: fallback para thermal_zone
+        fs::write(hw0.join("name"), "nvme\n").unwrap();
+        fs::write(hw1.join("name"), "amdgpu\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(61.5));
+
+        // Fallback genérico para primeira zona válida quando não há tipo preferido
+        fs::write(tz0.join("type"), "soc_custom\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(61.5));
+    }
+
+    #[test]
+    fn test_read_cpu_temp_rejects_invalid_and_checks_secondary_input() {
+        let tmp = TempDirGuard::new("invalid");
+        let hwmon = tmp.0.join("hwmon");
+        let thermal = tmp.0.join("thermal");
+
+        let hw0 = hwmon.join("hwmon0");
+        let hw1 = hwmon.join("hwmon1");
+        let hw2 = hwmon.join("hwmon2");
+        let tz0 = thermal.join("thermal_zone0");
+        for dir in [&hw0, &hw1, &hw2, &tz0] {
+            fs::create_dir_all(dir).unwrap();
+        }
+
+        fs::write(hw0.join("name"), "k10temp\n").unwrap();
+        fs::write(hw0.join("temp1_input"), "0\n").unwrap();
+        fs::write(hw1.join("name"), "coretemp\n").unwrap();
+        fs::write(hw1.join("temp1_input"), "-5000\n").unwrap();
+        fs::write(hw2.join("name"), "acpitz\n").unwrap();
+        fs::write(hw2.join("temp1_input"), "999000\n").unwrap();
+        fs::write(tz0.join("type"), "x86_pkg_temp\n").unwrap();
+        fs::write(tz0.join("temp"), "61500\n").unwrap();
+
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(61.5));
+
+        // Todas as leituras fora da faixa -> None
+        fs::write(tz0.join("temp"), "0\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), None);
+        fs::write(tz0.join("temp"), "-5000\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), None);
+        fs::write(tz0.join("temp"), "999000\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), None);
+
+        // temp1_input inválido mas temp2_input válido dentro do hwmon preferido
+        fs::write(hw0.join("temp2_input"), "55400\n").unwrap();
+        assert_eq!(read_cpu_temp_from(&hwmon, &thermal), Some(55.4));
     }
 }

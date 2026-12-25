@@ -217,19 +217,21 @@ local function ErrorLogOverlay()
             "sparkles",
             "AI Explain",
             if is_prev then nil else explain_errors_with_ai,
-            { accent = issue_count > 0 }
+            { accent = issue_count > 0, grow = true }
         ),
         Overlay.button(
             "errorlog_copy_btn",
             "clipboard",
             "Copiar logs",
-            if is_prev then nil else copy_logs_to_clipboard
+            if is_prev then nil else copy_logs_to_clipboard,
+            { grow = true }
         ),
         Overlay.button(
             "errorlog_refresh_btn",
             "refresh",
             "Atualizar",
-            if is_prev then nil else fetch_system_logs
+            if is_prev then nil else fetch_system_logs,
+            { grow = true }
         ),
     }
 
@@ -237,7 +239,6 @@ local function ErrorLogOverlay()
         id = "errorlog_toolbar",
         direction = "row",
         align_items = "center",
-        justify_content = "flex_end",
         gap = 8,
         width = "100%",
         children = action_buttons,

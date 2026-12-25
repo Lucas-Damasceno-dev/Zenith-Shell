@@ -20,7 +20,7 @@ local APP_NAME_H = 14 -- altura do rótulo do app (Theme.font.caption)
 local SUMMARY_H = 16 -- altura do sumário (Theme.font.body)
 local BODY_TEXT_H = 14 -- altura do corpo de texto (Theme.font.caption)
 local TEXT_GAP = 2 -- gap entre linhas na coluna de texto
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 Keys.on("toast", function(key: string): any
     if key == "Escape" or key == "Esc" then

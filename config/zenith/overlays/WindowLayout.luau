@@ -21,7 +21,7 @@ local SECTION_LABEL_H = 16 -- altura de rótulo de seção
 local BTN_H = 34           -- altura padrão de botão/card de zona
 local ROW_GAP = 6          -- gap interno entre linhas de uma grade
 local FOOTER_H = 16        -- altura do rodapé de dicas
-local EMPTY_H = 46         -- altura de Overlay.empty
+local EMPTY_H = 92         -- altura de Overlay.empty
 local WIDTH = 440          -- largura do overlay WindowLayout
 
 local TAB_KEY = "ephemeral:windowlayout.tab"

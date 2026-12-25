@@ -14,7 +14,7 @@ local PAD_Y = 28
 local GAP = 10
 local TITLE_H = 30
 local BTN_H = 32
-local EMPTY_H = 46
+local EMPTY_H = 92
 
 type PhoneDevice = {
     name: string,

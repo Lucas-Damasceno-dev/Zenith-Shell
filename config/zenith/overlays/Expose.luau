@@ -17,7 +17,7 @@ local TITLE_H = 30        -- altura do cabeçalho Overlay.title
 local SEARCH_H = 34       -- altura do campo Overlay.search
 local FILTER_H = 26       -- altura da barra de chips de workspace
 local ITEM_H = 48         -- altura de cada item de janela (Overlay.item com título e classe)
-local EMPTY_H = 46        -- altura de Overlay.empty
+local EMPTY_H = 92        -- altura de Overlay.empty
 local HINTS_H = 26        -- altura da barra de atalhos táteis do rodapé
 
 local MAX_VISIBLE_ITEMS = 6
@@ -158,7 +158,7 @@ local function hint_badge(label: string, is_accent: boolean?)
         align_items = "center",
         justify_content = "center",
         height = 18,
-        padding = { horizontal = 6, vertical = 1 },
+        padding = { horizontal = 5, vertical = 1 },
         border_radius = Theme.radius.sm,
         background = if is_accent then Theme.primary_container else Theme.surface_container_high,
         gradient = if is_accent then Theme.gradient("soft") else nil,
@@ -553,13 +553,14 @@ local function ExposeOverlay()
         direction = "row",
         align_items = "center",
         justify_content = "space_between",
+        width = "100%",
         height = HINTS_H,
-        padding = { horizontal = 12, vertical = 2 },
+        padding = { horizontal = 14, vertical = 2 },
         border_radius = Theme.radius.full,
         background = Theme.surface_container_low,
         border_width = 1,
         border_color = Theme.hairline,
-        gap = 10,
+        gap = 4,
         children = {
             Zenith.Box({
                 direction = "row",
@@ -597,7 +598,7 @@ local function ExposeOverlay()
                 gap = 4,
                 children = {
                     hint_badge("✦"),
-                    Zenith.Text({ text = "Scratchpad", font_size = Theme.font.caption, color = Theme.text_muted }),
+                    Zenith.Text({ text = "Scratch", font_size = Theme.font.caption, color = Theme.text_muted }),
                 },
             }),
             Zenith.Box({ width = 1, height = 10, background = Theme.hairline }),

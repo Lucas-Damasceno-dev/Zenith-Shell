@@ -97,6 +97,9 @@ pub(crate) fn register_services_bindings(
         let snap = zenith_services::SystemService::cpu_snapshot();
         let tbl = lua.create_table()?;
         tbl.set("percent", snap.percent)?;
+        if let Some(temp) = snap.temp {
+            tbl.set("temp", temp)?;
+        }
         Ok(tbl)
     })?;
     services_table.set("cpu", cpu_fn.clone())?;
@@ -452,6 +455,9 @@ pub(crate) fn register_services_bindings(
         tbl.set("album", snap.album)?;
         tbl.set("art_url", snap.art_url)?;
         tbl.set("length", snap.length_seconds)?;
+        if let Some(pos) = snap.position_seconds {
+            tbl.set("position", pos)?;
+        }
         Ok(tbl)
     })?;
     services_table.set("Media", media_fn.clone())?;
@@ -719,6 +725,9 @@ pub(crate) fn register_services_bindings(
                 d_item.set("min", d.min)?;
                 d_item.set("max", d.max)?;
                 d_item.set("icon", d.icon.clone())?;
+                if let Some(p) = d.precip_prob {
+                    d_item.set("precip_prob", p)?;
+                }
                 daily_tbl.set(i + 1, d_item)?;
             }
             tbl.set("daily", daily_tbl)?;

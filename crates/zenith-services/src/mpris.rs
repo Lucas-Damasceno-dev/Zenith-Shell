@@ -28,6 +28,8 @@ pub struct MediaSnapshot {
     pub album: String,
     pub art_url: String,
     pub length_seconds: u64,
+    #[serde(default)]
+    pub position_seconds: Option<u64>,
 }
 
 impl Default for MediaSnapshot {
@@ -43,6 +45,7 @@ impl Default for MediaSnapshot {
             album: "".to_string(),
             art_url: "".to_string(),
             length_seconds: 0,
+            position_seconds: None,
         }
     }
 }
@@ -415,6 +418,11 @@ impl MprisService {
                 .unwrap_or("Media")
                 .to_string();
 
+            let position_seconds = proxy
+                .get_property::<zbus::zvariant::OwnedValue>("Position")
+                .ok()
+                .and_then(|v| Self::position_from_value_clamped(&v));
+
             let snapshot = MediaSnapshot {
                 is_available: true,
                 player_name: short_name,
@@ -424,6 +432,7 @@ impl MprisService {
                 album,
                 art_url,
                 length_seconds: length,
+                position_seconds,
             };
 
             if status == "Playing" {
@@ -473,6 +482,19 @@ impl MprisService {
         };
 
         Self::query_player_position(&target_bus)
+    }
+
+    /// Convert MPRIS Position in microseconds to seconds, clamping negative values to `0`.
+    pub fn position_micros_to_seconds(micros: i64) -> u64 {
+        (micros.max(0) as u64) / 1_000_000
+    }
+
+    fn position_from_value_clamped(val: &zbus::zvariant::Value) -> Option<u64> {
+        match val {
+            zbus::zvariant::Value::I64(micros) => Some(Self::position_micros_to_seconds(*micros)),
+            zbus::zvariant::Value::U64(micros) => Some(*micros / 1_000_000),
+            _ => None,
+        }
     }
 
     /// Convert MPRIS Position in microseconds to seconds.
@@ -631,5 +653,29 @@ mod tests {
         assert_eq!(MprisService::parse_position_value(Some(&Value::U64(120_000_000))), Some(120));
         assert_eq!(MprisService::parse_position_value(Some(&Value::I64(-500))), None);
         assert_eq!(MprisService::parse_position_value(None), None);
+    }
+
+    #[test]
+    fn test_media_snapshot_position_cache_and_serde_compat() {
+        let default_snap = MediaSnapshot::default();
+        assert_eq!(default_snap.position_seconds, None);
+
+        let legacy_json = r#"{
+            "is_available": true,
+            "player_name": "spotify",
+            "status": "Playing",
+            "title": "Track",
+            "artist": "Artist",
+            "album": "Album",
+            "art_url": "",
+            "length_seconds": 215
+        }"#;
+        let parsed: MediaSnapshot = serde_json::from_str(legacy_json).expect("legacy MediaSnapshot JSON");
+        assert_eq!(parsed.position_seconds, None);
+        assert_eq!(parsed.length_seconds, 215);
+
+        assert_eq!(MprisService::position_micros_to_seconds(83_500_000), 83);
+        assert_eq!(MprisService::position_micros_to_seconds(-500), 0);
+        assert_eq!(MprisService::position_micros_to_seconds(0), 0);
     }
 }

@@ -37,7 +37,7 @@ local SEARCH_H = 36
 local TAGS_H = 28
 local ITEM_H = 46
 local LIST_GAP = 6
-local EMPTY_H = 64
+local EMPTY_H = 92
 local MAX_VISIBLE_ITEMS = 7
 local DEFAULT_WIDTH = 840
 

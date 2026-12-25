@@ -327,6 +327,7 @@ fn test_mpris_controller_trait_and_mock() {
         album: "Solaris OST".into(),
         art_url: String::new(),
         length_seconds: 300,
+        position_seconds: None,
     };
 
     let mock = MockMprisController::new(initial);

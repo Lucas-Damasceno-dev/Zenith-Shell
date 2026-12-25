@@ -19,7 +19,7 @@ local TITLE_H = 30 -- altura do cabeçalho Overlay.title
 local SEARCH_H = 34 -- altura do campo Overlay.search
 local FILTER_H = 28 -- altura da barra de categorias
 local ITEM_H = 34 -- altura de cada item de histórico (Overlay.item)
-local EMPTY_H = 46 -- altura de Overlay.empty
+local EMPTY_H = 92 -- altura de Overlay.empty
 
 local MAX_ITEMS = 80
 local DEFAULT_MAX_ITEMS = 8

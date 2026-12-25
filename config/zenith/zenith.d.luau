@@ -354,6 +354,20 @@ type WeatherDaily = {
     min: number,
     max: number,
     icon: string,
+    precip_prob: number?,
+}
+
+type MediaSnapshot = {
+    playing: boolean?,
+    is_available: boolean?,
+    player_name: string?,
+    status: string?,
+    title: string,
+    artist: string,
+    album: string?,
+    art_url: string?,
+    length: number?,
+    position: number?,
 }
 
 type WeatherSnapshot = {
@@ -682,8 +696,8 @@ type ZenithStatic = {
         -- Hardware & Battery
         Battery: () -> { percentage: number, charging: boolean, time_remaining: string? },
         battery: () -> { percentage: number, charging: boolean, time_remaining: string? },
-        Cpu: () -> { usage_percent: number, cores: number, model: string },
-        cpu: () -> { usage_percent: number, cores: number, model: string },
+        Cpu: () -> { usage_percent: number, cores: number, model: string, temp: number? },
+        cpu: () -> { usage_percent: number, cores: number, model: string, temp: number? },
         Memory: () -> { total_mb: number, used_mb: number, free_mb: number, percent: number },
         memory: () -> { total_mb: number, used_mb: number, free_mb: number, percent: number },
         Disk: () -> { total_gb: number, used_gb: number, free_gb: number, percent: number },
