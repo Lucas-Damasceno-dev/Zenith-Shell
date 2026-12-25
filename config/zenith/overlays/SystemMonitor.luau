@@ -332,19 +332,48 @@ local function SystemMonitorOverlay()
     local disk_color = usage_color(disk_pct)
     local disk_text = string.format("%.0f GB / %.0f GB - %d%%", disk_used_gb, disk_total_gb, disk_pct)
 
-    -- Telemetria de GPU
-    local gpu_pct = 15
-    local gpu_name = "AMDGPU"
+    -- Telemetria de GPU (serviço nativo DRM sysfs com fallback SystemMonitor.gpu_usage)
+    local gpu_pct = if is_prev then 15 else 0
+    local gpu_name = if is_prev then "AMDGPU" else "GPU"
+    local vram_used_mb = if is_prev then 1536 else 0
+    local vram_total_mb = if is_prev then 8192 else 0
+    local gpu_temp: number? = if is_prev then 52 else nil
     local has_gpu = is_prev
     if not is_prev then
-        local sysmon_gpu = (Common.service("SystemMonitor") or {}).gpu_usage
-        if sysmon_gpu ~= nil then
-            gpu_pct = tonumber(sysmon_gpu) or 0
+        local gpu_srv = Common.service("Gpu")
+        if type(gpu_srv) == "table" and gpu_srv.available == true then
             has_gpu = true
+            gpu_pct = tonumber(gpu_srv.percent) or 0
+            gpu_name = if type(gpu_srv.name) == "string" and gpu_srv.name ~= "" then gpu_srv.name else "GPU"
+            vram_used_mb = math.max(0, tonumber(gpu_srv.vram_used_mb) or 0)
+            vram_total_mb = math.max(0, tonumber(gpu_srv.vram_total_mb) or 0)
+            gpu_temp = tonumber(gpu_srv.temp)
+        else
+            local sysmon_gpu = (Common.service("SystemMonitor") or {}).gpu_usage
+            if sysmon_gpu ~= nil then
+                gpu_pct = tonumber(sysmon_gpu) or 0
+                has_gpu = true
+            end
         end
     end
     gpu_pct = math.max(0, math.min(100, math.floor(gpu_pct + 0.5)))
     local gpu_color = usage_color(gpu_pct)
+    local gpu_text = string.format("%d%%", gpu_pct)
+    if vram_total_mb > 0 then
+        if vram_total_mb >= 1024 then
+            gpu_text = string.format("%d%% • %.1f/%.1f GB", gpu_pct, vram_used_mb / 1024, vram_total_mb / 1024)
+        else
+            gpu_text = string.format(
+                "%d%% • %d/%d MB",
+                gpu_pct,
+                math.floor(vram_used_mb + 0.5),
+                math.floor(vram_total_mb + 0.5)
+            )
+        end
+    end
+    if gpu_temp ~= nil then
+        gpu_text = gpu_text .. string.format(" • %d°C", math.floor(gpu_temp + 0.5))
+    end
 
     -- Temperatura e Alerta Térmico
     local cpu_snap = if is_prev then nil else Common.service("Cpu")
@@ -664,16 +693,25 @@ local function SystemMonitorOverlay()
                         direction = "row",
                         justify_content = "space_between",
                         align_items = "center",
+                        gap = 8,
                         width = "100%",
                         height = ROW_H,
                         children = {
-                            Zenith.Text({
-                                text = "Processador Gráfico (" .. gpu_name .. ")",
-                                font_size = Theme.font.label,
-                                color = Theme.text,
+                            Zenith.Box({
+                                direction = "row",
+                                flex_grow = 1,
+                                min_width = 0,
+                                children = {
+                                    Zenith.Text({
+                                        text = "Processador Gráfico (" .. gpu_name .. ")",
+                                        font_size = Theme.font.label,
+                                        color = Theme.text,
+                                        truncate = true,
+                                    }),
+                                },
                             }),
                             Zenith.Text({
-                                text = string.format("%d%%", gpu_pct),
+                                text = gpu_text,
                                 font_family = Theme.mono,
                                 font_size = Theme.font.label,
                                 font_weight = "bold",

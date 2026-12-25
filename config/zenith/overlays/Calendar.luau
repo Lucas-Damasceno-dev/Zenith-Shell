@@ -62,6 +62,7 @@ local HERO_H = 66 -- altura do hero editorial compacto (relógio + badges + 4 ch
 local NAV_H = 32 -- altura da barra de navegação de mês (Overlay.button) = Theme.control.height
 local HEADER_H = 20 -- altura do cabeçalho de dias da semana
 local DAY_H = 30 -- altura da célula de cada dia
+local WEEK_STRIP_H = 54 -- altura da faixa semanal (7 colunas)
 local ROW_GAP = 2 -- gap entre linhas de semanas
 local SELECTED_LABEL_H = 16 -- altura da linha de data selecionada
 local TODAY_BTN_H = 32 -- altura do botão "Hoje" (Overlay.button) = Theme.control.height
@@ -90,6 +91,7 @@ export type TabDef = {
 
 local MONTHS = { "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro" }
 local WEEKDAYS = { "D", "S", "T", "Q", "Q", "S", "S" }
+local WEEKDAYS_SHORT = { "Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb" }
 local WEEKDAYS_FULL = { "Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado" }
 
 local function greeting(): string
@@ -180,13 +182,21 @@ local function delete_note(idx: number)
     save_notes(updated)
 end
 
-local function format_selected(iso: string): string
+local function parse_iso_date(iso: string): (number?, number?, number?)
     local sy_s, sm_s, sd_s = string.match(iso, "^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
     if not sy_s or not sm_s or not sd_s then
-        return ""
+        return nil, nil, nil
     end
     local sy, sm, sd = tonumber(sy_s), tonumber(sm_s), tonumber(sd_s)
     if not sy or not sm or not sd or sm < 1 or sm > 12 or sd < 1 or sd > 31 then
+        return nil, nil, nil
+    end
+    return sy, sm, sd
+end
+
+local function format_selected(iso: string): string
+    local sy, sm, sd = parse_iso_date(iso)
+    if not sy or not sm or not sd then
         return ""
     end
     local t = os.time({ year = sy, month = sm, day = sd, hour = 12 })
@@ -413,6 +423,10 @@ Keys.on("calendar", function(key: string, mods: any): any
         Store.set("ui.calendar.selected", string.format("%04d-%02d-%02d", ty, tm, td))
         Store.set("ui.calendar.tab", 0)
         return true
+    elseif key == "w" or key == "W" then
+        local cur_mode = tostring(Store.get("ui.calendar.view_mode", "month") or "month")
+        Store.set("ui.calendar.view_mode", if cur_mode == "week" then "month" else "week")
+        return true
     end
     if key == "space" or key == "Space" or key == " " then
         local tab = tonumber(Store.get("ui.calendar.tab", 0)) or 0
@@ -433,6 +447,8 @@ local function Calendar()
     local offset = tonumber(Store.get("ui.calendar.offset", 0)) or 0
     local selected = tostring(Store.get("ui.calendar.selected", "") or "")
     local active_tab = tonumber(Store.get("ui.calendar.tab", 0)) or 0
+    local raw_view_mode = tostring(Store.get("ui.calendar.view_mode", "month") or "month")
+    local view_mode = if raw_view_mode == "week" then "week" else "month"
     local month0 = (tm - 1) + offset
     local year = ty + math.floor(month0 / 12)
     local month = (month0 % 12) + 1
@@ -768,84 +784,354 @@ local function Calendar()
 
     local selected_label = if selected ~= "" then format_selected(selected) else ""
     local selected_events_count = 0
+    local week_events: { { ev: CalendarEvent, day_tag: string } } = {}
 
     -- Filhos da Janela baseados na aba ativa
     local win_children: { any } = { hero_card, tab_bar }
 
     if active_tab == 0 then
-        -- ABA 0: MÊS / CALENDÁRIO COM AGENDA
+        -- ABA 0: MÊS / SEMANA COM AGENDA
+        local ay, am, ad = parse_iso_date(selected)
+        local anchor_y = ay or ty
+        local anchor_m = am or tm
+        local anchor_d = ad or td
+        local anchor_iso = string.format("%04d-%02d-%02d", anchor_y, anchor_m, anchor_d)
+        local anchor_t = os.time({ year = anchor_y, month = anchor_m, day = anchor_d, hour = 12 })
+
+        local function shift_week(delta_days: number)
+            local next_d = os.date("*t", anchor_t + delta_days * 86400) :: any
+            Store.set("ui.calendar.selected", string.format("%04d-%02d-%02d", next_d.year, next_d.month, next_d.day))
+            Store.set("ui.calendar.offset", (next_d.year - ty) * 12 + (next_d.month - tm))
+        end
+
+        local function view_pill(id: string, label: string, mode: string)
+            local is_active = view_mode == mode
+            return Zenith.Box({
+                id = id,
+                direction = "row",
+                align_items = "center",
+                justify_content = "center",
+                width = 24,
+                height = 24,
+                background = if is_active then Theme.primary_container else "transparent",
+                border_width = 1,
+                border_color = if is_active then Theme.alpha(Theme.primary, 0.55) else Theme.hairline,
+                border_radius = Theme.radius.full,
+                hover_background = if not is_active then Theme.hover else nil,
+                cursor = "pointer",
+                on_click = function()
+                    Store.set("ui.calendar.view_mode", mode)
+                end,
+                children = {
+                    Zenith.Text({
+                        text = label,
+                        font_family = Theme.mono,
+                        font_size = Theme.font.caption,
+                        font_weight = if is_active then "bold" else "medium",
+                        color = if is_active then Theme.primary else Theme.text_muted,
+                    }),
+                },
+            })
+        end
+
+        local view_switcher = Zenith.Box({
+            direction = "row",
+            align_items = "center",
+            gap = 2,
+            flex_shrink = 0,
+            padding = { horizontal = 2, vertical = 2 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.full,
+            children = {
+                view_pill("calendar_view_month", "M", "month"),
+                view_pill("calendar_view_week", "W", "week"),
+            },
+        })
+
+        local nav_title = if view_mode == "week"
+            then (MONTHS[anchor_m] .. " " .. tostring(anchor_y))
+            else (MONTHS[month] .. " " .. tostring(year))
+
         table.insert(win_children, Zenith.Box({
             direction = "row",
             align_items = "center",
             justify_content = "space_between",
+            gap = 6,
             width = "100%",
             children = {
-                Overlay.button("calendar_prev", "chevron_left", "", function() Store.set("ui.calendar.offset", offset - 1) end),
-                Zenith.Box({ direction = "column", align_items = "center", children = {
-                    Zenith.Text({ id = "calendar_title", text = MONTHS[month] .. " " .. tostring(year), font_size = Theme.font.title, font_weight = "bold", color = Theme.text }),
-                    Zenith.Text({ text = greeting() .. (if offset == 0 then " • Dia " .. tostring(td) else ""), font_size = Theme.font.caption, color = Theme.text_muted }),
+                Overlay.button("calendar_prev", "chevron_left", "", function()
+                    if view_mode == "week" then
+                        shift_week(-7)
+                    else
+                        Store.set("ui.calendar.offset", offset - 1)
+                    end
+                end),
+                Zenith.Box({ direction = "column", align_items = "center", flex_grow = 1, min_width = 0, children = {
+                    Zenith.Text({ id = "calendar_title", text = nav_title, font_size = Theme.font.title, font_weight = "bold", color = Theme.text, truncate = true }),
+                    Zenith.Text({ text = greeting() .. (if offset == 0 then " • Dia " .. tostring(td) else ""), font_size = Theme.font.caption, color = Theme.text_muted, truncate = true }),
                 } }),
-                Overlay.button("calendar_next", "chevron_right", "", function() Store.set("ui.calendar.offset", offset + 1) end),
+                view_switcher,
+                Overlay.button("calendar_next", "chevron_right", "", function()
+                    if view_mode == "week" then
+                        shift_week(7)
+                    else
+                        Store.set("ui.calendar.offset", offset + 1)
+                    end
+                end),
             },
         }))
 
-        table.insert(win_children, Zenith.Box({ direction = "column", gap = 2, width = "100%", align_items = "center", children = rows }))
+        if view_mode == "week" then
+            local anchor_wday = (os.date("*t", anchor_t) :: any).wday
+            local back_days = (anchor_wday - 1 - shift) % 7
+            local week_start_t = anchor_t - back_days * 86400
+            local week_cells: { any } = {}
+            local week_date_tags: { [string]: string } = {}
+            local week_order: { [string]: number } = {}
 
-        if selected_label ~= "" then
-            local target_date = selected
-            local day_events: { CalendarEvent } = {}
+            for i = 0, 6 do
+                local dt = os.date("*t", week_start_t + i * 86400) :: any
+                local iso = string.format("%04d-%02d-%02d", dt.year, dt.month, dt.day)
+                local w_short = WEEKDAYS_SHORT[dt.wday] or ""
+                week_date_tags[iso] = string.format("%s %d", w_short, dt.day)
+                week_order[iso] = i
+
+                local is_today = dt.year == ty and dt.month == tm and dt.day == td
+                local is_selected = iso == anchor_iso
+                local w_has_events = false
+                for _, ev in ipairs(all_events) do
+                    if ev.date == iso then
+                        w_has_events = true
+                        break
+                    end
+                end
+
+                local target_iso = iso
+                local target_y = dt.year
+                local target_m = dt.month
+
+                table.insert(week_cells, Zenith.Box({
+                    id = "calendar_week_day_" .. tostring(i + 1),
+                    direction = "column",
+                    align_items = "center",
+                    justify_content = "center",
+                    gap = 3,
+                    flex_grow = 1,
+                    flex_basis = 0,
+                    min_width = 0,
+                    height = WEEK_STRIP_H,
+                    background = if is_selected and not is_today then Theme.primary_container else Theme.surface_variant,
+                    border_width = 1,
+                    border_color = if is_today then Theme.primary elseif is_selected then Theme.alpha(Theme.primary, 0.55) else Theme.hairline,
+                    border_radius = Theme.radius.md,
+                    hover_background = if not is_selected and not is_today then Theme.hover else nil,
+                    cursor = "pointer",
+                    on_click = function()
+                        Store.set("ui.calendar.selected", target_iso)
+                        Store.set("ui.calendar.offset", (target_y - ty) * 12 + (target_m - tm))
+                    end,
+                    children = {
+                        Zenith.Text({
+                            text = w_short,
+                            font_size = Theme.font.caption,
+                            font_weight = if is_today or is_selected then "bold" else "medium",
+                            color = if is_today then Theme.primary else Theme.text_muted,
+                        }),
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            justify_content = "center",
+                            width = 24,
+                            height = 24,
+                            border_radius = Theme.radius.full,
+                            background = if is_today then Theme.primary else "transparent",
+                            children = {
+                                Zenith.Text({
+                                    text = tostring(dt.day),
+                                    font_family = Theme.mono,
+                                    font_size = Theme.font.body,
+                                    font_weight = if is_today or is_selected then "bold" else "medium",
+                                    color = if is_today then Theme.on_primary else Theme.text,
+                                }),
+                            },
+                        }),
+                        if w_has_events then Zenith.Box({
+                            width = 4,
+                            height = 4,
+                            border_radius = Theme.radius.full,
+                            background = Theme.primary,
+                        }) else Zenith.Box({ width = 4, height = 4 }),
+                    },
+                }))
+            end
+
             for _, ev in ipairs(all_events) do
-                if ev.date == target_date then
-                    table.insert(day_events, ev)
+                local tag = week_date_tags[ev.date]
+                if tag then
+                    table.insert(week_events, { ev = ev, day_tag = tag })
                 end
             end
-            selected_events_count = #day_events
+            table.sort(week_events, function(a, b)
+                local oa = week_order[a.ev.date] or 0
+                local ob = week_order[b.ev.date] or 0
+                if oa ~= ob then
+                    return oa < ob
+                end
+                return tostring(a.ev.hour or "") < tostring(b.ev.hour or "")
+            end)
 
-            local event_cards: { any } = {
+            table.insert(win_children, Zenith.Box({
+                id = "calendar_week_strip",
+                direction = "row",
+                gap = 4,
+                width = "100%",
+                children = week_cells,
+            }))
+
+            local agenda_children: { any } = {
                 Zenith.Text({
                     id = "calendar_selected_label",
-                    text = selected_label,
+                    text = if selected_label ~= "" then selected_label else "Eventos da semana",
                     font_size = Theme.font.caption,
                     font_weight = "bold",
                     color = Theme.text_muted,
                 }),
             }
-
-            if #day_events > 0 then
-                for _, ev in ipairs(day_events) do
-                    table.insert(event_cards, Zenith.Box({
+            if #week_events > 0 then
+                for idx, entry in ipairs(week_events) do
+                    if idx > 5 then
+                        break
+                    end
+                    local ev = entry.ev
+                    local is_ev_selected = ev.date == anchor_iso
+                    table.insert(agenda_children, Zenith.Box({
                         direction = "row",
                         align_items = "center",
                         gap = 8,
                         width = "100%",
+                        height = 28,
                         padding = { horizontal = 8, vertical = 4 },
-                        background = Theme.alpha(Theme.primary, 0.10),
+                        background = if is_ev_selected then Theme.alpha(Theme.primary, 0.12) else Theme.surface_variant,
                         border_radius = Theme.radius.sm,
                         border_width = 1,
-                        border_color = Theme.alpha(Theme.primary, 0.30),
+                        border_color = if is_ev_selected then Theme.alpha(Theme.primary, 0.35) else Theme.hairline,
                         children = {
-                            Icons.node("calendar", Theme.font.label, Theme.primary),
-                            Zenith.Text({ text = ev.title, font_size = Theme.font.caption, font_weight = "medium", color = Theme.text, truncate = true, flex_grow = 1 }),
-                            if ev.hour then Zenith.Text({ text = ev.hour, font_size = Theme.font.caption, color = Theme.text_muted }) else nil,
+                            Zenith.Text({
+                                text = entry.day_tag,
+                                font_family = Theme.mono,
+                                font_size = Theme.font.caption,
+                                font_weight = "bold",
+                                color = if is_ev_selected then Theme.primary else Theme.text_muted,
+                            }),
+                            Zenith.Text({
+                                text = ev.title,
+                                font_size = Theme.font.caption,
+                                font_weight = "medium",
+                                color = Theme.text,
+                                truncate = true,
+                                flex_grow = 1,
+                            }),
+                            if ev.hour then Zenith.Text({
+                                text = ev.hour,
+                                font_family = Theme.mono,
+                                font_size = Theme.font.caption,
+                                color = Theme.text_muted,
+                            }) else nil,
                         },
                     }))
                 end
             else
-                table.insert(event_cards, Zenith.Text({
-                    text = "Sem eventos nesta data",
-                    font_size = Theme.font.caption,
-                    color = Theme.text_muted,
+                table.insert(agenda_children, Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "center",
+                    gap = 6,
+                    width = "100%",
+                    height = 38,
+                    background = Theme.surface_variant,
+                    border_width = 1,
+                    border_color = Theme.hairline,
+                    border_radius = Theme.radius.sm,
+                    children = {
+                        Icons.node("calendar", Theme.font.label, Theme.text_muted),
+                        Zenith.Text({
+                            text = "Nenhum evento nesta semana",
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                        }),
+                    },
                 }))
             end
 
             table.insert(win_children, Zenith.Box({
-                id = "calendar_selected_container",
+                id = "calendar_week_agenda",
                 direction = "column",
                 align_items = "center",
                 gap = 4,
                 width = "100%",
-                children = event_cards,
+                children = agenda_children,
             }))
+        else
+            table.insert(win_children, Zenith.Box({ direction = "column", gap = 2, width = "100%", align_items = "center", children = rows }))
+
+            if selected_label ~= "" then
+                local target_date = selected
+                local day_events: { CalendarEvent } = {}
+                for _, ev in ipairs(all_events) do
+                    if ev.date == target_date then
+                        table.insert(day_events, ev)
+                    end
+                end
+                selected_events_count = #day_events
+
+                local event_cards: { any } = {
+                    Zenith.Text({
+                        id = "calendar_selected_label",
+                        text = selected_label,
+                        font_size = Theme.font.caption,
+                        font_weight = "bold",
+                        color = Theme.text_muted,
+                    }),
+                }
+
+                if #day_events > 0 then
+                    for _, ev in ipairs(day_events) do
+                        table.insert(event_cards, Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 8,
+                            width = "100%",
+                            padding = { horizontal = 8, vertical = 4 },
+                            background = Theme.alpha(Theme.primary, 0.10),
+                            border_radius = Theme.radius.sm,
+                            border_width = 1,
+                            border_color = Theme.alpha(Theme.primary, 0.30),
+                            children = {
+                                Icons.node("calendar", Theme.font.label, Theme.primary),
+                                Zenith.Text({ text = ev.title, font_size = Theme.font.caption, font_weight = "medium", color = Theme.text, truncate = true, flex_grow = 1 }),
+                                if ev.hour then Zenith.Text({ text = ev.hour, font_size = Theme.font.caption, color = Theme.text_muted }) else nil,
+                            },
+                        }))
+                    end
+                else
+                    table.insert(event_cards, Zenith.Text({
+                        text = "Sem eventos nesta data",
+                        font_size = Theme.font.caption,
+                        color = Theme.text_muted,
+                    }))
+                end
+
+                table.insert(win_children, Zenith.Box({
+                    id = "calendar_selected_container",
+                    direction = "column",
+                    align_items = "center",
+                    gap = 4,
+                    width = "100%",
+                    children = event_cards,
+                }))
+            end
         end
 
         table.insert(win_children, Overlay.button("calendar_today", "calendar", "Hoje", function()
@@ -1203,7 +1489,11 @@ local function Calendar()
 
     -- TABS_H + GAP: a barra de abas entrou depois desta conta e o botão "Hoje" saía da janela
     local win_height = PAD_Y + TABS_H + GAP + NAV_H + grid_h + (if active_tab == 0 then (selected_h + TODAY_BTN_H + gaps_h + 4) elseif active_tab == 1 then (TODO_TAB_H - grid_h + gaps_h) elseif active_tab == 2 then (POMO_TAB_H - grid_h + gaps_h) elseif active_tab == 3 then (SW_TAB_H - grid_h + gaps_h) else (NOTES_TAB_H - grid_h + gaps_h))
-    win_height = math.min(580, win_height + HERO_H + GAP + event_rows_h)
+    if active_tab == 0 and view_mode == "week" then
+        local week_rows_h = if #week_events > 0 then math.min(5, #week_events) * 32 + 24 else 56
+        win_height = PAD_Y + TABS_H + GAP + NAV_H + WEEK_STRIP_H + week_rows_h + TODAY_BTN_H + gaps_h + 12
+    end
+    win_height = math.min(580, win_height + HERO_H + GAP + (if view_mode == "month" then event_rows_h else 0))
     return Overlay.window({ width = 384, height = win_height }, win_children)
 end
 

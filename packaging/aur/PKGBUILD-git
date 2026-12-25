@@ -1,7 +1,7 @@
 # Maintainer: Lucas Damasceno <lucas.damasceno.dev@gmail.com>
 _pkgname=zenith-shell
 pkgname=zenith-shell-git
-pkgver=0.5.0.r0.g0000000
+pkgver=0.6.0.r0.g0000000
 pkgrel=1
 pkgdesc="Wayland desktop shell and standalone engine in Rust + Luau (git version)"
 arch=('x86_64' 'aarch64')

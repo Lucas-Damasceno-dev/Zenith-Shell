@@ -34,11 +34,11 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 ```text
 crates/
 ├── zenith-core/        # Tipos compartilhados, física de molas (Springs), KineticScroll, ReloadCoalescer (debounce inotify), tratamento de erros
-├── zenith-services/    # Telemetria de hardware (CPU + temp sysfs hwmon/thermal), áudio PipeWire, MPRIS (posição em cache), zbus (D-Bus), Compositor agnóstico (`WindowAction`: Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather (7d + precip_prob), CAVA
+├── zenith-services/    # Telemetria de hardware (CPU + temp sysfs hwmon/thermal, GPU Linux DRM AMD/Intel, NetStats RX/TX), áudio PipeWire, MPRIS (posição em cache), zbus (D-Bus), Compositor agnóstico (`WindowAction`: Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather (7d + precip_prob), CAVA
 ├── zenith-layout/      # Flexbox/Grid via Taffy 0.14, cosmic-text sizing, TextEditorEngine, bounded scrolling
 ├── zenith-render/      # Pipeline gráfico standalone (GLES 3.0 shader blur, tiny-skia SHM, texture atlas, image cache)
 ├── zenith-runtime/     # Luau VM (mlua), parser, security/lockout, sinais reativos (Zenith.signal), Storage (Zenith.Storage), async worker pool
-├── zenith-wayland/     # SCTK 0.19, wlr-layer-shell, pointer, keyboard, gestures, monitor DPMS, headless test engine
+├── zenith-wayland/     # SCTK 0.19, wlr-layer-shell, EGL 1.5 Wayland platform display (`egl.rs`), pointer, keyboard, gestures, monitor DPMS, headless test engine
 │                       # lib.rs = WaylandApp + init; impl por área: bar, autohide, dock, popup, osd, focus,
 │                       # draw (pipeline/damage), actions, session_lock (+PAM), protocols (Dispatch), handlers (SCTK)
 └── zenith-cli/         # Daemon binário principal, socket IPC UNIX, inotify watcher, `doctor`/`init` (`doctor.rs`), inspeção de telemetria
@@ -87,13 +87,13 @@ config/zenith/
 │
 ├── overlays/               # Cada overlay DECLARA sua Zenith.Window (anchor, margins, width, height,
 │   │                       # keyboard, focus, auto_close_ms). O engine não tem geometria de overlay (35+ overlays):
-│   ├── Audio.luau          # Mixer de áudio: volume do sink padrão, mudo e troca de saída (PipeWire/WirePlumber)
+│   ├── Audio.luau          # Mixer PipeWire/WirePlumber (Saídas, Entrada, Apps, Perfis) + aba EQ 10 bandas/7 presets + RNNoise (EasyEffects)
 │   ├── Battery.luau        # Detalhes de carga, saúde, ciclos, capacidade projetada e perfil de energia
 │   ├── Bluetooth.luau      # Adaptador Bluetooth: pareamento, conexão e remoção de dispositivos via bluetoothctl
-│   ├── Calendar.luau       # Calendário mensal com destaque da data atual e navegação entre meses
+│   ├── Calendar.luau       # Calendário mensal/semanal (`M | W`, hotkey `w`), agenda e Notas rápidas
 │   ├── Clipboard.luau      # Histórico da área de transferência (cliphist) com busca e remoção
 │   ├── ControlCenter.luau  # Central de controle com toggles rápidos (Wi-Fi, BT, DND, tema) e sliders de hardware
-│   ├── DesktopCanvas.luau  # Widgets de área de trabalho sobre o papel de parede: relógio gigante, clima e notas
+│   ├── DesktopCanvas.luau  # Widgets de área de trabalho sobre o papel de parede (compacto ou 3 cantos `corners`): relógio, clima, CPU/RAM/GPU e notas
 │   ├── Dock.luau           # Dock flutuante layer-shell (dock.enabled): fixados + abertos com ampliação sob o cursor
 │   ├── DockMenu.luau       # Menu de contexto do dock: focar, abrir nova janela, fixar/desafixar e fechar
 │   ├── DynamicIsland.luau  # Ilha flutuante adaptativa de topo para alertas, status de mídia MPRIS e OSD
@@ -101,15 +101,15 @@ config/zenith/
 │   ├── Launcher.luau       # Lançador de apps em cápsula flutuante: busca fuzzy, categorias, calculadora e filtro "@"
 │   ├── LockScreen.luau     # Tela de bloqueio (ext-session-lock/PAM): relógio, pontos de senha e lockout contra falhas
 │   ├── Media.luau          # Controles de mídia MPRIS2 com metadados, botões de transporte e scrubber sob demanda
-│   ├── Network.luau        # Redes Wi-Fi/Ethernet: varredura, conexão com senha mascarada via nmcli sem shell
-│   ├── Notifications.luau  # Central e histórico de notificações (mais recentes primeiro, DND e limpeza em lote)
-│   ├── OSD.luau            # HUD visual transitório para alterações de volume e brilho (auto_close_ms)
+│   ├── Network.luau        # Redes Wi-Fi/Ethernet + tráfego RX/TX ao vivo (`Services.NetStats` + `Charts.sparkline`), varredura e conexão sem shell
+│   ├── Notifications.luau  # Central e histórico de notificações (agrupamento por app + "Dispensar grupo", DND e limpeza em lote)
+│   ├── OSD.luau            # HUD visual transitório para volume (com subtítulo do sink ativo) e brilho (auto_close_ms)
 │   ├── Power.luau          # Menu de energia: bloqueio, suspensão, logout, reboot e desligamento com confirmação
 │   ├── Scratchpad.luau     # Gaveta de gerenciamento e restauração de janelas em workspaces especiais do Hyprland
 │   ├── ScreenDraw.luau     # Barra de ferramentas para anotação e marcação livre na tela via gromit-mpx
 │   ├── ScreenFrame.luau    # Moldura perimetral contínua e trilhos laterais estilo cockpit (bezel rails)
 │   ├── Settings.luau       # Janela centralizada de configurações com navegação lateral modular e busca
-│   ├── SystemMonitor.luau  # Monitor de telemetria em tempo real (CPU, RAM, disco) com barras e atalho htop
+│   ├── SystemMonitor.luau  # Monitor de telemetria em tempo real (CPU+temp, RAM, Swap, GPU DRM+VRAM+temp, disco) com sparklines SVG e atalho htop
 │   ├── Toast.luau          # Notificação flutuante transitória na tela quando nenhum outro overlay está aberto
 │   ├── USB.luau            # Gerenciamento de pendrives e mídias removíveis (montagem/desmontagem via udisksctl)
 │   │   ── Paridade Quickshell (antiga shell em /etc/nixos, branch `hyprland&&quickshell`) ──
@@ -179,7 +179,7 @@ SVG recebem a cor da ilha com o alfa separado (`fill-opacity`: o resvg não lê 
 - **Vagas vazias:** não desenham nada; entre vagas com widget visível há respiro extra (`module_gap` + 4, caixa `<cluster>_slot_gap_<n>`); seção sem widget visível não desenha ilha. Guias (•—•) só na barra sem nenhum widget habilitado. Laterais crescem igual (`flex_basis = 0`): o centro fica no centro da tela.
 
 ### 4.3. Design System (`core/theme.luau`, `core/icons.luau`, `docs/DESIGN.md`)
-- **Identidade Visual v1.0:** **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais **Rounded 2.0px** (`core/icons.luau`, `viewBox 0 0 24 24`, `stroke-width=2.0`, `round/round` via `resvg`: **148 SVGs**, **301 entradas** no `GLYPH_BRIDGE`, **100% dos 37 overlays migrados** — 12 diários + 19 secundários + demais; guarda `tests/test_icons_v1_coverage.py`) e emblema oficial **Zênite de Sextante Orgânico (`S2`)** (`Icons.emblem`, usado por padrão em `bar/app_launcher.luau`, `overlays/LockScreen.luau` e `settings/`). Especificação completa em [`docs/DESIGN.md`](docs/DESIGN.md).
+- **Identidade Visual v1.0:** **Matte Velvet Orgânico** (`appearance.surface_style = "matte_velvet"`), ícones vetoriais **Rounded 2.0px** (`core/icons.luau`, `viewBox 0 0 24 24`, `stroke-width=2.0`, `round/round` via `resvg`: **148 SVGs**, **306 entradas** no `GLYPH_BRIDGE`, **100% dos 37 overlays migrados** — 12 diários + 19 secundários + demais; guarda `tests/test_icons_v1_coverage.py`) e emblema oficial **Zênite de Sextante Orgânico (`S2`)** (`Icons.emblem`, usado por padrão em `bar/app_launcher.luau`, `overlays/LockScreen.luau` e `settings/`). Especificação completa em [`docs/DESIGN.md`](docs/DESIGN.md).
 - **Papéis de cor** (únicos nomes permitidos): `background`, `surface`, `surface_container_low`, `surface_variant` (cartões), `surface_container_high`, `primary`/`on_primary`, `primary_container` (seleção = destaque translúcido), `text`/`text_muted`, `border`/`outline`, `error`/`warning`/`success`.
 - **Fonte:** `appearance.palette` = `"zenith"` (**padrão — Matte Velvet Dinâmico**: deriva temperatura contínua pelo matiz + intensidade **Sóbrio↔Vivo** pela saturação do wallpaper via Matugen, com `appearance.tone = "auto"|"sober"|"vibrant"`, proteção **Anti-VGA** no Claro `L ≤ 0.862` e fallback Zenith Slate `216°`), `"matugen"` (M3 direto via `Zenith.Theme("dark"|"light")`) ou `"catppuccin"` (Mocha/Latte). Se o Matugen não tiver a variante pedida (luminância do fundo não bate com o modo), a paleta embutida assume **inteira** — nunca misturar texto de uma paleta com fundo de outra. `Theme.source` diz qual está em uso. No modo claro, bordas cumprem WCAG 2.1 (contraste ≥ 3.0:1).
 - **Destaque:** `appearance.accentColor` = `"auto"` | nome (`mauve`, `teal`… → tom Mocha/Latte por modo) | hex. `on_primary` sai por contraste.

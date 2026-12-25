@@ -22,6 +22,10 @@ const SAMPLE_SERVICES: &str = r#"
     S.Brightness = function() return { percent = 70, current = 700, max = 1000, device = "intel_backlight" } end
     S.Cpu = function() return { percent = 34, cores = 8, temp = 52 } end
     S.cpu = S.Cpu
+    S.Gpu = function() return { available = true, name = "AMDGPU", percent = 24, vram_used_mb = 1420, vram_total_mb = 4096, temp = 56 } end
+    S.gpu = S.Gpu
+    S.NetStats = function() return { rx_kbps = 1420, tx_kbps = 280, rx_history = { 320, 480, 610, 540, 890, 1120, 980, 1260, 1490, 1340, 1420 }, tx_history = { 80, 120, 95, 140, 210, 180, 240, 220, 260, 250, 280 } } end
+    S.net_stats = S.NetStats
     S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque", length = 302, position = 118 } end
     S.MediaPosition = function() return 118 end
     S.Spectrum = function() return { 0.18, 0.35, 0.58, 0.82, 0.64, 0.91, 0.72, 0.48, 0.66, 0.85, 0.54, 0.38, 0.62, 0.44, 0.28, 0.16 } end

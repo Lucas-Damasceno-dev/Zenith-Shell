@@ -42,7 +42,7 @@ class TestPackagingContracts(unittest.TestCase):
             cargo_ver,
             f"pkgver ({m.group(1)}) diverge de Cargo.toml ({cargo_ver})",
         )
-        self.assertEqual(cargo_ver, "0.5.0", "Versão do workspace deve ser 0.5.0")
+        self.assertEqual(cargo_ver, "0.6.0", "Versão do workspace deve ser 0.6.0")
 
     def test_pkgbuild_required_fields_and_layout(self) -> None:
         pkgbuild = read_text("packaging/aur/PKGBUILD")

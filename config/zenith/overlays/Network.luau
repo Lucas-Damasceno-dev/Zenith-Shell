@@ -8,6 +8,7 @@
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Overlay = Zenith.import("core/overlay")
 local Common = Zenith.import("bar/common")
 local Keys = Zenith.import("core/keys")
@@ -28,7 +29,18 @@ local EMPTY_H = 92 -- altura de Overlay.empty
 local RESCAN_BTN_H = 34 -- altura do botão de rescan
 local SEARCH_H = 32 -- altura do campo de filtro de busca
 local ACTIVE_HERO_H = 68 -- altura do cartão de rede ativa
+local TRAFFIC_H = 52 -- altura do card compacto de tráfego RX/TX + sparkline
 local HIDDEN_FORM_H = 108 -- altura do formulário de rede oculta
+
+local function format_speed(kbps: number): string
+    local kb = math.max(0, kbps)
+    if kb >= 1024 then
+        return string.format("%.1f MB/s", kb / 1024)
+    elseif kb < 10 then
+        return string.format("%.1f KB/s", kb)
+    end
+    return string.format("%.0f KB/s", kb)
+end
 
 local function signal_icon(signal: number): string
     return WIFI_ICONS[math.max(1, math.min(5, math.floor(signal / 25) + 1))]
@@ -374,6 +386,89 @@ local function NetworkOverlay()
         table.insert(body, ethernet_card)
     end
 
+    -- Card compacto de tráfego em tempo real (RX/TX + sparkline de download) quando conectado
+    local net_stats: any = if connected
+        then (if is_preview
+            then {
+                rx_kbps = 1420,
+                tx_kbps = 280,
+                rx_history = { 420, 560, 480, 740, 980, 860, 1120, 1340, 1210, 1420 },
+                tx_history = { 90, 110, 140, 180, 210, 190, 240, 260, 250, 280 },
+            }
+            else Common.service("NetStats"))
+        else nil
+    local has_traffic = connected and type(net_stats) == "table"
+    if has_traffic then
+        local rx_kbps = tonumber(net_stats.rx_kbps) or 0
+        local tx_kbps = tonumber(net_stats.tx_kbps) or 0
+        local rx_hist: { number } = {}
+        if type(net_stats.rx_history) == "table" then
+            for _, v in ipairs(net_stats.rx_history) do
+                local n = tonumber(v)
+                if n ~= nil then
+                    table.insert(rx_hist, n)
+                end
+            end
+        end
+        table.insert(body, Zenith.Box({
+            id = "network_traffic_card",
+            direction = "column",
+            justify_content = "space_between",
+            gap = 4,
+            width = "100%",
+            height = TRAFFIC_H,
+            padding = { horizontal = 7, vertical = 6 },
+            background = Theme.surface_variant,
+            border_width = 1,
+            border_color = Theme.hairline,
+            border_radius = Theme.radius.md,
+            children = {
+                Zenith.Box({
+                    direction = "row",
+                    align_items = "center",
+                    justify_content = "space_between",
+                    width = "100%",
+                    height = 12,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 8,
+                            children = {
+                                Zenith.Text({
+                                    text = "↓ " .. format_speed(rx_kbps),
+                                    font_family = Theme.mono,
+                                    font_size = Theme.font.caption,
+                                    font_weight = "bold",
+                                    color = Theme.success,
+                                }),
+                                Zenith.Text({
+                                    text = "↑ " .. format_speed(tx_kbps),
+                                    font_family = Theme.mono,
+                                    font_size = Theme.font.caption,
+                                    font_weight = "bold",
+                                    color = Theme.secondary,
+                                }),
+                            },
+                        }),
+                        Zenith.Text({
+                            text = "Tráfego",
+                            font_size = Theme.font.caption,
+                            color = Theme.text_muted,
+                        }),
+                    },
+                }),
+                Charts.sparkline(316, 22, rx_hist, {
+                    stroke = Theme.success,
+                    fill_alpha = 0.24,
+                    dots = false,
+                    highlight_last = true,
+                    id = "network_rx_sparkline",
+                }),
+            },
+        }))
+    end
+
     -- Formulário para conexão a rede Wi-Fi oculta (Paridade Quickshell hiddenWifiCol)
     local hidden_card: any = nil
     if show_hidden then
@@ -559,6 +654,7 @@ local function NetworkOverlay()
     local win_height = 0
     local extra_widgets_h = (if ethernet_card then 36 + GAP else 0)
         + (if active_wifi_hero then ACTIVE_HERO_H + GAP else 0)
+        + (if has_traffic then TRAFFIC_H + GAP else 0)
         + (if hidden_card then HIDDEN_FORM_H + GAP else 0)
         + (if wifi_on ~= false and #all_networks > 3 then SEARCH_H + GAP else 0)
 
