@@ -33,8 +33,8 @@ O **Zenith-Shell** é uma engine e interface desktop autônoma de altíssima per
 
 ```text
 crates/
-├── zenith-core/        # Tipos compartilhados, física de molas (Springs), KineticScroll, tratamento de erros
-├── zenith-services/    # Telemetria de hardware, áudio PipeWire, zbus (D-Bus), Compositor agnóstico (`WindowAction`: Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather, CAVA
+├── zenith-core/        # Tipos compartilhados, física de molas (Springs), KineticScroll, ReloadCoalescer (debounce inotify), tratamento de erros
+├── zenith-services/    # Telemetria de hardware (CPU + temp sysfs hwmon/thermal), áudio PipeWire, MPRIS (posição em cache), zbus (D-Bus), Compositor agnóstico (`WindowAction`: Hyprland/Niri/Sway), Distro/NixOS, Bluetooth, Weather (7d + precip_prob), CAVA
 ├── zenith-layout/      # Flexbox/Grid via Taffy 0.14, cosmic-text sizing, TextEditorEngine, bounded scrolling
 ├── zenith-render/      # Pipeline gráfico standalone (GLES 3.0 shader blur, tiny-skia SHM, texture atlas, image cache)
 ├── zenith-runtime/     # Luau VM (mlua), parser, security/lockout, sinais reativos (Zenith.signal), Storage (Zenith.Storage), async worker pool
@@ -74,7 +74,7 @@ config/zenith/
 │   │                       # histórico undo/redo/batch; perfis (save/load/delete_profile)
 │   ├── actions.luau        # Catálogo de ações de clique (popup:toggle:X, media:, cmd:...) por widget
 │   ├── keys.luau           # Atalhos por overlay (Keys.on) sobre o gancho __zenith_on_key do engine
-│   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (148 SVGs via resvg, 301 entradas GLYPH_BRIDGE) + emblema Sextante Orgânico (`Icons.emblem`)
+│   ├── icons.luau          # Biblioteca vetorial oficial Rounded 2.0px (148 SVGs via resvg, 306 entradas GLYPH_BRIDGE) + emblema Sextante Orgânico (`Icons.emblem`)
 │   ├── charts.luau         # Primitivas SVG puras via resvg 0.48 (ring_gauge 24x24, sparkline, range_bar, waveform com object_fit="fill" e cache 512) + keycap nativo
 │   ├── theme.luau          # Papéis de cor + escalas + motor Matte Velvet Dinâmico Anti-VGA (`palette = "zenith"`); ver §4.3 Design System e docs/DESIGN.md
 │   ├── overlay.luau        # Overlay.window/title/badge/button/icon_button/label/item/list/search/empty/meter

@@ -6,6 +6,7 @@
 
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Overlay = Zenith.import("core/overlay")
 local Store = Zenith.import("core/store")
 local Keys = Zenith.import("core/keys")
@@ -70,11 +71,11 @@ local function normalize_token_name(name: string): string
     elseif lower == "alt" then
         return "ALT"
     elseif lower == "return" or lower == "enter" then
-        return "󰌑 Enter"
+        return "↵ Enter"
     elseif lower == "escape" or lower == "esc" then
         return "Esc"
     elseif lower == "space" then
-        return "󱁐 Space"
+        return "␣ Space"
     elseif lower == "tab" then
         return "⇥ Tab"
     elseif lower == "backspace" then
@@ -335,31 +336,7 @@ local function render_keycap_badge(mod_str: string, key_str: string): any
     local children: { any } = {}
     for i, tok in ipairs(tokens) do
         local is_super = string.find(tok.text, "SUPER", 1, true) ~= nil
-        local bg_color = if is_super then Theme.primary_container else Theme.surface_container_high
-        local border_color = if is_super then Theme.primary else Theme.hairline
-        local text_color = if is_super then Theme.primary else Theme.text
-
-        table.insert(children, Zenith.Box({
-            direction = "row",
-            align_items = "center",
-            justify_content = "center",
-            height = 22,
-            padding = { horizontal = 6, vertical = 2 },
-            border_radius = Theme.radius.sm,
-            background = bg_color,
-            gradient = if is_super then Theme.gradient("soft") else Theme.gradient("control"),
-            border_width = 1,
-            border_color = border_color,
-            children = {
-                Zenith.Text({
-                    text = tok.text,
-                    font_size = Theme.font.caption,
-                    font_weight = "bold",
-                    font_family = Theme.mono,
-                    color = text_color,
-                }),
-            },
-        }))
+        table.insert(children, Charts.keycap(tok.text, { accent = is_super }))
 
         if i < #tokens then
             table.insert(children, Zenith.Text({

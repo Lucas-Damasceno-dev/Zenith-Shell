@@ -480,7 +480,7 @@ local function Dock()
             return nil
         end
         local media_data: any = if is_prev
-            then { playing = true, title = "Quickshell Theme", artist = "Zenith Audio" }
+            then { playing = true, title = "Quickshell Theme", artist = "Zenith Audio", position = 95, length = 210 }
             else (Common.service("Media") or (if (Zenith :: any).Services and type((Zenith :: any).Services.Media) == "function" then (Zenith :: any).Services.Media() else nil))
         if not media_data or (type(media_data) == "table" and (media_data.title == nil or media_data.title == "") and not media_data.playing) then
             return nil
@@ -489,6 +489,61 @@ local function Dock()
         local artist_str = tostring(media_data.artist or "")
         local is_playing = media_data.playing == true
         local media_tooltip = title_str .. (if #artist_str > 0 then " — " .. artist_str else "")
+        local length_s = tonumber(media_data.length) or 0
+        local pos_s = tonumber(media_data.position)
+        local has_progress = is_playing and length_s > 0 and pos_s ~= nil and pos_s >= 0
+        local content_row: { any } = {
+            Icons.node("music", Theme.font.label, Theme.primary),
+            Zenith.Text({
+                text = title_str,
+                font_size = Theme.font.caption,
+                color = Theme.text,
+                truncate = true,
+                max_width = 110,
+            }),
+            Icons.node(if is_playing then "media_pause" else "media_play", Theme.font.label, Theme.primary),
+        }
+        local pill_children: { any }
+        if has_progress then
+            local ratio = math.max(0, math.min(1, (pos_s :: number) / length_s))
+            local pct = string.format("%.1f%%", ratio * 100)
+            pill_children = {
+                Zenith.Box({
+                    direction = "column",
+                    align_items = "stretch",
+                    justify_content = "center",
+                    gap = 2,
+                    children = {
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 6,
+                            children = content_row,
+                        }),
+                        Zenith.Box({
+                            id = id_prefix .. "accessory_mpris_progress",
+                            width = "100%",
+                            height = 2,
+                            border_radius = Theme.radius.full,
+                            background = Theme.alpha(Theme.outline, 0.25),
+                            overflow = "hidden",
+                            children = {
+                                Zenith.Box({
+                                    id = id_prefix .. "accessory_mpris_progress_fill",
+                                    width = pct,
+                                    height = 2,
+                                    border_radius = Theme.radius.full,
+                                    background = Theme.primary,
+                                    children = {},
+                                }),
+                            },
+                        }),
+                    },
+                }),
+            }
+        else
+            pill_children = content_row
+        end
         return Zenith.Box({
             id = id_prefix .. "accessory_mpris",
             direction = "row",
@@ -507,17 +562,7 @@ local function Dock()
             on_right_click = if is_prev then nil else "popup:toggle:Media",
             on_scroll_up = if is_prev then nil else "media:previous",
             on_scroll_down = if is_prev then nil else "media:next",
-            children = {
-                Icons.node("music", Theme.font.label, Theme.primary),
-                Zenith.Text({
-                    text = title_str,
-                    font_size = Theme.font.caption,
-                    color = Theme.text,
-                    truncate = true,
-                    max_width = 110,
-                }),
-                Icons.node(if is_playing then "media_pause" else "media_play", Theme.font.label, Theme.primary),
-            },
+            children = pill_children,
         })
     end
 

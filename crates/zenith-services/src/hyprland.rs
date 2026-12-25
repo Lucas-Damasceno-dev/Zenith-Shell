@@ -1529,11 +1529,15 @@ fn notify_focus_change() {
 mod tests {
     use super::*;
 
+    static FALLBACK_STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn test_fallback_snapshots() {
+        let _guard = FALLBACK_STATE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if HyprlandService::get_state().read().unwrap().is_hyprland {
             return;
         }
+        let _ = HyprlandService::dispatch("workspace", "1");
         let snap = HyprlandService::workspaces_snapshot();
         assert!(!snap.workspaces.is_empty());
         assert_eq!(snap.active, 1);
@@ -1604,6 +1608,7 @@ mod tests {
 
     #[test]
     fn test_fallback_dispatch() {
+        let _guard = FALLBACK_STATE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if HyprlandService::get_state().read().unwrap().is_hyprland {
             return;
         }
@@ -1762,6 +1767,7 @@ mod tests {
 
     #[test]
     fn test_fallback_clients_empty_and_focus_fixture() {
+        let _guard = FALLBACK_STATE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let state = HyprlandService::get_state();
         if state.read().unwrap().is_hyprland {
             return;
@@ -1797,6 +1803,7 @@ mod tests {
         assert_eq!(win.address, "0xfeedcafe");
 
         state.write().unwrap().clients.clear();
+        let _ = HyprlandService::dispatch("workspace", "1");
     }
 
     #[test]

@@ -633,6 +633,7 @@ local GLYPH_BRIDGE: { [string]: string } = {
     ["󱁐"] = "keyboard", ["󱂪"] = "dock", ["󱂫"] = "dock", ["󱊞"] = "usb", ["󱎫"] = "stopwatch",
     ["󱐋"] = "bolt", ["󱓧"] = "palette", ["󱓷"] = "file", ["󱔓"] = "dock",
     ["󱚝"] = "sparkles", ["󱚤"] = "bot", ["󱫡"] = "timer",
+    ["󰊖"] = "gamepad", ["󰖩"] = "wifi", ["󰆦"] = "disk", ["󰊢"] = "code", ["󰋚"] = "clock",
 }
 
 function Icons.has(name: string): boolean

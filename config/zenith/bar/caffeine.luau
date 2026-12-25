@@ -4,6 +4,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 
 local REASON = "caffeine"
@@ -105,7 +106,7 @@ local function Caffeine(props: any?)
 
     local icon_glyph = resolve_icon(active, icon_style)
     local children: { any } = {
-        Zenith.Text({ id = "caffeine_widget_icon", text = icon_glyph, font_size = Common.icon_size(compact), color = if active then Theme.primary else Theme.text_muted }),
+        Icons.resolve(icon_glyph, Common.svg_icon_size(compact), if active then Theme.primary else Theme.text_muted, "caffeine_widget_icon"),
     }
     if show_label then
         table.insert(children, Zenith.Text({
@@ -117,6 +118,7 @@ local function Caffeine(props: any?)
     end
 
     return Common.frame("zenith_caffeine_widget", props, {
+        active = active,
         tooltip = tooltip,
         on_click = "idle:toggle_inhibit:" .. REASON,
         children = children,

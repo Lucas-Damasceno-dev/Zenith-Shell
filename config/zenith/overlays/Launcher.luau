@@ -6,6 +6,7 @@ local Store = Zenith.import("core/store")
 local Overlay = Zenith.import("core/overlay")
 local Theme = Zenith.import("core/theme")
 local Icons = Zenith.import("core/icons")
+local Charts = Zenith.import("core/charts")
 local Keys = Zenith.import("core/keys")
 local Calc = Zenith.import("launcher/calc")
 local Apps = Zenith.import("launcher/apps")
@@ -422,7 +423,7 @@ local function build_search_header(
                             on_click = if is_prev then nil else "search:clear",
                             tooltip = "Limpar",
                             children = {
-                                Zenith.Text({ text = "󰅖", font_size = Theme.font.label, color = Theme.text_muted }),
+                                Icons.node("close", Theme.font.label, Theme.text_muted),
                             },
                         })
                     else nil,
@@ -444,11 +445,11 @@ local function build_search_header(
                                 Store.set("launcher.show_preview", not show_preview)
                             end,
                             children = {
-                                Zenith.Text({
-                                    text = "󰹑",
-                                    font_size = Theme.font.label,
-                                    color = if show_preview then Theme.primary else Theme.text_muted,
-                                }),
+                                Icons.node(
+                                    "eye",
+                                    Theme.font.label,
+                                    if show_preview then Theme.primary else Theme.text_muted
+                                ),
                             },
                         })
                     else nil,
@@ -1234,7 +1235,7 @@ local function Launcher()
                 children = app_items,
             })
         else
-            Overlay.empty("󰅙", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Sem resultados" else "Sem apps nesta categoria"),
+            Overlay.empty("close", if is_at_mode then "Nenhuma janela aberta corresponde" elseif #query > 0 then "Sem resultados" else "Sem apps nesta categoria"),
 
         Zenith.Box({ width = "100%", height = 1, background = Theme.hairline }),
 
@@ -1271,7 +1272,15 @@ local function Launcher()
                             Zenith.Text({ text = "tab itens", font_size = Theme.font.caption, color = Theme.text_muted })
                         else
                             Zenith.Text({ text = "tab categoria", font_size = Theme.font.caption, color = Theme.text_muted }),
-                        Zenith.Text({ text = "alt+p prévia", font_size = Theme.font.caption, color = Theme.text_muted }),
+                        Zenith.Box({
+                            direction = "row",
+                            align_items = "center",
+                            gap = 3,
+                            children = {
+                                Charts.keycap("Alt+P"),
+                                Zenith.Text({ text = "prévia", font_size = Theme.font.caption, color = Theme.text_muted }),
+                            },
+                        }),
                         Zenith.Text({ text = "ctrl+n/p", font_size = Theme.font.caption, color = Theme.text_muted }),
                         Zenith.Text({ text = "↑↓ navegar", font_size = Theme.font.caption, color = Theme.text_muted }),
                         Zenith.Text({ text = "↵ abrir", font_size = Theme.font.caption, color = Theme.text_muted }),

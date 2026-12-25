@@ -1866,20 +1866,15 @@ fn test_all_concave_bar_presets_eval() {
         assert!(texts_of(&notif).contains(&"2".to_string()), "contagem do histórico");
 
         let power = eval_widget(&runtime, &format!(r#"{} Store.set("bar.power.show_profile", true)"#, enable("power")), "bar/power");
-        assert_eq!(texts_of(&power).len(), 1, "perfil de energia");
-        assert_eq!(svgs_of(&power).len(), 1, "botão de energia SVG");
-        if let UiNode::Box { children, .. } = &power {
-            let icon_node = children.iter().find(|c| matches!(c, UiNode::Image { src, .. } if src.trim_start().starts_with("<svg")));
-            match icon_node {
-                Some(UiNode::Image { src, .. }) => {
-                    assert!(
-                        !src.contains("#f38ba8"),
-                        "ícone de energia em repouso não deve usar Theme.error: {}",
-                        src
-                    );
-                }
-                _ => panic!("power_widget_icon SVG não encontrado"),
-            }
+        assert_eq!(texts_of(&power).len(), 0, "ícones de perfil e energia são SVG");
+        let power_svgs = svgs_of(&power);
+        assert_eq!(power_svgs.len(), 2, "perfil de energia SVG + botão de energia SVG");
+        for src in &power_svgs {
+            assert!(
+                !src.contains("#f38ba8"),
+                "ícone de energia em repouso não deve usar Theme.error: {}",
+                src
+            );
         }
     }
 
@@ -1902,10 +1897,11 @@ fn test_all_concave_bar_presets_eval() {
         assert_eq!(box_children_len(&rec_idle), 0, "parado: oculto por padrão");
 
         let caf_off = eval_widget(&runtime, &enable("caffeine"), "bar/caffeine");
-        assert!(texts_of(&caf_off).contains(&"󰾪".to_string()));
+        assert_eq!(svgs_of(&caf_off).len(), 1, "caffeine inativo renderiza ícone SVG");
         runtime.storage.set("ephemeral:idle_inhibitors", serde_json::json!(["caffeine"])).unwrap();
         let caf_on = eval_widget(&runtime, &enable("caffeine"), "bar/caffeine");
-        assert!(texts_of(&caf_on).contains(&"󰅶".to_string()), "inibição ativa espelhada do engine");
+        assert_eq!(svgs_of(&caf_on).len(), 1, "inibição ativa renderiza ícone SVG");
+        assert_ne!(svgs_of(&caf_off)[0], svgs_of(&caf_on)[0], "cor/estado do SVG muda ao ativar caffeine");
 
         let disk = eval_widget(&runtime, &format!(r#"Store.set("bar.tooltips", true) {}"#, enable("disk")), "bar/disk");
         assert!(texts_of(&disk).contains(&"93%".to_string()));
@@ -3231,7 +3227,11 @@ fn test_all_concave_bar_presets_eval() {
             Store.set("ephemeral:custom." .. id .. ".next_run", os.time() + 999) -- não dispara o comando no teste
             local node = Zenith.import("bar/custom")({{}}, id)
             local texts = {{}}
-            walk(node, function(n) if n.text then table.insert(texts, tostring(n.text)) end end)
+            local svgs = 0
+            walk(node, function(n)
+                if n.text then table.insert(texts, tostring(n.text)) end
+                if type(n.src) == "string" and string.sub(n.src, 1, 4) == "<svg" then svgs += 1 end
+            end)
             local in_bar = false
             for _, n in ipairs(Widgets.render_at("right", 1, {{}})) do
                 if n.id == "zenith_" .. id .. "_widget" then in_bar = true end
@@ -3245,9 +3245,9 @@ fn test_all_concave_bar_presets_eval() {
             local removed = Widgets.get(id) == nil and Store.get("bar." .. id .. ".command", nil) == nil
             Store.undo()
             local restored = Widgets.get(id) ~= nil and Store.get("bar." .. id .. ".label", "") == "Uptime"
-            return table.concat({{ id, table.concat(texts, "|"), tostring(in_bar), tostring(cat and cat.label), tostring(page_ok), tostring(removed), tostring(restored) }}, ",")"#,
+            return table.concat({{ id, tostring(svgs), table.concat(texts, "|"), tostring(in_bar), tostring(cat and cat.label), tostring(page_ok), tostring(removed), tostring(restored) }}, ",")"#,
             WIDGET_MOCKS, TREE_PROBE)).eval().unwrap();
-        assert_eq!(out, "custom_1,󰘦|up 3 hours,true,Uptime,true,true,true");
+        assert_eq!(out, "custom_1,1,up 3 hours,true,Uptime,true,true,true");
     }
 
     #[test]

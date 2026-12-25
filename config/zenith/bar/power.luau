@@ -20,7 +20,7 @@ local function Power(props: any?)
 
     local children: { any } = {}
     if show_profile and type(profile) == "string" and PROFILE_ICONS[profile] then
-        table.insert(children, Zenith.Text({ id = "power_widget_profile", text = PROFILE_ICONS[profile], font_size = Common.icon_size(compact), color = Theme.text_muted }))
+        table.insert(children, Icons.resolve(PROFILE_ICONS[profile], Common.svg_icon_size(compact), Theme.text_muted, "power_widget_profile"))
     end
     -- Mantém id = "power_widget_icon" e color = Theme.text (em repouso não usa Theme.error)
     local icon_node = Icons.node("power", Common.svg_icon_size(compact), Theme.text, "power_widget_icon")

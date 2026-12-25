@@ -236,7 +236,10 @@
       "show_cpu": true,
       "show_icons": true,
       "show_memory": true,
-      "slot": 1
+      "slot": 1,
+      "style": {
+        "mode": "gauges"
+      }
     },
     "tooltips": false,
     "tray": {

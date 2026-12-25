@@ -3,6 +3,7 @@
 -- Construtores de cards para modo comando, calculadora, busca web e itens de aplicativos
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Apps = Zenith.import("launcher/apps")
 local Calc = Zenith.import("launcher/calc")
 
@@ -57,7 +58,7 @@ function View.build_cmd_card(cmd_trimmed: string, is_selected: boolean): any
                         background = Theme.primary,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({ text = "󰞷", font_size = Theme.font.headline, color = Theme.on_primary }),
+                            Icons.node("terminal", Theme.font.headline, Theme.on_primary),
                         },
                     }),
                     Zenith.Box({
@@ -139,7 +140,7 @@ function View.build_calc_card(calc_str: string, is_selected: boolean): any
                         background = Theme.primary,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({ text = "󰃬", font_size = Theme.font.headline, color = Theme.on_primary }),
+                            Icons.node("sliders", Theme.font.headline, Theme.on_primary),
                         },
                     }),
                     Zenith.Box({
@@ -280,11 +281,11 @@ function View.build_app_item(
                                     object_fit = "cover",
                                 })
                             else
-                                Zenith.Text({
-                                    text = cat_icon,
-                                    font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                    color = if is_selected then Theme.primary else Theme.text_muted,
-                                }),
+                                Icons.resolve(
+                                    cat_icon,
+                                    if is_compact then Theme.font.title else Theme.font.headline,
+                                    if is_selected then Theme.primary else Theme.text_muted
+                                ),
                         },
                     }),
                     -- Textos do App
@@ -446,11 +447,11 @@ function View.build_web_search_card(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = "󰖟",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node(
+                                "globe",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -673,11 +674,11 @@ function View.build_snippet_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = snippet.icon or "󰈮",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.resolve(
+                                snippet.icon or "code",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -921,11 +922,11 @@ function View.build_clipboard_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = if is_image then "󰋩" else "󰅌",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node(
+                                if is_image then "image" else "clipboard",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -1038,11 +1039,11 @@ function View.build_file_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = "󰉋",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node(
+                                "folder",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -1153,11 +1154,11 @@ function View.build_system_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = entry.icon or "󰒓",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.resolve(
+                                entry.icon or "settings",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -1268,11 +1269,11 @@ function View.build_volume_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = if item.is_mute then "󰝟" else "󰕾",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node(
+                                if item.is_mute then "volume_mute" else "volume",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({
@@ -1383,11 +1384,11 @@ function View.build_brightness_item(
                         border_color = if is_selected then Theme.alpha(Theme.primary, 0.45) else Theme.hairline,
                         border_radius = Theme.radius.md,
                         children = {
-                            Zenith.Text({
-                                text = "󰃠",
-                                font_size = if is_compact then Theme.font.title else Theme.font.headline,
-                                color = if is_selected then Theme.primary else Theme.text_muted,
-                            }),
+                            Icons.node(
+                                "sun",
+                                if is_compact then Theme.font.title else Theme.font.headline,
+                                if is_selected then Theme.primary else Theme.text_muted
+                            ),
                         },
                     }),
                     Zenith.Box({

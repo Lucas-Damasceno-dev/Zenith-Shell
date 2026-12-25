@@ -7,6 +7,7 @@
 
 local Store = Zenith.import("core/store")
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Common = Zenith.import("bar/common")
 local Strings = Zenith.import("core/strings")
 
@@ -73,7 +74,7 @@ local function Custom(props: any?, id: string?)
 
     local children: { any } = {}
     if Store.get(prefix .. ".show_icon", true) ~= false then
-        table.insert(children, Zenith.Text({ text = tostring(Store.get(prefix .. ".icon", "󰘦")), font_size = Common.icon_size(compact), color = Common.icon_color() }))
+        table.insert(children, Icons.resolve(tostring(Store.get(prefix .. ".icon", "󰘦")), Common.svg_icon_size(compact), Common.icon_color()))
     end
     table.insert(children, Zenith.Text({
         text = text,

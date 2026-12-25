@@ -3,6 +3,7 @@
 -- Paridade com PreviewPanel.qml da Quickshell: metadados ricos, janelas ativas e ações rápidas
 
 local Theme = Zenith.import("core/theme")
+local Icons = Zenith.import("core/icons")
 local Apps = Zenith.import("launcher/apps")
 local Modes = Zenith.import("launcher/modes")
 local Strings = Zenith.import("core/strings")
@@ -41,11 +42,7 @@ local function action_btn(id: string, icon: string, label: string, action: any, 
         cursor = if is_prev then "default" else "pointer",
         on_click = if is_prev then nil else action,
         children = {
-            Zenith.Text({
-                text = icon,
-                font_size = Theme.font.label,
-                color = fg,
-            }),
+            Icons.resolve(icon, Theme.font.label, fg),
             Zenith.Text({
                 text = label,
                 font_size = Theme.font.caption,
@@ -129,7 +126,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     on_click = if is_prev then nil else "copy:" .. exec_str,
                     tooltip = "Copiar comando",
                     children = {
-                        Zenith.Text({ text = "󰆏", font_size = Theme.font.caption, color = Theme.text }),
+                        Icons.node("copy", Theme.font.caption, Theme.text),
                     },
                 }),
             },
@@ -237,7 +234,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                     cursor = if is_prev then "default" else "pointer",
                     on_click = if is_prev then nil else "launch:" .. tostring(act.exec or ""),
                     children = {
-                        Zenith.Text({ text = "󰘍", font_size = Theme.font.label, color = Theme.primary }),
+                        Icons.node("sliders", Theme.font.label, Theme.primary),
                         Zenith.Text({
                             text = act.name or "Ação",
                             font_size = Theme.font.caption,
@@ -302,7 +299,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             children = {
                 Zenith.Text({
                     text = calc_val,
-                    font_size = 24,
+                    font_size = Theme.font.display + 4,
                     font_weight = "bold",
                     font_family = Theme.mono,
                     letter_spacing = -0.02,
@@ -340,7 +337,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                 border_color = Theme.error,
                 border_radius = Theme.radius.sm,
                 children = {
-                    Zenith.Text({ text = "󰀪", font_size = 18, color = Theme.error }),
+                    Icons.node("warning", Theme.font.headline + 2, Theme.error),
                     Zenith.Text({
                         text = "Atenção: comando com padrão de risco! Verifique com cuidado.",
                         font_size = Theme.font.caption,
@@ -395,7 +392,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             children = {
                 Zenith.Text({
                     text = data.char or "😀",
-                    font_size = 48,
+                    font_size = Theme.font.display * 2 + 8,
                 }),
                 Zenith.Text({
                     text = data.name or "",
@@ -458,7 +455,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             children = {
                 Zenith.Text({
                     text = data.char or "",
-                    font_size = 48,
+                    font_size = Theme.font.display * 2 + 8,
                     color = Theme.primary,
                 }),
                 Zenith.Text({
@@ -672,7 +669,7 @@ function Preview.build_panel(ctx: PreviewContext): any
             width = "100%",
             padding = { horizontal = 12, vertical = 32 },
             children = {
-                Zenith.Text({ text = "󰀻", font_size = 36, color = Theme.text_muted }),
+                Icons.node("grid", Theme.font.display + Theme.font.headline, Theme.text_muted),
                 Zenith.Text({ text = "Selecione um item", font_size = Theme.font.body, color = Theme.text_muted }),
             },
         }))
@@ -726,11 +723,7 @@ function Preview.build_panel(ctx: PreviewContext): any
                                     object_fit = "cover",
                                 })
                             else
-                                Zenith.Text({
-                                    text = header_icon,
-                                    font_size = Theme.font.display,
-                                    color = Theme.primary,
-                                }),
+                                Icons.resolve(header_icon, Theme.font.display, Theme.primary),
                         },
                     }),
                     Zenith.Box({

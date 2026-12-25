@@ -20,13 +20,30 @@ const SAMPLE_SERVICES: &str = r#"
     S.Network = function() return { connected = true, type = "wifi", ssid = "Casa", ip = "192.168.0.10", signal = 78 } end
     S.Battery = function() return { percent = 64, charging = false, status = "Discharging" } end
     S.Brightness = function() return { percent = 70, current = 700, max = 1000, device = "intel_backlight" } end
-    S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque", length = 302 } end
+    S.Cpu = function() return { percent = 34, cores = 8, temp = 52 } end
+    S.cpu = S.Cpu
+    S.Media = function() return { is_available = true, player_name = "spotify", status = "Playing", title = "Clair de Lune", artist = "Debussy", album = "Suite bergamasque", length = 302, position = 118 } end
+    S.MediaPosition = function() return 118 end
+    S.Spectrum = function() return { 0.18, 0.35, 0.58, 0.82, 0.64, 0.91, 0.72, 0.48, 0.66, 0.85, 0.54, 0.38, 0.62, 0.44, 0.28, 0.16 } end
     S.Weather = function() return { temp = 27, condition = "Ensolarado", icon = "󰖙", city = "Recife",
         feels_like = 30, humidity = 68, wind_kmh = 14, wind_dir = "SE", uv = 7, pressure = 1013, sunrise = "05:02", sunset = "17:31",
-        hourly = { { time = "15:00", temp = 28, icon = "󰖙", rain = "0" }, { time = "18:00", temp = 26, icon = "󰖕", rain = "10" },
-            { time = "21:00", temp = 25, icon = "󰖔", rain = "20" }, { time = "00:00", temp = 24, icon = "󰖔", rain = "30" } },
-        daily = { { day = "Hoje", min = 24, max = 29, icon = "󰖙" }, { day = "Sáb", min = 23, max = 28, icon = "󰖗" },
-            { day = "Dom", min = 23, max = 30, icon = "󰖕" } } } end
+        hourly = {
+            { time = "12:00", temp = 29, icon = "󰖙", rain = "0" },
+            { time = "15:00", temp = 28, icon = "󰖙", rain = "0" },
+            { time = "18:00", temp = 26, icon = "󰖕", rain = "10" },
+            { time = "21:00", temp = 25, icon = "󰖔", rain = "20" },
+            { time = "00:00", temp = 24, icon = "󰖔", rain = "30" },
+            { time = "03:00", temp = 23, icon = "󰖔", rain = "15" },
+            { time = "06:00", temp = 25, icon = "󰖙", rain = "5" },
+        },
+        daily = {
+            { day = "Hoje", min = 24, max = 29, icon = "󰖙", precip_prob = 5 },
+            { day = "Sáb", min = 23, max = 28, icon = "󰖗", precip_prob = 45 },
+            { day = "Dom", min = 23, max = 30, icon = "󰖕", precip_prob = 20 },
+            { day = "Seg", min = 24, max = 31, icon = "󰖙", precip_prob = 10 },
+            { day = "Ter", min = 22, max = 27, icon = "󰖗", precip_prob = 65 },
+            { day = "Qua", min = 23, max = 29, icon = "󰖕", precip_prob = 15 },
+        } } end
     S.Tray = function() return {} end
     -- Histórico como o serviço entrega: mais recente primeiro
     S.NotificationHistory = function() return {
